@@ -1,0 +1,32 @@
+---
+alwaysApply: true
+---
+
+# Rule Router Agent
+
+- Always apply `template-foundation.mdc`; this repository is a canonical reusable backend template.
+- Before answering or editing, map the user request to only the rule files needed for that task.
+- Do not apply every rule file by default. Use the smallest useful rule set.
+- Always include `scope.mdc` when deciding whether a rule applies.
+- Include `verification.mdc` when files are edited, commands are run, or the user asks for validation.
+- Include `python-style.mdc` for Python implementation, refactoring, cleanup, or review.
+- Include `fastapi-routes.mdc` for route handlers, request/response schemas used by routes, FastAPI dependency signatures, and OpenAPI-facing behavior.
+- Include `layers.mdc` for work that crosses routers, dependencies, schemas, services, repositories, models, or database access boundaries.
+- Include `architecture-structure.mdc` for directory layout, file placement, module structure, schema setup, and tests.
+- Include `architecture-api.mdc` for API layer work: routers, HTTP parsing, status codes, API schemas, and response mapping.
+- Include `architecture-application.mdc` for workflow orchestration, transaction boundaries, application services, and use-case dependencies.
+- Include `architecture-domain.mdc` for entities, value objects, enums, domain exceptions, and repository/service contracts.
+- Include `architecture-infrastructure.mdc` for concrete adapters, ORM models, database setup, Redis/JWT/SMTP/storage clients, and external SDK implementations.
+- Include `architecture-repository.mdc` for persistence queries, repository interfaces, repository implementations, and ORM access.
+- Include `architecture-service.mdc` for focused token, hasher, email, notification, file, payment, AI, provider, or external client capabilities.
+- Include `architecture-use-case.mdc` for complete business scenarios that coordinate repositories, services, rules, operation order, and transactions.
+- Include `architecture-coordination.mdc` for dependency direction, module isolation, common/core placement, localization boundaries, unified errors, naming, and test layer separation.
+- Include `error-handling.mdc` for exceptions, validation failures, HTTP status codes, API error payloads, logging, rollback, and edge cases.
+- Include `logging.mdc` for request tracing, log formatting, observability, structured runtime logs, dependency-failure logs, and diagnosing unclear API/container logs.
+- Include `performance-reliability.mdc` for async I/O, database query shape, pagination, transactions, locking, caching, startup, shutdown, and race conditions.
+- Include `security.mdc` for authentication, authorization, tokens, OTP, secrets, sensitive data, user input normalization, and credential storage.
+- Include `localization.mdc` for user-facing API messages, errors, response text, validation text, locale negotiation, and translation catalogs.
+- Include `unit-testing.mdc` for unit test scope, test prioritization, or deciding whether code should have unit coverage.
+- Include `integration-testing.mdc` for integration test scope, real component wiring, database-backed tests, API endpoint tests, and CI service-container test setup.
+- If a task only changes rules or documentation, include `scope.mdc` and `verification.mdc`; do not apply implementation rules unless the content being edited requires them.
+- If the request is ambiguous, inspect the touched files and imports, then choose the smallest matching rule set.

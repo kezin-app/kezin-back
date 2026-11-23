@@ -1,0 +1,14 @@
+---
+description: Use for authentication, authorization, tokens, OTP, secrets, sensitive data, input normalization, and credential storage.
+globs: app/**/*.py
+---
+
+# Security
+
+- Normalize and validate external input at the boundary.
+- Store only hashed token, OTP, or credential material when persistence is required.
+- Compare secrets with constant-time helpers when checking user-provided secret values.
+- Do not return sensitive hashes, tokens, or internal identifiers in public response schemas unless the endpoint explicitly requires them.
+- Keep generic permission dependencies in `app/common/permissions/dependencies.py`; keep module-specific API dependencies under `app/modules/<module>/api/dependencies.py`.
+- User admin access must follow shared roles and statuses: `super_admin` can manage everyone, `admin` can manage only regular `user` accounts, and regular `user` has no admin access.
+- Treat `deleted` user status as a soft delete. Do not physically remove users for delete-like flows unless explicitly requested.
