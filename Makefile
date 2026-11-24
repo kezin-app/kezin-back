@@ -17,6 +17,9 @@ S3_HOST_PORT ?= $(call stack_setting,S3_HOST_PORT,18333)
 STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
 STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
 STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT)
+MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+CONTRACTS_DIR ?= $(lastword $(sort $(wildcard $(MAKEFILE_DIR)../_bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts)))
+CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
 RUN_HOST ?= 127.0.0.1
 RUN_PORT ?= 18001
 SERVICE ?=
@@ -36,7 +39,7 @@ TEST_REDIS_DB ?= 1
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker check-env up down reset logs migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate
+.PHONY: help install check-docker check-env up down reset logs migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check
 
 help:
 	@echo "Available commands:"
@@ -58,6 +61,9 @@ help:
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
 	@echo "  make test-up # start the stack's PostgreSQL and Redis and create the test database"
 	@echo "  make test-all # run all tests against the stack's PostgreSQL and Redis"
+	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
+	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
+	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
 
 install:
 	@set -eu; \
@@ -194,3 +200,12 @@ test-all: test-up
 	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
 validate: format-check lint type-check test-unit
+
+contract-sync:
+	@$(PYTHON) -m tool.contracts.sync_contract "$(CONTRACTS_DIR)"
+
+contract-diff: check-docker
+	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check diff
+
+contract-check: check-docker
+	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check check
