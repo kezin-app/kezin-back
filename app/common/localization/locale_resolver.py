@@ -32,7 +32,8 @@ def locale_from_request(request: Request) -> str:
     if not choices:
         return DEFAULT_LOCALE
 
-    choices.sort(reverse=True)
+    # Stable sort: languages of equal weight keep their header order.
+    choices.sort(key=lambda choice: choice[0], reverse=True)
     negotiated = negotiate_locale(
         [locale for _, locale in choices], _SUPPORTED_LOCALE_LIST, sep="_"
     )

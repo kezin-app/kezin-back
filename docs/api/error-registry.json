@@ -1,0 +1,998 @@
+{
+  "ACCOUNT_BANNED": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "ACCOUNT_DELETION_PENDING": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "ACCOUNT_SUSPENDED": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "ACKNOWLEDGMENT_DOCUMENTS_INCOMPLETE": {
+    "status": 422,
+    "owner": "users"
+  },
+  "ADMIN_AGE_REVIEW_ALREADY_DECIDED": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_AGE_REVIEW_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "ADMIN_CASE_LINK_INVALID": {
+    "status": 422,
+    "owner": "common"
+  },
+  "ADMIN_DSR_ALREADY_OPEN": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_DSR_INVALID_STATE": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_DSR_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "ADMIN_DSR_NOT_VERIFIED": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_DSR_PHONE_MISSING": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_DSR_VERIFICATION_EXPIRED": {
+    "status": 410,
+    "owner": "users"
+  },
+  "ADMIN_LEGAL_HOLD_ALREADY_RELEASED": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_LEGAL_HOLD_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "ADMIN_REPORT_ACTION_ALREADY_REVERTED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_ACTION_NOT_REVERTIBLE": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_ACTION_REQUIRED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_AGE_CHECK_NOT_PENDING": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_APPEAL_PAUSE_ACTIVE": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_ASSIGNEE_INVALID": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_CASE_CLOSED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_CASE_REQUIRED": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_DURATION_INVALID": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_FILE_ALREADY_DECIDED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_FILE_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_NOT_AN_APPEAL": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_REPLY_NOT_ALLOWED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_RULE_REQUIRED": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_STOP_WORD_ARCHIVED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_STOP_WORD_DUPLICATE": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_STOP_WORD_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_TARGET_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_TARGET_STATE_CONFLICT": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_TARGET_TYPE_MISMATCH": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_REPORT_TEMPLATE_NOT_FOUND": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "ADMIN_STAFF_ALERT_NOT_FOUND": {
+    "status": 404,
+    "owner": "notifications"
+  },
+  "ADMIN_STAFF_EMAIL_TAKEN": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_STAFF_EMERGENCY_ROLE_INVALID": {
+    "status": 422,
+    "owner": "users"
+  },
+  "ADMIN_STAFF_LAST_SUPER_ADMIN": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ADMIN_STAFF_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "ADMIN_STAFF_SELF_CHANGE_FORBIDDEN": {
+    "status": 409,
+    "owner": "users"
+  },
+  "ALREADY_PARTICIPATING": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "ALREADY_WAITLISTED": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "ANALYTICS_BATCH_INVALID": {
+    "status": 422,
+    "owner": "analytics"
+  },
+  "ANALYTICS_RANGE_INVALID": {
+    "status": 422,
+    "owner": "analytics"
+  },
+  "APP_CONFIG_ATTRIBUTION_REQUIRED": {
+    "status": 422,
+    "owner": "app_configs"
+  },
+  "APP_CONFIG_KEY_UNKNOWN": {
+    "status": 404,
+    "owner": "app_configs"
+  },
+  "APP_CONFIG_TILE_URL_INVALID": {
+    "status": 422,
+    "owner": "app_configs"
+  },
+  "APP_CONFIG_VALUE_TYPE_MISMATCH": {
+    "status": 422,
+    "owner": "app_configs"
+  },
+  "APP_CONFIG_VERSION_ORDER_INVALID": {
+    "status": 422,
+    "owner": "app_configs"
+  },
+  "ATTENDANCE_AUTHOR_RECORD_LOCKED": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_CORRECTION_REASON_REQUIRED": {
+    "status": 422,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_CORRECTION_WINDOW_OPEN": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_NOT_AVAILABLE": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_QR_REMOVAL_CONFIRMATION_REQUIRED": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_RECORD_ALREADY_EXISTS": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_RECORD_NOT_FOUND": {
+    "status": 404,
+    "owner": "attendances"
+  },
+  "ATTENDANCE_USER_NOT_PARTICIPANT": {
+    "status": 422,
+    "owner": "attendances"
+  },
+  "AUDIT_ENTRY_NOT_FOUND": {
+    "status": 404,
+    "owner": "audits"
+  },
+  "AUDIT_WRITE_FAILED": {
+    "status": 500,
+    "owner": "audits"
+  },
+  "BLOCK_NOT_FOUND": {
+    "status": 404,
+    "owner": "blocks"
+  },
+  "BLOCK_TARGET_NOT_ALLOWED": {
+    "status": 403,
+    "owner": "blocks"
+  },
+  "BLOCK_TARGET_NOT_FOUND": {
+    "status": 404,
+    "owner": "blocks"
+  },
+  "CANNOT_BLOCK_SELF": {
+    "status": 422,
+    "owner": "blocks"
+  },
+  "CANNOT_REPORT_OWN_CONTENT": {
+    "status": 403,
+    "owner": "reports"
+  },
+  "CATALOG_ITEM_INVALID": {
+    "status": 422,
+    "owner": "catalogs"
+  },
+  "CHAT_MEMBERS_ONLY": {
+    "status": 403,
+    "owner": "chats"
+  },
+  "CHAT_MESSAGE_INVALID_LENGTH": {
+    "status": 422,
+    "owner": "chats"
+  },
+  "CHAT_MESSAGE_NOT_FOUND": {
+    "status": 404,
+    "owner": "chats"
+  },
+  "CHAT_NOT_FOUND": {
+    "status": 404,
+    "owner": "chats"
+  },
+  "CHAT_RATE_LIMITED": {
+    "status": 429,
+    "owner": "chats"
+  },
+  "CHAT_READ_ONLY": {
+    "status": 409,
+    "owner": "chats"
+  },
+  "CHECK_OFF_NOT_OPEN": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "CHECK_OFF_WINDOW_CLOSED": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "CITY_INVALID": {
+    "status": 422,
+    "owner": "catalogs"
+  },
+  "CITY_NOT_FOUND": {
+    "status": 404,
+    "owner": "catalogs"
+  },
+  "CLIENT_INSTANCE_REQUIRED": {
+    "status": 400,
+    "owner": "auth"
+  },
+  "COMMERCIAL_SET_BY_MODERATOR": {
+    "status": 409,
+    "owner": "users"
+  },
+  "CONFIRMATION_WINDOW_CLOSED": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "CONFIRMATION_WINDOW_NOT_OPEN": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "CONSENT_REQUIRED": {
+    "status": 422,
+    "owner": "users"
+  },
+  "CONSENT_WITHDRAWAL_REQUIRES_DELETION": {
+    "status": 409,
+    "owner": "users"
+  },
+  "DATA_EXPORT_EXPIRED": {
+    "status": 410,
+    "owner": "users"
+  },
+  "DATA_EXPORT_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "DATA_EXPORT_NOT_READY": {
+    "status": 409,
+    "owner": "users"
+  },
+  "DELETION_ALREADY_REQUESTED": {
+    "status": 409,
+    "owner": "users"
+  },
+  "DEPENDENCY_UNAVAILABLE": {
+    "status": 503,
+    "owner": "common"
+  },
+  "DISPLAY_NAME_NOT_ALLOWED": {
+    "status": 422,
+    "owner": "users"
+  },
+  "DOCUMENT_VERSION_NOT_CURRENT": {
+    "status": 409,
+    "owner": "users"
+  },
+  "EVENT_ACTION_FORBIDDEN": {
+    "status": 403,
+    "owner": "events"
+  },
+  "EVENT_ALREADY_STARTED": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_CANCEL_REASON_REQUIRED": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_CAPACITY_BELOW_PARTICIPANTS": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_CATEGORY_INVALID": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_CITY_INVALID": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_CONTENT_PROHIBITED": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_COST_DETAILS_REQUIRED": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_DELETE_NOT_ALLOWED": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_END_BEFORE_START": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_FULL": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "EVENT_LOCATION_INVALID": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_NOT_CANCELLABLE": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_NOT_DELETABLE": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_NOT_EDITABLE": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_NOT_FOUND": {
+    "status": 404,
+    "owner": "events"
+  },
+  "EVENT_NOT_FULL": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "EVENT_NOT_INVITABLE": {
+    "status": 409,
+    "owner": "invitations"
+  },
+  "EVENT_NOT_JOINABLE": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "EVENT_NOT_PUBLISHABLE": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_PHOTO_ALT_TEXT_REQUIRED": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_PHOTO_INVALID": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_PLACE_NOT_FOUND": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_RESTRICTION_AFTER_JOIN": {
+    "status": 409,
+    "owner": "events"
+  },
+  "EVENT_RESTRICTION_INVALID": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_RESTRICTION_JUSTIFICATION_REQUIRED": {
+    "status": 422,
+    "owner": "events"
+  },
+  "EVENT_RESTRICTION_NOT_MET": {
+    "status": 403,
+    "owner": "participations"
+  },
+  "EVENT_START_IN_PAST": {
+    "status": 422,
+    "owner": "events"
+  },
+  "FORBIDDEN": {
+    "status": 403,
+    "owner": "common"
+  },
+  "GENDER_NOT_DECLARED": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "IDEMPOTENCY_KEY_IN_PROGRESS": {
+    "status": 409,
+    "owner": "common"
+  },
+  "IDEMPOTENCY_KEY_REUSED": {
+    "status": 409,
+    "owner": "common"
+  },
+  "INCIDENT_CLASSIFICATION_REQUIRED": {
+    "status": 422,
+    "owner": "incidents"
+  },
+  "INCIDENT_CLOSED": {
+    "status": 409,
+    "owner": "incidents"
+  },
+  "INCIDENT_DISCOVERED_IN_FUTURE": {
+    "status": 422,
+    "owner": "incidents"
+  },
+  "INCIDENT_NOTICE_TEXT_MISSING": {
+    "status": 422,
+    "owner": "incidents"
+  },
+  "INCIDENT_NOT_FOUND": {
+    "status": 404,
+    "owner": "incidents"
+  },
+  "INCIDENT_STEPS_INCOMPLETE": {
+    "status": 409,
+    "owner": "incidents"
+  },
+  "INCIDENT_STEP_ORDER_INVALID": {
+    "status": 409,
+    "owner": "incidents"
+  },
+  "INTERNAL_ERROR": {
+    "status": 500,
+    "owner": "common"
+  },
+  "INVALID_DISPLAY_NAME": {
+    "status": 422,
+    "owner": "users"
+  },
+  "INVALID_PHONE_NUMBER": {
+    "status": 422,
+    "owner": "auth"
+  },
+  "INVALID_SORT_KEY": {
+    "status": 422,
+    "owner": "common"
+  },
+  "INVALID_TOKEN": {
+    "status": 401,
+    "owner": "common"
+  },
+  "INVITATION_COOLDOWN_ACTIVE": {
+    "status": 403,
+    "owner": "invitations"
+  },
+  "INVITATION_DAILY_LIMIT_REACHED": {
+    "status": 429,
+    "owner": "invitations"
+  },
+  "INVITATION_NOT_ACTIVE": {
+    "status": 409,
+    "owner": "invitations"
+  },
+  "INVITATION_NOT_FOUND": {
+    "status": 404,
+    "owner": "invitations"
+  },
+  "JOIN_REQUEST_NOT_FOUND": {
+    "status": 404,
+    "owner": "participations"
+  },
+  "JOIN_REQUEST_NOT_PENDING": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "LEGAL_DOCUMENT_ALREADY_ANNOUNCED": {
+    "status": 409,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_NOTICE_TOO_SHORT": {
+    "status": 422,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_NOT_DRAFT": {
+    "status": 409,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_NOT_FIRST_VERSION": {
+    "status": 409,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_NOT_FOUND": {
+    "status": 404,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_TEXTS_MISSING": {
+    "status": 422,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_VERSION_EXISTS": {
+    "status": 409,
+    "owner": "legal_documents"
+  },
+  "LEGAL_DOCUMENT_VERSION_NOT_INCREASING": {
+    "status": 422,
+    "owner": "legal_documents"
+  },
+  "LINK_TOKEN_INVALID": {
+    "status": 410,
+    "owner": "auth"
+  },
+  "MAP_PROVIDER_UNAVAILABLE": {
+    "status": 503,
+    "owner": "geo"
+  },
+  "MEDIA_ALREADY_CLAIMED": {
+    "status": 409,
+    "owner": "media"
+  },
+  "MEDIA_IN_USE": {
+    "status": 409,
+    "owner": "media"
+  },
+  "MEDIA_NOT_FOUND": {
+    "status": 404,
+    "owner": "media"
+  },
+  "MEDIA_NOT_READY": {
+    "status": 409,
+    "owner": "media"
+  },
+  "MEDIA_PURPOSE_MISMATCH": {
+    "status": 422,
+    "owner": "media"
+  },
+  "MEDIA_PURPOSE_NOT_ALLOWED": {
+    "status": 403,
+    "owner": "media"
+  },
+  "MEDIA_TOO_LARGE": {
+    "status": 422,
+    "owner": "media"
+  },
+  "MEDIA_UNREADABLE": {
+    "status": 422,
+    "owner": "media"
+  },
+  "MEDIA_UNSUPPORTED_FORMAT": {
+    "status": 422,
+    "owner": "media"
+  },
+  "MEDIA_UPLOAD_MISSING": {
+    "status": 409,
+    "owner": "media"
+  },
+  "METHOD_NOT_ALLOWED": {
+    "status": 405,
+    "owner": "common"
+  },
+  "MFA_ALREADY_ENROLLED": {
+    "status": 409,
+    "owner": "auth"
+  },
+  "MFA_CODE_INVALID": {
+    "status": 400,
+    "owner": "auth"
+  },
+  "MFA_TOKEN_INVALID": {
+    "status": 401,
+    "owner": "auth"
+  },
+  "NOTIFICATION_NOT_FOUND": {
+    "status": 404,
+    "owner": "notifications"
+  },
+  "NOTIFICATION_TYPE_LOCKED": {
+    "status": 422,
+    "owner": "notifications"
+  },
+  "NOT_EVENT_ORGANIZER": {
+    "status": 403,
+    "owner": "participations"
+  },
+  "NOT_PARTICIPATING": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "NOT_WAITLISTED": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "ORGANIZER_ACKNOWLEDGMENT_REQUIRED": {
+    "status": 403,
+    "owner": "events"
+  },
+  "ORGANIZER_CANNOT_JOIN": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "ORGANIZER_CANNOT_SCAN": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "ORGANIZING_RESTRICTED": {
+    "status": 403,
+    "owner": "events"
+  },
+  "OTP_CODE_EXPIRED": {
+    "status": 410,
+    "owner": "auth"
+  },
+  "OTP_CODE_INVALID": {
+    "status": 400,
+    "owner": "auth"
+  },
+  "OTP_CODE_INVALIDATED": {
+    "status": 410,
+    "owner": "auth"
+  },
+  "OTP_DELIVERY_FAILED": {
+    "status": 503,
+    "owner": "auth"
+  },
+  "OTP_DEVICE_LIMIT_REACHED": {
+    "status": 429,
+    "owner": "auth"
+  },
+  "OTP_NUMBER_LIMIT_REACHED": {
+    "status": 429,
+    "owner": "auth"
+  },
+  "OTP_REQUEST_NOT_FOUND": {
+    "status": 404,
+    "owner": "auth"
+  },
+  "OTP_RESEND_TOO_EARLY": {
+    "status": 429,
+    "owner": "auth"
+  },
+  "PARTICIPANT_LIST_MEMBERS_ONLY": {
+    "status": 403,
+    "owner": "participations"
+  },
+  "PASSWORD_TOO_WEAK": {
+    "status": 422,
+    "owner": "auth"
+  },
+  "PAYLOAD_TOO_LARGE": {
+    "status": 413,
+    "owner": "common"
+  },
+  "PHONE_ALREADY_VERIFIED": {
+    "status": 409,
+    "owner": "auth"
+  },
+  "PHONE_VERIFICATION_REQUIRED": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "PLACE_ARCHIVED": {
+    "status": 409,
+    "owner": "places"
+  },
+  "PLACE_HOURS_INVALID": {
+    "status": 422,
+    "owner": "places"
+  },
+  "PLACE_KIND_FIELDS_INVALID": {
+    "status": 422,
+    "owner": "places"
+  },
+  "PLACE_NOT_ARCHIVED": {
+    "status": 409,
+    "owner": "places"
+  },
+  "PLACE_NOT_FOUND": {
+    "status": 404,
+    "owner": "places"
+  },
+  "PLACE_PHOTO_ALT_TEXT_REQUIRED": {
+    "status": 422,
+    "owner": "places"
+  },
+  "PLACE_PHOTO_INVALID": {
+    "status": 422,
+    "owner": "places"
+  },
+  "PRIVATE_EVENT_JOIN_RIGHT_REQUIRED": {
+    "status": 403,
+    "owner": "participations"
+  },
+  "PRIVATE_LINK_ALREADY_ACTIVE": {
+    "status": 409,
+    "owner": "invitations"
+  },
+  "PRIVATE_LINK_EXPIRY_INVALID": {
+    "status": 422,
+    "owner": "invitations"
+  },
+  "PRIVATE_LINK_INVALID": {
+    "status": 410,
+    "owner": "invitations"
+  },
+  "PRIVATE_LINK_MAX_USES_BELOW_USES": {
+    "status": 422,
+    "owner": "invitations"
+  },
+  "PRIVATE_LINK_NOT_FOUND": {
+    "status": 404,
+    "owner": "invitations"
+  },
+  "PRIVATE_LINK_PUBLIC_EVENT": {
+    "status": 409,
+    "owner": "invitations"
+  },
+  "PROFILE_NOT_AVAILABLE": {
+    "status": 404,
+    "owner": "users"
+  },
+  "PROVIDER_NOT_AVAILABLE_ON_PLATFORM": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "PROVIDER_TOKEN_INVALID": {
+    "status": 400,
+    "owner": "auth"
+  },
+  "PROVIDER_UNAVAILABLE": {
+    "status": 503,
+    "owner": "auth"
+  },
+  "PUSH_TOKEN_INVALID": {
+    "status": 422,
+    "owner": "notifications"
+  },
+  "QR_CODE_EXPIRED": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "QR_CODE_INVALID": {
+    "status": 422,
+    "owner": "attendances"
+  },
+  "QR_CODE_NOT_YET_VALID": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "QR_CODE_OTHER_EVENT": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "RATE_LIMITED": {
+    "status": 429,
+    "owner": "common"
+  },
+  "REFRESH_TOKEN_INVALID": {
+    "status": 401,
+    "owner": "auth"
+  },
+  "REGISTRATION_BLOCKED": {
+    "status": 403,
+    "owner": "users"
+  },
+  "REGISTRATION_TOKEN_INVALID": {
+    "status": 410,
+    "owner": "users"
+  },
+  "RELEASE_NOT_YET_ALLOWED": {
+    "status": 409,
+    "owner": "participations"
+  },
+  "REPORT_APPEAL_ALREADY_FILED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "REPORT_APPEAL_NOT_ALLOWED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "REPORT_APPEAL_SUBJECT_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "REPORT_APPEAL_WINDOW_CLOSED": {
+    "status": 409,
+    "owner": "reports"
+  },
+  "REPORT_AUTOMATED_DECISION_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "REPORT_CASE_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "REPORT_CATEGORY_NOT_ALLOWED": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "REPORT_DECISION_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "REPORT_EVIDENCE_INVALID": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "REPORT_IMAGE_RIGHTS_TARGET_INVALID": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "REPORT_OFFLINE_DATE_REQUIRED": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "REPORT_TARGET_ID_REQUIRED": {
+    "status": 422,
+    "owner": "reports"
+  },
+  "REPORT_TARGET_NOT_FOUND": {
+    "status": 404,
+    "owner": "reports"
+  },
+  "REQUEST_NOT_FOUND": {
+    "status": 404,
+    "owner": "requests"
+  },
+  "RISK_ACKNOWLEDGMENT_REQUIRED": {
+    "status": 403,
+    "owner": "users"
+  },
+  "ROUTE_NOT_FOUND": {
+    "status": 404,
+    "owner": "common"
+  },
+  "SCAN_JOIN_APPROVAL_ONLY": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "SCAN_JOIN_EVENT_STARTED": {
+    "status": 409,
+    "owner": "attendances"
+  },
+  "SEARCH_QUERY_INVALID": {
+    "status": 422,
+    "owner": "users"
+  },
+  "SEARCH_QUERY_TOO_SHORT": {
+    "status": 422,
+    "owner": "events"
+  },
+  "SESSION_EXPIRED": {
+    "status": 401,
+    "owner": "auth"
+  },
+  "SESSION_IDLE_EXPIRED": {
+    "status": 401,
+    "owner": "auth"
+  },
+  "SESSION_NOT_FOUND": {
+    "status": 404,
+    "owner": "auth"
+  },
+  "SESSION_REVOKED": {
+    "status": 401,
+    "owner": "common"
+  },
+  "SETUP_TOKEN_INVALID": {
+    "status": 410,
+    "owner": "auth"
+  },
+  "STAFF_ACCOUNT_DISABLED": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "STAFF_ACCOUNT_LOCKED": {
+    "status": 403,
+    "owner": "auth"
+  },
+  "STAFF_CREDENTIALS_INVALID": {
+    "status": 401,
+    "owner": "auth"
+  },
+  "TOKEN_EXPIRED": {
+    "status": 401,
+    "owner": "common"
+  },
+  "UNDER_MINIMUM_AGE": {
+    "status": 403,
+    "owner": "users"
+  },
+  "USER_DELETED": {
+    "status": 410,
+    "owner": "users"
+  },
+  "USER_NOT_FOUND": {
+    "status": 404,
+    "owner": "users"
+  },
+  "VALIDATION_FAILED": {
+    "status": 422,
+    "owner": "common"
+  },
+  "WAITLIST_ENTRY_NOT_FOUND": {
+    "status": 404,
+    "owner": "participations"
+  },
+  "WAITLIST_REQUIRES_REQUEST": {
+    "status": 409,
+    "owner": "participations"
+  }
+}

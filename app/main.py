@@ -1,19 +1,22 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
 from app.common.exceptions.handlers import register_exception_handlers
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_maker
+from app.core.error_registry import build_error_registry
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.modules.auth.api.router import router as auth_router
 from app.modules.users.api.router import router as users_router
+
+API_PREFIX = "/v1"
 
 
 @asynccontextmanager
@@ -41,18 +44,22 @@ def create_app() -> FastAPI:
     )
     application.state.limiter = limiter
 
-    application.include_router(health_router)
+    error_boundary = register_exception_handlers(application, build_error_registry())
     register_middlewares(
         application,
         cors_allowed_origins=settings.cors_origins,
         cors_allow_credentials=settings.cors_allow_credentials,
+        max_request_body_bytes=settings.max_request_body_bytes,
+        error_boundary=error_boundary,
     )
-    register_exception_handlers(application)
+    application.include_router(health_router)
     uploads_dir = Path("uploads")
     uploads_dir.mkdir(parents=True, exist_ok=True)
     application.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
-    application.include_router(auth_router)
-    application.include_router(users_router)
+    api_router = APIRouter(prefix=API_PREFIX)
+    api_router.include_router(auth_router)
+    api_router.include_router(users_router)
+    application.include_router(api_router)
     configure_openapi(application)
     return application
 

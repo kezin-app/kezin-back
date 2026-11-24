@@ -158,7 +158,10 @@ def test_readiness_fails_closed_when_a_dependency_is_unreachable(
     assert len(readiness_warnings) == 1
     assert f"dependency={failed_dependency} cause={cause}" in readiness_warnings[0]
     assert any("code=DEPENDENCY_UNAVAILABLE status_code=503" in log for log in boundary_logs)
-    assert all(record.levelno == logging.WARNING for record in application_logs.records)
+    assert all(
+        record.levelno == (logging.WARNING if record.name == "app.core.health" else logging.ERROR)
+        for record in application_logs.records
+    )
     assert SENSITIVE_CONNECTION_TEXT not in response.text
     for record in application_logs.records:
         assert SENSITIVE_CONNECTION_TEXT not in logging.Formatter().format(record)

@@ -1,14 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.authorization.enums import UserRole
 from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
-from app.common.exceptions.base import ForbiddenError
-from app.common.responses.error_response import api_http_exception
+from app.common.exceptions.base import ForbiddenError, UnauthorizedError
 from app.core.config import get_settings
 from app.core.dependencies import (
     get_access_state_store,
@@ -52,7 +51,7 @@ async def get_current_principal(
     use_case: Annotated[ValidateAccessTokenUseCase, Depends(validate_access_token_use_case)],
 ) -> CurrentPrincipal:
     if credentials is None or not credentials.credentials:
-        raise api_http_exception(status.HTTP_401_UNAUTHORIZED, "missing_authorization")
+        raise UnauthorizedError()
     return await use_case.execute(credentials.credentials)
 
 

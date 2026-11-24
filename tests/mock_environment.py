@@ -17,6 +17,7 @@ MOCK_ENVIRONMENT = {
     "REDIS_PORT": os.environ.get("TEST_REDIS_PORT") or "6379",
     "REDIS_DB": os.environ.get("TEST_REDIS_DB") or "1",
     "DATABASE_CONNECT_TIMEOUT": "5",
+    "MAX_REQUEST_BODY_BYTES": "6291456",
     "JWT_SECRET_KEY": "synthetic-mock-jwt-secret-key-32-bytes",
     "JWT_ALGORITHM": "HS256",
     "ACCESS_TOKEN_EXPIRE_MINUTES": "1",

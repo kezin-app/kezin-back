@@ -69,7 +69,7 @@ def create_authenticated_user(
 
     resolved_email = email or f"integration-{uuid4().hex}@example.com"
     login_response = client.post(
-        "/auth/login",
+        "/v1/auth/login",
         json={"email": resolved_email, "device": device_payload()},
     )
     assert login_response.status_code == 202
@@ -78,7 +78,7 @@ def create_authenticated_user(
     user_id = get_user_id_by_email(client, resolved_email)
     set_user_role_and_status(client, resolved_email, role=role, status=status)
     verify_response = client.post(
-        "/auth/verify-email",
+        "/v1/auth/verify-email",
         json={
             "email": resolved_email,
             "code": integration_settings.dev_otp_code,

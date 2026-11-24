@@ -12,6 +12,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
 COPY main.py alembic.ini ./
 COPY app ./app
 COPY config ./config
+COPY docs/api ./docs/api
 COPY migrations ./migrations
 
 EXPOSE 8000

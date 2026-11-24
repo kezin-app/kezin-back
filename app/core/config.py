@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     redis_url_value: str | None = Field(default=None, validation_alias="REDIS_URL")
 
     database_connect_timeout: float
+    max_request_body_bytes: int = Field(default=6 * 1024 * 1024, gt=0)
 
     jwt_secret_key: str
     jwt_algorithm: str

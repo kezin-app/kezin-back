@@ -5,6 +5,7 @@ globs: app/modules/*/api/router.py,app/modules/*/api/schemas.py,app/modules/*/ap
 
 # FastAPI Routes
 
+- Every module router is served under the `/v1` prefix: `app/main.py` includes module routers into one `APIRouter(prefix="/v1")`. Module routers keep their own prefix (`/auth`, `/users`) and never repeat `/v1`. Only `/health`, `/health/ready`, `/uploads`, `/docs`, `/docs/oauth2-redirect`, `/redoc` and `/openapi.json` stay at the root.
 - Route handlers should be thin. They should parse request data, receive dependencies, call the appropriate use case or application service, and return a declared response model.
 - Use Pydantic models for request bodies and response schemas. Avoid raw dict payloads for public API input and output.
 - Use shared list-query contracts from `app/common/pagination` for GET collection endpoints. Start from `BaseListRequest`/`BaseListDep` so `limit`, `page_number`, `sorting_method`, and `sort_key` stay consistent everywhere.
