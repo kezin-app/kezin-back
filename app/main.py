@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
 from app.common.exceptions.handlers import register_exception_handlers
+from app.common.idempotency.dependency import validate_idempotency_scopes
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_maker
 from app.core.error_registry import build_error_registry
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     api_router.include_router(auth_router)
     api_router.include_router(users_router)
     application.include_router(api_router)
+    validate_idempotency_scopes(application.routes)
     configure_openapi(application)
     return application
 

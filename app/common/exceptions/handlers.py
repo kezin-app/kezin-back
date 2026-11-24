@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -14,6 +14,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.common.exceptions.base import ApplicationError
 from app.common.exceptions.registry import FRAMEWORK_HTTP_STATUS_CODES, ErrorRegistry
+from app.common.idempotency.exceptions import IdempotentReplay
+from app.common.idempotency.responses import stored_http_response
 from app.common.localization.locale_resolver import locale_from_request
 from app.common.localization.service import reset_locale, set_locale, translate
 from app.common.responses.error_response import (
@@ -274,6 +276,18 @@ class ErrorBoundary:
             context={"retry_at": _rate_limit_retry_at(request, exc)},
         )
 
+    async def idempotent_replay(self, request: Request, exc: Exception) -> Response:
+        assert isinstance(exc, IdempotentReplay)
+        logger.info(
+            "idempotent_replay scope=%s status_code=%s method=%s path=%s request_id=%s",
+            exc.scope,
+            exc.response.status_code,
+            request.method,
+            request.url.path,
+            get_request_id(),
+        )
+        return stored_http_response(exc.response)
+
     async def dependency_error(self, request: Request, exc: Exception) -> JSONResponse:
         dependency = "redis" if isinstance(exc, RedisError) else "postgresql"
         logger.error(
@@ -307,6 +321,7 @@ def register_exception_handlers(app: FastAPI, registry: ErrorRegistry) -> ErrorB
     boundary = ErrorBoundary(registry)
     app.add_exception_handler(ApplicationError, boundary.application_error)
     app.add_exception_handler(RateLimitExceeded, boundary.rate_limit_error)
+    app.add_exception_handler(IdempotentReplay, boundary.idempotent_replay)
     app.add_exception_handler(StarletteHTTPException, boundary.http_error)
     app.add_exception_handler(RequestValidationError, boundary.validation_error)
     app.add_exception_handler(RedisError, boundary.dependency_error)

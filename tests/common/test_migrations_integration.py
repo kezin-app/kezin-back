@@ -22,6 +22,9 @@ TEMPLATE_TABLES = {
     "user_sessions",
 }
 
+PLATFORM_TABLES = {"idempotency_keys"}
+MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES
+
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
 _APPLIED_REVISIONS = "SELECT version_num FROM alembic_version"
 _KEY_CONSTRAINT_NAMES = """
@@ -32,7 +35,8 @@ _KEY_CONSTRAINT_NAMES = """
     WHERE namespace.nspname = 'public'
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
-          'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions'
+          'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions',
+          'idempotency_keys'
       )
 """
 _POSTGIS_EXTENSION = "SELECT extname FROM pg_extension WHERE extname = 'postgis'"
@@ -86,7 +90,7 @@ def test_upgrade_creates_postgis_and_the_template_tables_on_an_empty_database(
 
     assert _query(empty_database_url, _POSTGIS_EXTENSION) == ["postgis"]
     assert _query(empty_database_url, "SELECT postgis_version()")
-    assert TEMPLATE_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MODEL_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, _APPLIED_REVISIONS) == [_head_revision()]
 
 
@@ -104,7 +108,7 @@ def test_migrated_keys_follow_the_naming_convention(empty_database_url: str) -> 
 
     command.upgrade(alembic_config(empty_database_url), "head")
 
-    assert set(Base.metadata.tables) == TEMPLATE_TABLES
+    assert set(Base.metadata.tables) == MODEL_TABLES
     assert set(_query(empty_database_url, _KEY_CONSTRAINT_NAMES)) == expected_names
 
 
@@ -124,12 +128,12 @@ def test_downgrade_to_base_removes_the_template_tables_and_allows_a_new_upgrade(
 
     command.downgrade(config, "base")
 
-    assert TEMPLATE_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MODEL_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, _APPLIED_REVISIONS) == []
 
     command.upgrade(config, "head")
 
-    assert TEMPLATE_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MODEL_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(
