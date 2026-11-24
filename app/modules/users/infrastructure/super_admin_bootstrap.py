@@ -5,12 +5,7 @@ from redis.asyncio import Redis
 
 from app.common.authorization.redis_store import RedisAccessStateStore
 from app.core.config import get_settings
-from app.core.database import (
-    SqlAlchemyUnitOfWork,
-    create_engine,
-    create_session_maker,
-    create_tables,
-)
+from app.core.database import SqlAlchemyUnitOfWork, create_engine, create_session_maker
 from app.modules.users.application.use_cases.bootstrap_super_admin import (
     BootstrapSuperAdminUseCase,
 )
@@ -31,7 +26,6 @@ async def bootstrap_super_admin() -> None:
     )
     redis = Redis.from_url(settings.redis_url, decode_responses=False)
     try:
-        await create_tables(engine)
         session_maker = create_session_maker(engine)
         async with session_maker() as session:
             use_case = BootstrapSuperAdminUseCase(

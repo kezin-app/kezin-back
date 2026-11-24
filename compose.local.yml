@@ -1,0 +1,129 @@
+name: kezin-back
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  image: ${LOCAL_IMAGE:-kezin-back:local}
+  pull_policy: never
+  env_file:
+    - config/run/config.development.env
+  logging: *logging
+
+x-app-environment: &app-environment
+  DATABASE_URL: ${POSTGRES_SCHEME:?}://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_DOCKER_HOST:?}:${POSTGRES_PORT:?}/${POSTGRES_DB:?}
+  REDIS_URL: ${REDIS_SCHEME:?}://${REDIS_DOCKER_HOST:?}:${REDIS_PORT:?}/${REDIS_DB:?}
+
+services:
+  postgres:
+    image: postgis/postgis:19-3.7
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - postgres19_data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    logging: *logging
+
+  redis:
+    image: redis:8.12.0-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  s3:
+    image: chrislusf/seaweedfs:4.55
+    command:
+      - server
+      - -s3
+      - -ip=s3
+      - -ip.bind=0.0.0.0
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?}
+    volumes:
+      - s3_data:/data
+    ports:
+      - "127.0.0.1:${S3_HOST_PORT:-18333}:8333"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *logging
+
+  s3-init:
+    <<: *app
+    command: ["python", "tool/local/s3_init.py"]
+    environment:
+      S3_ENDPOINT_URL: http://s3:8333
+    volumes:
+      - ./tool/local/s3_init.py:/app/tool/local/s3_init.py:ro
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  migrate:
+    <<: *app
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-18000}:8000"
+    volumes:
+      - uploads_data:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=4)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  postgres19_data:
+  redis_data:
+  s3_data:
+  uploads_data:

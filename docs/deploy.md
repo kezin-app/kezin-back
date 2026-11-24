@@ -209,9 +209,68 @@ snapshots and database backups before relying on this layout for production data
 
 ## Local development and validation
 
+Prerequisites: Docker and Python 3.15. The exact version is in `.python-version`; `make install`
+takes `python3.15` from `PATH` or from `uv` (`uv python install 3.15.2`).
+
 ```bash
-make install
-make dev
-make validate
-make test-all
+make install   # virtual environment with the pinned dependencies
+make up        # build the image and start the local stack
+make validate  # format check, ruff, mypy, unit tests
+make test-all  # unit and integration tests
 ```
+
+### Local stack
+
+`make up` runs `compose.local.yml` under the Compose project `kezin-back`. On the first run it
+copies `config/run/config.example.env` to the git-ignored `config/run/config.development.env`.
+Every run builds the image `kezin-back:local`, applies the Alembic migrations (`migrate`), creates
+the `kezin-media` bucket with its CORS rule (`s3-init`) and waits until every service is healthy.
+The API starts only after `migrate` and `s3-init` succeed; a failed migration fails `make up`.
+
+| Service | Image | Host address | Port key |
+| --- | --- | --- | --- |
+| `api` | `kezin-back:local` | `http://127.0.0.1:18000` | `API_HOST_PORT` |
+| `postgres` | `postgis/postgis:19-3.7` | `127.0.0.1:15432`, database `kezin` | `POSTGRES_HOST_PORT` |
+| `redis` | `redis:8.12.0-alpine` | `127.0.0.1:16379` | `REDIS_HOST_PORT` |
+| `s3` | `chrislusf/seaweedfs:4.55` | `http://127.0.0.1:18333`, bucket `kezin-media` | `S3_HOST_PORT` |
+
+Host ports are bound to `127.0.0.1`. Change one by editing its key in
+`config/run/config.development.env` and running `make up` again. Containers reach each other by
+service name on the standard ports, so `POSTGRES_PORT` and `REDIS_PORT` in the env file stay
+`5432` and `6379`; the Makefile passes the host ports to commands that run on the host.
+
+The PostGIS image is published for `linux/amd64` only and runs under emulation on Apple Silicon.
+
+| Command | Does |
+| --- | --- |
+| `make up` (alias `make dev`) | Build the image, start the stack, wait until it is healthy |
+| `make down` (alias `make stop`) | Stop the stack and keep its volumes |
+| `make reset` | Stop the stack and delete its volumes; the next `make up` starts from empty stores |
+| `make logs` | Follow the logs of every service; `SERVICE=api` follows one |
+| `make migrate` | Rebuild the image and run `alembic upgrade head` in the stack |
+| `make migration NAME=add_table` | Autogenerate the next revision against the stack database |
+| `make run` | Run Uvicorn on the host with reload against the stack's PostgreSQL and Redis (`RUN_HOST` and `RUN_PORT`, default `127.0.0.1:18001`) |
+
+Health endpoints:
+
+```bash
+curl http://127.0.0.1:18000/health        # liveness, no dependency access
+curl http://127.0.0.1:18000/health/ready  # PostgreSQL and Redis; 503 when one is unavailable
+```
+
+### Schema migrations
+
+Alembic owns the schema; the application never creates or alters tables. Revisions live in
+`migrations/versions` as one linear history with ordered ids (`0001_baseline`, `0002_...`).
+
+To change the schema, edit the SQLAlchemy models, start and migrate the stack (`make up`), run
+`make migration NAME=short_name`, review the generated file and apply it with `make up` or
+`make migrate`. The revision id is assigned automatically and is limited to 32 characters.
+
+### Tests
+
+`make test-all` starts the stack's PostgreSQL and Redis when they are not running, creates the
+database `kezin_test` and runs every test. Integration tests migrate `kezin_test` with
+`alembic upgrade head`, truncate its tables between tests and use Redis database `1`; the
+development data in `kezin` and Redis database `0` is not touched. `make test-up` prepares the
+same stores without running tests, for `make test-integration` and `make runtime-check`.

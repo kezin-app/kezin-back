@@ -2,40 +2,62 @@ PYTHON ?= ./.venv/bin/python
 PYTHON_BOOTSTRAP ?=
 LOCAL_IMAGE ?= kezin-back:local
 
+EXAMPLE_ENV_FILE = config/run/config.example.env
 DEV_ENV_FILE = config/run/config.development.env
 PROD_ENV_FILE = config/run/config.production.env
-TEST_COMPOSE_ENV = ENVIRONMENT=test APP_ENV_FILE=/dev/null POSTGRES_SCHEME=postgresql POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres POSTGRES_DB=mobile_app_test POSTGRES_DOCKER_HOST=postgres POSTGRES_PORT=5432 REDIS_SCHEME=redis REDIS_DOCKER_HOST=redis REDIS_PORT=6379 REDIS_DB=0
-TEST_COMPOSE_PROJECT ?= kezin-back-test
+POLICY_COMPOSE_ENV = ENVIRONMENT=test APP_ENV_FILE=/dev/null POSTGRES_SCHEME=postgresql POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres POSTGRES_DB=mobile_app_test POSTGRES_DOCKER_HOST=postgres POSTGRES_PORT=5432 REDIS_SCHEME=redis REDIS_DOCKER_HOST=redis REDIS_PORT=6379 REDIS_DB=0
+
+STACK_PROJECT = kezin-back
+STACK_COMPOSE_FILE = compose.local.yml
+stack_setting = $(or $(shell sed -n 's/^$(1)=//p' $(DEV_ENV_FILE) 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*\#.*$$//' -e 's/[[:space:]]*$$//'),$(2))
+API_HOST_PORT ?= $(call stack_setting,API_HOST_PORT,18000)
+POSTGRES_HOST_PORT ?= $(call stack_setting,POSTGRES_HOST_PORT,15432)
+REDIS_HOST_PORT ?= $(call stack_setting,REDIS_HOST_PORT,16379)
+S3_HOST_PORT ?= $(call stack_setting,S3_HOST_PORT,18333)
+STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
+STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
+STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT)
+RUN_HOST ?= 127.0.0.1
+RUN_PORT ?= 18001
+SERVICE ?=
+
 ifdef CI
 TEST_POSTGRES_PORT ?= 5432
 TEST_REDIS_PORT ?= 6379
+TEST_POSTGRES_DB ?= mobile_app_test
 UVICORN_SMOKE_PORT ?= 8000
 else
-TEST_POSTGRES_PORT ?= 55433
-TEST_REDIS_PORT ?= 56380
+TEST_POSTGRES_PORT ?= $(POSTGRES_HOST_PORT)
+TEST_REDIS_PORT ?= $(REDIS_HOST_PORT)
+TEST_POSTGRES_DB ?= kezin_test
 UVICORN_SMOKE_PORT ?= 58010
 endif
-TEST_PORTS_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT)
-TEST_COMPOSE = $(TEST_COMPOSE_ENV) POSTGRES_HOST_PORT=127.0.0.1:$(TEST_POSTGRES_PORT) REDIS_HOST_PORT=$(TEST_REDIS_PORT) docker compose --project-name $(TEST_COMPOSE_PROJECT)
+TEST_REDIS_DB ?= 1
+TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-down test-all validate
+.PHONY: help install check-docker check-env up down reset logs migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate
 
 help:
 	@echo "Available commands:"
 	@echo "  make install # create venv and install dependencies"
-	@echo "  make dev    # run development stack"
+	@echo "  make up     # build the image and start the local stack (API, PostgreSQL, Redis, S3)"
+	@echo "  make down   # stop the local stack, keep its data"
+	@echo "  make reset  # stop the local stack and delete its volumes"
+	@echo "  make logs   # follow the logs of every service (SERVICE=api for one)"
+	@echo "  make migrate # apply Alembic migrations in the local stack"
+	@echo "  make migration NAME=add_table # autogenerate the next revision against the local stack"
+	@echo "  make dev    # alias of make up"
+	@echo "  make stop   # alias of make down"
 	@echo "  make prod   # run production stack"
-	@echo "  make run    # run Uvicorn locally with reload"
-	@echo "  make stop   # stop local stack"
+	@echo "  make run    # run Uvicorn on 127.0.0.1:18001 with reload against the local stack"
 	@echo "  make format # format Python sources"
 	@echo "  make validate # run format, lint, mypy, and unit-test checks"
 	@echo "  make runtime-check # run integration tests and Uvicorn smoke (locally after make test-up)"
-	@echo "  make container-smoke # run the locally built image and check /health"
+	@echo "  make container-smoke # run the locally built image, check /health/ready and the shipped migrations"
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
-	@echo "  make test-up # start the test PostgreSQL and Redis"
-	@echo "  make test-down # remove the test PostgreSQL and Redis with their volumes"
-	@echo "  make test-all # run all tests with PostgreSQL and Redis"
+	@echo "  make test-up # start the stack's PostgreSQL and Redis and create the test database"
+	@echo "  make test-all # run all tests against the stack's PostgreSQL and Redis"
 
 install:
 	@set -eu; \
@@ -70,19 +92,48 @@ install:
 check-docker:
 	@docker info >/dev/null 2>&1 || { echo "Docker daemon is not running. Start Docker Desktop, then run the command again."; exit 1; }
 
-dev: check-docker
-	docker build -t $(LOCAL_IMAGE) .
-	set -a; . $(DEV_ENV_FILE); set +a; APP_ENV_FILE=$(DEV_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) NGINX_HTTP_PORT=8080 NGINX_HTTPS_PORT=8443 docker compose up -d
+$(DEV_ENV_FILE):
+	cp $(EXAMPLE_ENV_FILE) $@
+
+check-env: $(DEV_ENV_FILE)
+	@missing="$$(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(EXAMPLE_ENV_FILE) | while read -r key; do grep -q "^$$key=" $(DEV_ENV_FILE) || printf '%s ' "$$key"; done)"; \
+	if [ -n "$$missing" ]; then \
+		echo "$(DEV_ENV_FILE) lacks keys of $(EXAMPLE_ENV_FILE): $$missing"; \
+		exit 1; \
+	fi
+
+up: check-docker check-env
+	$(STACK_BUILD)
+	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 --remove-orphans
+	@echo "Local stack is ready: http://127.0.0.1:$(API_HOST_PORT)/health/ready"
+
+down: check-docker check-env
+	$(STACK_COMPOSE) down --remove-orphans
+
+reset: check-docker check-env
+	$(STACK_COMPOSE) down --volumes --remove-orphans
+
+logs: check-docker check-env
+	$(STACK_COMPOSE) logs --follow $(SERVICE)
+
+migrate: check-docker check-env
+	$(STACK_BUILD)
+	$(STACK_COMPOSE) run --rm migrate
+
+migration: check-env
+	@test -n "$(NAME)" || { echo "Usage: make migration NAME=add_table"; exit 1; }
+	$(STACK_HOST_ENV) $(PYTHON) -m alembic revision --autogenerate -m "$(NAME)"
+
+dev: up
 
 prod: check-docker
 	docker build -t $(LOCAL_IMAGE) .
 	set -a; . $(PROD_ENV_FILE); set +a; APP_ENV_FILE=$(PROD_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) docker compose up -d
 
-run:
-	set -a; . $(DEV_ENV_FILE); set +a; $(PYTHON) -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+run: check-env
+	$(STACK_HOST_ENV) $(PYTHON) -m uvicorn main:app --host $(RUN_HOST) --port $(RUN_PORT) --reload
 
-stop: check-docker
-	set -a; . $(DEV_ENV_FILE); set +a; APP_ENV_FILE=$(DEV_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) NGINX_HTTP_PORT=8080 NGINX_HTTPS_PORT=8443 docker compose down --remove-orphans
+stop: down
 
 format:
 	$(PYTHON) -m ruff check --fix .
@@ -101,7 +152,7 @@ test-unit:
 	ENVIRONMENT=test $(PYTHON) -m pytest -m "not integration"
 
 test-integration:
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_PORTS_ENV) $(PYTHON) -m pytest -m integration
+	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration
 
 smoke-uvicorn:
 	@set -eu; \
@@ -110,7 +161,7 @@ smoke-uvicorn:
 			echo "Port $$smoke_port is already in use. Set UVICORN_SMOKE_PORT to a free port."; \
 			exit 1; \
 		fi; \
-		$(TEST_PORTS_ENV) UVICORN_SMOKE_PORT="$$smoke_port" $(PYTHON) -m tests.mock_environment & \
+		$(TEST_ENV) UVICORN_SMOKE_PORT="$$smoke_port" $(PYTHON) -m tests.mock_environment & \
 		uvicorn_pid=$$!; \
 		trap 'kill "$$uvicorn_pid" 2>/dev/null || true' EXIT; \
 		for attempt in $$(seq 1 30); do \
@@ -118,7 +169,7 @@ smoke-uvicorn:
 				echo "Uvicorn exited before answering on port $$smoke_port."; \
 				exit 1; \
 			fi; \
-			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}/health"; then \
+			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}/health/ready"; then \
 				exit 0; \
 			fi; \
 			sleep 1; \
@@ -131,25 +182,15 @@ container-smoke: check-docker
 	bash tool/ci/container_smoke.sh "$(LOCAL_IMAGE)"
 
 compose-check:
-	$(TEST_COMPOSE_ENV) APP_ENV_FILE=config/run/config.example.env CONTAINER_IMAGE=template-backend:policy docker compose --profile '*' config --format json | $(PYTHON) tool/ci/compose_policy.py
+	$(POLICY_COMPOSE_ENV) APP_ENV_FILE=$(EXAMPLE_ENV_FILE) CONTAINER_IMAGE=template-backend:policy docker compose --profile '*' config --format json | $(PYTHON) tool/ci/compose_policy.py
 
 test: test-unit
 
-test-up: check-docker
-	$(TEST_COMPOSE) up -d --wait postgres redis
-	$(TEST_COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$POSTGRES_DB"'
+test-up: check-docker check-env
+	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis
+	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
 
-test-down: check-docker
-	$(TEST_COMPOSE) down --volumes --remove-orphans
-
-test-all: check-docker
-	@status=0; \
-	if $(MAKE) --no-print-directory test-up; then \
-		RUN_INTEGRATION_TESTS=1 $(TEST_PORTS_ENV) $(PYTHON) -m pytest || status=$$?; \
-	else \
-		status=$$?; \
-	fi; \
-	$(MAKE) --no-print-directory test-down || [ "$$status" -ne 0 ] || status=1; \
-	exit $$status
+test-all: test-up
+	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
 validate: format-check lint type-check test-unit

@@ -9,6 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.mock_environment import apply_mock_environment
+from tests.reset_guards import (
+    development_redis_database,
+    redis_database_index,
+    redis_reset_refusal,
+)
 
 apply_mock_environment()
 
@@ -58,19 +63,35 @@ async def _reset_redis(redis_url: str) -> None:
         await redis.aclose()
 
 
-async def _reset_database(database_url_async: str, connect_timeout: float) -> None:
-    from app.core.database import (
-        Base,
-        create_engine,
-        load_model_metadata,
-    )
+async def _drop_schema(database_url_async: str, connect_timeout: float) -> None:
+    from app.core.database import create_engine
 
     engine = create_engine(database_url_async, connect_timeout=connect_timeout)
     try:
-        load_model_metadata()
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
-            await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+    finally:
+        await engine.dispose()
+
+
+def _migrate_database_to_head() -> None:
+    from alembic import command
+
+    from tests.migration_helpers import alembic_config
+
+    command.upgrade(alembic_config(), "head")
+
+
+async def _truncate_tables(database_url_async: str, connect_timeout: float) -> None:
+    from app.core.database import Base, create_engine, load_model_metadata
+
+    load_model_metadata()
+    table_names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    engine = create_engine(database_url_async, connect_timeout=connect_timeout)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE"))
     finally:
         await engine.dispose()
 
@@ -85,7 +106,7 @@ def integration_settings() -> Any:
     settings = get_settings()
     if not _database_reset_allowed(settings.database_name):
         pytest.skip(
-            "Integration tests reset database tables. Use a test database name "
+            "Integration tests migrate and truncate database tables. Use a test database name "
             "or set ALLOW_INTEGRATION_DB_RESET=1 explicitly."
         )
 
@@ -104,6 +125,19 @@ def integration_settings() -> Any:
     except Exception as exc:
         pytest.fail(f"Redis integration store is not reachable: {exc}")
 
+    redis_refusal = redis_reset_refusal(
+        redis_database_index(settings.redis_url),
+        development_redis_database(),
+    )
+    if redis_refusal is not None:
+        pytest.fail(redis_refusal)
+
+    try:
+        asyncio.run(_drop_schema(settings.database_url_async, settings.database_connect_timeout))
+        _migrate_database_to_head()
+    except Exception as exc:
+        pytest.fail(f"Alembic could not build the integration schema from empty: {exc}")
+
     return settings
 
 
@@ -114,7 +148,7 @@ def integration_session_maker(
     from app.core.database import create_engine, create_session_maker
 
     asyncio.run(
-        _reset_database(
+        _truncate_tables(
             integration_settings.database_url_async,
             integration_settings.database_connect_timeout,
         ),
@@ -136,7 +170,7 @@ def integration_client(integration_settings: Any) -> Generator[TestClient]:
     from app.main import create_app
 
     asyncio.run(
-        _reset_database(
+        _truncate_tables(
             integration_settings.database_url_async,
             integration_settings.database_connect_timeout,
         ),

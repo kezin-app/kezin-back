@@ -311,8 +311,8 @@ make PYTHON=python test-unit
 Поднимает service containers:
 
 ```text
-PostgreSQL 16
-Redis 7
+PostgreSQL 19 + PostGIS 3.7
+Redis 8
 ```
 
 Ответственность:

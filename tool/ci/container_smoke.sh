@@ -47,8 +47,13 @@ for _ in $(seq 1 60); do
     --fail \
     --silent \
     --show-error \
-    "http://127.0.0.1:${app_port}/health"; then
-    exit 0
+    "http://127.0.0.1:${app_port}/health/ready"; then
+    heads="$(docker compose --project-name "${project_name}" exec -T app python -m alembic heads)"
+    if [[ "$(grep -c '(head)' <<<"${heads}")" -eq 1 ]]; then
+      exit 0
+    fi
+    echo "Expected one Alembic head in the image, got: ${heads:-none}" >&2
+    exit 1
   fi
   sleep 2
 done
