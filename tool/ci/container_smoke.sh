@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-readonly image="${1:-mobile-app-backend:local}"
-readonly project_name="${CONTAINER_SMOKE_PROJECT:-backend-container-smoke}"
+readonly image="${1:-kezin-back:local}"
+readonly project_name="${CONTAINER_SMOKE_PROJECT:-kezin-back-container-smoke}"
 readonly app_port="${CONTAINER_SMOKE_APP_PORT:-58000}"
 
 cleanup() {

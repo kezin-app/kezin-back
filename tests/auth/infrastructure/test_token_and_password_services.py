@@ -86,7 +86,7 @@ def test_email_otp_provider_sends_code_through_smtp(monkeypatch: pytest.MonkeyPa
             sent["port"] = port
             sent["timeout"] = timeout
 
-        def __enter__(self) -> "SmtpSpy":
+        def __enter__(self) -> SmtpSpy:
             return self
 
         def __exit__(self, *args: object) -> None:

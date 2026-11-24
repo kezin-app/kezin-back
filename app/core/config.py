@@ -6,10 +6,15 @@ from urllib.parse import urlparse, urlunparse
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_environment = os.environ.get("ENVIRONMENT")
-if _environment is None:
-    raise RuntimeError("ENVIRONMENT must be set")
 
+def _resolve_environment() -> str:
+    environment = os.environ.get("ENVIRONMENT")
+    if environment is None:
+        raise RuntimeError("ENVIRONMENT must be set")
+    return environment
+
+
+_environment = _resolve_environment()
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _ENV_FILE = _PROJECT_ROOT / "config" / "run" / f"config.{_environment}.env"
 

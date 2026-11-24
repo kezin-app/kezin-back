@@ -29,7 +29,7 @@ class SelectSpy:
     def __init__(self) -> None:
         self.order_by_value: str | None = None
 
-    def order_by(self, value: str) -> "SelectSpy":
+    def order_by(self, value: str) -> SelectSpy:
         self.order_by_value = value
         return self
 

@@ -83,7 +83,7 @@ class DeviceResponse(BaseModel):
     has_notification_token: bool = False
 
     @classmethod
-    def from_dto(cls, dto: DeviceDto) -> "DeviceResponse":
+    def from_dto(cls, dto: DeviceDto) -> DeviceResponse:
         return cls(
             id=dto.id,
             client_device_id=dto.client_device_id,
@@ -108,7 +108,7 @@ class SessionResponse(BaseModel):
     is_revoked: bool
 
     @classmethod
-    def from_dto(cls, dto: SessionDto) -> "SessionResponse":
+    def from_dto(cls, dto: SessionDto) -> SessionResponse:
         return cls(
             id=dto.id,
             user_id=dto.user_id,

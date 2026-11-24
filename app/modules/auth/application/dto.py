@@ -51,7 +51,7 @@ class SessionDto:
     is_revoked: bool
 
     @classmethod
-    def from_entity(cls, session: UserSession) -> "SessionDto":
+    def from_entity(cls, session: UserSession) -> SessionDto:
         if session.user_device is None:
             raise ValueError("session.user_device is required")
         return cls(

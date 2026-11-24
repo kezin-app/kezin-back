@@ -276,7 +276,7 @@ contents: read
 
 - checkout точного `source_sha`;
 - `git diff --check` для PR или проверка whitespace текущего commit;
-- установка Python 3.13 и application dependencies;
+- установка Python 3.15 и application dependencies;
 - `format-check`;
 - lint;
 - type-check.
@@ -295,7 +295,7 @@ unit/runtime tests и не проверяет repository security.
 Ответственность:
 
 - checkout точного `source_sha`;
-- установка Python 3.13 и dependencies;
+- установка Python 3.15 и dependencies;
 - запуск изолированных unit-тестов.
 
 Команда:
@@ -318,7 +318,7 @@ Redis 7
 Ответственность:
 
 - дождаться healthy PostgreSQL и Redis;
-- установить приложение в Python 3.13 environment;
+- установить приложение в Python 3.15 environment;
 - выполнить runtime/integration checks и Uvicorn smoke через единый Make target.
 
 Команда:

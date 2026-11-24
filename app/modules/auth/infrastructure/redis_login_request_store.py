@@ -16,7 +16,7 @@ class RedisLoginRequestStore(LoginRequestStore):
 
     async def delete_pending_logins(self, user_id: UUID, user_device_id: UUID) -> None:
         pending_key = _pending_key(user_id, user_device_id)
-        request_ids = await cast(Awaitable[set[str | bytes]], self._redis.smembers(pending_key))
+        request_ids = await self._redis.smembers(pending_key)
         if request_ids:
             keys = [_request_key(_decode_id(request_id)) for request_id in request_ids]
             await self._redis.delete(*keys)

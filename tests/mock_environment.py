@@ -8,13 +8,13 @@ MOCK_ENVIRONMENT = {
     "POSTGRES_SCHEME": "postgresql",
     "POSTGRES_ASYNC_SCHEME": "postgresql+asyncpg",
     "POSTGRES_HOST": "127.0.0.1",
-    "POSTGRES_PORT": "5432",
+    "POSTGRES_PORT": os.environ.get("TEST_POSTGRES_PORT") or "5432",
     "POSTGRES_USER": "postgres",
     "POSTGRES_PASSWORD": "postgres",
     "POSTGRES_DB": "mobile_app_test",
     "REDIS_SCHEME": "redis",
     "REDIS_HOST": "127.0.0.1",
-    "REDIS_PORT": "6379",
+    "REDIS_PORT": os.environ.get("TEST_REDIS_PORT") or "6379",
     "REDIS_DB": "0",
     "DATABASE_CONNECT_TIMEOUT": "5",
     "JWT_SECRET_KEY": "synthetic-mock-jwt-secret-key-32-bytes",
@@ -42,6 +42,8 @@ MOCK_ENVIRONMENT = {
 
 
 def apply_mock_environment() -> None:
+    os.environ.pop("DATABASE_URL", None)
+    os.environ.pop("REDIS_URL", None)
     os.environ.update(MOCK_ENVIRONMENT)
 
 
