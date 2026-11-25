@@ -10,8 +10,13 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.engine.reflection import Inspector
 from sqlalchemy.orm import registry as orm_registry
 
+from migrations.third_party import PROCRASTINATE_TABLES
+
 PLATFORM_OWNER = "platform"
 MIGRATION_BOOKKEEPING_TABLES = frozenset({"alembic_version"})
+# Third-party schema applied by a revision and mapped by no model: procrastinate's job queue.
+# Named table by table, so any other unmapped table still fails the ownership check.
+THIRD_PARTY_SCHEMA_TABLES: frozenset[str] = PROCRASTINATE_TABLES
 _EXTENSION_OWNED_TABLES = """
     SELECT relation.relname
     FROM pg_depend AS dependency

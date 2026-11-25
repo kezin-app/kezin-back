@@ -85,9 +85,18 @@ def _migrate_database_to_head() -> None:
 
 async def _truncate_tables(database_url_async: str, connect_timeout: float) -> None:
     from app.core.database import Base, create_engine, load_model_metadata
+    from migrations.third_party import THIRD_PARTY_TABLES
 
     load_model_metadata()
-    table_names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    # The job queue's tables are reset with the model tables: a job left by one test must not
+    # run in the next one.
+    table_names = ", ".join(
+        f'"{name}"'
+        for name in [
+            *(table.name for table in Base.metadata.sorted_tables),
+            *sorted(THIRD_PARTY_TABLES),
+        ]
+    )
     engine = create_engine(database_url_async, connect_timeout=connect_timeout)
     try:
         async with engine.begin() as conn:

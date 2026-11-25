@@ -9,6 +9,7 @@ from app.common.exceptions.handlers import register_exception_handlers
 from app.common.idempotency.dependency import validate_idempotency_scopes
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_maker
+from app.core.dependencies import build_event_registry, build_subscriber_registry
 from app.core.error_registry import build_error_registry
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
@@ -44,6 +45,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     application.state.limiter = limiter
+    event_registry = build_event_registry()
+    application.state.event_registry = event_registry
+    application.state.subscriber_registry = build_subscriber_registry(event_registry)
 
     error_boundary = register_exception_handlers(application, build_error_registry())
     register_middlewares(

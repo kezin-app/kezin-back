@@ -1,4 +1,6 @@
-from fastapi import Depends
+from collections.abc import Iterable, Mapping
+
+from fastapi import Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +10,12 @@ from app.common.authorization.repositories import (
     AuthorizationIdentityRepository,
     SessionRevocationRepository,
 )
+from app.common.events.envelope import EventDefinition
+from app.common.events.outbox import EventOutbox
+from app.common.events.registry import EventRegistry, SubscriberRegistry
+from app.common.events.subscriber import Subscriber
 from app.core.database import get_db
+from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
@@ -38,3 +45,33 @@ def get_session_revocation_repository(
 
 def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStore:
     return RedisAccessStateStore(redis)
+
+
+# Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
+# reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
+# build the registries at startup, and a defect in them stops the process.
+MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {}
+
+
+def build_subscribers() -> tuple[Subscriber, ...]:
+    return ()
+
+
+def build_event_registry(
+    module_events: Mapping[str, Iterable[EventDefinition]] | None = None,
+) -> EventRegistry:
+    return EventRegistry.build(MODULE_EVENTS if module_events is None else module_events)
+
+
+def build_subscriber_registry(
+    events: EventRegistry,
+    subscribers: Iterable[Subscriber] | None = None,
+) -> SubscriberRegistry:
+    return SubscriberRegistry.build(
+        build_subscribers() if subscribers is None else subscribers,
+        events,
+    )
+
+
+def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) -> EventOutbox:
+    return OutboxStore(session, request.app.state.event_registry)

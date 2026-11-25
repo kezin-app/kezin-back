@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from typing import Protocol
+from typing import Any, Protocol
 
 from fastapi import Request
 from sqlalchemy import MetaData
@@ -41,11 +41,21 @@ class SqlAlchemyUnitOfWork:
         await self._session.rollback()
 
 
-def create_engine(database_url_async: str, *, connect_timeout: float) -> AsyncEngine:
+def create_engine(
+    database_url_async: str,
+    *,
+    connect_timeout: float,
+    pool_size: int | None = None,
+) -> AsyncEngine:
+    """Create the async engine. `pool_size` fixes the connection count (no overflow)."""
+    pool_options: dict[str, Any] = (
+        {} if pool_size is None else {"pool_size": pool_size, "max_overflow": 0}
+    )
     return create_async_engine(
         database_url_async,
         pool_pre_ping=True,
         connect_args={"timeout": connect_timeout},
+        **pool_options,
     )
 
 
@@ -65,5 +75,6 @@ async def get_db(request: Request) -> AsyncGenerator[AsyncSession]:
 
 def load_model_metadata() -> None:
     import app.common.idempotency.models  # noqa: F401
+    import app.core.outbox.models  # noqa: F401
     import app.modules.auth.infrastructure.sqlalchemy_models  # noqa: F401
     import app.modules.users.infrastructure.sqlalchemy_models  # noqa: F401

@@ -11,6 +11,7 @@ from sqlalchemy.pool import NullPool
 from tests.table_ownership import (
     CROSS_OWNER_FOREIGN_KEY_ALLOWLIST,
     MIGRATION_BOOKKEEPING_TABLES,
+    THIRD_PARTY_SCHEMA_TABLES,
     ForeignKeyColumn,
     cross_owner_foreign_keys,
     describe_foreign_keys,
@@ -32,7 +33,11 @@ class MigratedSchema:
 
 
 def _read_schema(connection: Connection) -> MigratedSchema:
-    ignored_tables = extension_owned_tables(connection) | MIGRATION_BOOKKEEPING_TABLES
+    ignored_tables = (
+        extension_owned_tables(connection)
+        | MIGRATION_BOOKKEEPING_TABLES
+        | THIRD_PARTY_SCHEMA_TABLES
+    )
     return MigratedSchema(
         tables=reflected_tables(connection),
         ignored_tables=ignored_tables,
@@ -69,6 +74,7 @@ def test_every_migrated_table_is_known_to_the_models(integration_settings: Any) 
 
     assert MIGRATION_BOOKKEEPING_TABLES <= schema.tables
     assert "spatial_ref_sys" in schema.ignored_tables
+    assert THIRD_PARTY_SCHEMA_TABLES <= schema.tables
     assert unknown_tables(schema.tables, owners, schema.ignored_tables) == []
 
 

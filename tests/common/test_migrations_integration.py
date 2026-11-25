@@ -10,6 +10,7 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from migrations.third_party import PROCRASTINATE_OBJECT_PREFIX, PROCRASTINATE_TABLES
 from tests.migration_helpers import alembic_config
 
 pytestmark = pytest.mark.integration
@@ -22,8 +23,9 @@ TEMPLATE_TABLES = {
     "user_sessions",
 }
 
-PLATFORM_TABLES = {"idempotency_keys"}
+PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
 MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES
+MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
 _APPLIED_REVISIONS = "SELECT version_num FROM alembic_version"
@@ -36,8 +38,23 @@ _KEY_CONSTRAINT_NAMES = """
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
           'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions',
-          'idempotency_keys'
+          'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters'
       )
+"""
+_PROCRASTINATE_ROUTINES_AND_TYPES = f"""
+    SELECT procedure.proname
+    FROM pg_proc AS procedure
+    JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+    WHERE namespace.nspname = 'public'
+      AND left(procedure.proname, {len(PROCRASTINATE_OBJECT_PREFIX)})
+          = '{PROCRASTINATE_OBJECT_PREFIX}'
+    UNION ALL
+    SELECT custom_type.typname
+    FROM pg_type AS custom_type
+    JOIN pg_namespace AS namespace ON namespace.oid = custom_type.typnamespace
+    WHERE namespace.nspname = 'public'
+      AND left(custom_type.typname, {len(PROCRASTINATE_OBJECT_PREFIX)})
+          = '{PROCRASTINATE_OBJECT_PREFIX}'
 """
 _POSTGIS_EXTENSION = "SELECT extname FROM pg_extension WHERE extname = 'postgis'"
 
@@ -90,7 +107,7 @@ def test_upgrade_creates_postgis_and_the_template_tables_on_an_empty_database(
 
     assert _query(empty_database_url, _POSTGIS_EXTENSION) == ["postgis"]
     assert _query(empty_database_url, "SELECT postgis_version()")
-    assert MODEL_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, _APPLIED_REVISIONS) == [_head_revision()]
 
 
@@ -128,12 +145,13 @@ def test_downgrade_to_base_removes_the_template_tables_and_allows_a_new_upgrade(
 
     command.downgrade(config, "base")
 
-    assert MODEL_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MIGRATED_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert _query(empty_database_url, _PROCRASTINATE_ROUTINES_AND_TYPES) == []
     assert _query(empty_database_url, _APPLIED_REVISIONS) == []
 
     command.upgrade(config, "head")
 
-    assert MODEL_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

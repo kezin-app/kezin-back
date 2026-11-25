@@ -24,6 +24,7 @@ alwaysApply: true
 - Include `error-handling.mdc` for exceptions, validation failures, HTTP status codes, API error payloads, logging, rollback, and edge cases.
 - Include `logging.mdc` for request tracing, log formatting, observability, structured runtime logs, dependency-failure logs, and diagnosing unclear API/container logs.
 - Include `performance-reliability.mdc` for async I/O, database query shape, pagination, transactions, locking, caching, startup, shutdown, and race conditions.
+- Include `outbox-jobs.mdc` for domain events, outbox emission, subscribers, job requests, scheduled or periodic jobs, and the worker process.
 - Include `security.mdc` for authentication, authorization, tokens, OTP, secrets, sensitive data, user input normalization, and credential storage.
 - Include `localization.mdc` for user-facing API messages, errors, response text, validation text, locale negotiation, and translation catalogs.
 - Include `unit-testing.mdc` for unit test scope, test prioritization, or deciding whether code should have unit coverage.

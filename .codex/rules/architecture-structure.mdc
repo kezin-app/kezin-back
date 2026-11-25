@@ -10,6 +10,7 @@ globs: app/**/*.py,tests/**/*.py
 ```text
 app/
   main.py
+  worker.py
   core/
   common/
   modules/
@@ -27,6 +28,16 @@ app/core/
   telemetry.py
   middleware.py
   error_registry.py
+  dependencies.py
+  jobs.py
+  outbox/
+    models.py
+    store.py
+    inbox.py
+    plan.py
+    dispatcher.py
+    delivery.py
+    dead_letters.py
 ```
 
 - `app/common` is reserved for reusable cross-module functionality only:
@@ -52,6 +63,13 @@ app/common/
     utils.py
   permissions/
     dependencies.py
+  events/
+    envelope.py
+    outbox.py
+    subscriber.py
+    jobs.py
+    json_safe.py
+    registry.py
 ```
 
 - Every business module must live under `app/modules/<plural_business_name>` and use the same layer layout:
@@ -77,6 +95,7 @@ app/modules/<module>/
     sqlalchemy_repositories.py
 ```
 
+- `app/worker.py` is the entry point of the worker process and the only place that registers jobs; `app/core/dependencies.py` lists events and subscribers. Follow `outbox-jobs.mdc`.
 - `api/errors.py` holds the module's `ERROR_STATUS: dict[str, int]` map (error code -> HTTP status); `app/core/error_registry.py` merges every module's map at startup.
 - Add integration-specific infrastructure files inside the owning module, such as `jwt_token_service.py`, `bcrypt_password_hasher.py`, `firebase_push_provider.py`, or `smtp_email_provider.py`.
 - Use case files must be named by the business action, such as `login_user.py`, `refresh_token.py`, `get_users.py`, `change_user_status.py`, or `send_notification.py`.

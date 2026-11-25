@@ -48,6 +48,9 @@ class Settings(BaseSettings):
 
     database_connect_timeout: float
     max_request_body_bytes: int = Field(default=6 * 1024 * 1024, gt=0)
+    worker_concurrency: int = Field(default=4, ge=1)
+    outbox_poll_interval_seconds: float = Field(default=1.0, gt=0)
+    outbox_batch_size: int = Field(default=100, ge=1)
 
     jwt_secret_key: str
     jwt_algorithm: str

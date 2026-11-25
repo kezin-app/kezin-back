@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.database import Base, load_model_metadata
 from app.core.logging import configure_logging
 from migrations.revision_ids import next_revision_id
+from migrations.third_party import THIRD_PARTY_TABLES
 
 _EXTENSION_OWNED_RELATIONS = text(
     """
@@ -61,6 +62,8 @@ def _include_object_for(connection: Connection) -> Callable[..., bool]:
     ) -> bool:
         if object_type != "table" or not reflected or compare_to is not None or name is None:
             return True
+        if schema_object.schema is None and name in THIRD_PARTY_TABLES:
+            return False
         return (schema_object.schema, name) not in extension_owned_relations()
 
     return include_object

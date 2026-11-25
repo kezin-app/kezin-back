@@ -39,15 +39,16 @@ TEST_REDIS_DB ?= 1
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker check-env up down reset logs migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check
+.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check
 
 help:
 	@echo "Available commands:"
 	@echo "  make install # create venv and install dependencies"
-	@echo "  make up     # build the image and start the local stack (API, PostgreSQL, Redis, S3)"
+	@echo "  make up     # build the image and start the local stack (API, worker, PostgreSQL, Redis, S3)"
 	@echo "  make down   # stop the local stack, keep its data"
 	@echo "  make reset  # stop the local stack and delete its volumes"
 	@echo "  make logs   # follow the logs of every service (SERVICE=api for one)"
+	@echo "  make job-run NAME=platform.purge_idempotency_keys # queue one run of a job; the worker runs it (see make logs SERVICE=worker)"
 	@echo "  make migrate # apply Alembic migrations in the local stack"
 	@echo "  make migration NAME=add_table # autogenerate the next revision against the local stack"
 	@echo "  make dev    # alias of make up"
@@ -121,6 +122,10 @@ reset: check-docker check-env
 
 logs: check-docker check-env
 	$(STACK_COMPOSE) logs --follow $(SERVICE)
+
+job-run: check-docker check-env
+	@test -n "$(NAME)" || { echo "Usage: make job-run NAME=<module>.<job>"; exit 1; }
+	$(STACK_COMPOSE) exec -T worker python -m app.worker run-job "$(NAME)"
 
 migrate: check-docker check-env
 	$(STACK_BUILD)
