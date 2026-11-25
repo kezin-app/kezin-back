@@ -1,20 +1,15 @@
----
-description: Use for FastAPI route handlers, route dependencies, request bodies, response schemas, and OpenAPI-facing behavior.
-globs: app/modules/*/api/router.py,app/modules/*/api/schemas.py,app/modules/*/api/dependencies.py,app/openapi.py
----
-
 # FastAPI Routes
 
 - Every module router is served under the `/v1` prefix: `app/main.py` includes module routers into one `APIRouter(prefix="/v1")`. Module routers keep their own prefix (`/auth`, `/users`) and never repeat `/v1`. Only `/health`, `/health/ready`, `/uploads`, `/docs`, `/docs/oauth2-redirect`, `/redoc` and `/openapi.json` stay at the root.
-- Route handlers should be thin. They should parse request data, receive dependencies, call the appropriate use case or application service, and return a declared response model.
+- Route handlers should be thin. They should parse request data, receive dependencies, call one use case, and return a declared response model.
 - Use Pydantic models for request bodies and response schemas. Avoid raw dict payloads for public API input and output.
 - Use shared list-query contracts from `app/common/pagination` for GET collection endpoints. Start from `BaseListRequest`/`BaseListDep` so `limit`, `page_number`, `sorting_method`, and `sort_key` stay consistent everywhere.
 - When a GET collection endpoint needs extra query parameters, extend `BaseListRequest` with an endpoint-specific request model and dependency. Do not redefine the base pagination or sorting fields locally.
 - Treat `sort_key` as a database column name and validate it through the shared sorting helper before applying SQL ordering.
 - Declare `response_model` and return type annotations for routes.
 - Use `async def` for route handlers and any function that performs database, network, or other async I/O.
-- Keep blocking work out of route handlers. Move heavy CPU work, synchronous I/O, and external calls behind dedicated services or async adapters.
-- Prefer FastAPI dependency injection for use cases, application services, authentication context, settings, and request-scoped values.
+- Keep blocking work out of route handlers. Move heavy CPU work, synchronous I/O, and external calls behind integrations or async adapters.
+- Prefer FastAPI dependency injection for use cases, authentication context, settings, and request-scoped values.
 - Prefer `Annotated[..., Depends(...)]`, `Annotated[..., Query(...)]`, and dependency aliases when they improve readability.
 - Use named dependency aliases for repeated authenticated context values or service dependencies.
 - A write the client may queue offline and retry (the contract gives it the `Idempotency-Key` header) declares the shared dependency with its operation id as the scope: `idempotency: Annotated[IdempotentRequest, Depends(idempotent("<module>_<verb>_<noun>"))]` from `app/core/idempotency.py`. The route sets `operation_id` to the same string and passes `responses=IDEMPOTENCY_RESPONSES` (`app/common/idempotency/openapi.py`) to its decorator; start-up fails when a scope differs from the route's `operation_id` or is declared twice.

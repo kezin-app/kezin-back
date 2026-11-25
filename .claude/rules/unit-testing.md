@@ -1,8 +1,3 @@
----
-description: Use when creating, reviewing, or deciding scope for unit tests.
-globs: app/**/*.py,tests/**/*.py
----
-
 # Unit Testing
 
 - Unit tests must use only synthetic test data created in the test suite.

@@ -1,0 +1,105 @@
+# Project structure outside modules
+
+The layout inside `app/modules/<module>/` is in `module-structure.md`.
+
+## Top level
+
+```text
+app/
+  main.py        # API process
+  worker.py      # worker process; the only place that registers jobs
+  core/
+  common/
+  modules/
+tests/
+```
+
+## `app/core`: application-wide setup
+
+`core` holds settings, database, Redis, security, logging, telemetry, middleware, the outbox runtime and the composition root. It may wire concrete implementations together. It holds no business logic.
+
+```text
+app/core/
+  config.py
+  database.py
+  redis.py
+  security.py
+  authentication.py      # user and role dependencies; applies the restricted-session gate
+  idempotency.py
+  storage.py
+  health.py
+  logging.py
+  telemetry.py
+  middleware.py
+  error_registry.py      # merges every module's ERROR_STATUS map at startup
+  dependencies.py        # composition root; lists events and subscribers
+  jobs.py
+  outbox/
+    models.py  store.py  inbox.py  plan.py  dispatcher.py  delivery.py  dead_letters.py
+  integrations/
+    providers.py         # selects a vendor implementation by *_PROVIDER
+    fakes/
+      sms.py  push.py  geocoding.py  masking.py
+```
+
+- `app/core/dependencies.py` binds every cross-module port to its implementation.
+- Until the users epic, the users ports that auth consumes (`AccountReader`, `ConsentStatusReader`, `PersonReader`, `AccountMergeService`) are bound to interim adapters in the `users` module. Their docstrings start with `INTERIM (epic 2):`.
+
+## `app/common`: building blocks that modules import
+
+`common` holds only reusable cross-module code. It holds no module-specific business logic.
+
+```text
+app/common/
+  json_text.py
+  contracts/             # ports between modules, one file per capability
+    identity.py  sessions.py  access_tokens.py  active_users.py  accounts.py
+    consents.py  account_merge.py  people.py  media.py
+  authorization/
+    entities.py  enums.py  exceptions.py  repositories.py
+    redis_store.py  restricted_session.py  restriction.py
+  exceptions/
+    base.py  handlers.py  registry.py
+  localization/
+    service.py  locale_resolver.py
+    translations/
+      en.json  ru.json  kk.json
+  responses/
+    error_response.py  success_response.py  person_ref.py
+  pagination/
+    exceptions.py  schemas.py  sqlalchemy.py  utils.py
+  idempotency/
+    completion.py  dependency.py  entities.py  exceptions.py  hashing.py
+    models.py  openapi.py  purge.py  responses.py  store.py
+  integrations/          # vendor ports: SMS, push, geocoding
+    sms.py  push.py  geocoding.py
+  rate_limit/
+    dependency.py  exceptions.py  hashing.py  store.py
+  events/
+    envelope.py  outbox.py  subscriber.py  jobs.py  json_safe.py  registry.py
+```
+
+- Cross-module ports (AD-3) live in `app/common/contracts/<capability>.py`, one file per capability, copied verbatim from the port registry `_ports.md`: a `Protocol` plus frozen dataclass value types and the exceptions the port may raise. Each file's docstring names its owner module. A new or changed port follows `_ports.md` verbatim; the registry wins over a module data model.
+- Vendor ports live in `app/common/integrations`. Their implementations, including the development and test fakes, live in `app/core/integrations`, until a module owns its own adapter.
+- Request rate limits live in `app/common/rate_limit`: `store.py` (rolling-window counters in Redis, one atomic Lua script per request, fail closed), `hashing.py` (`IdentifierHasher`, HMAC-SHA-256 under `AUTH_IDENTIFIER_HMAC_KEY` for every IP, phone or `X-Client-Instance` value that appears in a Redis key), `dependency.py` (the guest limit) and `exceptions.py` (`RATE_LIMITED` with `retry_at`). `app/core/security.py` composes them into `guest_rate_limit(...)` for routes; follow `fastapi-routes.md`. Module-specific limits (the SMS code limits of auth) stay in the owning module and reuse `IdentifierHasher`.
+- There is no generic permissions package in `app/common`.
+
+## Modules
+
+- A module is named with a plural business noun in `snake_case`: `events`, `participations`. An entity is named in the singular.
+- Modules never import each other. They meet only in `app/common/contracts` and `app/common/events`.
+- A module calls another module only through a port in `app/common/contracts` (AD-3). It imports the Protocol and the value types from there, never from `app.modules.<other>`, and receives the implementation from `app/core/dependencies.py`. The owner module implements the port.
+
+## Tests
+
+```text
+tests/
+  <module>/
+    api/  application/  domain/  infrastructure/  public/
+    integration/
+  common/        # tests of app/core and app/common
+  unit/          # tests of tool/ scripts and repository policies
+  conftest.py
+```
+
+Shared test helpers sit directly under `tests/`.

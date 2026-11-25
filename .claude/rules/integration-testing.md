@@ -1,8 +1,3 @@
----
-description: Use when creating, reviewing, or deciding scope for integration tests.
-globs: app/**/*.py,tests/**/*.py,docker-compose.yml,Makefile,.github/**/*.yml
----
-
 # Integration Testing
 
 - Integration tests must use only synthetic data created specifically for the test suite.

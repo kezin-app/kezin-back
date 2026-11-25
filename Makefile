@@ -47,7 +47,7 @@ UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
+.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
 
 help:
 	@echo "Available commands:"
@@ -64,7 +64,9 @@ help:
 	@echo "  make prod   # run production stack"
 	@echo "  make run    # run Uvicorn on 127.0.0.1:18001 with reload against the local stack"
 	@echo "  make format # format Python sources"
-	@echo "  make validate # run format, lint, mypy, and unit-test checks"
+	@echo "  make validate # run format, lint, mypy, module-structure, code-rule and unit-test checks"
+	@echo "  make structure-check # check module folders, file names and layer imports (.claude/rules/module-structure.md)"
+	@echo "  make rules-check # check the .claude/rules that can be verified from the source code"
 	@echo "  make runtime-check # run integration tests and Uvicorn smoke (locally after make test-up)"
 	@echo "  make container-smoke # run the locally built image, check that it starts and ships one Alembic head"
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
@@ -215,7 +217,13 @@ test-up: check-docker check-env
 test-all: test-up
 	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
-validate: format-check lint type-check test-unit
+structure-check:
+	$(PYTHON) tool/ci/module_structure.py
+
+rules-check:
+	$(PYTHON) tool/ci/code_rules.py
+
+validate: format-check lint type-check structure-check rules-check test-unit
 
 contract-sync:
 	@$(PYTHON) -m tool.contracts.sync_contract "$(CONTRACTS_DIR)"

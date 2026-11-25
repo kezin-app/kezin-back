@@ -1,8 +1,3 @@
----
-description: Use for authentication, authorization, tokens, OTP, secrets, sensitive data, input normalization, and credential storage.
-globs: app/**/*.py
----
-
 # Security
 
 - Normalize and validate external input at the boundary.
