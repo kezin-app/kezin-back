@@ -48,3 +48,13 @@ class OtpCodeProvider(Protocol):
     def generate_otp_code(self) -> str: ...
 
     async def send_otp_code(self, *, email: str, code: str, expires_in_seconds: int) -> None: ...
+
+
+class OtpCodeHasher(Protocol):
+    """HMAC-SHA-256 of a sign-in code under a server key (`AUTH_OTP_HMAC_KEY`, auth.md §2.5)."""
+
+    def hash(self, code: str) -> str: ...
+
+    def matches(self, code: str, code_hash: str) -> bool:
+        """Constant-time comparison of `code` with a stored hash."""
+        ...

@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 
 from app.common.exceptions.base import ApplicationError
-from app.common.responses.error_response import ErrorPresentation
+from app.common.responses.error_response import ErrorOffer, ErrorPresentation
 
 
 class OtpRecipientRejectedError(ApplicationError):
@@ -109,3 +109,54 @@ class AccountNotAvailableError(Exception):
     Not an API error: a caller resolves the account before it asks for a session, so reaching
     this is a defect (answered as INTERNAL_ERROR).
     """
+
+
+class InvalidPhoneNumberError(ApplicationError):
+    """The phone is not an E.164 number (BRQ-01 A7); no SMS is sent."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "INVALID_PHONE_NUMBER",
+            {"field_errors": [{"field_name": "phone", "message": "invalid_phone_number"}]},
+        )
+
+
+class ClientInstanceRequiredError(ApplicationError):
+    """A code request without `X-Client-Instance`, the key of the per-device limit (R8)."""
+
+    def __init__(self) -> None:
+        super().__init__("CLIENT_INSTANCE_REQUIRED")
+
+
+class OtpResendTooEarlyError(ApplicationError):
+    """A new code to the number within 60 s of the last one (BRQ-01 R7, AC6)."""
+
+    def __init__(self, *, retry_at: datetime) -> None:
+        super().__init__("OTP_RESEND_TOO_EARLY", {"retry_at": retry_at})
+
+
+class OtpNumberLimitReachedError(ApplicationError):
+    """The number has 5 codes in the rolling hour, or is blocked (BRQ-01 R8, A11, AC7)."""
+
+    def __init__(self, *, retry_at: datetime) -> None:
+        super().__init__("OTP_NUMBER_LIMIT_REACHED", {"retry_at": retry_at})
+
+
+class OtpDeviceLimitReachedError(ApplicationError):
+    """The device has 10 code requests in the rolling hour, or is blocked (BRQ-01 R8, A11)."""
+
+    def __init__(self, *, retry_at: datetime) -> None:
+        super().__init__("OTP_DEVICE_LIMIT_REACHED", {"retry_at": retry_at})
+
+
+class OtpDeliveryFailedError(ApplicationError):
+    """The SMS provider did not accept the code (BRQ-01 A10); the client offers Apple / Google."""
+
+    def __init__(self, *, phone_tail: str) -> None:
+        super().__init__(
+            "OTP_DELIVERY_FAILED",
+            {"offer": ErrorOffer.SIGN_IN_WITH_PROVIDER},
+            log_context={"phone": phone_tail},
+        )

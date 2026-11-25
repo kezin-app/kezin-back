@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Self
@@ -38,7 +39,32 @@ def check_provider_setting(setting: str, value: str, environment: str) -> None:
         )
 
 
+# Prefix of the example HMAC keys in config/run/config.example.env; refused outside dev/test.
+EXAMPLE_SECRET_PREFIX = "change-me-"
+_DEV_OTP_CODE = re.compile(r"[0-9]{6}")
+
+
+def check_hmac_keys(*, otp_key: str, identifier_key: str, environment: str) -> None:
+    if otp_key == identifier_key:
+        raise IntegrationSettingsError(
+            "AUTH_OTP_HMAC_KEY and AUTH_IDENTIFIER_HMAC_KEY must be two different keys"
+        )
+    if environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    for setting, value in (
+        ("AUTH_OTP_HMAC_KEY", otp_key),
+        ("AUTH_IDENTIFIER_HMAC_KEY", identifier_key),
+    ):
+        if value.startswith(EXAMPLE_SECRET_PREFIX):
+            raise IntegrationSettingsError(
+                f"{setting} still holds the example value; set a random key when ENVIRONMENT "
+                f"is {environment!r}"
+            )
+
+
 def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
+    if dev_otp_code is not None and _DEV_OTP_CODE.fullmatch(dev_otp_code) is None:
+        raise IntegrationSettingsError("DEV_OTP_CODE must be exactly 6 digits, or empty")
     if dev_otp_code is not None and environment not in DEV_ONLY_ENVIRONMENTS:
         raise IntegrationSettingsError(
             f"DEV_OTP_CODE is allowed only when ENVIRONMENT is development or test, "
@@ -126,6 +152,13 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int
     # Session state and AccountSummary cached for request validation (Q-E2-8: 60 seconds).
     auth_access_state_cache_ttl_seconds: int = Field(default=60, ge=1)
+    # HMAC-SHA-256 keys (auth.md §2.5): sign-in code hashes, and the phone, IP and
+    # X-Client-Instance hashes in Redis keys. Two separate keys; never logged.
+    auth_otp_hmac_key: str = Field(min_length=32)
+    auth_identifier_hmac_key: str = Field(min_length=32)
+    # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
+    sms_autofill_domain: str = ""
+    sms_android_app_hash: str = ""
     otp_expire_seconds: int
     otp_max_attempts: int
     dev_otp_code: str | None
@@ -161,6 +194,11 @@ class Settings(BaseSettings):
             raise ValueError("must be an http(s) URL with a host, such as http://s3:8333")
         return value.rstrip("/")
 
+    @field_validator("sms_autofill_domain", "sms_android_app_hash", mode="before")
+    @classmethod
+    def _strip_sms_autofill_setting(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
     @field_validator("dev_otp_code", mode="before")
     @classmethod
     def _blank_dev_otp_code_is_unset(cls, value: object) -> object:
@@ -176,6 +214,11 @@ class Settings(BaseSettings):
             push_provider=self.push_provider,
             geocoding_provider=self.geocoding_provider,
             dev_otp_code=self.dev_otp_code,
+        )
+        check_hmac_keys(
+            otp_key=self.auth_otp_hmac_key,
+            identifier_key=self.auth_identifier_hmac_key,
+            environment=self.environment,
         )
         return self
 

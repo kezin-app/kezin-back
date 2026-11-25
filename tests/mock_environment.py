@@ -39,6 +39,11 @@ MOCK_ENVIRONMENT = {
     "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
     "REFRESH_TOKEN_EXPIRE_DAYS": "30",
     "AUTH_ACCESS_STATE_CACHE_TTL_SECONDS": "60",
+    "AUTH_OTP_HMAC_KEY": "synthetic-mock-otp-hmac-key-of-32-bytes",
+    "AUTH_IDENTIFIER_HMAC_KEY": "synthetic-mock-identifier-hmac-key-32-bytes",
+    "SMS_AUTOFILL_DOMAIN": "",
+    "SMS_ANDROID_APP_HASH": "",
+    # Template e-mail sign-in only (removed in story 2-9); the SMS code rules are constants.
     "OTP_EXPIRE_SECONDS": "600",
     "OTP_MAX_ATTEMPTS": "5",
     "DEV_OTP_CODE": "000000",

@@ -14,8 +14,10 @@ from app.modules.auth.application.dto import (
     SessionsPageDto,
     SessionTokensDto,
     SignOutScope,
+    SmsCodeRequestedDto,
 )
 from app.modules.auth.domain.entities import DeviceInfo, DeviceNotifications
+from app.modules.auth.domain.otp import E164_PATTERN
 
 
 class DeviceInfoRequest(BaseModel):
@@ -194,4 +196,34 @@ class AuthSessionPageResponse(BaseModel):
         return cls(
             items=[AuthSessionItem.from_dto(item) for item in dto.items],
             pagination=dto.pagination,
+        )
+
+
+class AuthSmsCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The contract pattern is published but checked by the use case, so a number that is not
+    # E.164 answers INVALID_PHONE_NUMBER (BRQ-01 A7) instead of VALIDATION_FAILED.
+    phone: str = Field(
+        ...,
+        description="E.164; the client preselects +7 (BRQ-01 S3.1).",
+        json_schema_extra={"pattern": E164_PATTERN, "example": "+77011234567"},
+    )
+
+
+class AuthSmsCodeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp_request_id: UUID
+    code_length: Literal[6]  # the contract's const; `dto.code_length` must match it
+    expires_at: datetime
+    resend_available_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: SmsCodeRequestedDto) -> AuthSmsCodeResponse:
+        return cls(
+            otp_request_id=dto.otp_request_id,
+            code_length=dto.code_length,  # type: ignore[arg-type]  # validated as Literal[6]
+            expires_at=dto.expires_at,
+            resend_available_at=dto.resend_available_at,
         )

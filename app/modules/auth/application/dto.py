@@ -105,3 +105,13 @@ __all__ = [
     "SignOutScope",
     "TokenPairDto",
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class SmsCodeRequestedDto:
+    """`AuthSmsCodeResponse` of auth.yaml (BRQ-01 R7)."""
+
+    otp_request_id: UUID
+    code_length: int
+    expires_at: datetime
+    resend_available_at: datetime

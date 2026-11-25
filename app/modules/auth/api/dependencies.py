@@ -9,6 +9,8 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.outbox import EventOutbox
+from app.common.integrations.sms import SmsProvider
+from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
@@ -20,20 +22,24 @@ from app.core.dependencies import (
     get_event_outbox,
     get_refresh_token_service,
     get_session_service,
+    get_sms_provider,
     get_token_service,
 )
 from app.core.redis import get_redis
+from app.core.security import get_identifier_hasher
 from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
 from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
+from app.modules.auth.application.use_cases.request_sms_code import RequestSmsCodeUseCase
 from app.modules.auth.application.use_cases.revoke_session import RevokeSessionUseCase
 from app.modules.auth.application.use_cases.sign_out import SignOutUseCase
 from app.modules.auth.application.use_cases.update_device_notifications import (
     UpdateDeviceNotificationsUseCase,
 )
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
-from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore
+from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore, OtpStore
 from app.modules.auth.domain.services import (
+    OtpCodeHasher,
     OtpCodeProvider,
     PasswordHasher,
     RefreshTokenService,
@@ -44,11 +50,41 @@ from app.modules.auth.infrastructure.bcrypt_password_hasher import (
     SecureOtpCodeProvider,
 )
 from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
+from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher, generate_otp_code
 from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
+from app.modules.auth.infrastructure.redis_otp_store import RedisOtpStore
 
 
 def get_login_request_store(redis: Redis = Depends(get_redis)) -> LoginRequestStore:
     return RedisLoginRequestStore(redis)
+
+
+def get_otp_store(
+    redis: Redis = Depends(get_redis),
+    identifiers: IdentifierHasher = Depends(get_identifier_hasher),
+) -> OtpStore:
+    return RedisOtpStore(redis, identifiers)
+
+
+def get_otp_code_hasher() -> OtpCodeHasher:
+    return HmacOtpCodeHasher(get_settings().auth_otp_hmac_key)
+
+
+def request_sms_code_use_case(
+    otp_store: OtpStore = Depends(get_otp_store),
+    code_hasher: OtpCodeHasher = Depends(get_otp_code_hasher),
+    sms_provider: SmsProvider = Depends(get_sms_provider),
+) -> RequestSmsCodeUseCase:
+    settings = get_settings()
+    return RequestSmsCodeUseCase(
+        otp_store,
+        code_hasher,
+        sms_provider,
+        code_generator=generate_otp_code,
+        dev_otp_code=settings.dev_otp_code,
+        autofill_domain=settings.sms_autofill_domain,
+        android_app_hash=settings.sms_android_app_hash,
+    )
 
 
 def get_password_hasher() -> PasswordHasher:
@@ -180,6 +216,7 @@ def update_device_notifications_use_case(
 
 LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(login_user_use_case)]
 VerifyEmailUseCaseDep = Annotated[VerifyEmailUseCase, Depends(verify_email_use_case)]
+RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_code_use_case)]
 RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_use_case)]
 ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]
 RevokeSessionUseCaseDep = Annotated[RevokeSessionUseCase, Depends(revoke_session_use_case)]

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.auth.domain.entities import AuthSession, LoginRequest
+from app.modules.auth.domain.otp import OtpLimitDecision, OtpRecord
 
 
 class AuthRepository(Protocol):
@@ -85,6 +86,24 @@ class AuthRepository(Protocol):
     async def delete_activity_days_before(self, day: date) -> int:
         """Delete the activity rows whose day is before `day`; return how many were deleted."""
         ...
+
+
+class OtpStore(Protocol):
+    """SMS code state in Redis (auth.md §2.5). A Redis failure or an entry that cannot be read
+    raises DEPENDENCY_UNAVAILABLE; a limit is never skipped."""
+
+    async def reserve_code_request(
+        self, record: OtpRecord, *, client_instance: str, now: datetime
+    ) -> OtpLimitDecision:
+        """Apply `decide_code_request` to the number of `record` and the device atomically.
+
+        Accepted: record the request in the number and device counters, set the resend marker
+        and store `record` until its expiry. Refused: record nothing, but write the block the
+        decision sets. Purpose-agnostic: sign-in and phone verification share the counters.
+        """
+        ...
+
+    async def delete_code(self, otp_request_id: UUID) -> None: ...
 
 
 class LoginRequestStore(Protocol):

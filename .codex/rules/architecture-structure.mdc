@@ -109,6 +109,11 @@ app/common/
     sms.py
     push.py
     geocoding.py
+  rate_limit/
+    dependency.py
+    exceptions.py
+    hashing.py
+    store.py
   events/
     envelope.py
     outbox.py
@@ -145,6 +150,7 @@ app/modules/<module>/
 - `app/worker.py` is the entry point of the worker process and the only place that registers jobs; `app/core/dependencies.py` lists events and subscribers. Follow `outbox-jobs.mdc`.
 - `api/errors.py` holds the module's `ERROR_STATUS: dict[str, int]` map (error code -> HTTP status); `app/core/error_registry.py` merges every module's map at startup.
 - Vendor ports (SMS, push, geocoding) live in `app/common/integrations`; their implementations, including the development and test fakes, live in `app/core/integrations` and are selected by `*_PROVIDER` in `app/core/integrations/providers.py`, until module-specific adapters exist.
+- Request rate limits live in `app/common/rate_limit`: `store.py` (rolling-window counters in Redis, one atomic Lua script per request, fail closed), `hashing.py` (`IdentifierHasher`, HMAC-SHA-256 under `AUTH_IDENTIFIER_HMAC_KEY` for every IP, phone or `X-Client-Instance` value that appears in a Redis key), `dependency.py` (the guest limit) and `exceptions.py` (`RATE_LIMITED` with `retry_at`). `app/core/security.py` composes them into `guest_rate_limit(...)` for routes; follow `fastapi-routes.mdc`. Module-specific limits (the SMS code limits of auth) stay in the owning module and reuse `IdentifierHasher`.
 - User and role dependencies for routes come from `app/core/authentication.py`, which applies the restricted-session gate; there is no generic permissions package in `app/common`.
 - Add integration-specific infrastructure files inside the owning module, such as `jwt_token_service.py`, `bcrypt_password_hasher.py`, `firebase_push_provider.py`, or `smtp_email_provider.py`.
 - Use case files must be named by the business action, such as `login_user.py`, `refresh_token.py`, `get_users.py`, `change_user_status.py`, or `send_notification.py`.

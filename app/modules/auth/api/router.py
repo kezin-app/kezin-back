@@ -1,6 +1,8 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Header, Request, status
+from pydantic import BeforeValidator, StringConstraints
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import BaseListDep
@@ -11,11 +13,12 @@ from app.core.authentication import (
     RestrictedSessionAllowed,
 )
 from app.core.config import get_settings
-from app.core.security import limiter
+from app.core.security import guest_rate_limit, limiter
 from app.modules.auth.api.dependencies import (
     ListSessionsUseCaseDep,
     LoginUserUseCaseDep,
     RefreshTokenUseCaseDep,
+    RequestSmsCodeUseCaseDep,
     RevokeSessionUseCaseDep,
     SignOutUseCaseDep,
     UpdateDeviceNotificationsUseCaseDep,
@@ -26,6 +29,8 @@ from app.modules.auth.api.schemas import (
     AuthRefreshResponse,
     AuthSessionPageResponse,
     AuthSignOutRequest,
+    AuthSmsCodeRequest,
+    AuthSmsCodeResponse,
     DeviceNotificationsRequest,
     DeviceNotificationsResponse,
     LoginRequest,
@@ -36,6 +41,26 @@ from app.modules.auth.api.schemas import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _config = get_settings()
+
+
+# The contract's `ClientInstance` header: optional in the component, required by the code request
+# (CLIENT_INSTANCE_REQUIRED), and used only as an HMAC rate-limit key (BRQ-01 R3, R8).
+def _blank_is_missing(value: object) -> object:
+    """A present but blank header counts as missing (CLIENT_INSTANCE_REQUIRED, not 422)."""
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+ClientInstanceHeader = Annotated[
+    Annotated[str, StringConstraints(min_length=16, max_length=64)] | None,
+    BeforeValidator(_blank_is_missing),
+    Header(
+        alias="X-Client-Instance",
+        description=(
+            "Random value generated per app install, used only as a rate-limit key for guests "
+            "and the OTP per-device limit; never stored with any user data or analytics."
+        ),
+    ),
+]
 
 
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -65,10 +90,28 @@ async def auth_verify(
 
 
 @router.post(
+    "/sms-code",
+    operation_id="auth_request_sms_code",
+    response_model=AuthSmsCodeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Request a 6-digit sign-in code by SMS.",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def auth_request_sms_code(
+    body: AuthSmsCodeRequest,
+    use_case: RequestSmsCodeUseCaseDep,
+    client_instance: ClientInstanceHeader = None,
+) -> AuthSmsCodeResponse:
+    """Guest-callable (`security: []`); the SMS text is in the Accept-Language language."""
+    return AuthSmsCodeResponse.from_dto(await use_case.execute(body.phone, client_instance))
+
+
+@router.post(
     "/refresh",
     operation_id="auth_refresh_token",
     response_model=AuthRefreshResponse,
     summary="Rotate the refresh token and get a new access token.",
+    dependencies=[Depends(guest_rate_limit(by_instance=False))],
 )
 async def auth_refresh_token(
     body: AuthRefreshRequest, use_case: RefreshTokenUseCaseDep
