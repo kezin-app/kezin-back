@@ -1,8 +1,3 @@
----
-description: Use for user-facing API messages, errors, response text, validation text, OpenAPI text, and locale-aware behavior.
-globs: app/**/*.py,app/common/localization/**/*.json
----
-
 # Localization
 
 - Support `en`, `kk`, and `ru` for user-facing API text.
