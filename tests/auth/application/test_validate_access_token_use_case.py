@@ -2,7 +2,10 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.common.authorization.entities import CachedAccessState, CurrentPrincipal
+from app.common.authorization.restriction import SessionRestriction, SessionScope
 from app.common.pagination.schemas import SortingMethod
 from app.modules.auth.application.use_cases.validate_access_token import ValidateAccessTokenUseCase
 from app.modules.auth.domain.entities import DeviceInfo, LoginRequest, UserSession
@@ -161,12 +164,12 @@ def make_session(*, user_id: UUID | None = None, revoked: bool = False) -> UserS
     )
 
 
-def make_user(user_id: UUID) -> User:
+def make_user(user_id: UUID, status: UserStatus = UserStatus.ACTIVE) -> User:
     return User(
         id=user_id,
         email="user@example.com",
         role=UserRole.USER,
-        status=UserStatus.ACTIVE,
+        status=status,
         is_verified=True,
         created_at=datetime.now(UTC),
     )
@@ -307,3 +310,124 @@ def test_validate_access_token_rejects_revoked_session() -> None:
         return
 
     raise AssertionError("revoked session must raise SessionRevokedError")
+
+
+def _restricted_payload(session: UserSession, **claims: object) -> dict[str, object]:
+    return {
+        "typ": TokenType.ACCESS.value,
+        "sub": str(session.user_id),
+        "sid": str(session.id),
+        "role": UserRole.USER.value,
+        "av": 1,
+        "scope": "account_restricted",
+        **claims,
+    }
+
+
+def test_validate_access_token_carries_the_restriction_to_the_principal() -> None:
+    session = make_session()
+    use_case = build_use_case(
+        session,
+        _restricted_payload(session, restriction="suspended", blocked_until=1_798_740_000),
+    )
+
+    principal = run_use_case(use_case)
+
+    assert principal.restriction == SessionRestriction(
+        restriction="suspended",
+        blocked_until=datetime.fromtimestamp(1_798_740_000, UTC),
+    )
+
+
+def test_validate_access_token_carries_the_restriction_from_cached_state() -> None:
+    session = make_session()
+    payload = _restricted_payload(session, restriction="banned")
+    use_case = ValidateAccessTokenUseCase(
+        AuthRepositoryStub(None),
+        UserRepositoryStub(make_user(uuid4())),
+        TokenServiceStub(payload),
+        AccessStateStoreSpy(CachedAccessState(1, True)),
+    )
+
+    principal = run_use_case(use_case)
+
+    assert principal.restriction == SessionRestriction(restriction="banned")
+
+
+def test_validate_access_token_rejects_an_unknown_scope() -> None:
+    session = make_session()
+    use_case = build_use_case(session, _restricted_payload(session, scope="admin"))
+
+    with pytest.raises(InvalidTokenError):
+        run_use_case(use_case)
+
+
+def test_validate_access_token_accepts_the_full_scope_as_unrestricted() -> None:
+    session = make_session()
+    payload = _restricted_payload(session, scope="full")
+
+    principal = run_use_case(build_use_case(session, payload))
+
+    assert principal.scope is SessionScope.FULL
+    assert principal.restriction is None
+
+
+def _use_case_for_status(
+    session: UserSession, payload: dict[str, object], status: UserStatus
+) -> ValidateAccessTokenUseCase:
+    return ValidateAccessTokenUseCase(
+        AuthRepositoryStub(session),
+        UserRepositoryStub(make_user(session.user_id, status)),
+        TokenServiceStub(payload),
+        AccessStateStoreSpy(),
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [UserStatus.ACTIVE, UserStatus.BLOCKED, UserStatus.DELETION_REQUESTED],
+)
+def test_restricted_token_of_a_non_deleted_user_reaches_the_gate_on_a_cache_miss(
+    status: UserStatus,
+) -> None:
+    session = make_session()
+    payload = _restricted_payload(session, restriction="suspended")
+
+    principal = run_use_case(_use_case_for_status(session, payload, status))
+
+    assert principal.scope is SessionScope.ACCOUNT_RESTRICTED
+    assert principal.is_restricted
+
+
+def test_restricted_token_of_a_deleted_user_is_invalid() -> None:
+    session = make_session()
+    payload = _restricted_payload(session, restriction="banned")
+
+    with pytest.raises(InvalidTokenError):
+        run_use_case(_use_case_for_status(session, payload, UserStatus.DELETED))
+
+
+@pytest.mark.parametrize("scope", [None, "full"])
+@pytest.mark.parametrize(
+    "status",
+    [UserStatus.BLOCKED, UserStatus.DELETION_REQUESTED, UserStatus.DELETED],
+)
+def test_unrestricted_token_of_a_non_active_user_is_invalid(
+    scope: str | None,
+    status: UserStatus,
+) -> None:
+    session = make_session()
+    payload = _restricted_payload(session, scope=scope)
+    if scope is None:
+        del payload["scope"]
+
+    with pytest.raises(InvalidTokenError):
+        run_use_case(_use_case_for_status(session, payload, status))
+
+
+def test_validate_access_token_checks_the_session_of_a_restricted_token() -> None:
+    session = make_session(revoked=True)
+    use_case = build_use_case(session, _restricted_payload(session, restriction="suspended"))
+
+    with pytest.raises(SessionRevokedError):
+        run_use_case(use_case)

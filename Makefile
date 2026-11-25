@@ -1,47 +1,159 @@
 PYTHON ?= ./.venv/bin/python
-LOCAL_IMAGE ?= mobile-app-backend:local
+PYTHON_BOOTSTRAP ?=
+LOCAL_IMAGE ?= kezin-back:local
 
+EXAMPLE_ENV_FILE = config/run/config.example.env
 DEV_ENV_FILE = config/run/config.development.env
 PROD_ENV_FILE = config/run/config.production.env
-TEST_COMPOSE_ENV = ENVIRONMENT=test APP_ENV_FILE=/dev/null POSTGRES_SCHEME=postgresql POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres POSTGRES_DB=mobile_app_test POSTGRES_DOCKER_HOST=postgres POSTGRES_PORT=5432 REDIS_SCHEME=redis REDIS_DOCKER_HOST=redis REDIS_PORT=6379 REDIS_DB=0
+POLICY_COMPOSE_ENV = ENVIRONMENT=test APP_ENV_FILE=/dev/null POSTGRES_SCHEME=postgresql POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres POSTGRES_DB=mobile_app_test POSTGRES_DOCKER_HOST=postgres POSTGRES_PORT=5432 REDIS_SCHEME=redis REDIS_DOCKER_HOST=redis REDIS_PORT=6379 REDIS_DB=0
+
+STACK_PROJECT = kezin-back
+STACK_COMPOSE_FILE = compose.local.yml
+stack_setting = $(or $(shell sed -n 's/^$(1)=//p' $(DEV_ENV_FILE) 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*\#.*$$//' -e 's/[[:space:]]*$$//'),$(2))
+API_HOST_PORT ?= $(call stack_setting,API_HOST_PORT,18000)
+POSTGRES_HOST_PORT ?= $(call stack_setting,POSTGRES_HOST_PORT,15432)
+REDIS_HOST_PORT ?= $(call stack_setting,REDIS_HOST_PORT,16379)
+S3_HOST_PORT ?= $(call stack_setting,S3_HOST_PORT,18333)
+STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
+STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
+STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT) S3_ENDPOINT_URL=http://127.0.0.1:$(S3_HOST_PORT) S3_PUBLIC_ENDPOINT_URL="$${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:$(S3_HOST_PORT)}"
+MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+CONTRACTS_DIR ?= $(lastword $(sort $(wildcard $(MAKEFILE_DIR)../_bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts)))
+CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
+RUN_HOST ?= 127.0.0.1
+RUN_PORT ?= 18001
+SERVICE ?=
+
+ifdef CI
+TEST_POSTGRES_PORT ?= 5432
+TEST_REDIS_PORT ?= 6379
+TEST_POSTGRES_DB ?= mobile_app_test
+UVICORN_SMOKE_PORT ?= 8000
+# CI has no S3 store: storage integration tests skip and the smoke checks liveness only.
+TEST_S3_ENDPOINT_URL ?=
+else
+TEST_POSTGRES_PORT ?= $(POSTGRES_HOST_PORT)
+TEST_REDIS_PORT ?= $(REDIS_HOST_PORT)
+TEST_POSTGRES_DB ?= kezin_test
+UVICORN_SMOKE_PORT ?= 58010
+TEST_S3_ENDPOINT_URL ?= http://127.0.0.1:$(S3_HOST_PORT)
+endif
+TEST_REDIS_DB ?= 1
+TEST_S3_BUCKET ?= kezin-media-test
+# Exported rather than written on the command line, so make does not echo them.
+export TEST_S3_ACCESS_KEY_ID ?= $(call stack_setting,AWS_ACCESS_KEY_ID,kezin-local)
+export TEST_S3_SECRET_ACCESS_KEY ?= $(call stack_setting,AWS_SECRET_ACCESS_KEY,kezin-local-secret)
+UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
+TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-all validate
+.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
 
 help:
 	@echo "Available commands:"
 	@echo "  make install # create venv and install dependencies"
-	@echo "  make dev    # run development stack"
+	@echo "  make up     # build the image and start the local stack (API, worker, PostgreSQL, Redis, S3)"
+	@echo "  make down   # stop the local stack, keep its data"
+	@echo "  make reset  # stop the local stack and delete its volumes"
+	@echo "  make logs   # follow the logs of every service (SERVICE=api for one)"
+	@echo "  make job-run NAME=platform.purge_idempotency_keys # queue one run of a job; the worker runs it (see make logs SERVICE=worker)"
+	@echo "  make migrate # apply Alembic migrations in the local stack"
+	@echo "  make migration NAME=add_table # autogenerate the next revision against the local stack"
+	@echo "  make dev    # alias of make up"
+	@echo "  make stop   # alias of make down"
 	@echo "  make prod   # run production stack"
-	@echo "  make run    # run Uvicorn locally with reload"
-	@echo "  make stop   # stop local stack"
+	@echo "  make run    # run Uvicorn on 127.0.0.1:18001 with reload against the local stack"
 	@echo "  make format # format Python sources"
 	@echo "  make validate # run format, lint, mypy, and unit-test checks"
-	@echo "  make runtime-check # run integration tests and Uvicorn smoke"
-	@echo "  make container-smoke # run the locally built image and check /health"
+	@echo "  make runtime-check # run integration tests and Uvicorn smoke (locally after make test-up)"
+	@echo "  make container-smoke # run the locally built image, check that it starts and ships one Alembic head"
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
-	@echo "  make test-all # run all tests with PostgreSQL and Redis"
+	@echo "  make test-up # start the stack's PostgreSQL, Redis and S3 store and create the test database"
+	@echo "  make test-all # run all tests against the stack's PostgreSQL, Redis and S3 store"
+	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
+	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
+	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
+	@echo "  make seed-check # validate the catalog seed files in seed/catalogs offline and print their counts"
 
 install:
-	test -d .venv || python3 -m venv .venv
+	@set -eu; \
+	required="$$(cat .python-version 2>/dev/null || true)"; \
+	if [ -z "$$required" ]; then \
+		echo ".python-version is missing or empty."; \
+		exit 1; \
+	fi; \
+	version_of() { "$$1" -c 'import platform; print(platform.python_version())' 2>/dev/null || true; }; \
+	if [ ! -d .venv ]; then \
+		bootstrap="$(PYTHON_BOOTSTRAP)"; \
+		if [ -z "$$bootstrap" ]; then \
+			bootstrap="$$(command -v "python$${required%.*}" 2>/dev/null || true)"; \
+			if [ "$$(version_of "$$bootstrap")" != "$$required" ]; then \
+				bootstrap="$$(uv python find --system "$$required" 2>/dev/null || true)"; \
+			fi; \
+		fi; \
+		if [ -z "$$bootstrap" ]; then \
+			echo "Python $$required was not found. Put python$${required%.*} ($$required) on PATH or run 'uv python install $$required', then run the command again."; \
+			exit 1; \
+		fi; \
+		"$$bootstrap" -m venv .venv; \
+	fi; \
+	actual="$$(version_of "$(PYTHON)")"; \
+	if [ "$$actual" != "$$required" ]; then \
+		echo "$(PYTHON) is Python $${actual:-unknown}, but .python-version requires $$required. Delete .venv and run 'make install' again."; \
+		exit 1; \
+	fi
 	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip check
 
 check-docker:
 	@docker info >/dev/null 2>&1 || { echo "Docker daemon is not running. Start Docker Desktop, then run the command again."; exit 1; }
 
-dev: check-docker
-	docker build -t $(LOCAL_IMAGE) .
-	set -a; . $(DEV_ENV_FILE); set +a; APP_ENV_FILE=$(DEV_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) NGINX_HTTP_PORT=8080 NGINX_HTTPS_PORT=8443 docker compose up -d
+$(DEV_ENV_FILE):
+	cp $(EXAMPLE_ENV_FILE) $@
+
+check-env: $(DEV_ENV_FILE)
+	@missing="$$(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(EXAMPLE_ENV_FILE) | while read -r key; do grep -q "^$$key=" $(DEV_ENV_FILE) || printf '%s ' "$$key"; done)"; \
+	if [ -n "$$missing" ]; then \
+		echo "$(DEV_ENV_FILE) lacks keys of $(EXAMPLE_ENV_FILE): $$missing"; \
+		exit 1; \
+	fi
+
+up: check-docker check-env
+	$(STACK_BUILD)
+	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 --remove-orphans
+	@echo "Local stack is ready: http://127.0.0.1:$(API_HOST_PORT)/health/ready"
+
+down: check-docker check-env
+	$(STACK_COMPOSE) down --remove-orphans
+
+reset: check-docker check-env
+	$(STACK_COMPOSE) down --volumes --remove-orphans
+
+logs: check-docker check-env
+	$(STACK_COMPOSE) logs --follow $(SERVICE)
+
+job-run: check-docker check-env
+	@test -n "$(NAME)" || { echo "Usage: make job-run NAME=<module>.<job>"; exit 1; }
+	$(STACK_COMPOSE) exec -T worker python -m app.worker run-job "$(NAME)"
+
+migrate: check-docker check-env
+	$(STACK_BUILD)
+	$(STACK_COMPOSE) run --rm migrate
+
+migration: check-env
+	@test -n "$(NAME)" || { echo "Usage: make migration NAME=add_table"; exit 1; }
+	$(STACK_HOST_ENV) $(PYTHON) -m alembic revision --autogenerate -m "$(NAME)"
+
+dev: up
 
 prod: check-docker
 	docker build -t $(LOCAL_IMAGE) .
 	set -a; . $(PROD_ENV_FILE); set +a; APP_ENV_FILE=$(PROD_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) docker compose up -d
 
-run:
-	set -a; . $(DEV_ENV_FILE); set +a; $(PYTHON) -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+run: check-env
+	$(STACK_HOST_ENV) $(PYTHON) -m uvicorn main:app --host $(RUN_HOST) --port $(RUN_PORT) --reload
 
-stop: check-docker
-	set -a; . $(DEV_ENV_FILE); set +a; APP_ENV_FILE=$(DEV_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) NGINX_HTTP_PORT=8080 NGINX_HTTPS_PORT=8443 docker compose down --remove-orphans
+stop: down
 
 format:
 	$(PYTHON) -m ruff check --fix .
@@ -60,16 +172,24 @@ test-unit:
 	ENVIRONMENT=test $(PYTHON) -m pytest -m "not integration"
 
 test-integration:
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(PYTHON) -m pytest -m integration
+	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration
 
 smoke-uvicorn:
 	@set -eu; \
-		smoke_port="$${UVICORN_SMOKE_PORT:-8000}"; \
-		$(PYTHON) -m tests.mock_environment & \
+		smoke_port="$(UVICORN_SMOKE_PORT)"; \
+		if $(PYTHON) -c 'import socket, sys; sys.exit(socket.socket().connect_ex(("127.0.0.1", int(sys.argv[1]))))' "$$smoke_port" 2>/dev/null; then \
+			echo "Port $$smoke_port is already in use. Set UVICORN_SMOKE_PORT to a free port."; \
+			exit 1; \
+		fi; \
+		$(TEST_ENV) UVICORN_SMOKE_PORT="$$smoke_port" $(PYTHON) -m tests.mock_environment & \
 		uvicorn_pid=$$!; \
 		trap 'kill "$$uvicorn_pid" 2>/dev/null || true' EXIT; \
 		for attempt in $$(seq 1 30); do \
-			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}/health"; then \
+			if ! kill -0 "$$uvicorn_pid" 2>/dev/null; then \
+				echo "Uvicorn exited before answering on port $$smoke_port."; \
+				exit 1; \
+			fi; \
+			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}$(UVICORN_SMOKE_PATH)"; then \
 				exit 0; \
 			fi; \
 			sleep 1; \
@@ -82,13 +202,29 @@ container-smoke: check-docker
 	bash tool/ci/container_smoke.sh "$(LOCAL_IMAGE)"
 
 compose-check:
-	$(TEST_COMPOSE_ENV) APP_ENV_FILE=config/run/config.example.env CONTAINER_IMAGE=template-backend:policy docker compose --profile '*' config --format json | $(PYTHON) tool/ci/compose_policy.py
+	$(POLICY_COMPOSE_ENV) APP_ENV_FILE=$(EXAMPLE_ENV_FILE) CONTAINER_IMAGE=template-backend:policy docker compose --profile '*' config --format json | $(PYTHON) tool/ci/compose_policy.py
 
 test: test-unit
 
-test-all: check-docker
-	$(TEST_COMPOSE_ENV) docker compose up -d postgres redis
-	$(TEST_COMPOSE_ENV) docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$POSTGRES_DB"'
-	RUN_INTEGRATION_TESTS=1 $(PYTHON) -m pytest
+test-up: check-docker check-env
+	@docker image inspect $(LOCAL_IMAGE) >/dev/null 2>&1 || $(STACK_BUILD)
+	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis s3
+	$(STACK_COMPOSE) run --rm -e S3_TEST_BUCKET=$(TEST_S3_BUCKET) s3-init
+	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
+
+test-all: test-up
+	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
 validate: format-check lint type-check test-unit
+
+contract-sync:
+	@$(PYTHON) -m tool.contracts.sync_contract "$(CONTRACTS_DIR)"
+
+contract-diff: check-docker
+	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check diff
+
+contract-check: check-docker
+	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check check
+
+seed-check:
+	@$(PYTHON) -m tool.seed.validate_catalog_seed

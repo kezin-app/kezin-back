@@ -1,8 +1,9 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -12,8 +13,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.common.exceptions.base import ApplicationError
-from app.common.localization.service import translate
-from app.common.responses.error_response import ErrorDetails, ErrorResponse, ErrorType, FieldError
+from app.common.exceptions.registry import FRAMEWORK_HTTP_STATUS_CODES, ErrorRegistry
+from app.common.idempotency.exceptions import IdempotentReplay
+from app.common.idempotency.responses import stored_http_response
+from app.common.localization.locale_resolver import locale_from_request
+from app.common.localization.service import reset_locale, set_locale, translate
+from app.common.responses.error_response import (
+    ErrorDetails,
+    ErrorPresentation,
+    ErrorResponse,
+    FieldError,
+    error_response_content,
+)
 from app.core.logging import get_request_id
 
 logger = logging.getLogger(__name__)
@@ -36,33 +47,11 @@ _VALIDATION_MESSAGE_KEYS = {
     "url_parsing": "invalid_url",
 }
 
-_APPLICATION_STATUS_CODES = {
-    "FORBIDDEN": status.HTTP_403_FORBIDDEN,
-    "DEPENDENCY_UNAVAILABLE": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "INVALID_CREDENTIALS": status.HTTP_400_BAD_REQUEST,
-    "INVALID_DEPENDENCY_STATE": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "INVALID_AVATAR_UPLOAD": status.HTTP_400_BAD_REQUEST,
-    "INVALID_LOGIN_REQUEST": status.HTTP_400_BAD_REQUEST,
-    "INVALID_OTP": status.HTTP_400_BAD_REQUEST,
-    "INVALID_REFRESH_TOKEN": status.HTTP_401_UNAUTHORIZED,
-    "INVALID_SORT_KEY": status.HTTP_422_UNPROCESSABLE_CONTENT,
-    "INVALID_TOKEN": status.HTTP_401_UNAUTHORIZED,
-    "INVALID_USER_STATUS_TRANSITION": status.HTTP_400_BAD_REQUEST,
-    "LOGIN_REQUEST_ALREADY_USED": status.HTTP_410_GONE,
-    "OTP_EXPIRED": status.HTTP_410_GONE,
-    "OTP_DELIVERY_FAILED": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "OTP_RECIPIENT_REJECTED": status.HTTP_422_UNPROCESSABLE_CONTENT,
-    "SESSION_ALREADY_REVOKED": status.HTTP_401_UNAUTHORIZED,
-    "SESSION_NOT_FOUND": status.HTTP_404_NOT_FOUND,
-    "SESSION_REVOKED": status.HTTP_401_UNAUTHORIZED,
-    "TOKEN_EXPIRED": status.HTTP_401_UNAUTHORIZED,
-    "TOO_MANY_ATTEMPTS": status.HTTP_429_TOO_MANY_REQUESTS,
-    "USER_NOT_FOUND": status.HTTP_404_NOT_FOUND,
-    "USER_PREFERENCES_ALREADY_EXISTS": status.HTTP_409_CONFLICT,
-    "USER_PREFERENCES_NOT_FOUND": status.HTTP_404_NOT_FOUND,
-    "USER_PROFILE_ALREADY_EXISTS": status.HTTP_409_CONFLICT,
-    "USER_PROFILE_NOT_FOUND": status.HTTP_404_NOT_FOUND,
-}
+_INTERNAL_ERROR = "INTERNAL_ERROR"
+_UNPARSEABLE_BODY_FIELD_ERRORS = [{"field_name": "request", "message": "invalid_value"}]
+_WARNING_HTTP_STATUSES = frozenset({401, 403})
+_RESERVED_DETAIL_KEYS = frozenset({"status_code", "error_code"})
+_BEARER_CHALLENGE = {"WWW-Authenticate": "Bearer"}
 
 
 def _message_key(code: str) -> str:
@@ -81,88 +70,6 @@ def _localized_response(body: ErrorResponse) -> ErrorResponse:
             },
         )
     return body.model_copy(update={"message": translate(body.message), "details": details})
-
-
-def _error_details_from_extra(
-    code: int,
-    raw_details: Any,
-    rest: dict[str, Any],
-) -> ErrorDetails:
-    if isinstance(raw_details, ErrorDetails):
-        return raw_details.model_copy(update={"status_code": code})
-
-    if isinstance(raw_details, dict):
-        merged = {**raw_details, "status_code": raw_details.get("status_code", code)}
-        if merged.get("type") is None:
-            merged["type"] = ErrorType.SNACKBAR.value
-        return ErrorDetails.model_validate(merged)
-
-    if raw_details is not None:
-        return ErrorDetails.model_validate(
-            {
-                "status_code": code,
-                "type": ErrorType.BANNER.value,
-                "payload": raw_details,
-            }
-        )
-
-    if rest:
-        merged = {"status_code": code, "type": ErrorType.SNACKBAR.value, **rest}
-        if merged.get("type") is None:
-            merged["type"] = ErrorType.SNACKBAR.value
-        return ErrorDetails.model_validate(merged)
-
-    return ErrorDetails(status_code=code, type=ErrorType.SNACKBAR)
-
-
-def _http_exception_payload(exc: StarletteHTTPException) -> ErrorResponse:
-    detail: Any = exc.detail
-    status_code = exc.status_code
-
-    if isinstance(detail, dict):
-        try:
-            return _localized_response(ErrorResponse.model_validate(detail))
-        except ValidationError:
-            message_key = str(
-                detail.get(
-                    "message_key",
-                    detail.get("message", detail.get("msg", "request_failed")),
-                )
-            )
-            code = int(detail["code"]) if detail.get("code") is not None else status_code
-            raw_details = detail.get("details")
-            rest = {
-                key: value
-                for key, value in detail.items()
-                if key not in ("message", "msg", "code", "details")
-            }
-            return _localized_response(
-                ErrorResponse(
-                    message=message_key,
-                    details=_error_details_from_extra(code, raw_details, rest),
-                    code=code,
-                ),
-            )
-
-    if isinstance(detail, str):
-        return _localized_response(
-            ErrorResponse(
-                message=detail,
-                details=ErrorDetails(status_code=status_code, type=ErrorType.SNACKBAR),
-                code=status_code,
-            ),
-        )
-
-    details = ErrorDetails.model_validate(
-        {
-            "status_code": status_code,
-            "type": ErrorType.SNACKBAR.value,
-            "payload": detail,
-        }
-    )
-    return _localized_response(
-        ErrorResponse(message="request_failed", details=details, code=status_code),
-    )
 
 
 def _validation_field_errors(raw_errors: Sequence[Any]) -> list[FieldError]:
@@ -184,130 +91,244 @@ def _validation_field_errors(raw_errors: Sequence[Any]) -> list[FieldError]:
     return out
 
 
-async def application_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, ApplicationError)
-    status_code = _APPLICATION_STATUS_CODES.get(exc.code, status.HTTP_400_BAD_REQUEST)
-    cause = exc.__cause__
-    logger.warning(
-        "application_error code=%s status_code=%s method=%s path=%s cause=%s request_id=%s",
-        exc.code,
-        status_code,
-        request.method,
-        request.url.path,
-        type(cause).__name__ if cause else "-",
-        get_request_id(),
-        exc_info=status_code >= 500,
-    )
-    details_payload = {"status_code": status_code, "type": ErrorType.SNACKBAR.value, **exc.details}
-    body = _localized_response(
-        ErrorResponse(
-            message=_message_key(exc.code),
-            code=status_code,
-            details=ErrorDetails.model_validate(details_payload),
-        ),
-    )
-    return JSONResponse(status_code=status_code, content=body.model_dump(mode="json"))
+def _rejected_detail_keys(error: ValidationError) -> list[str]:
+    return sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
 
 
-async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, StarletteHTTPException)
-    logger.info(
-        "http_error status_code=%s method=%s path=%s request_id=%s",
-        exc.status_code,
-        request.method,
-        request.url.path,
-        get_request_id(),
-    )
-    body = _http_exception_payload(exc)
-    return JSONResponse(status_code=exc.status_code, content=body.model_dump(mode="json"))
+def _rate_limit_retry_at(request: Request, exc: RateLimitExceeded) -> datetime:
+    """End of the exceeded window; falls back to now plus the limit's window."""
+    window_seconds = exc.limit.limit.get_expiry() if exc.limit is not None else 0
+    fallback = datetime.now(UTC) + timedelta(seconds=window_seconds)
+    limiter = getattr(request.app.state, "limiter", None) if "app" in request.scope else None
+    view_rate_limit = getattr(request.state, "view_rate_limit", None)
+    if limiter is None or not view_rate_limit:
+        return fallback
+    try:
+        limit, limit_args = view_rate_limit
+        reset_time = limiter.limiter.get_window_stats(limit, *limit_args)[0]
+        return datetime.fromtimestamp(float(reset_time), UTC)
+    except Exception:
+        logger.warning(
+            "rate_limit_window_unavailable method=%s path=%s request_id=%s",
+            request.method,
+            request.url.path,
+            get_request_id(),
+            exc_info=True,
+        )
+        return fallback
 
 
-async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, RequestValidationError)
-    logger.info(
-        "validation_error method=%s path=%s fields=%s request_id=%s",
-        request.method,
-        request.url.path,
-        [error.field_name for error in _validation_field_errors(exc.errors())],
-        get_request_id(),
-    )
-    details = ErrorDetails(
-        status_code=422,
-        type=ErrorType.INLINE_ERROR,
-        field_errors=_validation_field_errors(exc.errors()),
-    )
-    body = _localized_response(
-        ErrorResponse(message="validation_failed", code=422, details=details)
-    )
-    return JSONResponse(status_code=422, content=body.model_dump(mode="json"))
+class ErrorBoundary:
+    """Builds every non-2xx body from the closed error contract and the merged registry."""
+
+    def __init__(self, registry: ErrorRegistry) -> None:
+        self._registry = registry
+
+    def error_response(
+        self,
+        code: str,
+        *,
+        presentation: ErrorPresentation = ErrorPresentation.SNACKBAR,
+        context: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> JSONResponse:
+        """Response for a registered code; raises for an unregistered code or forbidden context."""
+        status_code = self._registry.status_of(code)
+        if status_code is None:
+            raise LookupError(code)
+        details = ErrorDetails.model_validate(
+            {
+                "type": presentation.value,
+                **(context or {}),
+                "status_code": status_code,
+                "error_code": code,
+            }
+        )
+        body = _localized_response(
+            ErrorResponse(message=_message_key(code), code=status_code, details=details),
+        )
+        response_headers = dict(_BEARER_CHALLENGE) if status_code == 401 else {}
+        response_headers.update(headers or {})
+        return JSONResponse(
+            status_code=status_code,
+            content=error_response_content(body),
+            headers=response_headers or None,
+        )
+
+    def _internal_error_response(self) -> JSONResponse:
+        return self.error_response(_INTERNAL_ERROR, presentation=ErrorPresentation.ALERT)
+
+    async def application_error(self, request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, ApplicationError)
+        status_code = self._registry.status_of(exc.code)
+        if status_code is None:
+            logger.error(
+                "unregistered_error_code code=%s method=%s path=%s context=%r request_id=%s",
+                exc.code,
+                request.method,
+                request.url.path,
+                exc.log_context,
+                get_request_id(),
+                exc_info=exc,
+            )
+            return self._internal_error_response()
+        # `status_code` and `error_code` are set by the boundary; details may hold context only.
+        rejected_keys = sorted(_RESERVED_DETAIL_KEYS & exc.details.keys())
+        response: JSONResponse | None = None
+        if not rejected_keys:
+            try:
+                response = self.error_response(
+                    exc.code,
+                    presentation=exc.presentation,
+                    context=exc.details,
+                )
+            except ValidationError as error:
+                rejected_keys = _rejected_detail_keys(error)
+        if response is None:
+            logger.error(
+                "rejected_error_details code=%s keys=%s method=%s path=%s context=%r request_id=%s",
+                exc.code,
+                rejected_keys,
+                request.method,
+                request.url.path,
+                exc.log_context,
+                get_request_id(),
+                exc_info=exc,
+            )
+            return self._internal_error_response()
+        cause = exc.__cause__
+        logger.log(
+            logging.ERROR if status_code >= 500 else exc.log_level,
+            "application_error code=%s status_code=%s method=%s path=%s cause=%s context=%r "
+            "request_id=%s",
+            exc.code,
+            status_code,
+            request.method,
+            request.url.path,
+            type(cause).__name__ if cause else "-",
+            exc.log_context,
+            get_request_id(),
+            exc_info=status_code >= 500,
+        )
+        return response
+
+    async def http_error(self, request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, StarletteHTTPException)
+        code = FRAMEWORK_HTTP_STATUS_CODES.get(exc.status_code)
+        if code is None:
+            logger.error(
+                "unmapped_http_error status_code=%s method=%s path=%s request_id=%s",
+                exc.status_code,
+                request.method,
+                request.url.path,
+                get_request_id(),
+            )
+            return self._internal_error_response()
+        answered_status = self._registry.status_of(code)
+        if answered_status is not None and answered_status >= 500:
+            log_level = logging.ERROR
+        elif exc.status_code in _WARNING_HTTP_STATUSES:
+            log_level = logging.WARNING
+        else:
+            log_level = logging.INFO
+        logger.log(
+            log_level,
+            "http_error code=%s framework_status_code=%s status_code=%s method=%s path=%s "
+            "request_id=%s",
+            code,
+            exc.status_code,
+            answered_status,
+            request.method,
+            request.url.path,
+            get_request_id(),
+        )
+        if exc.status_code == 400:
+            return self.error_response(
+                code,
+                presentation=ErrorPresentation.INLINE,
+                context={"field_errors": _UNPARSEABLE_BODY_FIELD_ERRORS},
+            )
+        return self.error_response(code, headers=exc.headers)
+
+    async def validation_error(self, request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, RequestValidationError)
+        field_errors = _validation_field_errors(exc.errors())
+        logger.info(
+            "validation_error method=%s path=%s fields=%s request_id=%s",
+            request.method,
+            request.url.path,
+            [error.field_name for error in field_errors],
+            get_request_id(),
+        )
+        return self.error_response(
+            "VALIDATION_FAILED",
+            presentation=ErrorPresentation.INLINE,
+            context={"field_errors": field_errors},
+        )
+
+    async def rate_limit_error(self, request: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, RateLimitExceeded)
+        logger.info(
+            "rate_limit_exceeded method=%s path=%s limit=%s request_id=%s",
+            request.method,
+            request.url.path,
+            exc.detail,
+            get_request_id(),
+        )
+        return self.error_response(
+            "RATE_LIMITED",
+            context={"retry_at": _rate_limit_retry_at(request, exc)},
+        )
+
+    async def idempotent_replay(self, request: Request, exc: Exception) -> Response:
+        assert isinstance(exc, IdempotentReplay)
+        logger.info(
+            "idempotent_replay scope=%s status_code=%s method=%s path=%s request_id=%s",
+            exc.scope,
+            exc.response.status_code,
+            request.method,
+            request.url.path,
+            get_request_id(),
+        )
+        return stored_http_response(exc.response)
+
+    async def dependency_error(self, request: Request, exc: Exception) -> JSONResponse:
+        dependency = "redis" if isinstance(exc, RedisError) else "postgresql"
+        logger.error(
+            "dependency_unavailable dependency=%s method=%s path=%s request_id=%s",
+            dependency,
+            request.method,
+            request.url.path,
+            get_request_id(),
+            exc_info=exc,
+        )
+        return self.error_response("DEPENDENCY_UNAVAILABLE", presentation=ErrorPresentation.ALERT)
+
+    async def unhandled_error(self, request: Request, exc: Exception) -> JSONResponse:
+        logger.error(
+            "unhandled_server_error method=%s path=%s request_id=%s",
+            request.method,
+            request.url.path,
+            get_request_id(),
+            exc_info=exc,
+        )
+        # The server error boundary runs outside the request context middleware, so the
+        # locale chosen for the request is resolved again here.
+        locale_token = set_locale(locale_from_request(request))
+        try:
+            return self._internal_error_response()
+        finally:
+            reset_locale(locale_token)
 
 
-async def rate_limit_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, RateLimitExceeded)
-    logger.info(
-        "rate_limit_exceeded method=%s path=%s limit=%s request_id=%s",
-        request.method,
-        request.url.path,
-        exc.detail,
-        get_request_id(),
-    )
-    body = _localized_response(
-        ErrorResponse(
-            message="too_many_attempts",
-            code=status.HTTP_429_TOO_MANY_REQUESTS,
-            details=ErrorDetails(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                type=ErrorType.SNACKBAR,
-            ),
-        ),
-    )
-    return JSONResponse(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        content=body.model_dump(mode="json"),
-    )
-
-
-async def unhandled_exception_handler(request: Request, _exc: Exception) -> JSONResponse:
-    logger.exception(
-        "unhandled_server_error method=%s path=%s request_id=%s",
-        request.method,
-        request.url.path,
-        get_request_id(),
-    )
-    body = _localized_response(
-        ErrorResponse(
-            message="service_unavailable_try_later",
-            details=ErrorDetails(status_code=500, type=ErrorType.ALERT),
-            code=500,
-        ),
-    )
-    return JSONResponse(status_code=500, content=body.model_dump(mode="json"))
-
-
-async def dependency_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    dependency = "redis" if isinstance(exc, RedisError) else "postgresql"
-    logger.exception(
-        "dependency_unavailable dependency=%s method=%s path=%s request_id=%s",
-        dependency,
-        request.method,
-        request.url.path,
-        get_request_id(),
-    )
-    body = _localized_response(
-        ErrorResponse(
-            message="dependency_unavailable",
-            details=ErrorDetails(status_code=503, type=ErrorType.ALERT),
-            code=503,
-        ),
-    )
-    return JSONResponse(status_code=503, content=body.model_dump(mode="json"))
-
-
-def register_exception_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(ApplicationError, application_exception_handler)
-    app.add_exception_handler(RateLimitExceeded, rate_limit_exception_handler)
-    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
-    app.add_exception_handler(RequestValidationError, validation_exception_handler)
-    app.add_exception_handler(RedisError, dependency_exception_handler)
-    app.add_exception_handler(SQLAlchemyError, dependency_exception_handler)
-    app.add_exception_handler(Exception, unhandled_exception_handler)
+def register_exception_handlers(app: FastAPI, registry: ErrorRegistry) -> ErrorBoundary:
+    boundary = ErrorBoundary(registry)
+    app.add_exception_handler(ApplicationError, boundary.application_error)
+    app.add_exception_handler(RateLimitExceeded, boundary.rate_limit_error)
+    app.add_exception_handler(IdempotentReplay, boundary.idempotent_replay)
+    app.add_exception_handler(StarletteHTTPException, boundary.http_error)
+    app.add_exception_handler(RequestValidationError, boundary.validation_error)
+    app.add_exception_handler(RedisError, boundary.dependency_error)
+    app.add_exception_handler(SQLAlchemyError, boundary.dependency_error)
+    app.add_exception_handler(Exception, boundary.unhandled_error)
+    return boundary

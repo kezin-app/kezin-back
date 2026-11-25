@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.15.2-slim
 
 WORKDIR /app
 
@@ -9,9 +9,11 @@ COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip uninstall --yes pip
 
-COPY main.py .
+COPY main.py alembic.ini ./
 COPY app ./app
 COPY config ./config
+COPY docs/api/error-registry.json ./docs/api/error-registry.json
+COPY migrations ./migrations
 
 EXPOSE 8000
 

@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginatedResponse, SortingMethod, build_base_list_request
-from app.core.authentication import CurrentSessionIdDep, CurrentUserIdDep
+from app.core.authentication import (
+    CurrentSessionIdDep,
+    CurrentUserIdDep,
+    RestrictedSessionUserIdDep,
+)
 from app.core.config import get_settings
 from app.core.security import limiter
 from app.modules.auth.api.dependencies import (
@@ -91,7 +95,7 @@ async def auth_refresh(body: RefreshRequest, use_case: RefreshTokenUseCaseDep) -
 
 @router.get("/sessions", response_model=PaginatedResponse[SessionResponse])
 async def auth_list_sessions(
-    user_id: CurrentUserIdDep,
+    user_id: RestrictedSessionUserIdDep,
     request: SessionListDep,
     use_case: GetSessionsUseCaseDep,
 ) -> PaginatedResponse[SessionResponse]:
@@ -114,7 +118,7 @@ async def auth_delete_all_sessions(
 @router.delete("/sessions/{session_id}", response_model=RevokeTokenResponse)
 async def auth_delete_session(
     session_id: UUID,
-    user_id: CurrentUserIdDep,
+    user_id: RestrictedSessionUserIdDep,
     use_case: RevokeTokenUseCaseDep,
 ) -> RevokeTokenResponse:
     result = await use_case.execute(user_id, session_id)

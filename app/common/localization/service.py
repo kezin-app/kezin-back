@@ -5,7 +5,7 @@ from contextvars import ContextVar, Token
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_LOCALE = "en"
+DEFAULT_LOCALE = "ru"
 SUPPORTED_LOCALES = frozenset({"en", "kk", "ru"})
 
 _TRANSLATIONS_DIR = Path(__file__).resolve().parent / "translations"

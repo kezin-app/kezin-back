@@ -37,4 +37,5 @@ class InvalidUserStatusTransitionError(ApplicationError):
 
 class InvalidAvatarUploadError(ApplicationError):
     def __init__(self, reason: str) -> None:
-        super().__init__("INVALID_AVATAR_UPLOAD", {"reason": reason})
+        self.reason = reason
+        super().__init__("INVALID_AVATAR_UPLOAD", log_context={"reason": reason})

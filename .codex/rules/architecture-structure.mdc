@@ -10,6 +10,7 @@ globs: app/**/*.py,tests/**/*.py
 ```text
 app/
   main.py
+  worker.py
   core/
   common/
   modules/
@@ -22,19 +23,52 @@ tests/
 app/core/
   config.py
   database.py
+  redis.py
   security.py
+  authentication.py
+  idempotency.py
+  storage.py
+  health.py
   logging.py
   telemetry.py
   middleware.py
+  error_registry.py
+  dependencies.py
+  jobs.py
+  outbox/
+    models.py
+    store.py
+    inbox.py
+    plan.py
+    dispatcher.py
+    delivery.py
+    dead_letters.py
+  integrations/
+    providers.py
+    fakes/
+      sms.py
+      push.py
+      geocoding.py
+      masking.py
 ```
 
 - `app/common` is reserved for reusable cross-module functionality only:
 
 ```text
 app/common/
+  json_text.py
+  authorization/
+    entities.py
+    enums.py
+    exceptions.py
+    repositories.py
+    redis_store.py
+    restricted_session.py
+    restriction.py
   exceptions/
     base.py
     handlers.py
+    registry.py
   localization/
     service.py
     locale_resolver.py
@@ -46,10 +80,32 @@ app/common/
     error_response.py
     success_response.py
   pagination/
+    exceptions.py
     schemas.py
+    sqlalchemy.py
     utils.py
-  permissions/
-    dependencies.py
+  idempotency/
+    completion.py
+    dependency.py
+    entities.py
+    exceptions.py
+    hashing.py
+    models.py
+    openapi.py
+    purge.py
+    responses.py
+    store.py
+  integrations/
+    sms.py
+    push.py
+    geocoding.py
+  events/
+    envelope.py
+    outbox.py
+    subscriber.py
+    jobs.py
+    json_safe.py
+    registry.py
 ```
 
 - Every business module must live under `app/modules/<plural_business_name>` and use the same layer layout:
@@ -60,6 +116,7 @@ app/modules/<module>/
     router.py
     schemas.py
     dependencies.py
+    errors.py
   application/
     use_cases/
     dto.py
@@ -74,6 +131,10 @@ app/modules/<module>/
     sqlalchemy_repositories.py
 ```
 
+- `app/worker.py` is the entry point of the worker process and the only place that registers jobs; `app/core/dependencies.py` lists events and subscribers. Follow `outbox-jobs.mdc`.
+- `api/errors.py` holds the module's `ERROR_STATUS: dict[str, int]` map (error code -> HTTP status); `app/core/error_registry.py` merges every module's map at startup.
+- Vendor ports (SMS, push, geocoding) live in `app/common/integrations`; their implementations, including the development and test fakes, live in `app/core/integrations` and are selected by `*_PROVIDER` in `app/core/integrations/providers.py`, until module-specific adapters exist.
+- User and role dependencies for routes come from `app/core/authentication.py`, which applies the restricted-session gate; there is no generic permissions package in `app/common`.
 - Add integration-specific infrastructure files inside the owning module, such as `jwt_token_service.py`, `bcrypt_password_hasher.py`, `firebase_push_provider.py`, or `smtp_email_provider.py`.
 - Use case files must be named by the business action, such as `login_user.py`, `refresh_token.py`, `get_users.py`, `change_user_status.py`, or `send_notification.py`.
 - Standard business modules should follow the same structure for `auth`, `users`, `sessions`, `notifications`, and any future plural business module.
@@ -88,6 +149,8 @@ tests/
     infrastructure/
   conftest.py
 ```
+
+- Two more test locations are sanctioned: `tests/common/` holds the platform tests for `app/core` and `app/common` (unit tests and `*_integration.py` integration tests), and `tests/unit/` holds tests of `tool/` scripts and repository policies. Shared test helpers sit directly under `tests/`.
 
 - Do not place new module routers, schemas, dependencies, services, repositories, or models directly under `app/modules/<module>/`. Place them in the matching layer folder.
 - Do not place module-specific business logic in `app/core` or `app/common`.

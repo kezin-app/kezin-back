@@ -25,7 +25,7 @@ class UserDto:
     is_user_data_uploaded: bool
 
     @classmethod
-    def from_entity(cls, user: User) -> "UserDto":
+    def from_entity(cls, user: User) -> UserDto:
         return cls(
             id=user.id,
             email=user.email,
@@ -54,7 +54,7 @@ class UserProfileDto:
     completed_at: datetime | None
 
     @classmethod
-    def from_entity(cls, profile: UserProfile) -> "UserProfileDto":
+    def from_entity(cls, profile: UserProfile) -> UserProfileDto:
         return cls(
             user_id=profile.user_id,
             full_name=profile.full_name,
@@ -78,7 +78,7 @@ class UserPreferencesDto:
     updated_at: datetime
 
     @classmethod
-    def from_entity(cls, preferences: UserPreferences) -> "UserPreferencesDto":
+    def from_entity(cls, preferences: UserPreferences) -> UserPreferencesDto:
         return cls(
             user_id=preferences.user_id,
             language=preferences.language,

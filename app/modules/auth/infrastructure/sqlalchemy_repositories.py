@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import CursorResult, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -218,14 +219,17 @@ class SqlAlchemyAuthRepository(AuthRepository):
         return [_session_entity(row, include_device=True) for row in result.scalars().all()]
 
     async def revoke_session(self, session_id: UUID, user_id: UUID, revoked_at: datetime) -> bool:
-        result = await self._session.execute(
-            update(UserSessionModel)
-            .where(
-                UserSessionModel.id == session_id,
-                UserSessionModel.user_id == user_id,
-                UserSessionModel.revoked_at.is_(None),
-            )
-            .values(revoked_at=revoked_at),
+        result = cast(
+            CursorResult[Any],
+            await self._session.execute(
+                update(UserSessionModel)
+                .where(
+                    UserSessionModel.id == session_id,
+                    UserSessionModel.user_id == user_id,
+                    UserSessionModel.revoked_at.is_(None),
+                )
+                .values(revoked_at=revoked_at),
+            ),
         )
         return (result.rowcount or 0) > 0
 

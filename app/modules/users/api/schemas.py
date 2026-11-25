@@ -33,7 +33,7 @@ class UserResponse(BaseModel):
     is_user_data_uploaded: bool
 
     @classmethod
-    def from_dto(cls, dto: UserDto) -> "UserResponse":
+    def from_dto(cls, dto: UserDto) -> UserResponse:
         return cls(
             id=dto.id,
             email=dto.email,
@@ -69,7 +69,7 @@ class UpdateUserProfileRequest(BaseModel):
     phone_number: PhoneNumberRequest | None = None
 
     @model_validator(mode="after")
-    def ensure_any_field(self) -> "UpdateUserProfileRequest":
+    def ensure_any_field(self) -> UpdateUserProfileRequest:
         if not self.model_fields_set:
             raise ValueError("at_least_one_field_required")
         return self
@@ -85,7 +85,7 @@ class UserProfileResponse(BaseModel):
     completed_at: datetime | None
 
     @classmethod
-    def from_dto(cls, dto: UserProfileDto) -> "UserProfileResponse":
+    def from_dto(cls, dto: UserProfileDto) -> UserProfileResponse:
         return cls(
             user_id=dto.user_id,
             full_name=dto.full_name,
@@ -121,7 +121,7 @@ class UpdateUserPreferencesRequest(BaseModel):
     marketing_notifications_enabled: bool | None = None
 
     @model_validator(mode="after")
-    def ensure_any_field(self) -> "UpdateUserPreferencesRequest":
+    def ensure_any_field(self) -> UpdateUserPreferencesRequest:
         if not self.model_fields_set:
             raise ValueError("at_least_one_field_required")
         return self
@@ -138,7 +138,7 @@ class UserPreferencesResponse(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_dto(cls, dto: UserPreferencesDto) -> "UserPreferencesResponse":
+    def from_dto(cls, dto: UserPreferencesDto) -> UserPreferencesResponse:
         return cls(
             user_id=dto.user_id,
             language=dto.language,

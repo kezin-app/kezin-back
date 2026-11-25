@@ -1,15 +1,73 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
 from urllib.parse import urlparse, urlunparse
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_environment = os.environ.get("ENVIRONMENT")
-if _environment is None:
-    raise RuntimeError("ENVIRONMENT must be set")
+# AWS SigV4 caps a presigned URL at 7 days.
+_MAX_PRESIGN_EXPIRE_SECONDS = 7 * 24 * 60 * 60
 
+# Vendor implementations each `*_PROVIDER` setting may name (CAP-13). Only the logging fakes exist;
+# `app/core/integrations/providers.py` resolves a name to its implementation.
+FAKE_PROVIDER = "fake"
+AVAILABLE_PROVIDERS: dict[str, frozenset[str]] = {
+    "SMS_PROVIDER": frozenset({FAKE_PROVIDER}),
+    "PUSH_PROVIDER": frozenset({FAKE_PROVIDER}),
+    "GEOCODING_PROVIDER": frozenset({FAKE_PROVIDER}),
+}
+DEV_ONLY_ENVIRONMENTS = frozenset({"development", "test"})
+
+
+class IntegrationSettingsError(ValueError):
+    """A provider or dev-only setting that must stop the process at startup."""
+
+
+def check_provider_setting(setting: str, value: str, environment: str) -> None:
+    available = AVAILABLE_PROVIDERS[setting]
+    if value not in available:
+        raise IntegrationSettingsError(
+            f"{setting}={value!r} is not available yet; available: {', '.join(sorted(available))}"
+        )
+    if value == FAKE_PROVIDER and environment not in DEV_ONLY_ENVIRONMENTS:
+        raise IntegrationSettingsError(
+            f"{setting}={FAKE_PROVIDER!r} is allowed only when ENVIRONMENT is development or "
+            f"test, not {environment!r}"
+        )
+
+
+def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
+    if dev_otp_code is not None and environment not in DEV_ONLY_ENVIRONMENTS:
+        raise IntegrationSettingsError(
+            f"DEV_OTP_CODE is allowed only when ENVIRONMENT is development or test, "
+            f"not {environment!r}; leave it empty"
+        )
+
+
+def check_integration_settings(
+    *,
+    environment: str,
+    sms_provider: str,
+    push_provider: str,
+    geocoding_provider: str,
+    dev_otp_code: str | None,
+) -> None:
+    check_dev_otp_code(dev_otp_code, environment)
+    check_provider_setting("SMS_PROVIDER", sms_provider, environment)
+    check_provider_setting("PUSH_PROVIDER", push_provider, environment)
+    check_provider_setting("GEOCODING_PROVIDER", geocoding_provider, environment)
+
+
+def _resolve_environment() -> str:
+    environment = os.environ.get("ENVIRONMENT")
+    if environment is None:
+        raise RuntimeError("ENVIRONMENT must be set")
+    return environment
+
+
+_environment = _resolve_environment()
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _ENV_FILE = _PROJECT_ROOT / "config" / "run" / f"config.{_environment}.env"
 
@@ -41,7 +99,26 @@ class Settings(BaseSettings):
     database_url_value: str | None = Field(default=None, validation_alias="DATABASE_URL")
     redis_url_value: str | None = Field(default=None, validation_alias="REDIS_URL")
 
+    s3_endpoint_url: str
+    s3_public_endpoint_url_value: str | None = Field(
+        default=None, validation_alias="S3_PUBLIC_ENDPOINT_URL"
+    )
+    s3_region: str = Field(min_length=1)
+    s3_bucket: str = Field(min_length=1)
+    aws_access_key_id: str = Field(min_length=1)
+    aws_secret_access_key: str = Field(min_length=1)
+    # Presigned PUT lifetime (Decision D-24: 15 minutes).
+    s3_presign_expire_seconds: int = Field(default=15 * 60, gt=0, le=_MAX_PRESIGN_EXPIRE_SECONDS)
+
+    sms_provider: str
+    push_provider: str
+    geocoding_provider: str
+
     database_connect_timeout: float
+    max_request_body_bytes: int = Field(default=6 * 1024 * 1024, gt=0)
+    worker_concurrency: int = Field(default=4, ge=1)
+    outbox_poll_interval_seconds: float = Field(default=1.0, gt=0)
+    outbox_batch_size: int = Field(default=100, ge=1)
 
     jwt_secret_key: str
     jwt_algorithm: str
@@ -64,6 +141,45 @@ class Settings(BaseSettings):
     app_title: str
     app_description: str
     health_status: str
+
+    @field_validator("s3_public_endpoint_url_value", mode="before")
+    @classmethod
+    def _blank_public_endpoint_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("s3_endpoint_url", "s3_public_endpoint_url_value")
+    @classmethod
+    def _require_http_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("must be an http(s) URL with a host, such as http://s3:8333")
+        return value.rstrip("/")
+
+    @field_validator("dev_otp_code", mode="before")
+    @classmethod
+    def _blank_dev_otp_code_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _check_integrations(self) -> Self:
+        check_integration_settings(
+            environment=self.environment,
+            sms_provider=self.sms_provider,
+            push_provider=self.push_provider,
+            geocoding_provider=self.geocoding_provider,
+            dev_otp_code=self.dev_otp_code,
+        )
+        return self
+
+    @property
+    def s3_public_endpoint_url(self) -> str:
+        return self.s3_public_endpoint_url_value or self.s3_endpoint_url
 
     @property
     def database_url(self) -> str:

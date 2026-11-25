@@ -1,4 +1,5 @@
 import asyncio
+import os
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -69,7 +70,7 @@ def create_authenticated_user(
 
     resolved_email = email or f"integration-{uuid4().hex}@example.com"
     login_response = client.post(
-        "/auth/login",
+        "/v1/auth/login",
         json={"email": resolved_email, "device": device_payload()},
     )
     assert login_response.status_code == 202
@@ -78,7 +79,7 @@ def create_authenticated_user(
     user_id = get_user_id_by_email(client, resolved_email)
     set_user_role_and_status(client, resolved_email, role=role, status=status)
     verify_response = client.post(
-        "/auth/verify-email",
+        "/v1/auth/verify-email",
         json={
             "email": resolved_email,
             "code": integration_settings.dev_otp_code,
@@ -137,3 +138,21 @@ def count_active_sessions(_client: TestClient, user_id: UUID) -> int:
         return len(result.scalars().all())
 
     return _run_db_operation(query)
+
+
+def s3_store_configured() -> bool:
+    """The Makefile passes the local stack's store; CI has no S3 service."""
+    return bool(os.environ.get("TEST_S3_ENDPOINT_URL"))
+
+
+class PassingStorageStub:
+    """Stands in for the S3 store in tests that are not about S3 when no store is configured."""
+
+    async def check_bucket(self) -> None:
+        return None
+
+
+def stub_storage_without_s3_store(application: Any) -> None:
+    """Replace `object_storage` with a passing stub unless a real S3 store is configured."""
+    if not s3_store_configured():
+        application.state.object_storage = PassingStorageStub()

@@ -209,9 +209,134 @@ snapshots and database backups before relying on this layout for production data
 
 ## Local development and validation
 
+Prerequisites: Docker and Python 3.15. The exact version is in `.python-version`; `make install`
+takes `python3.15` from `PATH` or from `uv` (`uv python install 3.15.2`).
+
 ```bash
-make install
-make dev
-make validate
-make test-all
+make install   # virtual environment with the pinned dependencies
+make up        # build the image and start the local stack
+make validate  # format check, ruff, mypy, unit tests
+make test-all  # unit and integration tests
 ```
+
+### Local stack
+
+`make up` runs `compose.local.yml` under the Compose project `kezin-back`. On the first run it
+copies `config/run/config.example.env` to the git-ignored `config/run/config.development.env`.
+Every run builds the image `kezin-back:local`, applies the Alembic migrations (`migrate`), creates
+the `kezin-media` bucket and the `kezin-media-test` bucket for tests, both with the same CORS rule
+(`s3-init`), and waits until every service is healthy.
+The API starts only after `migrate` and `s3-init` succeed; a failed migration fails `make up`.
+
+| Service | Image | Host address | Port key |
+| --- | --- | --- | --- |
+| `api` | `kezin-back:local` | `http://127.0.0.1:18000` | `API_HOST_PORT` |
+| `postgres` | `postgis/postgis:19-3.7` | `127.0.0.1:15432`, database `kezin` | `POSTGRES_HOST_PORT` |
+| `redis` | `redis:8.12.0-alpine` | `127.0.0.1:16379` | `REDIS_HOST_PORT` |
+| `s3` | `chrislusf/seaweedfs:4.55` | `http://127.0.0.1:18333`, bucket `kezin-media` | `S3_HOST_PORT` |
+
+Host ports are bound to `127.0.0.1`. Change one by editing its key in
+`config/run/config.development.env` and running `make up` again. Containers reach each other by
+service name on the standard ports, so `POSTGRES_PORT` and `REDIS_PORT` in the env file stay
+`5432` and `6379`; the Makefile passes the host ports to commands that run on the host.
+
+The PostGIS image is published for `linux/amd64` only and runs under emulation on Apple Silicon.
+
+| Command | Does |
+| --- | --- |
+| `make up` (alias `make dev`) | Build the image, start the stack, wait until it is healthy |
+| `make down` (alias `make stop`) | Stop the stack and keep its volumes |
+| `make reset` | Stop the stack and delete its volumes; the next `make up` starts from empty stores |
+| `make logs` | Follow the logs of every service; `SERVICE=api` follows one |
+| `make migrate` | Rebuild the image and run `alembic upgrade head` in the stack |
+| `make migration NAME=add_table` | Autogenerate the next revision against the stack database |
+| `make run` | Run Uvicorn on the host with reload against the stack's PostgreSQL and Redis (`RUN_HOST` and `RUN_PORT`, default `127.0.0.1:18001`) |
+
+Health endpoints:
+
+```bash
+curl http://127.0.0.1:18000/health        # liveness, no dependency access
+curl http://127.0.0.1:18000/health/ready  # PostgreSQL, Redis and the S3 bucket; 503 when one is unavailable
+```
+
+### Object storage
+
+The API uses one S3 client (`app/core/storage.py`, aiobotocore, path-style addressing, checksums
+only when required) configured in `config/run/config.development.env`:
+
+| Key | Local value | Meaning |
+| --- | --- | --- |
+| `S3_ENDPOINT_URL` | `http://s3:8333` | Endpoint the API uses inside the Compose network; `make run` overrides it with `http://127.0.0.1:$S3_HOST_PORT` |
+| `S3_PUBLIC_ENDPOINT_URL` | unset: `http://127.0.0.1:$S3_HOST_PORT` | Endpoint in presigned URLs handed to clients; Compose and `make run` derive it from `S3_HOST_PORT` unless the env file sets it (a device on the LAN needs the machine's address) |
+| `S3_REGION`, `S3_BUCKET` | `us-east-1`, `kezin-media` | Region and bucket |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | dev placeholders | Credentials of the SeaweedFS store |
+| `S3_PRESIGN_EXPIRE_SECONDS` | `900` | Lifetime of a presigned PUT (15 minutes) |
+
+A presigned PUT is bound to its `Content-Type`: the store answers 403 to another content type and
+to an upload after expiry.
+
+### Vendor providers
+
+SMS, push and geocoding are reached through Protocols in `app/common/integrations`; the
+implementation is chosen by a setting and bound in `app/core`. Only the logging fakes exist:
+
+| Key | Value | Fake behaviour |
+| --- | --- | --- |
+| `SMS_PROVIDER` | `fake` | Logs the recipient's last 4 digits and the text with every run of 4 or more digits masked |
+| `PUSH_PROVIDER` | `fake` | Logs the device count, notification type and payload keys; never a token |
+| `GEOCODING_PROVIDER` | `fake` | Answers from a fixed Almaty gazetteer; logs the query length, never the text |
+
+The dev OTP is `DEV_OTP_CODE` (`000000`). Any process refuses to start when a provider names
+something other than `fake` ("not available yet"), or when a fake or a non-empty `DEV_OTP_CODE`
+is configured with an `ENVIRONMENT` other than `development` or `test`.
+
+### Deployment is blocked until real adapters exist
+
+No environment other than `development` or `test` can start yet: the only SMS, push and
+geocoding implementations are the fakes, which are refused there, and the deploy Compose file
+and `deploy/ec2/bootstrap.sh` provide no S3 store or S3 settings. Deploying needs real SMS,
+push and geocoding adapters selectable by `*_PROVIDER`, a production S3 endpoint, and these
+settings in the server's env file (all required; the process stops at startup without them):
+
+| Setting | Value in production |
+| --- | --- |
+| `S3_ENDPOINT_URL` | Endpoint the API uses for the store |
+| `S3_PUBLIC_ENDPOINT_URL` | Endpoint clients upload to through presigned URLs |
+| `S3_REGION`, `S3_BUCKET` | Region and bucket |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Store credentials |
+| `S3_PRESIGN_EXPIRE_SECONDS` | Optional, default `900` |
+| `SMS_PROVIDER`, `PUSH_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
+| `DEV_OTP_CODE` | Empty |
+
+The deploy Compose file `docker-compose.yml` also lags behind the local stack:
+
+- it runs `postgres:16-alpine`, which has no PostGIS, while the baseline migration
+  (`0001_baseline`) creates the `postgis` extension;
+- it has no migration step (the local stack's one-shot `migrate`), so nothing applies
+  `alembic upgrade head` before the API starts;
+- it has no worker service (`python -m app.worker`), so outbox events, subscribers and jobs never
+  run;
+- its image defaults to `mobile-app-backend:local` (`CONTAINER_IMAGE`), not the
+  `kezin-back:local` image that `make up` builds.
+
+### Schema migrations
+
+Alembic owns the schema; the application never creates or alters tables. Revisions live in
+`migrations/versions` as one linear history with ordered ids (`0001_baseline`, `0002_...`).
+
+To change the schema, edit the SQLAlchemy models, start and migrate the stack (`make up`), run
+`make migration NAME=short_name`, review the generated file and apply it with `make up` or
+`make migrate`. The revision id is assigned automatically and is limited to 32 characters.
+
+### Tests
+
+`make test-all` starts the stack's PostgreSQL, Redis and S3 store when they are not running
+(building the image first if it is missing, for the one-shot `s3-init`), creates the database
+`kezin_test` and runs every test. Integration tests migrate `kezin_test` with
+`alembic upgrade head`, truncate its tables between tests and use Redis database `1`; the
+development data in `kezin` and Redis database `0` is not touched. Storage tests upload under
+`tests/storage/` in the `kezin-media-test` bucket (`TEST_S3_BUCKET`) and delete what they create;
+they refuse to run when that bucket is the development `S3_BUCKET`; without
+`TEST_S3_ENDPOINT_URL` (CI has no S3 service) they skip, and the Uvicorn smoke checks `/health`
+instead of `/health/ready`. `make test-up` prepares the
+same stores without running tests, for `make test-integration` and `make runtime-check`.

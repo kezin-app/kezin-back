@@ -1,49 +1,46 @@
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
 from app.common.exceptions.handlers import register_exception_handlers
+from app.common.idempotency.dependency import validate_idempotency_scopes
 from app.core.config import get_settings
-from app.core.database import create_engine, create_session_maker, create_tables
+from app.core.database import create_engine, create_session_maker
+from app.core.dependencies import build_event_registry, build_subscriber_registry
+from app.core.error_registry import build_error_registry
+from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
+from app.core.storage import open_object_storage
 from app.modules.auth.api.router import router as auth_router
 from app.modules.users.api.router import router as users_router
+
+API_PREFIX = "/v1"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    dsn = settings.database_url
-    target = dsn
-    engine = create_engine(
-        settings.database_url_async,
-        connect_timeout=settings.database_connect_timeout,
-    )
-    try:
-        await create_tables(engine)
-    except TimeoutError as exc:
-        await engine.dispose()
-        raise RuntimeError(
-            f"Timed out connecting to PostgreSQL at {target} after "
-            f"{settings.database_connect_timeout}s."
-        ) from exc
-    except ConnectionRefusedError as exc:
-        await engine.dispose()
-        raise RuntimeError(f"Cannot reach PostgreSQL at {target} (connection refused).") from exc
-    except OSError as exc:
-        await engine.dispose()
-        raise RuntimeError(f"Cannot reach PostgreSQL at {target}: {exc}.") from exc
-    app.state.engine = engine
-    app.state.session_maker = create_session_maker(engine)
-    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=False)
-    yield
-    await app.state.redis.aclose()
-    await engine.dispose()
+    # Every resource is released in reverse order on any exit, including a failed startup.
+    async with AsyncExitStack() as resources:
+        engine = create_engine(
+            settings.database_url_async,
+            connect_timeout=settings.database_connect_timeout,
+        )
+        resources.push_async_callback(engine.dispose)
+        app.state.engine = engine
+        app.state.session_maker = create_session_maker(engine)
+        redis = Redis.from_url(settings.redis_url, decode_responses=False)
+        resources.push_async_callback(redis.aclose)
+        app.state.redis = redis
+        app.state.object_storage = await resources.enter_async_context(
+            open_object_storage(settings),
+        )
+        yield
 
 
 def create_app() -> FastAPI:
@@ -55,22 +52,27 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     application.state.limiter = limiter
+    event_registry = build_event_registry()
+    application.state.event_registry = event_registry
+    application.state.subscriber_registry = build_subscriber_registry(event_registry)
 
-    @application.get("/health", tags=["system"])
-    async def health() -> dict[str, str]:
-        return {"status": settings.health_status, "environment": settings.environment}
-
+    error_boundary = register_exception_handlers(application, build_error_registry())
     register_middlewares(
         application,
         cors_allowed_origins=settings.cors_origins,
         cors_allow_credentials=settings.cors_allow_credentials,
+        max_request_body_bytes=settings.max_request_body_bytes,
+        error_boundary=error_boundary,
     )
-    register_exception_handlers(application)
+    application.include_router(health_router)
     uploads_dir = Path("uploads")
     uploads_dir.mkdir(parents=True, exist_ok=True)
     application.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
-    application.include_router(auth_router)
-    application.include_router(users_router)
+    api_router = APIRouter(prefix=API_PREFIX)
+    api_router.include_router(auth_router)
+    api_router.include_router(users_router)
+    application.include_router(api_router)
+    validate_idempotency_scopes(application.routes)
     configure_openapi(application)
     return application
 

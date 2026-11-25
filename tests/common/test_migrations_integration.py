@@ -1,0 +1,187 @@
+import asyncio
+from collections.abc import Generator
+from typing import Any
+
+import pytest
+from alembic import command
+from alembic.script import ScriptDirectory
+from fastapi.testclient import TestClient
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
+
+from migrations.third_party import PROCRASTINATE_OBJECT_PREFIX, PROCRASTINATE_TABLES
+from tests.migration_helpers import alembic_config
+
+pytestmark = pytest.mark.integration
+
+TEMPLATE_TABLES = {
+    "users",
+    "user_profiles",
+    "user_preferences",
+    "user_devices",
+    "user_sessions",
+}
+
+PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
+MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES
+MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
+
+_PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+_APPLIED_REVISIONS = "SELECT version_num FROM alembic_version"
+_KEY_CONSTRAINT_NAMES = """
+    SELECT key.conname
+    FROM pg_constraint AS key
+    JOIN pg_class AS relation ON relation.oid = key.conrelid
+    JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND key.contype IN ('p', 'f')
+      AND relation.relname IN (
+          'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions',
+          'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters'
+      )
+"""
+_PROCRASTINATE_ROUTINES_AND_TYPES = f"""
+    SELECT procedure.proname
+    FROM pg_proc AS procedure
+    JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+    WHERE namespace.nspname = 'public'
+      AND left(procedure.proname, {len(PROCRASTINATE_OBJECT_PREFIX)})
+          = '{PROCRASTINATE_OBJECT_PREFIX}'
+    UNION ALL
+    SELECT custom_type.typname
+    FROM pg_type AS custom_type
+    JOIN pg_namespace AS namespace ON namespace.oid = custom_type.typnamespace
+    WHERE namespace.nspname = 'public'
+      AND left(custom_type.typname, {len(PROCRASTINATE_OBJECT_PREFIX)})
+          = '{PROCRASTINATE_OBJECT_PREFIX}'
+"""
+_POSTGIS_EXTENSION = "SELECT extname FROM pg_extension WHERE extname = 'postgis'"
+
+
+def _query(database_url: str, statement: str) -> list[Any]:
+    async def scenario() -> list[Any]:
+        engine = create_async_engine(
+            database_url,
+            isolation_level="AUTOCOMMIT",
+            poolclass=NullPool,
+        )
+        try:
+            async with engine.connect() as connection:
+                result = await connection.execute(text(statement))
+                return list(result.scalars()) if result.returns_rows else []
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(scenario())
+
+
+def _head_revision() -> str:
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    assert head is not None
+    return head
+
+
+@pytest.fixture()
+def empty_database_url(integration_settings: Any) -> Generator[str]:
+    maintenance_url = integration_settings.database_url_async
+    database_name = f"{integration_settings.database_name}_migrations"
+    _query(maintenance_url, f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+    _query(maintenance_url, f'CREATE DATABASE "{database_name}"')
+    try:
+        yield (
+            make_url(maintenance_url)
+            .set(database=database_name)
+            .render_as_string(hide_password=False)
+        )
+    finally:
+        _query(maintenance_url, f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def test_upgrade_creates_postgis_and_the_template_tables_on_an_empty_database(
+    empty_database_url: str,
+) -> None:
+    assert _query(empty_database_url, _POSTGIS_EXTENSION) == []
+
+    command.upgrade(alembic_config(empty_database_url), "head")
+
+    assert _query(empty_database_url, _POSTGIS_EXTENSION) == ["postgis"]
+    assert _query(empty_database_url, "SELECT postgis_version()")
+    assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert _query(empty_database_url, _APPLIED_REVISIONS) == [_head_revision()]
+
+
+def test_migrated_keys_follow_the_naming_convention(empty_database_url: str) -> None:
+    from app.core.database import Base, load_model_metadata
+
+    load_model_metadata()
+    expected_names = set()
+    for table in Base.metadata.tables.values():
+        expected_names.add(f"pk_{table.name}")
+        for foreign_key in table.foreign_key_constraints:
+            expected_names.add(
+                f"fk_{table.name}_{foreign_key.column_keys[0]}_{foreign_key.referred_table.name}"
+            )
+
+    command.upgrade(alembic_config(empty_database_url), "head")
+
+    assert set(Base.metadata.tables) == MODEL_TABLES
+    assert set(_query(empty_database_url, _KEY_CONSTRAINT_NAMES)) == expected_names
+
+
+def test_migrated_schema_has_no_drift_from_the_models(empty_database_url: str) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+    _query(empty_database_url, "CREATE EXTENSION postgis_topology")
+
+    command.check(config)
+
+
+def test_downgrade_to_base_removes_the_template_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "base")
+
+    assert MIGRATED_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert _query(empty_database_url, _PROCRASTINATE_ROUTINES_AND_TYPES) == []
+    assert _query(empty_database_url, _APPLIED_REVISIONS) == []
+
+    command.upgrade(config, "head")
+
+    assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_integration_database_is_migrated_to_head_without_drift(
+    integration_settings: Any,
+) -> None:
+    command.check(alembic_config())
+
+    assert _query(integration_settings.database_url_async, _APPLIED_REVISIONS) == [_head_revision()]
+
+
+def test_application_starts_on_an_unmigrated_database_without_issuing_ddl(
+    empty_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import get_settings
+    from app.main import create_app
+    from tests.integration_helpers import stub_storage_without_s3_store
+
+    with monkeypatch.context() as patched_environment:
+        patched_environment.setenv("DATABASE_URL", empty_database_url)
+        get_settings.cache_clear()
+        try:
+            application = create_app()
+            with TestClient(application) as client:
+                stub_storage_without_s3_store(application)
+                liveness = client.get("/health")
+                readiness = client.get("/health/ready")
+        finally:
+            get_settings.cache_clear()
+
+    assert liveness.status_code == 200
+    assert readiness.status_code == 200
+    assert _query(empty_database_url, _PUBLIC_TABLES) == []

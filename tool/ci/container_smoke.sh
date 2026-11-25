@@ -2,9 +2,40 @@
 
 set -euo pipefail
 
-readonly image="${1:-mobile-app-backend:local}"
-readonly project_name="${CONTAINER_SMOKE_PROJECT:-backend-container-smoke}"
+readonly image="${1:-kezin-back:local}"
+readonly project_name="${CONTAINER_SMOKE_PROJECT:-kezin-back-container-smoke}"
 readonly app_port="${CONTAINER_SMOKE_APP_PORT:-58000}"
+# The deploy Compose file has no S3 store, so `/health/ready` (PostgreSQL, Redis and S3) cannot
+# pass here. The smoke checks that the image starts with valid settings (`/health`), reaches
+# PostgreSQL and Redis with the app's own settings, and ships one Alembic head.
+readonly health_path="${CONTAINER_SMOKE_HEALTH_PATH:-/health}"
+read -r -d '' connectivity_check <<'PYTHON' || true
+import asyncio
+
+from redis.asyncio import Redis
+from sqlalchemy import text
+
+from app.core.config import get_settings
+from app.core.database import create_engine
+
+
+async def main() -> None:
+    settings = get_settings()
+    engine = create_engine(settings.database_url_async, connect_timeout=5)
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    finally:
+        await engine.dispose()
+    redis = Redis.from_url(settings.redis_url, socket_connect_timeout=5)
+    try:
+        await redis.ping()
+    finally:
+        await redis.aclose()
+
+
+asyncio.run(main())
+PYTHON
 
 cleanup() {
   docker compose \
@@ -47,12 +78,23 @@ for _ in $(seq 1 60); do
     --fail \
     --silent \
     --show-error \
-    "http://127.0.0.1:${app_port}/health"; then
-    exit 0
+    "http://127.0.0.1:${app_port}${health_path}" &&
+    docker compose --project-name "${project_name}" exec -T app \
+      python -c "${connectivity_check}" >/dev/null 2>&1; then
+    heads="$(docker compose --project-name "${project_name}" exec -T app python -m alembic heads)"
+    if [[ "$(grep -c '(head)' <<<"${heads}")" -eq 1 ]]; then
+      exit 0
+    fi
+    echo "Expected one Alembic head in the image, got: ${heads:-none}" >&2
+    exit 1
   fi
   sleep 2
 done
 
+echo "The app did not answer ${health_path} and reach PostgreSQL and Redis in time." >&2
+docker compose \
+  --project-name "${project_name}" \
+  exec -T app python -c "${connectivity_check}" || true
 docker compose \
   --project-name "${project_name}" \
   logs \

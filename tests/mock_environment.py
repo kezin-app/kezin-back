@@ -1,5 +1,11 @@
 import os
 
+# Storage integration tests run only when the Makefile passes the stack's S3 endpoint; on CI
+# there is no store and they skip. Without an endpoint, settings point at a closed port so that
+# nothing reaches a real store by accident.
+UNCONFIGURED_S3_ENDPOINT_URL = "http://127.0.0.1:9"
+TEST_S3_ENDPOINT_URL = os.environ.get("TEST_S3_ENDPOINT_URL") or UNCONFIGURED_S3_ENDPOINT_URL
+
 MOCK_ENVIRONMENT = {
     "ENVIRONMENT": "test",
     "LOG_LEVEL": "INFO",
@@ -8,15 +14,26 @@ MOCK_ENVIRONMENT = {
     "POSTGRES_SCHEME": "postgresql",
     "POSTGRES_ASYNC_SCHEME": "postgresql+asyncpg",
     "POSTGRES_HOST": "127.0.0.1",
-    "POSTGRES_PORT": "5432",
+    "POSTGRES_PORT": os.environ.get("TEST_POSTGRES_PORT") or "5432",
     "POSTGRES_USER": "postgres",
     "POSTGRES_PASSWORD": "postgres",
-    "POSTGRES_DB": "mobile_app_test",
+    "POSTGRES_DB": os.environ.get("TEST_POSTGRES_DB") or "kezin_test",
     "REDIS_SCHEME": "redis",
     "REDIS_HOST": "127.0.0.1",
-    "REDIS_PORT": "6379",
-    "REDIS_DB": "0",
+    "REDIS_PORT": os.environ.get("TEST_REDIS_PORT") or "6379",
+    "REDIS_DB": os.environ.get("TEST_REDIS_DB") or "1",
+    "S3_ENDPOINT_URL": TEST_S3_ENDPOINT_URL,
+    "S3_PUBLIC_ENDPOINT_URL": TEST_S3_ENDPOINT_URL,
+    "S3_REGION": "us-east-1",
+    "S3_BUCKET": os.environ.get("TEST_S3_BUCKET") or "kezin-media-test",
+    "AWS_ACCESS_KEY_ID": os.environ.get("TEST_S3_ACCESS_KEY_ID") or "kezin-local",
+    "AWS_SECRET_ACCESS_KEY": os.environ.get("TEST_S3_SECRET_ACCESS_KEY") or "kezin-local-secret",
+    "S3_PRESIGN_EXPIRE_SECONDS": "900",
+    "SMS_PROVIDER": "fake",
+    "PUSH_PROVIDER": "fake",
+    "GEOCODING_PROVIDER": "fake",
     "DATABASE_CONNECT_TIMEOUT": "5",
+    "MAX_REQUEST_BODY_BYTES": "6291456",
     "JWT_SECRET_KEY": "synthetic-mock-jwt-secret-key-32-bytes",
     "JWT_ALGORITHM": "HS256",
     "ACCESS_TOKEN_EXPIRE_MINUTES": "1",
@@ -42,6 +59,8 @@ MOCK_ENVIRONMENT = {
 
 
 def apply_mock_environment() -> None:
+    os.environ.pop("DATABASE_URL", None)
+    os.environ.pop("REDIS_URL", None)
     os.environ.update(MOCK_ENVIRONMENT)
 
 

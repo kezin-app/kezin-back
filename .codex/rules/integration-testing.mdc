@@ -41,6 +41,7 @@ globs: app/**/*.py,tests/**/*.py,docker-compose.yml,Makefile,.github/**/*.yml
 - Integration tests should live under module-owned test folders:
   - `tests/<module>/integration/`
   - or `tests/<module>/<layer>/integration/` when layer ownership is clearer.
+  - platform integration tests for `app/core` and `app/common` live in `tests/common/` as `*_integration.py`; `tests/unit/` holds tool and policy tests and no integration tests.
 
 - Integration test filenames should include `_integration` when unit and integration tests could be confused.
 
@@ -113,7 +114,8 @@ globs: app/**/*.py,tests/**/*.py,docker-compose.yml,Makefile,.github/**/*.yml
 - Integration tests must be runnable through the project Makefile test command.
 - CI configuration must use the same integration test command that developers use locally.
 - GitHub Actions integration tests should use service containers for databases and other real infrastructure dependencies.
-- Integration tests must initialize schema using the same SQLAlchemy metadata path used by the application.
+- Integration tests must initialize schema with `alembic upgrade head`, the same migration path the application uses. Never call `Base.metadata.create_all`.
+- Locally, integration tests run on the local stack's PostgreSQL and Redis with a dedicated test database and a dedicated Redis database index; they must refuse to run against the development database or the development Redis index.
 - Integration tests must fail if the schema cannot be built from an empty state.
 - Integration tests should be fewer than unit tests and focused on critical paths.
 - Do not duplicate every unit test scenario at integration level.

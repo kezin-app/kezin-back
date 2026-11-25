@@ -1,0 +1,199 @@
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.common.authorization.enums import UserRole
+from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
+from tests.error_contract import assert_error_response
+from tests.integration_helpers import auth_headers, create_authenticated_user, device_payload
+
+pytestmark = pytest.mark.integration
+
+
+def _expired_access_token(settings: Any) -> str:
+    token_service = JwtTokenService(
+        secret=settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+        access_expire_minutes=-5,
+        refresh_expire_days=1,
+    )
+    return token_service.create_access_token(uuid4(), uuid4(), UserRole.USER, 1)
+
+
+def test_versioned_route_serves_an_authenticated_request(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    user = create_authenticated_user(integration_client, integration_settings)
+
+    response = integration_client.get("/v1/users/me", headers=auth_headers(user.access_token))
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(user.id)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/auth/login"),
+        ("GET", "/users/me"),
+        ("GET", "/v1"),
+        ("GET", "/v1/nope"),
+        ("GET", "/v2/users/me"),
+        ("GET", "/uploads/missing.png"),
+    ],
+)
+def test_path_outside_the_served_surface_returns_route_not_found(
+    integration_client: TestClient,
+    method: str,
+    path: str,
+) -> None:
+    response = integration_client.request(
+        method,
+        path,
+        json={"email": "old-path@example.com", "device": device_payload()},
+    )
+
+    body = assert_error_response(response, status=404, error_code="ROUTE_NOT_FOUND")
+    assert body["message"] == "Не найдено"
+
+
+def test_wrong_method_on_a_versioned_route_returns_method_not_allowed(
+    integration_client: TestClient,
+) -> None:
+    response = integration_client.delete("/v1/auth/login")
+
+    assert_error_response(response, status=405, error_code="METHOD_NOT_ALLOWED")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/health", "/health/ready", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"],
+)
+def test_system_paths_stay_at_the_root(integration_client: TestClient, path: str) -> None:
+    assert integration_client.get(path).status_code == 200
+    assert integration_client.get(f"/v1{path}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": ""},
+        {"Authorization": "Bearer"},
+        {"Authorization": "Basic dXNlcjpwYXNzd29yZA=="},
+        {"Authorization": "Bearer not-a-token"},
+    ],
+)
+def test_missing_or_malformed_token_returns_invalid_token(
+    integration_client: TestClient,
+    headers: dict[str, str],
+) -> None:
+    response = integration_client.get("/v1/users/me", headers=headers)
+
+    assert_error_response(response, status=401, error_code="INVALID_TOKEN")
+
+
+def test_expired_token_returns_token_expired(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    response = integration_client.get(
+        "/v1/users/me",
+        headers=auth_headers(_expired_access_token(integration_settings)),
+    )
+
+    assert_error_response(response, status=401, error_code="TOKEN_EXPIRED")
+
+
+def test_role_check_failure_returns_forbidden(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    user = create_authenticated_user(integration_client, integration_settings)
+
+    response = integration_client.get("/v1/users", headers=auth_headers(user.access_token))
+
+    assert_error_response(response, status=403, error_code="FORBIDDEN")
+
+
+def test_registered_module_code_keeps_its_status_and_typed_context(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    email = f"module-code-{uuid4().hex}@example.com"
+    login_response = integration_client.post(
+        "/v1/auth/login",
+        json={"email": email, "device": device_payload()},
+    )
+    assert login_response.status_code == 202
+
+    response = integration_client.post(
+        "/v1/auth/verify-email",
+        headers={"Accept-Language": "en"},
+        json={
+            "email": email,
+            "code": "999999",
+            "login_request_id": login_response.json()["login_request_id"],
+        },
+    )
+
+    body = assert_error_response(response, status=400, error_code="INVALID_OTP")
+    assert body == {
+        "message": "Invalid OTP",
+        "code": 400,
+        "details": {
+            "type": "snackbar",
+            "status_code": 400,
+            "error_code": "INVALID_OTP",
+            "attempts_left": integration_settings.otp_max_attempts - 1,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({}, "Недействительный токен"),
+        ({"Accept-Language": "fr"}, "Недействительный токен"),
+        ({"Accept-Language": "kk"}, "Токен жарамсыз"),
+        ({"Accept-Language": "en-US"}, "Invalid token"),
+    ],
+)
+def test_message_language_follows_accept_language_with_russian_fallback(
+    integration_client: TestClient,
+    headers: dict[str, str],
+    message: str,
+) -> None:
+    response = integration_client.get("/v1/users/me", headers=headers)
+
+    body = assert_error_response(response, status=401, error_code="INVALID_TOKEN")
+    assert body["message"] == message
+
+
+def test_success_message_falls_back_to_russian(integration_client: TestClient) -> None:
+    response = integration_client.post(
+        "/v1/auth/login",
+        json={"email": f"locale-{uuid4().hex}@example.com", "device": device_payload()},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["message"] == "OTP-код отправлен на email"
+
+
+def test_request_body_above_the_limit_returns_payload_too_large(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    user = create_authenticated_user(integration_client, integration_settings)
+    oversized_avatar = b"x" * (integration_settings.max_request_body_bytes + 1)
+
+    response = integration_client.put(
+        "/v1/users/me/avatar",
+        headers=auth_headers(user.access_token),
+        files={"avatar": ("avatar.png", oversized_avatar, "image/png")},
+    )
+
+    assert_error_response(response, status=413, error_code="PAYLOAD_TOO_LARGE")

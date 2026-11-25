@@ -1,8 +1,8 @@
 from collections.abc import AsyncGenerator
-from typing import Protocol
+from typing import Any, Protocol
 
 from fastapi import Request
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -11,9 +11,17 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
 
 class Base(DeclarativeBase):
-    pass
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
 class UnitOfWork(Protocol):
@@ -33,16 +41,30 @@ class SqlAlchemyUnitOfWork:
         await self._session.rollback()
 
 
-def create_engine(database_url_async: str, *, connect_timeout: float) -> AsyncEngine:
+def create_engine(
+    database_url_async: str,
+    *,
+    connect_timeout: float,
+    pool_size: int | None = None,
+) -> AsyncEngine:
+    """Create the async engine. `pool_size` fixes the connection count (no overflow)."""
+    pool_options: dict[str, Any] = (
+        {} if pool_size is None else {"pool_size": pool_size, "max_overflow": 0}
+    )
     return create_async_engine(
         database_url_async,
         pool_pre_ping=True,
         connect_args={"timeout": connect_timeout},
+        **pool_options,
     )
 
 
 def create_session_maker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker[AsyncSession](engine, class_=AsyncSession, expire_on_commit=False)
+
+
+def get_engine(request: Request) -> AsyncEngine:
+    return request.app.state.engine
 
 
 async def get_db(request: Request) -> AsyncGenerator[AsyncSession]:
@@ -52,41 +74,7 @@ async def get_db(request: Request) -> AsyncGenerator[AsyncSession]:
 
 
 def load_model_metadata() -> None:
+    import app.common.idempotency.models  # noqa: F401
+    import app.core.outbox.models  # noqa: F401
     import app.modules.auth.infrastructure.sqlalchemy_models  # noqa: F401
     import app.modules.users.infrastructure.sqlalchemy_models  # noqa: F401
-
-
-async def create_tables(engine: AsyncEngine) -> None:
-    load_model_metadata()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.run_sync(_ensure_user_profiles_phone_columns)
-        await conn.run_sync(_ensure_users_authorization_version)
-
-
-def _ensure_user_profiles_phone_columns(connection) -> None:
-    inspector = inspect(connection)
-    if "user_profiles" not in inspector.get_table_names():
-        return
-
-    columns = {column["name"] for column in inspector.get_columns("user_profiles")}
-    missing_columns = {
-        "country_code": "VARCHAR(2)",
-        "dial_code": "VARCHAR(8)",
-        "phone_number": "VARCHAR(32)",
-    }.items()
-    for name, column_type in missing_columns:
-        if name not in columns:
-            connection.execute(text(f"ALTER TABLE user_profiles ADD COLUMN {name} {column_type}"))
-
-
-def _ensure_users_authorization_version(connection) -> None:
-    inspector = inspect(connection)
-    if "users" not in inspector.get_table_names():
-        return
-
-    columns = {column["name"] for column in inspector.get_columns("users")}
-    if "authorization_version" not in columns:
-        connection.execute(
-            text("ALTER TABLE users ADD COLUMN authorization_version INTEGER NOT NULL DEFAULT 1")
-        )

@@ -29,7 +29,7 @@ class SelectSpy:
     def __init__(self) -> None:
         self.order_by_value: str | None = None
 
-    def order_by(self, value: str) -> "SelectSpy":
+    def order_by(self, value: str) -> SelectSpy:
         self.order_by_value = value
         return self
 
@@ -126,7 +126,11 @@ def test_apply_sorting_rejects_unknown_sort_key() -> None:
             sort_columns={"created_at": SortColumnSpy("created_at")},
         )
     except InvalidSortKeyError as exc:
-        assert exc.details == {
+        assert exc.code == "INVALID_SORT_KEY"
+        assert exc.details == {}
+        assert exc.sort_key == "missing"
+        assert exc.allowed_sort_keys == ["created_at"]
+        assert exc.log_context == {
             "sort_key": "missing",
             "allowed_sort_keys": ["created_at"],
         }
