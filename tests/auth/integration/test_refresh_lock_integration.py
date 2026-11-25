@@ -19,10 +19,16 @@ from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
 from app.modules.auth.domain.exceptions import RefreshTokenInvalidError
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
@@ -88,12 +94,12 @@ def test_refresh_blocked_by_a_concurrent_rotation_revokes_the_session_as_reuse(
                     InterimAccountReader(second),
                     InterimConsentStatusReader(),
                     OutboxStore(second, events),
-                    JwtTokenService(
+                    JwtAccessTokenSigner(
                         secret=integration_settings.jwt_secret_key,
                         algorithm=integration_settings.jwt_algorithm,
                         access_expire_minutes=15,
                     ),
-                    OpaqueRefreshTokenService(),
+                    OpaqueRefreshTokenGenerator(),
                     RedisAccessStateStore(redis, ttl_seconds=60),
                     SqlAlchemyUnitOfWork(second),
                     refresh_expire_days=30,

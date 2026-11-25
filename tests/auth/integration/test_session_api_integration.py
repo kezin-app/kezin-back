@@ -21,7 +21,7 @@ from sqlalchemy import select, update
 
 from app.common.authorization.enums import UserRole, UserStatus
 from app.core.outbox.models import OutboxEventModel
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import (

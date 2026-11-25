@@ -15,11 +15,13 @@ from app.modules.auth.application.jobs import (
     PURGE_ACTIVITY_DAYS_JOB_NAME,
     purge_activity_days_job,
 )
-from app.modules.auth.application.ports.session_service import AuthSessionService
 from app.modules.auth.application.use_cases.purge_activity_days import PurgeActivityDaysUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
 from app.modules.auth.domain.exceptions import SessionRevokedError
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.public.session_service import AuthSessionService
 from tests.access_state import AccessStateStoreSpy
 from tests.auth.fakes import (
     AccountReaderStub,
@@ -37,7 +39,7 @@ NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
 TODAY = date(2026, 11, 25)
 DEVICE = SessionDevice(platform="ios", device_label="iPhone 15", app_version="1.0.0")
 DB_SESSION = cast(AsyncSession, object())
-REFRESH_TOKENS = OpaqueRefreshTokenService()
+REFRESH_TOKENS = OpaqueRefreshTokenGenerator()
 
 
 def _session_service(

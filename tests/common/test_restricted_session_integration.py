@@ -30,7 +30,7 @@ from app.core.authentication import CurrentPrincipalDep, RestrictedSessionAllowe
 from app.core.database import create_engine, create_session_maker
 from app.core.dependencies import get_access_state_store, get_account_reader
 from app.core.idempotency import idempotent
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole as UsersUserRole
 from app.modules.users.domain.enums import UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
@@ -40,7 +40,7 @@ from tests.integration_helpers import auth_headers, create_authenticated_user
 pytestmark = pytest.mark.integration
 
 HANDLERS_LOGGER = "app.common.exceptions.handlers"
-CLAIMS_LOGGER = "app.modules.auth.application.token_claims"
+CLAIMS_LOGGER = "app.modules.auth.application.mappers.access_claims_mapper"
 GATE_LOGGER = "app.common.authorization.restricted_session"
 STATUS_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
 CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")

@@ -11,18 +11,19 @@ from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import ApplicationError
-from app.modules.auth.application.dto import SignedInDto, UnitOfWork
-from app.modules.auth.application.identity_events import identity_linked_event
-from app.modules.auth.application.identity_sign_in import AccountSignIn
-from app.modules.auth.domain.account_link import PendingAccountLink
+from app.modules.auth.application.dto import SignedInDto
+from app.modules.auth.application.operations.sign_in_account_operation import sign_in_account
 from app.modules.auth.domain.enums import AuthIdentityProvider
+from app.modules.auth.domain.events import identity_linked_event
 from app.modules.auth.domain.exceptions import (
     AccountDeletionPendingError,
     AccountLinkNotAllowedError,
     LinkTokenInvalidError,
 )
-from app.modules.auth.domain.repositories import AccountLinkStore, AuthRepository
-from app.modules.auth.domain.services import LinkTokenService
+from app.modules.auth.domain.interfaces.integrations import LinkTokenGenerator
+from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
+from app.modules.auth.domain.interfaces.stores import AccountLinkStore
+from app.modules.auth.domain.rules.account_link import PendingAccountLink
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ class ConfirmAccountLinkUseCase:
         session: AsyncSession,
         outbox: EventOutbox,
         link_store: AccountLinkStore,
-        link_tokens: LinkTokenService,
+        link_tokens: LinkTokenGenerator,
         unit_of_work: UnitOfWork,
         *,
         clock: Clock = utc_now,
@@ -76,7 +77,7 @@ class ConfirmAccountLinkUseCase:
         self._merge = account_merge
         self._sessions = session_service
         self._session = session
-        self._account_sign_in = AccountSignIn(consent_reader, session_service, session)
+        self._consents = consent_reader
         self._outbox = outbox
         self._links = link_store
         self._link_tokens = link_tokens
@@ -144,7 +145,9 @@ class ConfirmAccountLinkUseCase:
         # those of A at the commit, not before the locks.
         summary = await self._target_account(link)
         await self._sessions.revoke_all_sessions(self._session, link.from_user_id, "account_linked")
-        signed_in = await self._account_sign_in.sign_in(summary, device)
+        signed_in = await sign_in_account(
+            self._consents, self._sessions, self._session, summary=summary, device=device
+        )
         linked_at = self._clock()
         for provider in moved:
             await self._outbox.emit(

@@ -25,17 +25,25 @@ from sqlalchemy import func, select
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.config import get_settings
 from app.modules.auth.api.dependencies import get_apple_jwks, get_google_jwks
-from app.modules.auth.application.ports.registration_identity_service import (
+from app.modules.auth.infrastructure.integrations._jwks import UNKNOWN_KID_REFETCH_INTERVAL_SECONDS
+from app.modules.auth.infrastructure.integrations.cached_jwks import CachedJwks
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
+    AuthIdentityModel,
+    AuthSessionModel,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis._registration_entries import registration_key
+from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
+    RedisRegistrationTokenStore,
+)
+from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
-from app.modules.auth.infrastructure.jwks import UNKNOWN_KID_REFETCH_INTERVAL_SECONDS, CachedJwks
-from app.modules.auth.infrastructure.redis_registration_store import (
-    RedisRegistrationTokenStore,
-    registration_key,
-)
-from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel, AuthSessionModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.auth.provider_keys import (
     RAW_NONCE,
@@ -262,7 +270,7 @@ def test_an_unknown_apple_identity_gets_a_registration_token_and_the_email_is_st
         service = AuthRegistrationIdentityService(
             repository_for=SqlAlchemyAuthRepository,
             tokens=RedisRegistrationTokenStore(redis),
-            token_service=OpaqueRegistrationTokenService(),
+            token_generator=OpaqueRegistrationTokenGenerator(),
             identifiers=IdentifierHasher(integration_settings.auth_identifier_hmac_key),
         )
         try:

@@ -6,7 +6,7 @@ from app.modules.auth.domain.exceptions import (
     SessionNotFoundError,
     SessionRevokedError,
 )
-from app.modules.auth.domain.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.repositories import AuthRepository
 
 
 class UpdateDeviceNotificationsUseCase:

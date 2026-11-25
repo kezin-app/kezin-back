@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.auth.api.schemas import AuthDeviceInfo
-from app.modules.auth.infrastructure.redis_registration_store import decode_registration
+from app.modules.auth.infrastructure.redis._registration_entries import decode_registration
 
 PHONE = "+77010000042"
 

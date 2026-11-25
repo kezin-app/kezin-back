@@ -35,21 +35,32 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
 from app.modules.auth.application.jobs import purge_activity_days_job
-from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
-from app.modules.auth.application.ports.registration_identity_service import (
+from app.modules.auth.domain.events import AUTH_EVENTS
+from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
+from app.modules.auth.domain.interfaces.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.stores import RegistrationTokenStore
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
+    RedisRegistrationTokenStore,
+)
+from app.modules.auth.public.access_token_service import AuthAccessTokenService
+from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
+from app.modules.auth.public.identity_reader import AuthIdentityReader
+from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
-from app.modules.auth.application.ports.session_service import AuthSessionService
-from app.modules.auth.application.sessions import AUTH_EVENTS
-from app.modules.auth.domain.repositories import AuthRepository, RegistrationTokenStore
-from app.modules.auth.domain.services import RefreshTokenService, TokenService
-from app.modules.auth.infrastructure.active_user_count_reader import AuthActiveUserCountReader
-from app.modules.auth.infrastructure.identity_reader import AuthIdentityReader
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.auth.infrastructure.redis_registration_store import RedisRegistrationTokenStore
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
-from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyUserRepository,
@@ -80,17 +91,17 @@ def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStor
     )
 
 
-def get_token_service() -> TokenService:
+def get_access_token_signer() -> AccessTokenSigner:
     settings = get_settings()
-    return JwtTokenService(
+    return JwtAccessTokenSigner(
         secret=settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
         access_expire_minutes=settings.access_token_expire_minutes,
     )
 
 
-def get_refresh_token_service() -> RefreshTokenService:
-    return OpaqueRefreshTokenService()
+def get_refresh_token_generator() -> RefreshTokenGenerator:
+    return OpaqueRefreshTokenGenerator()
 
 
 # Cross-module ports (AD-3), Protocols in `app/common/contracts`. The users ports auth consumes
@@ -118,8 +129,8 @@ def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
 # (`app/core/authentication.py`).
 def get_session_service(
     request: Request,
-    tokens: TokenService = Depends(get_token_service),
-    refresh_tokens: RefreshTokenService = Depends(get_refresh_token_service),
+    tokens: AccessTokenSigner = Depends(get_access_token_signer),
+    refresh_tokens: RefreshTokenGenerator = Depends(get_refresh_token_generator),
     access_state: AccessStateStore = Depends(get_access_state_store),
 ) -> SessionService:
     events: EventRegistry = request.app.state.event_registry
@@ -147,13 +158,13 @@ def get_registration_identity_service(
     return AuthRegistrationIdentityService(
         repository_for=SqlAlchemyAuthRepository,
         tokens=tokens,
-        token_service=OpaqueRegistrationTokenService(),
+        token_generator=OpaqueRegistrationTokenGenerator(),
         identifiers=get_identifier_hasher(),
     )
 
 
 def get_access_token_service(
-    tokens: TokenService = Depends(get_token_service),
+    tokens: AccessTokenSigner = Depends(get_access_token_signer),
     repository: AuthRepository = Depends(get_auth_repository),
     account_reader: AccountReader = Depends(get_account_reader),
     access_state: AccessStateStore = Depends(get_access_state_store),

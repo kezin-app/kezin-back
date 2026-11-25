@@ -3,14 +3,15 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.common.authorization.repositories import AuthorizationIdentityRepository
-from app.modules.auth.application.dto import DeviceInfo, LoginResultDto, UnitOfWork
-from app.modules.auth.application.template_devices import (
+from app.modules.auth.application.dto import DeviceInfo, LoginResultDto
+from app.modules.auth.application.mappers.session_device_mapper import (
     template_app_version,
     template_device_label,
     template_platform,
 )
-from app.modules.auth.domain.repositories import LoginRequestStore
-from app.modules.auth.domain.services import OtpCodeProvider, PasswordHasher
+from app.modules.auth.domain.interfaces.integrations import OtpCodeProvider, PasswordHasher
+from app.modules.auth.domain.interfaces.repositories import UnitOfWork
+from app.modules.auth.domain.interfaces.stores import LoginRequestStore
 
 logger = logging.getLogger(__name__)
 

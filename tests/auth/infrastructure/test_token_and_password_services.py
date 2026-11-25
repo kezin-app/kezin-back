@@ -10,20 +10,26 @@ import pytest
 
 from app.common.exceptions.base import ApplicationError
 from app.modules.auth.domain.exceptions import InvalidTokenError, TokenExpiredError
-from app.modules.auth.domain.services import AccessTokenPayload
-from app.modules.auth.infrastructure.bcrypt_password_hasher import (
-    BcryptPasswordHasher,
+from app.modules.auth.domain.interfaces.integrations import AccessTokenPayload
+from app.modules.auth.infrastructure.integrations.bcrypt_password_hasher import BcryptPasswordHasher
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.secure_otp_code_provider import (
     SecureOtpCodeProvider,
 )
-from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
+from app.modules.auth.infrastructure.integrations.smtp_email_otp_code_provider import (
+    SmtpEmailOtpCodeProvider,
+)
 
 SECRET = "synthetic-test-secret-at-least-32-bytes"
 
 
-def _service(minutes: int = 15) -> JwtTokenService:
-    return JwtTokenService(secret=SECRET, algorithm="HS256", access_expire_minutes=minutes)
+def _service(minutes: int = 15) -> JwtAccessTokenSigner:
+    return JwtAccessTokenSigner(secret=SECRET, algorithm="HS256", access_expire_minutes=minutes)
 
 
 def test_jwt_token_service_signs_exactly_the_contract_claims() -> None:
@@ -86,7 +92,7 @@ def test_jwt_token_service_refuses_a_lifetime_under_a_minute() -> None:
 
 
 def test_refresh_tokens_are_random_and_stored_as_sha256() -> None:
-    service = OpaqueRefreshTokenService()
+    service = OpaqueRefreshTokenGenerator()
 
     first = service.generate()
     second = service.generate()
@@ -139,7 +145,10 @@ def test_email_otp_provider_sends_code_through_smtp(monkeypatch: pytest.MonkeyPa
         def send_message(self, message: object) -> None:
             sent["message"] = message
 
-    monkeypatch.setattr("app.modules.auth.infrastructure.email_otp_provider.smtplib.SMTP", SmtpSpy)
+    monkeypatch.setattr(
+        "app.modules.auth.infrastructure.integrations.smtp_email_otp_code_provider.smtplib.SMTP",
+        SmtpSpy,
+    )
     provider = SmtpEmailOtpCodeProvider(
         host="smtp.example.com",
         port=587,
@@ -171,7 +180,8 @@ def test_email_otp_provider_wraps_smtp_failures(monkeypatch: pytest.MonkeyPatch)
             raise smtplib.SMTPServerDisconnected("connection timed out")
 
     monkeypatch.setattr(
-        "app.modules.auth.infrastructure.email_otp_provider.smtplib.SMTP", SmtpFailure
+        "app.modules.auth.infrastructure.integrations.smtp_email_otp_code_provider.smtplib.SMTP",
+        SmtpFailure,
     )
     provider = SmtpEmailOtpCodeProvider(
         host="smtp.example.com",
@@ -217,7 +227,7 @@ def test_email_otp_provider_maps_rejected_recipient_to_client_error(
             )
 
     monkeypatch.setattr(
-        "app.modules.auth.infrastructure.email_otp_provider.smtplib.SMTP",
+        "app.modules.auth.infrastructure.integrations.smtp_email_otp_code_provider.smtplib.SMTP",
         RejectedRecipientSmtp,
     )
     provider = SmtpEmailOtpCodeProvider(

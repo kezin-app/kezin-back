@@ -11,8 +11,8 @@ from app.common.contracts.media import MediaImageValue
 from app.common.contracts.people import PersonRefValue
 from app.common.localization.service import reset_locale, set_locale
 from app.common.responses.person_ref import PersonRef
-from app.modules.auth.domain.otp import phone_last4
-from app.modules.auth.infrastructure.redis_account_link_store import decode_link, encode_link
+from app.modules.auth.domain.rules.otp import phone_last4
+from app.modules.auth.infrastructure.redis._account_link_entries import decode_link, encode_link
 
 PHONE = "+77010000042"
 FROM_USER = uuid4()

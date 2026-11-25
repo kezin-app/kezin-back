@@ -7,15 +7,19 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import DependencyUnavailableError
-from app.modules.auth.application.activity_days import record_activity_day
-from app.modules.auth.application.dto import RefreshResultDto, SessionTokensDto, UnitOfWork
-from app.modules.auth.application.sessions import (
+from app.modules.auth.application.dto import RefreshResultDto, SessionTokensDto
+from app.modules.auth.application.mappers.account_mapper import (
     account_for_session,
     account_restriction_for,
-    revoke_user_sessions,
     session_scope_for,
-    sign_access_token,
 )
+from app.modules.auth.application.operations.record_activity_day_operation import (
+    record_activity_day,
+)
+from app.modules.auth.application.operations.revoke_user_sessions_operation import (
+    revoke_user_sessions,
+)
+from app.modules.auth.application.operations.sign_access_token_operation import sign_access_token
 from app.modules.auth.domain.enums import RevokeReason, SessionKind
 from app.modules.auth.domain.exceptions import (
     AccountNotAvailableError,
@@ -23,8 +27,8 @@ from app.modules.auth.domain.exceptions import (
     SessionExpiredError,
     SessionRevokedError,
 )
-from app.modules.auth.domain.repositories import AuthRepository
-from app.modules.auth.domain.services import RefreshTokenService, TokenService
+from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
+from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +55,8 @@ class RefreshTokenUseCase:
         account_reader: AccountReader,
         consent_reader: ConsentStatusReader,
         outbox: EventOutbox,
-        token_service: TokenService,
-        refresh_token_service: RefreshTokenService,
+        access_token_signer: AccessTokenSigner,
+        refresh_token_generator: RefreshTokenGenerator,
         access_state_store: AccessStateStore,
         unit_of_work: UnitOfWork,
         *,
@@ -63,8 +67,8 @@ class RefreshTokenUseCase:
         self._accounts = account_reader
         self._consents = consent_reader
         self._outbox = outbox
-        self._tokens = token_service
-        self._refresh_tokens = refresh_token_service
+        self._tokens = access_token_signer
+        self._refresh_tokens = refresh_token_generator
         self._access_state = access_state_store
         self._unit_of_work = unit_of_work
         self._refresh_ttl = timedelta(days=refresh_expire_days)

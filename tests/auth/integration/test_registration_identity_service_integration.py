@@ -19,23 +19,27 @@ from app.common.contracts.identity import (
 )
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.rate_limit.hashing import IdentifierHasher
-from app.modules.auth.application.ports.registration_identity_service import (
+from app.modules.auth.domain.enums import AuthIdentityProvider
+from app.modules.auth.domain.rules.registration import PendingRegistration
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthIdentityModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis._registration_entries import registration_key
+from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
+    RedisRegistrationTokenStore,
+)
+from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
-from app.modules.auth.domain.enums import AuthIdentityProvider
-from app.modules.auth.domain.registration import PendingRegistration
-from app.modules.auth.infrastructure.redis_registration_store import (
-    RedisRegistrationTokenStore,
-    registration_key,
-)
-from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
 
 pytestmark = pytest.mark.integration
 
 PHONE = "+77010000042"
-TOKENS = OpaqueRegistrationTokenService()
+TOKENS = OpaqueRegistrationTokenGenerator()
 
 
 class Harness:
@@ -46,7 +50,7 @@ class Harness:
         self.service = AuthRegistrationIdentityService(
             repository_for=SqlAlchemyAuthRepository,
             tokens=self.store,
-            token_service=TOKENS,
+            token_generator=TOKENS,
             identifiers=self.identifiers,
         )
 

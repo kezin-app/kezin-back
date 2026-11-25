@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.auth.domain.otp import (
+from app.modules.auth.domain.rules.otp import (
     OTP_TTL,
     OtpAttemptOutcome,
     OtpPurpose,

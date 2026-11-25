@@ -22,11 +22,17 @@ from app.common.contracts.sessions import SessionDevice
 from app.core.dependencies import build_event_registry
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
-from app.modules.auth.application.ports.session_service import AuthSessionService
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 
@@ -47,12 +53,12 @@ def _run[T](
             repository_for=SqlAlchemyAuthRepository,
             account_reader_for=InterimAccountReader,
             outbox_for=lambda session: OutboxStore(session, events),
-            tokens=JwtTokenService(
+            tokens=JwtAccessTokenSigner(
                 secret=settings.jwt_secret_key,
                 algorithm=settings.jwt_algorithm,
                 access_expire_minutes=settings.access_token_expire_minutes,
             ),
-            refresh_tokens=OpaqueRefreshTokenService(),
+            refresh_tokens=OpaqueRefreshTokenGenerator(),
             access_state=RedisAccessStateStore(redis, ttl_seconds=60),
             refresh_expire_days=30,
         )

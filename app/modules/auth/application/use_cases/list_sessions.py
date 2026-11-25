@@ -4,7 +4,7 @@ from app.common.clock import Clock, utc_now
 from app.common.pagination.schemas import BaseListRequest
 from app.common.pagination.utils import build_pagination_meta, pagination_offset
 from app.modules.auth.application.dto import SessionItemDto, SessionsPageDto
-from app.modules.auth.domain.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.repositories import AuthRepository
 
 
 class ListSessionsUseCase:

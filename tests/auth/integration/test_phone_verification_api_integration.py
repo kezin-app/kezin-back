@@ -34,10 +34,13 @@ from app.core.dependencies import (
 )
 from app.core.outbox.models import OutboxEventModel
 from app.modules.auth.api.dependencies import get_google_jwks
-from app.modules.auth.infrastructure.identity_reader import AuthIdentityReader
-from app.modules.auth.infrastructure.jwks import CachedJwks
-from app.modules.auth.infrastructure.redis_account_link_store import link_key
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel, AuthSessionModel
+from app.modules.auth.infrastructure.integrations.cached_jwks import CachedJwks
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
+    AuthIdentityModel,
+    AuthSessionModel,
+)
+from app.modules.auth.infrastructure.redis._account_link_entries import link_key
+from app.modules.auth.public.identity_reader import AuthIdentityReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserModel,
     UserProfileModel,

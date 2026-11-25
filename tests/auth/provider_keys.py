@@ -13,12 +13,10 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 
-from app.modules.auth.infrastructure.jwks import JwksResponse, JwksUnavailable
-from app.modules.auth.infrastructure.provider_token_verifiers import (
-    APPLE_ISSUER,
-    GOOGLE_ISSUERS,
-    nonce_hash,
-)
+from app.modules.auth.infrastructure.integrations._jwks import JwksResponse, JwksUnavailable
+from app.modules.auth.infrastructure.integrations._provider_token_claims import nonce_hash
+from app.modules.auth.infrastructure.integrations.apple_identity_token_verifier import APPLE_ISSUER
+from app.modules.auth.infrastructure.integrations.google_id_token_verifier import GOOGLE_ISSUERS
 
 APPLE_BUNDLE_ID = "kz.kezin.synthetic"
 GOOGLE_CLIENT_IDS = {

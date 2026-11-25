@@ -3,10 +3,12 @@ from uuid import UUID
 from app.common.authorization.repositories import AccessStateStore
 from app.common.clock import Clock, utc_now
 from app.common.events.outbox import EventOutbox
-from app.modules.auth.application.dto import SignOutScope, UnitOfWork
-from app.modules.auth.application.sessions import revoke_user_sessions
+from app.modules.auth.application.dto import SignOutScope
+from app.modules.auth.application.operations.revoke_user_sessions_operation import (
+    revoke_user_sessions,
+)
 from app.modules.auth.domain.enums import RevokeReason
-from app.modules.auth.domain.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
 
 
 class SignOutUseCase:

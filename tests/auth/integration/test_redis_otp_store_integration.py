@@ -15,9 +15,8 @@ from redis.asyncio import Redis
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.common.rate_limit.store import RedisRollingWindowCounter
-from app.modules.auth.domain.otp import OtpPurpose, OtpRecord, OtpRefusal
-from app.modules.auth.infrastructure.redis_otp_store import (
-    RedisOtpStore,
+from app.modules.auth.domain.rules.otp import OtpPurpose, OtpRecord, OtpRefusal
+from app.modules.auth.infrastructure.redis._otp_entries import (
     decode_otp_record,
     otp_device_block_key,
     otp_device_count_key,
@@ -27,6 +26,7 @@ from app.modules.auth.infrastructure.redis_otp_store import (
     otp_resend_key,
     to_microseconds,
 )
+from app.modules.auth.infrastructure.redis.redis_otp_store import RedisOtpStore
 
 pytestmark = pytest.mark.integration
 

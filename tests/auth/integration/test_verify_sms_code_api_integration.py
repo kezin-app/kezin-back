@@ -26,17 +26,24 @@ from app.common.integrations.sms import SmsMessage, SmsReceipt
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.dependencies import get_auth_repository, get_sms_provider
 from app.core.outbox.models import OutboxEventModel
-from app.modules.auth.application.ports.registration_identity_service import (
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
+    AuthIdentityModel,
+    AuthSessionModel,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis._otp_entries import otp_record_key
+from app.modules.auth.infrastructure.redis._registration_entries import registration_key
+from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
+    RedisRegistrationTokenStore,
+)
+from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
-from app.modules.auth.infrastructure.redis_otp_store import otp_record_key
-from app.modules.auth.infrastructure.redis_registration_store import (
-    RedisRegistrationTokenStore,
-    registration_key,
-)
-from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel, AuthSessionModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
@@ -325,7 +332,7 @@ def test_a_new_number_gets_a_registration_token_that_is_redeemed_once(
         service = AuthRegistrationIdentityService(
             repository_for=SqlAlchemyAuthRepository,
             tokens=RedisRegistrationTokenStore(redis),
-            token_service=OpaqueRegistrationTokenService(),
+            token_generator=OpaqueRegistrationTokenGenerator(),
             identifiers=IdentifierHasher(integration_settings.auth_identifier_hmac_key),
         )
         try:

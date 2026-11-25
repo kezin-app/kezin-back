@@ -13,7 +13,7 @@ from app.common.authorization.restricted_session import (
 )
 from app.common.exceptions.base import ForbiddenError, UnauthorizedError
 from app.core.dependencies import get_access_token_service
-from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
+from app.modules.auth.public.access_token_service import AuthAccessTokenService
 
 # Named as the contract's security scheme so served operations declare `UserBearer`.
 http_bearer = HTTPBearer(

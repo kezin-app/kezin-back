@@ -27,19 +27,25 @@ from app.modules.auth.application.jobs import (
     PURGE_ACTIVITY_DAYS_JOB_NAME,
     purge_activity_days_job,
 )
-from app.modules.auth.application.ports.session_service import AuthSessionService
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
-from app.modules.auth.domain.activity_days import activity_day
-from app.modules.auth.domain.services import AccessTokenPayload, SignedAccessToken
-from app.modules.auth.infrastructure.active_user_count_reader import AuthActiveUserCountReader
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
-from app.modules.auth.infrastructure.sqlalchemy_models import (
+from app.modules.auth.domain.interfaces.integrations import AccessTokenPayload, SignedAccessToken
+from app.modules.auth.domain.rules.activity_days import activity_day
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
     AuthIdentityModel,
     AuthSessionModel,
     UserActivityDayModel,
 )
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
+from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
@@ -51,19 +57,19 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
 TODAY = date(2026, 11, 25)
 DEVICE = SessionDevice(platform="android", device_label="Pixel 9", app_version="1.0.0")
-REFRESH_TOKENS = OpaqueRefreshTokenService()
+REFRESH_TOKENS = OpaqueRefreshTokenGenerator()
 KZ_PHONE = "+77011234567"
 
 
-class FailingTokenService(JwtTokenService):
+class FailingTokenService(JwtAccessTokenSigner):
     """Signing fails after the activity row was written, so the refresh rolls back."""
 
     def create_access_token(self, payload: AccessTokenPayload) -> SignedAccessToken:
         raise RuntimeError("synthetic signing failure")
 
 
-def _tokens(settings: Any) -> JwtTokenService:
-    return JwtTokenService(
+def _tokens(settings: Any) -> JwtAccessTokenSigner:
+    return JwtAccessTokenSigner(
         secret=settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
         access_expire_minutes=15,
@@ -126,7 +132,9 @@ class Stack:
             await session.commit()
         return issued.refresh_token
 
-    async def refresh(self, refresh_token: str, *, tokens: JwtTokenService | None = None) -> str:
+    async def refresh(
+        self, refresh_token: str, *, tokens: JwtAccessTokenSigner | None = None
+    ) -> str:
         async with self.session_maker() as session:
             use_case = RefreshTokenUseCase(
                 SqlAlchemyAuthRepository(session),

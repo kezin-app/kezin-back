@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.modules.auth.domain.otp import (
+from app.modules.auth.domain.rules.otp import (
     OtpLimitDecision,
     OtpLimitState,
     OtpRefusal,

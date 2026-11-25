@@ -11,16 +11,16 @@ from app.modules.auth.application.dto import (
     PhoneLinkRequiredDto,
     PhoneVerificationResultDto,
     PhoneVerifiedDto,
-    UnitOfWork,
 )
-from app.modules.auth.application.identity_events import phone_verified_event
-from app.modules.auth.application.use_cases.verify_sms_code import verified_record
-from app.modules.auth.domain.account_link import PendingAccountLink
+from app.modules.auth.application.mappers.otp_record_mapper import verified_record
 from app.modules.auth.domain.enums import AuthIdentityProvider
+from app.modules.auth.domain.events import phone_verified_event
 from app.modules.auth.domain.exceptions import PhoneAlreadyVerifiedError
-from app.modules.auth.domain.otp import OtpPurpose, phone_tail
-from app.modules.auth.domain.repositories import AccountLinkStore, AuthRepository, OtpStore
-from app.modules.auth.domain.services import LinkTokenService, OtpCodeHasher
+from app.modules.auth.domain.interfaces.integrations import LinkTokenGenerator, OtpCodeHasher
+from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
+from app.modules.auth.domain.interfaces.stores import AccountLinkStore, OtpStore
+from app.modules.auth.domain.rules.account_link import PendingAccountLink
+from app.modules.auth.domain.rules.otp import OtpPurpose, phone_tail
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ class VerifyPhoneUseCase:
         person_reader: PersonReader,
         outbox: EventOutbox,
         link_store: AccountLinkStore,
-        link_tokens: LinkTokenService,
+        link_tokens: LinkTokenGenerator,
         unit_of_work: UnitOfWork,
         *,
         clock: Clock = utc_now,

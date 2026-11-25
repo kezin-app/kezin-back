@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_access_state_store,
+    get_access_token_signer,
     get_account_merge_service,
     get_account_reader,
     get_auth_repository,
@@ -24,15 +25,13 @@ from app.core.dependencies import (
     get_consent_status_reader,
     get_event_outbox,
     get_person_reader,
-    get_refresh_token_service,
+    get_refresh_token_generator,
     get_registration_token_store,
     get_session_service,
     get_sms_provider,
-    get_token_service,
 )
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
-from app.modules.auth.application.sms_code_sender import SmsCodeSender
 from app.modules.auth.application.use_cases.confirm_account_link import ConfirmAccountLinkUseCase
 from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
 from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
@@ -52,47 +51,56 @@ from app.modules.auth.application.use_cases.update_device_notifications import (
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
 from app.modules.auth.application.use_cases.verify_phone import VerifyPhoneUseCase
 from app.modules.auth.application.use_cases.verify_sms_code import VerifySmsCodeUseCase
-from app.modules.auth.domain.repositories import (
+from app.modules.auth.domain.interfaces.integrations import (
+    AccessTokenSigner,
+    AppleTokenVerifier,
+    GoogleTokenVerifier,
+    LinkTokenGenerator,
+    OtpCodeHasher,
+    OtpCodeProvider,
+    PasswordHasher,
+    RefreshTokenGenerator,
+    RegistrationTokenGenerator,
+)
+from app.modules.auth.domain.interfaces.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.stores import (
     AccountLinkStore,
-    AuthRepository,
     LoginRequestStore,
     OtpStore,
     RegistrationTokenStore,
 )
-from app.modules.auth.domain.services import (
-    AppleTokenVerifier,
-    GoogleTokenVerifier,
-    LinkTokenService,
-    OtpCodeHasher,
-    OtpCodeProvider,
-    PasswordHasher,
-    RefreshTokenService,
-    RegistrationTokenService,
-    TokenService,
-)
-from app.modules.auth.infrastructure.bcrypt_password_hasher import (
-    BcryptPasswordHasher,
-    SecureOtpCodeProvider,
-)
-from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
-from app.modules.auth.infrastructure.jwks import (
-    APPLE_JWKS_URL,
-    GOOGLE_JWKS_URL,
-    CachedJwks,
-    HttpJwksFetcher,
-)
-from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher, generate_otp_code
-from app.modules.auth.infrastructure.provider_token_verifiers import (
+from app.modules.auth.infrastructure.integrations.apple_identity_token_verifier import (
     AppleIdentityTokenVerifier,
+)
+from app.modules.auth.infrastructure.integrations.bcrypt_password_hasher import BcryptPasswordHasher
+from app.modules.auth.infrastructure.integrations.cached_jwks import CachedJwks
+from app.modules.auth.infrastructure.integrations.google_id_token_verifier import (
     GoogleIdTokenVerifier,
 )
-from app.modules.auth.infrastructure.redis_account_link_store import RedisAccountLinkStore
-from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
-from app.modules.auth.infrastructure.redis_otp_store import RedisOtpStore
-from app.modules.auth.infrastructure.registration_tokens import (
-    OpaqueLinkTokenService,
-    OpaqueRegistrationTokenService,
+from app.modules.auth.infrastructure.integrations.hmac_otp_code_hasher import HmacOtpCodeHasher
+from app.modules.auth.infrastructure.integrations.http_jwks_fetcher import (
+    APPLE_JWKS_URL,
+    GOOGLE_JWKS_URL,
+    HttpJwksFetcher,
 )
+from app.modules.auth.infrastructure.integrations.opaque_link_token_generator import (
+    OpaqueLinkTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.secrets_otp_code_generator import (
+    generate_otp_code,
+)
+from app.modules.auth.infrastructure.integrations.secure_otp_code_provider import (
+    SecureOtpCodeProvider,
+)
+from app.modules.auth.infrastructure.integrations.smtp_email_otp_code_provider import (
+    SmtpEmailOtpCodeProvider,
+)
+from app.modules.auth.infrastructure.redis.redis_account_link_store import RedisAccountLinkStore
+from app.modules.auth.infrastructure.redis.redis_login_request_store import RedisLoginRequestStore
+from app.modules.auth.infrastructure.redis.redis_otp_store import RedisOtpStore
 
 
 def get_login_request_store(redis: Redis = Depends(get_redis)) -> LoginRequestStore:
@@ -136,15 +144,13 @@ def request_phone_verification_code_use_case(
     settings = get_settings()
     return RequestPhoneVerificationCodeUseCase(
         auth_repo,
-        SmsCodeSender(
-            otp_store,
-            code_hasher,
-            sms_provider,
-            code_generator=generate_otp_code,
-            dev_otp_code=settings.dev_otp_code,
-            autofill_domain=settings.sms_autofill_domain,
-            android_app_hash=settings.sms_android_app_hash,
-        ),
+        otp_store,
+        code_hasher,
+        sms_provider,
+        code_generator=generate_otp_code,
+        dev_otp_code=settings.dev_otp_code,
+        autofill_domain=settings.sms_autofill_domain,
+        android_app_hash=settings.sms_android_app_hash,
     )
 
 
@@ -152,8 +158,8 @@ def get_account_link_store(redis: Redis = Depends(get_redis)) -> AccountLinkStor
     return RedisAccountLinkStore(redis)
 
 
-def get_link_token_service() -> LinkTokenService:
-    return OpaqueLinkTokenService()
+def get_link_token_generator() -> LinkTokenGenerator:
+    return OpaqueLinkTokenGenerator()
 
 
 def verify_phone_use_case(
@@ -165,7 +171,7 @@ def verify_phone_use_case(
     person_reader: PersonReader = Depends(get_person_reader),
     outbox: EventOutbox = Depends(get_event_outbox),
     link_store: AccountLinkStore = Depends(get_account_link_store),
-    link_tokens: LinkTokenService = Depends(get_link_token_service),
+    link_tokens: LinkTokenGenerator = Depends(get_link_token_generator),
 ) -> VerifyPhoneUseCase:
     return VerifyPhoneUseCase(
         otp_store,
@@ -189,7 +195,7 @@ def confirm_account_link_use_case(
     session_service: SessionService = Depends(get_session_service),
     outbox: EventOutbox = Depends(get_event_outbox),
     link_store: AccountLinkStore = Depends(get_account_link_store),
-    link_tokens: LinkTokenService = Depends(get_link_token_service),
+    link_tokens: LinkTokenGenerator = Depends(get_link_token_generator),
 ) -> ConfirmAccountLinkUseCase:
     return ConfirmAccountLinkUseCase(
         auth_repo,
@@ -205,8 +211,8 @@ def confirm_account_link_use_case(
     )
 
 
-def get_registration_token_service() -> RegistrationTokenService:
-    return OpaqueRegistrationTokenService()
+def get_registration_token_generator() -> RegistrationTokenGenerator:
+    return OpaqueRegistrationTokenGenerator()
 
 
 def verify_sms_code_use_case(
@@ -218,7 +224,9 @@ def verify_sms_code_use_case(
     consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
     session_service: SessionService = Depends(get_session_service),
     registration_tokens: RegistrationTokenStore = Depends(get_registration_token_store),
-    registration_token_service: RegistrationTokenService = Depends(get_registration_token_service),
+    registration_token_generator: RegistrationTokenGenerator = Depends(
+        get_registration_token_generator
+    ),
 ) -> VerifySmsCodeUseCase:
     return VerifySmsCodeUseCase(
         otp_store,
@@ -229,7 +237,7 @@ def verify_sms_code_use_case(
         session_service,
         session,
         registration_tokens,
-        registration_token_service,
+        registration_token_generator,
         SqlAlchemyUnitOfWork(session),
     )
 
@@ -267,7 +275,9 @@ def sign_in_with_provider_use_case(
     consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
     session_service: SessionService = Depends(get_session_service),
     registration_tokens: RegistrationTokenStore = Depends(get_registration_token_store),
-    registration_token_service: RegistrationTokenService = Depends(get_registration_token_service),
+    registration_token_generator: RegistrationTokenGenerator = Depends(
+        get_registration_token_generator
+    ),
 ) -> SignInWithProviderUseCase:
     return SignInWithProviderUseCase(
         apple_verifier,
@@ -278,7 +288,7 @@ def sign_in_with_provider_use_case(
         session_service,
         session,
         registration_tokens,
-        registration_token_service,
+        registration_token_generator,
         SqlAlchemyUnitOfWork(session),
     )
 
@@ -361,8 +371,8 @@ def refresh_token_use_case(
     account_reader: AccountReader = Depends(get_account_reader),
     consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
     outbox: EventOutbox = Depends(get_event_outbox),
-    token_service: TokenService = Depends(get_token_service),
-    refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
+    access_token_signer: AccessTokenSigner = Depends(get_access_token_signer),
+    refresh_token_generator: RefreshTokenGenerator = Depends(get_refresh_token_generator),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
 ) -> RefreshTokenUseCase:
     return RefreshTokenUseCase(
@@ -370,8 +380,8 @@ def refresh_token_use_case(
         account_reader,
         consent_reader,
         outbox,
-        token_service,
-        refresh_token_service,
+        access_token_signer,
+        refresh_token_generator,
         access_state_store,
         SqlAlchemyUnitOfWork(session),
         refresh_expire_days=get_settings().refresh_token_expire_days,

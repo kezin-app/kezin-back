@@ -21,13 +21,11 @@ from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.integrations.sms import SmsMessage, SmsReceipt
 from app.modules.auth.application.dto import PhoneLinkRequiredDto, PhoneVerifiedDto
-from app.modules.auth.application.sms_code_sender import SmsCodeSender
 from app.modules.auth.application.use_cases.confirm_account_link import ConfirmAccountLinkUseCase
 from app.modules.auth.application.use_cases.request_phone_verification_code import (
     RequestPhoneVerificationCodeUseCase,
 )
 from app.modules.auth.application.use_cases.verify_phone import VerifyPhoneUseCase
-from app.modules.auth.domain.account_link import LINK_TOKEN_TTL, PendingAccountLink
 from app.modules.auth.domain.exceptions import (
     AccountDeletionPendingError,
     AccountLinkNotAllowedError,
@@ -35,15 +33,18 @@ from app.modules.auth.domain.exceptions import (
     OtpRequestNotFoundError,
     PhoneAlreadyVerifiedError,
 )
-from app.modules.auth.domain.otp import (
+from app.modules.auth.domain.rules.account_link import LINK_TOKEN_TTL, PendingAccountLink
+from app.modules.auth.domain.rules.otp import (
     OtpAttemptDecision,
     OtpLimitDecision,
     OtpPurpose,
     OtpRecord,
     decide_code_attempt,
 )
-from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher
-from app.modules.auth.infrastructure.registration_tokens import OpaqueLinkTokenService
+from app.modules.auth.infrastructure.integrations.hmac_otp_code_hasher import HmacOtpCodeHasher
+from app.modules.auth.infrastructure.integrations.opaque_link_token_generator import (
+    OpaqueLinkTokenGenerator,
+)
 from tests.auth.fakes import (
     AccountReaderStub,
     ConsentReaderStub,
@@ -248,7 +249,7 @@ class Harness:
         self.people = PersonReaderStub(person(self.owner))
         self.outbox = OutboxSpy()
         self.links = LinkStoreSpy()
-        self.tokens = OpaqueLinkTokenService()
+        self.tokens = OpaqueLinkTokenGenerator()
         self.merge = merge or MergeSpy()
         self.sessions = SessionServiceSpy(self.accounts)
         self.unit_of_work = UnitOfWorkSpy()
@@ -257,7 +258,8 @@ class Harness:
         self.repository.identities[(provider, subject)] = (user_id, None, NOW)
 
     def request(self) -> RequestPhoneVerificationCodeUseCase:
-        sender = SmsCodeSender(
+        return RequestPhoneVerificationCodeUseCase(
+            self.repository,
             self.otp,
             HASHER,
             self.sms,
@@ -267,7 +269,6 @@ class Harness:
             android_app_hash="",
             clock=lambda: NOW,
         )
-        return RequestPhoneVerificationCodeUseCase(self.repository, sender)
 
     def verify(self) -> VerifyPhoneUseCase:
         return VerifyPhoneUseCase(
@@ -568,7 +569,7 @@ async def test_a_merge_failure_rolls_back_logs_an_error_and_spends_the_token(
 
 # --- review follow-ups -----------------------------------------------------------------------
 
-SENDER_LOGGER = "app.modules.auth.application.sms_code_sender"
+SENDER_LOGGER = "app.modules.auth.application.operations.send_sms_code_operation"
 
 
 @run_async

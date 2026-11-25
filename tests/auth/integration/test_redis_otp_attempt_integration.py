@@ -15,14 +15,14 @@ from redis.asyncio import Redis
 
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.rate_limit.hashing import IdentifierHasher
-from app.modules.auth.domain.otp import OtpAttemptOutcome, OtpPurpose, OtpRecord
-from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher
-from app.modules.auth.infrastructure.redis_otp_store import (
-    RedisOtpStore,
+from app.modules.auth.domain.rules.otp import OtpAttemptOutcome, OtpPurpose, OtpRecord
+from app.modules.auth.infrastructure.integrations.hmac_otp_code_hasher import HmacOtpCodeHasher
+from app.modules.auth.infrastructure.redis._otp_entries import (
     decode_otp_record,
     encode_otp_record,
     otp_record_key,
 )
+from app.modules.auth.infrastructure.redis.redis_otp_store import RedisOtpStore
 
 pytestmark = pytest.mark.integration
 

@@ -21,8 +21,7 @@ from app.common.integrations.sms import SmsMessage, SmsReceipt
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.dependencies import get_sms_provider
 from app.modules.auth.api.dependencies import get_otp_store
-from app.modules.auth.infrastructure.redis_otp_store import (
-    RedisOtpStore,
+from app.modules.auth.infrastructure.redis._otp_entries import (
     decode_otp_record,
     otp_device_block_key,
     otp_device_count_key,
@@ -32,6 +31,7 @@ from app.modules.auth.infrastructure.redis_otp_store import (
     otp_resend_key,
     to_microseconds,
 )
+from app.modules.auth.infrastructure.redis.redis_otp_store import RedisOtpStore
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
 
@@ -39,7 +39,7 @@ pytestmark = pytest.mark.integration
 
 PHONE = "+77010000042"
 INSTANCE = "synthetic-instance-0001"
-LOGGER = "app.modules.auth.application.sms_code_sender"
+LOGGER = "app.modules.auth.application.operations.send_sms_code_operation"
 
 
 @dataclass

@@ -2,21 +2,11 @@
 
 Applies to everything under `app/modules/`. Every module uses the same folders, the same file names and the same words.
 
-## Status
-
-This is the target structure. `auth` still uses the older layout until it is migrated in a dedicated change.
-
-- A new module uses this structure from its first file.
-- Do not move or rename existing files as part of other work.
-- A new file in a module that is not migrated yet follows that module's current layout.
-
 ## Check
 
 `make structure-check` runs `tool/ci/module_structure.py`, and the `Project Rules` job runs it on every pull request and merge. It checks the layout, the file names, the required class and function names, and the import rules below.
 
 `make rules-check` runs `tool/ci/code_rules.py` in the same job. It checks the rules of the other files in this folder that can be verified from the source code.
-
-Modules that are not migrated yet are listed in `LEGACY_MODULES` in that script and are skipped. Remove a module from the list in the same change that migrates it.
 
 ## Module layout
 
@@ -124,7 +114,7 @@ Code used by only one use case stays in that use case's file.
 | Rule | `<topic>.py` | pure functions and constants | `otp.py` |
 | Repository interface | `repositories.py` | `<Name>Repository` | `AuthRepository` |
 | Store interface | `stores.py` | `<Name>Store` | `OtpStore` |
-| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Provider / Client / Storage>` | `AccessTokenSigner`, `PasswordHasher` |
+| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Verifier / Provider / Client / Storage>` | `AccessTokenSigner`, `PasswordHasher` |
 | ORM models | `sqlalchemy_models.py` | `<Name>Model` | `AuthSessionModel` |
 | Repository implementation | `sqlalchemy_repositories.py` | `SqlAlchemy<Name>Repository` | `SqlAlchemyAuthRepository` |
 | Store implementation | `redis_<name>_store.py` | `Redis<Name>Store` | `redis_otp_store.py`, `RedisOtpStore` |

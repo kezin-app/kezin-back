@@ -30,7 +30,7 @@ from app.common.idempotency.store import IdempotencyStore
 from app.core.authentication import CurrentPrincipalDep
 from app.core.database import create_engine, create_session_maker, get_db
 from app.core.idempotency import idempotent
-from app.modules.auth.infrastructure.sqlalchemy_models import UserDeviceModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import UserDeviceModel
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import AuthenticatedUser, auth_headers, create_authenticated_user
 

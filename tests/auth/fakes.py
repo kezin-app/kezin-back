@@ -11,14 +11,18 @@ from app.common.events.jobs import JobRequest
 from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import SortingMethod
 from app.modules.auth.domain.entities import AuthIdentity, AuthSession
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
 
 JWT_SECRET = "synthetic-unit-test-jwt-secret-of-32-bytes"
 JWT_ALGORITHM = "HS256"
 
 
-def token_service() -> JwtTokenService:
-    return JwtTokenService(secret=JWT_SECRET, algorithm=JWT_ALGORITHM, access_expire_minutes=15)
+def token_service() -> JwtAccessTokenSigner:
+    return JwtAccessTokenSigner(
+        secret=JWT_SECRET, algorithm=JWT_ALGORITHM, access_expire_minutes=15
+    )
 
 
 def account(

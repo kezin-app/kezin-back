@@ -25,7 +25,7 @@ from app.modules.auth.application.dto import (
     SmsCodeRequestedDto,
 )
 from app.modules.auth.domain.entities import DeviceInfo, DeviceNotifications
-from app.modules.auth.domain.otp import E164_PATTERN
+from app.modules.auth.domain.rules.otp import E164_PATTERN
 
 
 class DeviceInfoRequest(BaseModel):

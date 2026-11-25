@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-LEGACY_MODULES = frozenset({"auth"})
+LEGACY_MODULES: frozenset[str] = frozenset()
 
 MODULES_PACKAGE = ("app", "modules")
 INIT_FILE = "__init__.py"

@@ -15,9 +15,11 @@ from app.common.contracts.identity import PhoneStatus
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.dependencies import get_identity_reader
 from app.modules.auth.domain.enums import AuthIdentityProvider
-from app.modules.auth.domain.registration import identity_hash_input
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.auth.domain.rules.registration import identity_hash_input
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthIdentityModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
 
 pytestmark = pytest.mark.integration
 

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole, UserStatus
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import (

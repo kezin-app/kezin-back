@@ -8,20 +8,26 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.common.exceptions.base import ApplicationError
-from app.modules.auth.application.dto import SignedInDto, SignInResultDto, UnitOfWork
-from app.modules.auth.application.identity_sign_in import IdentitySignIn
+from app.modules.auth.application.dto import (
+    RegistrationRequiredDto,
+    SignedInDto,
+    SignInResultDto,
+)
+from app.modules.auth.application.operations.resolve_identity_operation import resolve_identity
+from app.modules.auth.application.operations.sign_in_account_operation import sign_in_account
 from app.modules.auth.domain.enums import AuthIdentityProvider, ClientPlatform
 from app.modules.auth.domain.exceptions import (
     ProviderNotAvailableOnPlatformError,
     ProviderTokenInvalidError,
 )
-from app.modules.auth.domain.repositories import AuthRepository, RegistrationTokenStore
-from app.modules.auth.domain.services import (
+from app.modules.auth.domain.interfaces.integrations import (
     AppleTokenVerifier,
     GoogleTokenVerifier,
-    RegistrationTokenService,
+    RegistrationTokenGenerator,
     VerifiedProviderIdentity,
 )
+from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
+from app.modules.auth.domain.interfaces.stores import RegistrationTokenStore
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +40,7 @@ class SignInWithProviderUseCase:
     both `X-Client-Platform` and the session device must be `ios`. Google is accepted on every
     platform, with the audience of the request's platform (`X-Client-Platform`, else the
     device's); a header that differs from the device platform is PROVIDER_TOKEN_INVALID. After verification the identity `(provider, sub)` signs in or gets a registration
-    token exactly as the SMS sign-in (`IdentitySignIn`); the provider e-mail travels with the
+    token exactly as the SMS sign-in (`resolve_identity`); the provider e-mail travels with the
     registration token and is stored on bind, never used to find an account (R5).
     """
 
@@ -48,24 +54,22 @@ class SignInWithProviderUseCase:
         session_service: SessionService,
         session: AsyncSession,
         registration_tokens: RegistrationTokenStore,
-        registration_token_service: RegistrationTokenService,
+        registration_token_generator: RegistrationTokenGenerator,
         unit_of_work: UnitOfWork,
         *,
         clock: Clock = utc_now,
     ) -> None:
         self._apple = apple_verifier
         self._google = google_verifier
-        self._identity_sign_in = IdentitySignIn(
-            auth_repository,
-            account_reader,
-            consent_reader,
-            session_service,
-            session,
-            registration_tokens,
-            registration_token_service,
-            clock=clock,
-        )
+        self._auth = auth_repository
+        self._accounts = account_reader
+        self._consents = consent_reader
+        self._sessions = session_service
+        self._session = session
+        self._registrations = registration_tokens
+        self._registration_tokens = registration_token_generator
         self._unit_of_work = unit_of_work
+        self._clock = clock
 
     async def sign_in_with_apple(
         self,
@@ -101,9 +105,23 @@ class SignInWithProviderUseCase:
         device: SessionDevice,
     ) -> SignInResultDto:
         try:
-            result = await self._identity_sign_in.sign_in_or_register(
-                provider=provider, subject=identity.subject, email=identity.email, device=device
+            account = await resolve_identity(
+                self._auth,
+                self._accounts,
+                self._registrations,
+                self._registration_tokens,
+                provider=provider,
+                subject=identity.subject,
+                email=identity.email,
+                clock=self._clock,
             )
+            result: SignInResultDto
+            if isinstance(account, RegistrationRequiredDto):
+                result = account
+            else:
+                result = await sign_in_account(
+                    self._consents, self._sessions, self._session, summary=account, device=device
+                )
             await self._unit_of_work.commit()
         except BaseException as exc:
             if not isinstance(exc, (ApplicationError, asyncio.CancelledError)):

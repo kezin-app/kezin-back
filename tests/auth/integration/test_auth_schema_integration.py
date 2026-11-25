@@ -9,7 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel, AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
+    AuthIdentityModel,
+    AuthSessionModel,
+)
 
 pytestmark = pytest.mark.integration
 

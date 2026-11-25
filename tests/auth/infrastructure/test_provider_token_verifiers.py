@@ -13,23 +13,27 @@ import pytest
 
 from app.modules.auth.api.dependencies import get_apple_jwks, get_google_jwks
 from app.modules.auth.domain.exceptions import ProviderTokenInvalidError, ProviderUnavailableError
-from app.modules.auth.infrastructure.jwks import (
-    APPLE_JWKS_URL,
+from app.modules.auth.infrastructure.integrations._jwks import (
     DEFAULT_CACHE_SECONDS,
-    GOOGLE_JWKS_URL,
     MAX_CACHE_SECONDS,
     MIN_CACHE_SECONDS,
-    CachedJwks,
-    HttpJwksFetcher,
     JwksResponse,
     JwksUnavailable,
     cache_lifetime,
     signing_keys,
 )
-from app.modules.auth.infrastructure.provider_token_verifiers import (
-    GOOGLE_ISSUERS,
+from app.modules.auth.infrastructure.integrations.apple_identity_token_verifier import (
     AppleIdentityTokenVerifier,
+)
+from app.modules.auth.infrastructure.integrations.cached_jwks import CachedJwks
+from app.modules.auth.infrastructure.integrations.google_id_token_verifier import (
+    GOOGLE_ISSUERS,
     GoogleIdTokenVerifier,
+)
+from app.modules.auth.infrastructure.integrations.http_jwks_fetcher import (
+    APPLE_JWKS_URL,
+    GOOGLE_JWKS_URL,
+    HttpJwksFetcher,
 )
 from tests.auth.provider_keys import (
     APPLE_BUNDLE_ID,

@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AuthorizationIdentityRepository
 from app.common.contracts.sessions import SessionService
-from app.modules.auth.application.dto import TokenPairDto, UnitOfWork
-from app.modules.auth.application.template_devices import session_device
+from app.modules.auth.application.dto import TokenPairDto
+from app.modules.auth.application.mappers.session_device_mapper import session_device
 from app.modules.auth.domain.exceptions import (
     AccountNotAvailableError,
     InvalidCredentialsError,
@@ -16,8 +16,9 @@ from app.modules.auth.domain.exceptions import (
     OtpExpiredError,
     TooManyAttemptsError,
 )
-from app.modules.auth.domain.repositories import LoginRequestStore
-from app.modules.auth.domain.services import PasswordHasher
+from app.modules.auth.domain.interfaces.integrations import PasswordHasher
+from app.modules.auth.domain.interfaces.repositories import UnitOfWork
+from app.modules.auth.domain.interfaces.stores import LoginRequestStore
 
 
 class VerifyEmailUseCase:
