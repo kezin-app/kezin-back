@@ -9,8 +9,8 @@ from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting, model_sort_columns
 from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences, UserProfile
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
-from app.modules.users.domain.repositories import UserRepository
-from app.modules.users.infrastructure.sqlalchemy_models import (
+from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserModel,
     UserPreferencesModel,
     UserProfileModel,

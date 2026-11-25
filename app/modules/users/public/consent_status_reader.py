@@ -4,7 +4,7 @@ user decision 2026-11-25). The users epic replaces it with the reader over conse
 from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
-from app.modules.users.infrastructure.account_reader import not_in_interim
+from app.modules.users.public._interim import not_in_interim
 
 
 class InterimConsentStatusReader:

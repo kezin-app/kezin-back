@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
 from app.common.authorization.repositories import AccessStateStore
-from app.modules.users.application.dto import UnitOfWork, UserDto
+from app.modules.users.application.dto import UserDto
 from app.modules.users.domain.enums import UserRole
 from app.modules.users.domain.exceptions import UserNotFoundError
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UnitOfWork, UserRepository
 
 
 class BootstrapSuperAdminUseCase:

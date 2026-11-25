@@ -33,7 +33,7 @@ from app.core.idempotency import idempotent
 from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole as UsersUserRole
 from app.modules.users.domain.enums import UserStatus
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user
 

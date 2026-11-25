@@ -1,13 +1,14 @@
 from uuid import UUID
 
 from app.common.authorization.repositories import AccessStateStore
-from app.modules.users.application.dto import UnitOfWork, UserDto
-from app.modules.users.domain.enums import UserRole
-from app.modules.users.domain.exceptions import ForbiddenUserActionError, UserNotFoundError
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.application.dto import UserDto
+from app.modules.users.domain.enums import UserRole, UserStatus
+from app.modules.users.domain.exceptions import UserNotFoundError
+from app.modules.users.domain.interfaces.repositories import UnitOfWork, UserRepository
+from app.modules.users.domain.rules.permissions import ensure_can_manage_target
 
 
-class ChangeUserRoleUseCase:
+class UpdateUserStatusUseCase:
     def __init__(
         self,
         user_repository: UserRepository,
@@ -18,11 +19,13 @@ class ChangeUserRoleUseCase:
         self._access_state = access_state_store
         self._unit_of_work = unit_of_work
 
-    async def execute(self, actor_role: UserRole, user_id: UUID, role: UserRole) -> UserDto:
-        if actor_role != UserRole.SUPER_ADMIN:
-            raise ForbiddenUserActionError()
+    async def execute(self, actor_role: UserRole, user_id: UUID, status: UserStatus) -> UserDto:
+        target = await self._users.get_by_id(user_id)
+        if target is None:
+            raise UserNotFoundError()
+        ensure_can_manage_target(actor_role, target)
         try:
-            updated = await self._users.update_role(user_id, role)
+            updated = await self._users.update_status(target.id, status)
             if updated is None:
                 raise UserNotFoundError()
             await self._access_state.set_authorization_version(

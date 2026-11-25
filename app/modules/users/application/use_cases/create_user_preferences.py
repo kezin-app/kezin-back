@@ -1,14 +1,14 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.modules.users.application.dto import UnitOfWork, UserPreferencesDto
+from app.modules.users.application.dto import UserPreferencesDto
 from app.modules.users.domain.enums import UserLanguage, UserStatus, UserTheme
 from app.modules.users.domain.exceptions import (
     ForbiddenUserActionError,
     UserNotFoundError,
     UserPreferencesAlreadyExistsError,
 )
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UnitOfWork, UserRepository
 
 
 class CreateUserPreferencesUseCase:

@@ -4,11 +4,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore
 from app.common.contracts.sessions import SessionService
-from app.modules.users.application.dto import UnitOfWork, UserDto
-from app.modules.users.application.use_cases._permissions import ensure_can_manage_target
+from app.modules.users.application.dto import UserDto
 from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.domain.exceptions import InvalidUserStatusTransitionError, UserNotFoundError
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UnitOfWork, UserRepository
+from app.modules.users.domain.rules.permissions import ensure_can_manage_target
 
 
 class ApproveUserDeletionRequestUseCase:

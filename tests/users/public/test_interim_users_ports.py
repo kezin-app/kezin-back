@@ -7,19 +7,17 @@ from uuid import uuid4
 import pytest
 
 from app.common.contracts.account_merge import AccountMergeNotAllowed
-from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
-from app.modules.users.domain.enums import UserRole, UserStatus
-from app.modules.users.infrastructure.account_reader import (
+from app.modules.users.application.mappers.account_summary_mapper import (
     ROLE_FROM_TEMPLATE,
     STATUS_FROM_TEMPLATE,
-    InterimAccountReader,
     account_summary_from_template,
 )
-from app.modules.users.infrastructure.consent_status_reader import InterimConsentStatusReader
-from app.modules.users.infrastructure.person_reader import (
-    InterimPersonReader,
-    person_ref_from_template,
-)
+from app.modules.users.application.mappers.person_ref_mapper import person_ref_from_template
+from app.modules.users.domain.enums import UserRole, UserStatus
+from app.modules.users.public.account_merge_service import InterimAccountMergeService
+from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.person_reader import InterimPersonReader
 
 
 @pytest.mark.parametrize(

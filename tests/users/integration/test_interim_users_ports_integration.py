@@ -9,11 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.common.contracts.account_merge import AccountMergeNotAllowed
 from app.common.contracts.accounts import AccountSummary
 from app.common.contracts.people import PersonRefValue
-from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
-from app.modules.users.infrastructure.account_reader import InterimAccountReader
-from app.modules.users.infrastructure.person_reader import InterimPersonReader
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel, UserProfileModel
-from app.modules.users.infrastructure.sqlalchemy_repositories import SqlAlchemyUserRepository
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
+    UserModel,
+    UserProfileModel,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyUserRepository,
+)
+from app.modules.users.public.account_merge_service import InterimAccountMergeService
+from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.person_reader import InterimPersonReader
 
 pytestmark = pytest.mark.integration
 

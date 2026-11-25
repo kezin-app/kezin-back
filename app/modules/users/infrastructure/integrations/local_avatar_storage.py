@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 
 
-class LocalAvatarStorageService:
+class LocalAvatarStorage:
     def __init__(
         self, base_dir: Path | None = None, public_prefix: str = "/uploads/avatars"
     ) -> None:

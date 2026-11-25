@@ -9,6 +9,12 @@ from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
 
 
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
+
+
 class UserRepository(AuthorizationIdentityRepository, Protocol):
     async def get_by_email(self, email: str) -> User | None: ...
 

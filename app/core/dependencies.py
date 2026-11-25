@@ -50,12 +50,14 @@ from app.modules.auth.infrastructure.redis_registration_store import RedisRegist
 from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
 from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
-from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
-from app.modules.users.domain.repositories import UserRepository
-from app.modules.users.infrastructure.account_reader import InterimAccountReader
-from app.modules.users.infrastructure.consent_status_reader import InterimConsentStatusReader
-from app.modules.users.infrastructure.person_reader import InterimPersonReader
-from app.modules.users.infrastructure.sqlalchemy_repositories import SqlAlchemyUserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyUserRepository,
+)
+from app.modules.users.public.account_merge_service import InterimAccountMergeService
+from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.person_reader import InterimPersonReader
 
 
 def get_auth_repository(session: AsyncSession = Depends(get_db)) -> AuthRepository:

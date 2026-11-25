@@ -9,7 +9,7 @@ from app.core.database import SqlAlchemyUnitOfWork, create_engine, create_sessio
 from app.modules.users.application.use_cases.bootstrap_super_admin import (
     BootstrapSuperAdminUseCase,
 )
-from app.modules.users.infrastructure.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyUserRepository,
 )
 

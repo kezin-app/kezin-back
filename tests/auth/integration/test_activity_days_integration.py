@@ -40,9 +40,9 @@ from app.modules.auth.infrastructure.sqlalchemy_models import (
     UserActivityDayModel,
 )
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
-from app.modules.users.infrastructure.account_reader import InterimAccountReader
-from app.modules.users.infrastructure.consent_status_reader import InterimConsentStatusReader
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
 from tests.integration_helpers import device_payload, get_user_id_by_email
 
 pytestmark = pytest.mark.integration

@@ -4,7 +4,7 @@ Applies to everything under `app/modules/`. Every module uses the same folders, 
 
 ## Status
 
-This is the target structure. `auth` and `users` still use the older layout until they are migrated in a dedicated change.
+This is the target structure. `auth` still uses the older layout until it is migrated in a dedicated change.
 
 - A new module uses this structure from its first file.
 - Do not move or rename existing files as part of other work.

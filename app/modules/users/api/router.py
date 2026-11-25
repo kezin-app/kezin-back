@@ -9,8 +9,6 @@ from app.common.pagination.schemas import PaginatedResponse, SortingMethod, buil
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
 from app.modules.users.api.dependencies import (
     ApproveUserDeletionRequestUseCaseDep,
-    ChangeUserRoleUseCaseDep,
-    ChangeUserStatusUseCaseDep,
     CreateUserPreferencesUseCaseDep,
     CreateUserProfileUseCaseDep,
     GetCurrentUserProfileUseCaseDep,
@@ -18,12 +16,14 @@ from app.modules.users.api.dependencies import (
     GetUserByIdUseCaseDep,
     GetUserPreferencesUseCaseDep,
     GetUserProfileByIdUseCaseDep,
-    GetUsersUseCaseDep,
+    ListUsersUseCaseDep,
     RemoveUserAvatarUseCaseDep,
     RequestAccountDeletionUseCaseDep,
     UpdateUserAvatarUseCaseDep,
     UpdateUserPreferencesUseCaseDep,
     UpdateUserProfileUseCaseDep,
+    UpdateUserRoleUseCaseDep,
+    UpdateUserStatusUseCaseDep,
 )
 from app.modules.users.api.schemas import (
     CreateUserPreferencesRequest,
@@ -95,7 +95,7 @@ SuperAdminPrincipalDep = Annotated[
 async def users_list(
     principal: AdminPrincipalDep,
     request: UserListDep,
-    use_case: GetUsersUseCaseDep,
+    use_case: ListUsersUseCaseDep,
 ) -> PaginatedResponse[UserResponse]:
     result = await use_case.execute(principal.role, request)
     return PaginatedResponse(
@@ -278,7 +278,7 @@ async def users_update_role(
     principal: SuperAdminPrincipalDep,
     user_id: UUID,
     body: UpdateUserRoleRequest,
-    use_case: ChangeUserRoleUseCaseDep,
+    use_case: UpdateUserRoleUseCaseDep,
 ) -> UserResponse:
     return UserResponse.from_dto(await use_case.execute(principal.role, user_id, body.role))
 
@@ -293,7 +293,7 @@ async def users_update_status(
     principal: AdminPrincipalDep,
     user_id: UUID,
     body: UpdateUserStatusRequest,
-    use_case: ChangeUserStatusUseCaseDep,
+    use_case: UpdateUserStatusUseCaseDep,
 ) -> UserResponse:
     return UserResponse.from_dto(await use_case.execute(principal.role, user_id, body.status))
 

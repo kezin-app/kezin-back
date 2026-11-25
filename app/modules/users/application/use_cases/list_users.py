@@ -2,10 +2,10 @@ from app.common.pagination.schemas import BaseListRequest
 from app.common.pagination.utils import build_pagination_meta, pagination_offset
 from app.modules.users.application.dto import UserDto, UsersPageDto
 from app.modules.users.domain.enums import UserRole
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
 
 
-class GetUsersUseCase:
+class ListUsersUseCase:
     def __init__(self, user_repository: UserRepository) -> None:
         self._users = user_repository
 

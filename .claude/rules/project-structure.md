@@ -34,6 +34,7 @@ app/core/
   error_registry.py      # merges every module's ERROR_STATUS map at startup
   dependencies.py        # composition root; lists events and subscribers
   jobs.py
+  super_admin_bootstrap.py  # deploy command: creates or promotes SUPER_ADMIN_EMAIL
   outbox/
     models.py  store.py  inbox.py  plan.py  dispatcher.py  delivery.py  dead_letters.py
   integrations/

@@ -36,7 +36,7 @@ from app.modules.auth.infrastructure.redis_registration_store import (
 from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
 from app.modules.auth.infrastructure.sqlalchemy_models import AuthIdentityModel, AuthSessionModel
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.auth.provider_keys import (
     RAW_NONCE,
     LocalProvider,

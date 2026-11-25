@@ -1,7 +1,7 @@
 from typing import Protocol
 
 
-class AvatarStorageService(Protocol):
+class AvatarStorage(Protocol):
     async def save_avatar(
         self,
         *,
@@ -12,7 +12,3 @@ class AvatarStorageService(Protocol):
     ) -> tuple[str, str]: ...
 
     async def delete_avatar(self, *, object_key: str) -> None: ...
-
-
-class UserPermissionService(Protocol):
-    pass

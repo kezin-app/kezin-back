@@ -1,17 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences, UserProfile
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
-
-
-class UnitOfWork(Protocol):
-    async def commit(self) -> None: ...
-
-    async def rollback(self) -> None: ...
 
 
 @dataclass(slots=True)

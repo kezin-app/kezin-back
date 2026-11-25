@@ -13,7 +13,7 @@ from app.modules.auth.domain.entities import LoginRequest
 from app.modules.auth.domain.exceptions import InvalidOtpError
 from app.modules.users.domain.entities import User
 from app.modules.users.domain.enums import UserRole, UserStatus
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
 
 
 class UnitOfWorkSpy:

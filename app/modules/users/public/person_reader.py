@@ -7,26 +7,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts.accounts import AccountStatus
 from app.common.contracts.people import PersonRefValue
-from app.modules.users.infrastructure.account_reader import STATUS_FROM_TEMPLATE, not_in_interim
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel, UserProfileModel
-
-_DELETED_STATUSES: frozenset[AccountStatus] = frozenset({"deletion_requested", "deleted"})
-
-
-def person_ref_from_template(user_id: UUID, status: str, full_name: str | None) -> PersonRefValue:
-    """Maps a template `users` row and its optional profile to the contract person reference.
-
-    A template user without a profile has no name yet; its display name is empty.
-    """
-    return PersonRefValue(
-        user_id=user_id,
-        display_name=full_name or "",
-        avatar=None,
-        is_deleted=STATUS_FROM_TEMPLATE[status] in _DELETED_STATUSES,
-        is_commercial=False,
-    )
+from app.modules.users.application.mappers.person_ref_mapper import person_ref_from_template
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
+    UserModel,
+    UserProfileModel,
+)
+from app.modules.users.public._interim import not_in_interim
 
 
 class InterimPersonReader:

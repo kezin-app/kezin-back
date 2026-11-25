@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.account_merge import AccountMergeNotAllowed
 from app.modules.users.domain.enums import UserStatus
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
 
 
 class InterimAccountMergeService:

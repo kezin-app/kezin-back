@@ -8,8 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.enums import UserRole, UserStatus
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel, UserProfileModel
-from app.modules.users.infrastructure.sqlalchemy_repositories import SqlAlchemyUserRepository
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
+    UserModel,
+    UserProfileModel,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyUserRepository,
+)
 
 pytestmark = pytest.mark.integration
 

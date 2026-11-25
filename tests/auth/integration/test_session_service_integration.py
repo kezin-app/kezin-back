@@ -27,8 +27,8 @@ from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
 from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
-from app.modules.users.infrastructure.account_reader import InterimAccountReader
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from app.modules.users.public.account_reader import InterimAccountReader
 
 pytestmark = pytest.mark.integration
 
