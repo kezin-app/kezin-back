@@ -1,0 +1,38 @@
+[
+  {
+    "code": "kk",
+    "position": 0,
+    "names": {
+      "ru": "Казахский",
+      "kk": "Қазақ тілі",
+      "en": "Kazakh"
+    }
+  },
+  {
+    "code": "ru",
+    "position": 1,
+    "names": {
+      "ru": "Русский",
+      "kk": "Орыс тілі",
+      "en": "Russian"
+    }
+  },
+  {
+    "code": "en",
+    "position": 2,
+    "names": {
+      "ru": "Английский",
+      "kk": "Ағылшын тілі",
+      "en": "English"
+    }
+  },
+  {
+    "code": "other",
+    "position": 3,
+    "names": {
+      "ru": "Другой",
+      "kk": "Басқа",
+      "en": "Other"
+    }
+  }
+]

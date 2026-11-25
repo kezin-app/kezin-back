@@ -47,7 +47,7 @@ UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check
+.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
 
 help:
 	@echo "Available commands:"
@@ -73,6 +73,7 @@ help:
 	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
 	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
+	@echo "  make seed-check # validate the catalog seed files in seed/catalogs offline and print their counts"
 
 install:
 	@set -eu; \
@@ -225,3 +226,5 @@ contract-diff: check-docker
 contract-check: check-docker
 	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check check
 
+seed-check:
+	@$(PYTHON) -m tool.seed.validate_catalog_seed

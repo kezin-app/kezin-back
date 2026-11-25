@@ -21,7 +21,7 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 explicit_package_bases = true
 mypy_path = "."
-files = ["app", "main.py", "migrations", "tool/local", "tool/contracts"]
+files = ["app", "main.py", "migrations", "tool/local", "tool/contracts", "tool/seed"]
 
 [[tool.mypy.overrides]]
 module = ["aiobotocore.*", "botocore.*", "yaml"]
