@@ -5,6 +5,7 @@ globs: app/**/*.py,tests/**/*.py,migrations/**/*.py,compose.local.yml
 
 # Outbox, Subscribers And Jobs
 
+- `platform` is the owner name for non-module tables, jobs and subscribers (`platform.purge_idempotency_keys`, `platform.dispatcher`); `common` is the error-registry owner name from the contract.
 - Cross-module reactions and delayed work go through the transactional outbox and the procrastinate worker. There is no second job system, no in-process scheduler in the API, and no direct call from one module into another module's reaction.
 - The API process never imports `psycopg` or `procrastinate` and never opens a job-queue connection. Only the worker loads `app/worker.py`, `app/core/jobs.py` and `app/core/outbox/dispatcher.py`.
 

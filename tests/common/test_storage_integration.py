@@ -1,7 +1,8 @@
 """Presigned PUT and readiness against the local stack's S3 store (CAP-14).
 
 `make test-all` and `make test-integration` pass the stack's endpoint in `TEST_S3_ENDPOINT_URL`;
-CI has no S3 service, so these tests skip there.
+CI has no S3 service, so these tests skip there. They write to the dedicated test bucket
+(`TEST_S3_BUCKET`, `kezin-media-test` by default) and refuse the development `S3_BUCKET`.
 """
 
 import asyncio
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 from app.common.responses.error_response import ErrorResponse
 from app.core.config import Settings, get_settings
 from app.core.storage import open_object_storage, s3_client_config
+from tests.reset_guards import development_s3_bucket, s3_bucket_refusal
 
 pytestmark = pytest.mark.integration
 
@@ -38,7 +40,11 @@ def s3_settings() -> Settings:
             "No S3 endpoint configured: set TEST_S3_ENDPOINT_URL (make test-all passes the local "
             "stack's store; CI has no S3 service)"
         )
-    return get_settings()
+    settings = get_settings()
+    refusal = s3_bucket_refusal(settings.s3_bucket, development_s3_bucket())
+    if refusal is not None:
+        pytest.fail(refusal)
+    return settings
 
 
 @asynccontextmanager

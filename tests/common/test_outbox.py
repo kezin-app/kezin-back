@@ -379,6 +379,20 @@ def test_payload_values_json_cannot_hold_are_refused_by_position(value: Any, mes
         to_json_safe(value, "payload")
 
 
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ({"note": "a\x00b"}, "payload.note holds a NUL character"),
+        ({"items": ["\ud800"]}, r"payload.items\[0\] holds text that is not valid Unicode"),
+        ({"a\x00b": 1}, "payload key 'a\\\\x00b' holds a NUL character"),
+        ({"nested": {"\udfff": 1}}, "payload.nested key .* holds text that is not valid Unicode"),
+    ],
+)
+def test_payload_text_jsonb_cannot_store_is_refused_by_position(value: Any, message: str) -> None:
+    with pytest.raises(InvalidPayloadError, match=message):
+        to_json_safe(value, "payload")
+
+
 def test_store_rejects_an_unsafe_payload_before_touching_the_database() -> None:
     session: Any = _UntouchableSession()
 

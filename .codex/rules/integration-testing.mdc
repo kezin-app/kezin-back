@@ -41,6 +41,7 @@ globs: app/**/*.py,tests/**/*.py,docker-compose.yml,Makefile,.github/**/*.yml
 - Integration tests should live under module-owned test folders:
   - `tests/<module>/integration/`
   - or `tests/<module>/<layer>/integration/` when layer ownership is clearer.
+  - platform integration tests for `app/core` and `app/common` live in `tests/common/` as `*_integration.py`; `tests/unit/` holds tool and policy tests and no integration tests.
 
 - Integration test filenames should include `_integration` when unit and integration tests could be confused.
 

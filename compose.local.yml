@@ -82,6 +82,7 @@ services:
     command: ["python", "tool/local/s3_init.py"]
     environment:
       S3_ENDPOINT_URL: http://s3:8333
+      S3_TEST_BUCKET: ${S3_TEST_BUCKET:-kezin-media-test}
     volumes:
       - ./tool/local/s3_init.py:/app/tool/local/s3_init.py:ro
     depends_on:

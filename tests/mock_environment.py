@@ -25,7 +25,7 @@ MOCK_ENVIRONMENT = {
     "S3_ENDPOINT_URL": TEST_S3_ENDPOINT_URL,
     "S3_PUBLIC_ENDPOINT_URL": TEST_S3_ENDPOINT_URL,
     "S3_REGION": "us-east-1",
-    "S3_BUCKET": os.environ.get("TEST_S3_BUCKET") or "kezin-media",
+    "S3_BUCKET": os.environ.get("TEST_S3_BUCKET") or "kezin-media-test",
     "AWS_ACCESS_KEY_ID": os.environ.get("TEST_S3_ACCESS_KEY_ID") or "kezin-local",
     "AWS_SECRET_ACCESS_KEY": os.environ.get("TEST_S3_SECRET_ACCESS_KEY") or "kezin-local-secret",
     "S3_PRESIGN_EXPIRE_SECONDS": "900",

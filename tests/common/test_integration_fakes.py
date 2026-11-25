@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+from pathlib import Path
 
 import pytest
 from fastapi import Depends
@@ -25,6 +27,7 @@ from app.core.integrations.fakes.masking import mask_digit_runs, mask_phone_numb
 from app.main import create_app
 
 FAKES_LOGGER = "app.core.integrations.fakes"
+SEED_CITY_FILE = Path(__file__).resolve().parents[2] / "seed" / "catalogs" / "city.json"
 PHONE_NUMBER = "+77011234567"
 OTP_CODE = "482913"
 DEVICE_TOKENS = ("synthetic-device-token-aaaa", "synthetic-device-token-bbbb")
@@ -188,6 +191,12 @@ def test_fake_geocoding_search_returns_nothing_outside_almaty() -> None:
     astana_bbox = (71.2, 51.0, 71.7, 51.3)
 
     assert asyncio.run(FakeGeocodingProvider().search("Abay", "en", astana_bbox, 10)) == []
+
+
+def test_fake_almaty_bbox_is_the_seed_city_bbox() -> None:
+    city = json.loads(SEED_CITY_FILE.read_text(encoding="utf-8"))
+
+    assert ALMATY_BBOX == tuple(city["bbox"])
 
 
 def test_fake_reverse_geocoding_names_the_nearest_almaty_place() -> None:

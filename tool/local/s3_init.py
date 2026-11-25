@@ -1,4 +1,8 @@
-"""Provision the local S3 bucket and its CORS rule for the development stack."""
+"""Provision the local S3 buckets and their CORS rule for the development stack.
+
+`S3_BUCKET` is the development bucket. `S3_TEST_BUCKET`, when set, names the bucket the storage
+integration tests write to; it gets the same CORS rule.
+"""
 
 import os
 import sys
@@ -98,17 +102,26 @@ def create_client() -> Any:
     )
 
 
+def buckets_to_provision() -> list[str]:
+    development_bucket = required_setting("S3_BUCKET")
+    test_bucket = os.environ.get("S3_TEST_BUCKET", "").strip()
+    if not test_bucket or test_bucket == development_bucket:
+        return [development_bucket]
+    return [development_bucket, test_bucket]
+
+
 def main() -> int:
-    bucket = required_setting("S3_BUCKET")
-    allowed_origins = parse_allowed_origins(required_setting("CORS_ALLOWED_ORIGINS"))
+    buckets = buckets_to_provision()
+    rule = cors_rule(parse_allowed_origins(required_setting("CORS_ALLOWED_ORIGINS")))
     client = create_client()
-    bucket_created = ensure_bucket(client, bucket)
-    cors_applied = ensure_cors_rule(client, bucket, cors_rule(allowed_origins))
-    print(
-        f"s3_init bucket={bucket} "
-        f"bucket_state={'created' if bucket_created else 'present'} "
-        f"cors_state={'applied' if cors_applied else 'present'}"
-    )
+    for bucket in buckets:
+        bucket_created = ensure_bucket(client, bucket)
+        cors_applied = ensure_cors_rule(client, bucket, rule)
+        print(
+            f"s3_init bucket={bucket} "
+            f"bucket_state={'created' if bucket_created else 'present'} "
+            f"cors_state={'applied' if cors_applied else 'present'}"
+        )
     return 0
 
 

@@ -4,6 +4,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
+from app.common.json_text import unstorable_text_reason
+
 
 class InvalidPayloadError(ValueError):
     """A payload or job args value that cannot be stored as JSON."""
@@ -18,6 +20,7 @@ def to_json_safe(value: Any, path: str) -> Any:
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, str):
+        _assert_storable_text(value, path)
         return str(value)
     if isinstance(value, int):
         return int(value)
@@ -38,8 +41,15 @@ def to_json_safe(value: Any, path: str) -> Any:
         for key, item in value.items():
             if not isinstance(key, str):
                 raise InvalidPayloadError(f"{path} has the non-text key {key!r}")
+            _assert_storable_text(key, f"{path} key {key!r}")
             converted[key] = to_json_safe(item, f"{path}.{key}")
         return converted
     if isinstance(value, (list, tuple)):
         return [to_json_safe(item, f"{path}[{index}]") for index, item in enumerate(value)]
     raise InvalidPayloadError(f"{path} has the type {type(value).__name__}, which JSON cannot hold")
+
+
+def _assert_storable_text(text: str, path: str) -> None:
+    reason = unstorable_text_reason(text)
+    if reason is not None:
+        raise InvalidPayloadError(f"{path} holds {reason}")

@@ -3,6 +3,7 @@ from typing import Any, Protocol
 
 from app.common.idempotency.entities import IdempotencyClaim, StoredResponse
 from app.common.idempotency.store import IdempotencyStore
+from app.common.json_text import unstorable_text_reason
 
 _BODILESS_STATUS_CODES = frozenset({204, 205})
 
@@ -46,12 +47,9 @@ def _assert_storable(value: Any, path: str = "body") -> None:
 
 
 def _assert_storable_text(text: str, path: str) -> None:
-    if "\x00" in text:
-        raise IdempotencyUsageError(f"{path} holds a NUL character, which jsonb cannot store")
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        raise IdempotencyUsageError(f"{path} holds text that is not valid Unicode") from None
+    reason = unstorable_text_reason(text)
+    if reason is not None:
+        raise IdempotencyUsageError(f"{path} holds {reason}")
 
 
 class ClaimedIdempotencyCompletion:

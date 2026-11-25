@@ -39,7 +39,7 @@ UVICORN_SMOKE_PORT ?= 58010
 TEST_S3_ENDPOINT_URL ?= http://127.0.0.1:$(S3_HOST_PORT)
 endif
 TEST_REDIS_DB ?= 1
-TEST_S3_BUCKET ?= $(call stack_setting,S3_BUCKET,kezin-media)
+TEST_S3_BUCKET ?= kezin-media-test
 # Exported rather than written on the command line, so make does not echo them.
 export TEST_S3_ACCESS_KEY_ID ?= $(call stack_setting,AWS_ACCESS_KEY_ID,kezin-local)
 export TEST_S3_SECRET_ACCESS_KEY ?= $(call stack_setting,AWS_SECRET_ACCESS_KEY,kezin-local-secret)
@@ -209,7 +209,7 @@ test: test-unit
 test-up: check-docker check-env
 	@docker image inspect $(LOCAL_IMAGE) >/dev/null 2>&1 || $(STACK_BUILD)
 	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis s3
-	$(STACK_COMPOSE) run --rm s3-init
+	$(STACK_COMPOSE) run --rm -e S3_TEST_BUCKET=$(TEST_S3_BUCKET) s3-init
 	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
 
 test-all: test-up

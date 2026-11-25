@@ -106,6 +106,25 @@ def test_missing_setting_stops_the_script(monkeypatch: pytest.MonkeyPatch) -> No
         s3_init.required_setting("S3_BUCKET")
 
 
+def test_test_bucket_is_provisioned_after_the_development_bucket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("S3_BUCKET", "synthetic-dev")
+    monkeypatch.setenv("S3_TEST_BUCKET", " synthetic-test ")
+
+    assert s3_init.buckets_to_provision() == ["synthetic-dev", "synthetic-test"]
+
+
+@pytest.mark.parametrize("test_bucket", ["", "synthetic-dev"])
+def test_missing_or_same_test_bucket_provisions_only_the_development_bucket(
+    monkeypatch: pytest.MonkeyPatch, test_bucket: str
+) -> None:
+    monkeypatch.setenv("S3_BUCKET", "synthetic-dev")
+    monkeypatch.setenv("S3_TEST_BUCKET", test_bucket)
+
+    assert s3_init.buckets_to_provision() == ["synthetic-dev"]
+
+
 def test_allowed_origins_are_split_and_trimmed() -> None:
     assert s3_init.parse_allowed_origins(" http://a.example ,http://b.example,") == [
         "http://a.example",

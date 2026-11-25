@@ -9,13 +9,11 @@ from app.common.integrations.geocoding import (
     GeocodingMatchKind,
     bbox_contains,
 )
+from app.common.localization.service import DEFAULT_LOCALE
 
 logger = logging.getLogger(__name__)
 
-# Approximate Almaty city box (min_lng, min_lat, max_lng, max_lat); reverse geocoding answers
-# only inside it.
-ALMATY_BBOX: BoundingBox = (76.74, 43.10, 77.18, 43.42)
-DEFAULT_LANGUAGE = "ru"
+ALMATY_BBOX: BoundingBox = (76.742048, 43.032843, 77.166726, 43.403766)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,10 +25,10 @@ class _Place:
     addresses: dict[str, str]
 
     def label(self, language: str) -> str:
-        return self.labels.get(language, self.labels[DEFAULT_LANGUAGE])
+        return self.labels.get(language, self.labels[DEFAULT_LOCALE])
 
     def address(self, language: str) -> str:
-        return self.addresses.get(language, self.addresses[DEFAULT_LANGUAGE])
+        return self.addresses.get(language, self.addresses[DEFAULT_LOCALE])
 
     def match(self, language: str) -> GeocodingMatch:
         return GeocodingMatch(
@@ -145,7 +143,8 @@ class FakeGeocodingProvider:
 
     `search` returns, in fixed order, the places whose name or address in any language contains
     the text (case-insensitive), inside the bbox and at most `limit`; no match is an empty list.
-    `reverse` names the nearest place inside the Almaty box and answers `None` outside it.
+    `reverse` names the nearest place inside `ALMATY_BBOX` (the bbox of `seed/catalogs/city.json`,
+    min_lng, min_lat, max_lng, max_lat) and answers `None` outside it.
     Only the query length is logged, never the text or the coordinates (BRQ-14 R7, R8).
     `fail=True` (tests only) simulates an outage: every call raises the port's failure.
     """

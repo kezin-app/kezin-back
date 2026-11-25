@@ -224,7 +224,8 @@ make test-all  # unit and integration tests
 `make up` runs `compose.local.yml` under the Compose project `kezin-back`. On the first run it
 copies `config/run/config.example.env` to the git-ignored `config/run/config.development.env`.
 Every run builds the image `kezin-back:local`, applies the Alembic migrations (`migrate`), creates
-the `kezin-media` bucket with its CORS rule (`s3-init`) and waits until every service is healthy.
+the `kezin-media` bucket and the `kezin-media-test` bucket for tests, both with the same CORS rule
+(`s3-init`), and waits until every service is healthy.
 The API starts only after `migrate` and `s3-init` succeed; a failed migration fails `make up`.
 
 | Service | Image | Host address | Port key |
@@ -307,6 +308,17 @@ settings in the server's env file (all required; the process stops at startup wi
 | `SMS_PROVIDER`, `PUSH_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
 | `DEV_OTP_CODE` | Empty |
 
+The deploy Compose file `docker-compose.yml` also lags behind the local stack:
+
+- it runs `postgres:16-alpine`, which has no PostGIS, while the baseline migration
+  (`0001_baseline`) creates the `postgis` extension;
+- it has no migration step (the local stack's one-shot `migrate`), so nothing applies
+  `alembic upgrade head` before the API starts;
+- it has no worker service (`python -m app.worker`), so outbox events, subscribers and jobs never
+  run;
+- its image defaults to `mobile-app-backend:local` (`CONTAINER_IMAGE`), not the
+  `kezin-back:local` image that `make up` builds.
+
 ### Schema migrations
 
 Alembic owns the schema; the application never creates or alters tables. Revisions live in
@@ -323,7 +335,8 @@ To change the schema, edit the SQLAlchemy models, start and migrate the stack (`
 `kezin_test` and runs every test. Integration tests migrate `kezin_test` with
 `alembic upgrade head`, truncate its tables between tests and use Redis database `1`; the
 development data in `kezin` and Redis database `0` is not touched. Storage tests upload under
-`tests/storage/` in the `kezin-media` bucket and delete what they create; without
+`tests/storage/` in the `kezin-media-test` bucket (`TEST_S3_BUCKET`) and delete what they create;
+they refuse to run when that bucket is the development `S3_BUCKET`; without
 `TEST_S3_ENDPOINT_URL` (CI has no S3 service) they skip, and the Uvicorn smoke checks `/health`
 instead of `/health/ready`. `make test-up` prepares the
 same stores without running tests, for `make test-integration` and `make runtime-check`.
