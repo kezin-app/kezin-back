@@ -1,4 +1,4 @@
-from app.modules.auth.application.clock import Clock, utc_now
+from app.common.clock import Clock, utc_now
 from app.modules.auth.domain.activity_days import activity_day, oldest_kept_activity_day
 from app.modules.auth.domain.repositories import AuthRepository
 

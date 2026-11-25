@@ -16,9 +16,9 @@ import logging
 from collections.abc import Callable
 from uuid import UUID, uuid4
 
+from app.common.clock import Clock, utc_now
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.integrations.sms import SmsMessage, SmsProvider
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import SmsCodeRequestedDto
 from app.modules.auth.application.sms_texts import sign_in_code_sms_text
 from app.modules.auth.domain.exceptions import (

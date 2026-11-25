@@ -4,13 +4,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import Clock, utc_now
 from app.common.contracts.account_merge import AccountMergeNotAllowed, AccountMergeService
 from app.common.contracts.accounts import AccountReader, AccountSummary
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import ApplicationError
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import SignedInDto, UnitOfWork
 from app.modules.auth.application.identity_events import identity_linked_event
 from app.modules.auth.application.identity_sign_in import AccountSignIn

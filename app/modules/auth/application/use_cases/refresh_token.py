@@ -2,12 +2,12 @@ import logging
 from datetime import timedelta
 
 from app.common.authorization.repositories import AccessStateStore
+from app.common.clock import Clock, utc_now
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import DependencyUnavailableError
 from app.modules.auth.application.activity_days import record_activity_day
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import RefreshResultDto, SessionTokensDto, UnitOfWork
 from app.modules.auth.application.sessions import (
     account_for_session,

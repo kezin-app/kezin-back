@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
+from app.common.clock import Clock, utc_now
 from app.common.integrations.sms import SmsProvider
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import SmsCodeRequestedDto
 from app.modules.auth.application.sms_code_sender import SmsCodeSender
 from app.modules.auth.domain.otp import OtpPurpose

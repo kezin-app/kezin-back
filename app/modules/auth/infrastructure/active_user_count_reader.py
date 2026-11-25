@@ -7,12 +7,12 @@ oldest kept day (today in Asia/Almaty minus 35 days) may be partly purged, so it
 `ValueError` instead of returning a low count; the consumer counts each day within the window.
 """
 
-from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import Clock, utc_now
 from app.common.contracts.active_users import ActiveUserCountReader, KzActiveUserCount
 from app.modules.auth.domain.activity_days import (
     ACTIVE_USER_COUNT_METHOD_VERSION,
@@ -24,9 +24,7 @@ from app.modules.auth.infrastructure.sqlalchemy_models import UserActivityDayMod
 
 
 class AuthActiveUserCountReader(ActiveUserCountReader):
-    def __init__(
-        self, session: AsyncSession, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
-    ) -> None:
+    def __init__(self, session: AsyncSession, *, clock: Clock = utc_now) -> None:
         self._session = session
         self._clock = clock
 

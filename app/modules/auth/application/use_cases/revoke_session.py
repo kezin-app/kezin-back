@@ -1,8 +1,8 @@
 from uuid import UUID
 
 from app.common.authorization.repositories import AccessStateStore
+from app.common.clock import Clock, utc_now
 from app.common.events.outbox import EventOutbox
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import UnitOfWork
 from app.modules.auth.application.sessions import revoke_user_sessions
 from app.modules.auth.domain.enums import RevokeReason, SessionKind

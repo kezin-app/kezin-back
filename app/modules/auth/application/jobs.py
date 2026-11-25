@@ -8,8 +8,8 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import Clock, utc_now
 from app.common.events.jobs import JobDefinition
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.use_cases.purge_activity_days import PurgeActivityDaysUseCase
 from app.modules.auth.domain.repositories import AuthRepository
 

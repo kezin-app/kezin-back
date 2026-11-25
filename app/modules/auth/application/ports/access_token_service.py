@@ -4,14 +4,13 @@ It is also the validation behind the common HTTP dependency (`app/core/authentic
 """
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from app.common.authorization.entities import CachedSessionState, CurrentPrincipal
 from app.common.authorization.enums import UserRole
 from app.common.authorization.repositories import AccessStateStore
 from app.common.authorization.restriction import session_restriction
+from app.common.clock import Clock, utc_now
 from app.common.contracts.access_tokens import AccessTokenClaims, AccessTokenService
 from app.common.contracts.accounts import AccountReader, AccountSummary
 from app.modules.auth.application.token_claims import AccessClaims, parse_access_token_claims
@@ -25,12 +24,6 @@ from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.domain.services import TokenService
 
 logger = logging.getLogger(__name__)
-
-Clock = Callable[[], datetime]
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True)

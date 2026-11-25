@@ -2,11 +2,11 @@ import asyncio
 import logging
 from uuid import UUID
 
+from app.common.clock import Clock, utc_now
 from app.common.contracts.accounts import AccountReader, AccountSummary
 from app.common.contracts.people import PersonReader, PersonRefValue
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import ApplicationError, InvalidDependencyStateError
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import (
     PhoneLinkRequiredDto,
     PhoneVerificationResultDto,

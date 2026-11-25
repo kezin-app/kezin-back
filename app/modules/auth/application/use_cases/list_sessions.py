@@ -1,8 +1,8 @@
 from uuid import UUID
 
+from app.common.clock import Clock, utc_now
 from app.common.pagination.schemas import BaseListRequest
 from app.common.pagination.utils import build_pagination_meta, pagination_offset
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import SessionItemDto, SessionsPageDto
 from app.modules.auth.domain.repositories import AuthRepository
 

@@ -1,7 +1,7 @@
 """Auth implementation of the `SessionService` port (`app/common/contracts/sessions.py`)."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore
 from app.common.authorization.restriction import SessionScope
+from app.common.clock import Clock, utc_now
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.sessions import IssuedTokens, SessionDevice, SessionService
 from app.common.events.outbox import EventOutbox
@@ -24,12 +25,6 @@ from app.modules.auth.domain.entities import AuthSession
 from app.modules.auth.domain.enums import SessionKind
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.domain.services import RefreshTokenService, TokenService
-
-Clock = Callable[[], datetime]
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 class AuthSessionService(SessionService):

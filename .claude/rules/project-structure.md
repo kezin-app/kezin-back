@@ -51,6 +51,7 @@ app/core/
 
 ```text
 app/common/
+  clock.py               # utc_now() and the Clock type; the only clock function
   json_text.py
   contracts/             # ports between modules, one file per capability
     identity.py  sessions.py  access_tokens.py  active_users.py  accounts.py
@@ -83,6 +84,7 @@ app/common/
 - Vendor ports live in `app/common/integrations`. Their implementations, including the development and test fakes, live in `app/core/integrations`, until a module owns its own adapter.
 - Request rate limits live in `app/common/rate_limit`: `store.py` (rolling-window counters in Redis, one atomic Lua script per request, fail closed), `hashing.py` (`IdentifierHasher`, HMAC-SHA-256 under `AUTH_IDENTIFIER_HMAC_KEY` for every IP, phone or `X-Client-Instance` value that appears in a Redis key), `dependency.py` (the guest limit) and `exceptions.py` (`RATE_LIMITED` with `retry_at`). `app/core/security.py` composes them into `guest_rate_limit(...)` for routes; follow `fastapi-routes.md`. Module-specific limits (the SMS code limits of auth) stay in the owning module and reuse `IdentifierHasher`.
 - There is no generic permissions package in `app/common`.
+- Code that needs the current time takes a `Clock` parameter that defaults to `utc_now`, both from `app/common/clock.py`. Never define another `utc_now()`.
 
 ## Modules
 

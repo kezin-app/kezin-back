@@ -1,4 +1,4 @@
-"""The clock auth use cases take, so tests can fix the time."""
+"""The clock that code takes as a parameter, so tests can fix the time."""
 
 from collections.abc import Callable
 from datetime import UTC, datetime

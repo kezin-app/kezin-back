@@ -3,11 +3,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import Clock, utc_now
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.common.exceptions.base import ApplicationError
-from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import SignedInDto, SignInResultDto, UnitOfWork
 from app.modules.auth.application.identity_sign_in import IdentitySignIn
 from app.modules.auth.domain.enums import AuthIdentityProvider
