@@ -1,31 +1,47 @@
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.authorization.enums import UserRole
+
+@dataclass(frozen=True, slots=True)
+class AccessTokenPayload:
+    """The contract claims of an access token (auth.md §2.2) besides `iat` and `exp`."""
+
+    user_id: UUID
+    session_id: UUID
+    kind: str
+    role: str
+    scope: str
+    authorization_version: int
+
+
+@dataclass(frozen=True, slots=True)
+class SignedAccessToken:
+    token: str
+    expires_at: datetime
 
 
 class TokenService(Protocol):
-    def create_access_token(
-        self,
-        user_id: UUID,
-        session_id: UUID,
-        role: UserRole,
-        authorization_version: int,
-    ) -> str: ...
+    def create_access_token(self, payload: AccessTokenPayload) -> SignedAccessToken: ...
 
-    def create_refresh_token(self, user_id: UUID, session_id: UUID) -> str: ...
+    def decode_access_token(self, token: str) -> dict[str, object]:
+        """Check the signature and expiry; raise `TOKEN_EXPIRED` / `INVALID_TOKEN`."""
+        ...
 
-    def decode_token(self, token: str) -> dict[str, object]: ...
+
+class RefreshTokenService(Protocol):
+    """Opaque, random, single-use refresh tokens; only their SHA-256 is stored (D-10)."""
+
+    def generate(self) -> str: ...
+
+    def hash(self, token: str) -> str: ...
 
 
 class PasswordHasher(Protocol):
     def hash_otp(self, code: str) -> str: ...
 
     def verify_otp(self, code: str, hashed: str) -> bool: ...
-
-    def hash_refresh_token(self, token: str) -> str: ...
-
-    def verify_refresh_hash(self, token: str, stored_hex: str) -> bool: ...
 
 
 class OtpCodeProvider(Protocol):

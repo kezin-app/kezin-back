@@ -1,26 +1,43 @@
-from collections.abc import Awaitable
-from datetime import UTC, datetime
-from typing import cast
+"""Redis access-state cache read by request validation (auth-design.md "Redis state").
+
+Keys:
+- `authz:user:{user_id}:version`: newest `authorization_version` written for the user; never
+  moves backwards, no expiry.
+- `auth:session:{session_id}`: session state from `auth_sessions`, or a revocation tombstone
+  written by every revocation; TTL `AUTH_ACCESS_STATE_CACHE_TTL_SECONDS`. A read-through write
+  uses `SET NX`, so a request that read the row before a revocation never replaces the
+  tombstone.
+- `auth:account:{user_id}:{version}`: `AccountSummary` read through `AccountReader` for that
+  `authorization_version`; same TTL.
+"""
+
+import json
+from collections.abc import Awaitable, Iterable
+from datetime import date, datetime
+from typing import Any, cast, get_args
 from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from app.common.authorization.entities import CachedAccessState
+from app.common.authorization.entities import CachedAccessState, CachedSessionState
 from app.common.authorization.repositories import AccessStateStore
+from app.common.contracts.accounts import AccountRole, AccountStatus, AccountSummary
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 
+_DEPENDENCY = "redis"
 
-def _user_version_key(user_id: UUID) -> str:
+
+def user_version_key(user_id: UUID) -> str:
     return f"authz:user:{user_id}:version"
 
 
-def _user_sessions_key(user_id: UUID) -> str:
-    return f"auth:user:{user_id}:sessions"
-
-
-def _session_key(session_id: UUID) -> str:
+def session_state_key(session_id: UUID) -> str:
     return f"auth:session:{session_id}"
+
+
+def account_summary_key(user_id: UUID, authorization_version: int) -> str:
+    return f"auth:account:{user_id}:{authorization_version}"
 
 
 _SET_VERSION_IF_GREATER = """
@@ -33,108 +50,186 @@ return current
 """
 
 
-class RedisAccessStateStore(AccessStateStore):
-    def __init__(self, redis: Redis) -> None:
-        self._redis = redis
+def _text(value: str | bytes) -> str:
+    return value.decode("utf-8") if isinstance(value, bytes) else value
 
-    async def get(self, user_id: UUID, session_id: UUID) -> CachedAccessState:
+
+def _optional_datetime(value: object) -> datetime | None:
+    return None if value is None else datetime.fromisoformat(str(value))
+
+
+def _aware(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        raise ValueError("cached time without a time zone")
+    return value
+
+
+def encode_session_state(state: CachedSessionState) -> str:
+    return json.dumps(
+        {
+            "user_id": str(state.user_id),
+            "kind": state.kind,
+            "expires_at": state.expires_at.isoformat(),
+            "revoked": state.revoked,
+        }
+    )
+
+
+def is_revoked_session_tombstone(raw: str | bytes) -> bool:
+    return json.loads(_text(raw)) == {"revoked": True}
+
+
+def decode_session_state(raw: str | bytes) -> CachedSessionState:
+    data = json.loads(_text(raw))
+    revoked = data["revoked"]
+    if not isinstance(revoked, bool):
+        raise ValueError("revoked is not a boolean")
+    return CachedSessionState(
+        user_id=UUID(str(data["user_id"])),
+        kind=str(data["kind"]),
+        expires_at=_aware(datetime.fromisoformat(str(data["expires_at"]))),
+        revoked=revoked,
+    )
+
+
+def encode_account_summary(summary: AccountSummary) -> str:
+    return json.dumps(
+        {
+            "user_id": str(summary.user_id),
+            "role": summary.role,
+            "status": summary.status,
+            "status_until": (
+                summary.status_until.isoformat() if summary.status_until is not None else None
+            ),
+            "status_reason_code": summary.status_reason_code,
+            "status_case_id": (
+                str(summary.status_case_id) if summary.status_case_id is not None else None
+            ),
+            "deletion_due_on": (
+                summary.deletion_due_on.isoformat() if summary.deletion_due_on is not None else None
+            ),
+            "authorization_version": summary.authorization_version,
+        }
+    )
+
+
+_ROLES = frozenset(get_args(AccountRole))
+_STATUSES = frozenset(get_args(AccountStatus))
+REVOKED_SESSION_TOMBSTONE = json.dumps({"revoked": True})
+
+
+def decode_account_summary(raw: str | bytes) -> AccountSummary:
+    data: dict[str, Any] = json.loads(_text(raw))
+    role = data["role"]
+    status = data["status"]
+    version = data["authorization_version"]
+    reason = data["status_reason_code"]
+    if role not in _ROLES or status not in _STATUSES:
+        raise ValueError("unknown role or status")
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise ValueError("authorization_version is not an integer")
+    if reason is not None and not isinstance(reason, str):
+        raise ValueError("status_reason_code is not a string")
+    status_until = _optional_datetime(data["status_until"])
+    case_id = data["status_case_id"]
+    due_on = data["deletion_due_on"]
+    return AccountSummary(
+        user_id=UUID(str(data["user_id"])),
+        role=role,
+        status=status,
+        status_until=_aware(status_until) if status_until is not None else None,
+        status_reason_code=reason,
+        status_case_id=UUID(str(case_id)) if case_id is not None else None,
+        deletion_due_on=date.fromisoformat(str(due_on)) if due_on is not None else None,
+        authorization_version=version,
+    )
+
+
+class RedisAccessStateStore(AccessStateStore):
+    def __init__(self, redis: Redis, *, ttl_seconds: int) -> None:
+        if ttl_seconds < 1:
+            raise ValueError("the access-state cache TTL must be at least one second")
+        self._redis = redis
+        self._ttl = ttl_seconds
+
+    async def get(
+        self, user_id: UUID, session_id: UUID, authorization_version: int
+    ) -> CachedAccessState:
         try:
-            values = await self._redis.mget(
-                _user_version_key(user_id),
-                _session_key(session_id),
+            raw_version, raw_session, raw_account = await self._redis.mget(
+                user_version_key(user_id),
+                session_state_key(session_id),
+                account_summary_key(user_id, authorization_version),
             )
         except RedisError as exc:
-            raise DependencyUnavailableError("redis") from exc
-
-        raw_version, raw_session_user_id = values
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
         try:
-            authorization_version = int(raw_version) if raw_version is not None else None
-        except (TypeError, ValueError) as exc:
-            raise InvalidDependencyStateError("redis") from exc
-
-        if raw_session_user_id is None:
-            session_active = None
-        else:
-            value = (
-                raw_session_user_id.decode("utf-8")
-                if isinstance(raw_session_user_id, bytes)
-                else str(raw_session_user_id)
+            current_version = int(_text(raw_version)) if raw_version is not None else None
+            session_revoked = raw_session is not None and is_revoked_session_tombstone(raw_session)
+            session = (
+                decode_session_state(raw_session)
+                if raw_session is not None and not session_revoked
+                else None
             )
-            session_active = value == str(user_id)
+            account = decode_account_summary(raw_account) if raw_account is not None else None
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+            raise InvalidDependencyStateError(_DEPENDENCY) from exc
+        if account is not None and (
+            account.user_id != user_id or account.authorization_version != authorization_version
+        ):
+            raise InvalidDependencyStateError(_DEPENDENCY)
+        return CachedAccessState(current_version, session, account, session_revoked)
 
-        return CachedAccessState(authorization_version, session_active)
+    async def cache_session(self, session_id: UUID, state: CachedSessionState) -> None:
+        try:
+            await self._redis.set(
+                session_state_key(session_id), encode_session_state(state), ex=self._ttl, nx=True
+            )
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
 
-    async def cache(
-        self,
-        *,
-        user_id: UUID,
-        authorization_version: int,
-        session_id: UUID,
-        session_expires_at: datetime,
-    ) -> None:
-        now = datetime.now(UTC)
-        ttl_seconds = max(1, int((session_expires_at - now).total_seconds()))
-        sessions_key = _user_sessions_key(user_id)
+    async def cache_account(self, summary: AccountSummary) -> None:
         try:
             await self._set_authorization_version_if_greater(
-                user_id,
-                authorization_version,
+                summary.user_id, summary.authorization_version
             )
-            async with self._redis.pipeline(transaction=True) as pipe:
-                pipe.set(_session_key(session_id), str(user_id), ex=ttl_seconds)
-                pipe.zremrangebyscore(sessions_key, 0, now.timestamp())
-                pipe.zadd(sessions_key, {str(session_id): session_expires_at.timestamp()})
-                await pipe.execute()
+            await self._redis.set(
+                account_summary_key(summary.user_id, summary.authorization_version),
+                encode_account_summary(summary),
+                ex=self._ttl,
+            )
         except RedisError as exc:
-            raise DependencyUnavailableError("redis") from exc
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
 
     async def set_authorization_version(self, user_id: UUID, version: int) -> None:
         try:
             await self._set_authorization_version_if_greater(user_id, version)
         except RedisError as exc:
-            raise DependencyUnavailableError("redis") from exc
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
 
-    async def _set_authorization_version_if_greater(
-        self,
-        user_id: UUID,
-        version: int,
-    ) -> None:
-        await cast(
-            Awaitable[object],
-            self._redis.eval(
-                _SET_VERSION_IF_GREATER,
-                1,
-                _user_version_key(user_id),
-                str(version),
-            ),
-        )
-
-    async def revoke_session(self, user_id: UUID, session_id: UUID) -> None:
+    async def mark_sessions_revoked(self, session_ids: Iterable[UUID]) -> None:
+        keys = [session_state_key(session_id) for session_id in session_ids]
+        if not keys:
+            return
         try:
             async with self._redis.pipeline(transaction=True) as pipe:
-                pipe.delete(_session_key(session_id))
-                pipe.zrem(_user_sessions_key(user_id), str(session_id))
+                for key in keys:
+                    pipe.set(key, REVOKED_SESSION_TOMBSTONE, ex=self._ttl)
                 await pipe.execute()
         except RedisError as exc:
-            raise DependencyUnavailableError("redis") from exc
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
 
-    async def revoke_all_sessions(self, user_id: UUID) -> None:
-        sessions_key = _user_sessions_key(user_id)
+    async def forget_sessions(self, session_ids: Iterable[UUID]) -> None:
+        keys = [session_state_key(session_id) for session_id in session_ids]
+        if not keys:
+            return
         try:
-            session_ids = await cast(
-                Awaitable[list[str | bytes]],
-                self._redis.zrange(sessions_key, 0, -1),
-            )
-            keys = [
-                _session_key(UUID(value.decode() if isinstance(value, bytes) else value))
-                for value in session_ids
-            ]
-            async with self._redis.pipeline(transaction=True) as pipe:
-                if keys:
-                    pipe.delete(*keys)
-                pipe.delete(sessions_key)
-                await pipe.execute()
-        except (RedisError, ValueError) as exc:
-            if isinstance(exc, RedisError):
-                raise DependencyUnavailableError("redis") from exc
-            raise InvalidDependencyStateError("redis") from exc
+            await self._redis.delete(*keys)
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def _set_authorization_version_if_greater(self, user_id: UUID, version: int) -> None:
+        await cast(
+            Awaitable[object],
+            self._redis.eval(_SET_VERSION_IF_GREATER, 1, user_version_key(user_id), str(version)),
+        )

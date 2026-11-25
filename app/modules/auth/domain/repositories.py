@@ -1,48 +1,52 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.entities import DeviceInfo, LoginRequest, UserSession
+from app.modules.auth.domain.entities import AuthSession, LoginRequest
 
 
 class AuthRepository(Protocol):
-    async def lock_user_refresh(self, user_id: UUID) -> None: ...
+    """`auth_sessions` on one SQLAlchemy session; never commits."""
 
-    async def upsert_user_device(
-        self, *, user_id: UUID, device: DeviceInfo, now: datetime
-    ) -> UUID: ...
+    async def add_session(self, session: AuthSession) -> None: ...
 
-    async def update_user_device_notifications(
+    async def get_session(self, session_id: UUID) -> AuthSession | None: ...
+
+    async def get_session_by_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None: ...
+
+    async def get_session_by_previous_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None: ...
+
+    async def lock_active_session_ids(self, user_id: UUID) -> list[UUID]:
+        """Lock the user's sessions that are not revoked, in ascending id order."""
+        ...
+
+    async def revoke_sessions(
         self,
+        session_ids: Sequence[UUID],
         *,
-        user_device_id: UUID,
-        push_provider: str | None,
-        push_token: str | None,
-        now: datetime,
-    ) -> None: ...
+        revoked_at: datetime,
+        reason: str,
+        revoked_by_session_id: UUID | None,
+    ) -> list[UUID]:
+        """Revoke the sessions that are not revoked yet; return their ids in ascending order."""
+        ...
 
-    async def touch_user_device(self, user_device_id: UUID, at: datetime) -> None: ...
-
-    async def revoke_active_sessions_for_user_device(
-        self, user_id: UUID, user_device_id: UUID, revoked_at: datetime
-    ) -> None: ...
-
-    async def create_session(
+    async def rotate_refresh_token(
         self,
-        *,
         session_id: UUID,
-        user_id: UUID,
-        user_device_id: UUID,
+        *,
         refresh_token_hash: str,
+        previous_refresh_token_hash: str,
+        scope: str,
         expires_at: datetime,
-        created_at: datetime,
         last_active_at: datetime,
     ) -> None: ...
-
-    async def get_session(self, session_id: UUID) -> UserSession | None: ...
-
-    async def get_session_for_update(self, session_id: UUID) -> UserSession | None: ...
 
     async def count_sessions_for_user(
         self, user_id: UUID, *, is_active: bool | None = None
@@ -57,28 +61,21 @@ class AuthRepository(Protocol):
         is_active: bool | None = None,
         sort_key: str = "created_at",
         sorting_method: SortingMethod = SortingMethod.DESC,
-    ) -> list[UserSession]: ...
-
-    async def revoke_session(
-        self, session_id: UUID, user_id: UUID, revoked_at: datetime
-    ) -> bool: ...
-
-    async def revoke_session_by_id(self, session_id: UUID, revoked_at: datetime) -> None: ...
-
-    async def revoke_all_active_for_user(self, user_id: UUID, revoked_at: datetime) -> None: ...
-
-    async def update_session_last_active(self, session_id: UUID, at: datetime) -> None: ...
+    ) -> list[AuthSession]: ...
 
 
 class LoginRequestStore(Protocol):
-    async def delete_pending_logins(self, user_id: UUID, user_device_id: UUID) -> None: ...
+    async def delete_pending_logins(self, user_id: UUID, client_device_id: str) -> None: ...
 
     async def create_login_request(
         self,
         *,
         request_id: str,
         user_id: UUID,
-        user_device_id: UUID,
+        client_device_id: str,
+        platform: str,
+        device_label: str | None,
+        app_version: str | None,
         otp_hash: str,
         attempts_left: int,
         expires_at: datetime,

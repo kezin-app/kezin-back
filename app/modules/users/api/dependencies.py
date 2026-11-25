@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.authorization.repositories import AccessStateStore, SessionRevocationRepository
+from app.common.authorization.repositories import AccessStateStore
+from app.common.contracts.sessions import SessionService
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_access_state_store,
-    get_session_revocation_repository,
+    get_session_service,
     get_user_repository,
 )
 from app.modules.users.application.use_cases.approve_user_deletion_request import (
@@ -150,12 +151,13 @@ def request_account_deletion_use_case(
 def approve_user_deletion_request_use_case(
     session: AsyncSession = Depends(get_db),
     user_repo: UserRepository = Depends(get_user_repository),
-    auth_repo: SessionRevocationRepository = Depends(get_session_revocation_repository),
+    session_service: SessionService = Depends(get_session_service),
     access_state: AccessStateStore = Depends(get_access_state_store),
 ) -> ApproveUserDeletionRequestUseCase:
     return ApproveUserDeletionRequestUseCase(
         user_repo,
-        auth_repo,
+        session_service,
+        session,
         access_state,
         SqlAlchemyUnitOfWork(session),
     )

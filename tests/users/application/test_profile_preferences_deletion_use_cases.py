@@ -4,9 +4,10 @@ from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.sessions import SessionService
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.users.application.use_cases.approve_user_deletion_request import (
     ApproveUserDeletionRequestUseCase,
 )
@@ -44,12 +45,21 @@ class UnitOfWorkSpy:
         self.rollbacks += 1
 
 
-class AuthRepositorySpy:
-    def __init__(self) -> None:
-        self.revoked_users: list[UUID] = []
+class SessionServiceSpy:
+    """`SessionService` double: records the single revocation path (D-10)."""
 
-    async def revoke_all_active_for_user(self, user_id: UUID, revoked_at: datetime) -> None:
-        self.revoked_users.append(user_id)
+    def __init__(self) -> None:
+        self.revoked: list[tuple[object, UUID, str]] = []
+
+    async def issue_session(self, session: object, user_id: UUID, device: object) -> object:
+        raise AssertionError("not used by users")
+
+    async def revoke_all_sessions(self, session: object, user_id: UUID, reason: str) -> int:
+        self.revoked.append((session, user_id, reason))
+        return 1
+
+
+DB_SESSION = cast(AsyncSession, object())
 
 
 class AvatarStorageSpy:
@@ -403,7 +413,7 @@ def test_account_deletion_request_and_admin_approval_soft_delete_user() -> None:
         admin = make_user(role=UserRole.ADMIN)
         user = make_user()
         repo = UserRepositorySpy({admin.id: admin, user.id: user})
-        auth_repo = AuthRepositorySpy()
+        sessions = SessionServiceSpy()
 
         access_state = AccessStateStoreSpy()
         requested = await RequestAccountDeletionUseCase(
@@ -411,7 +421,8 @@ def test_account_deletion_request_and_admin_approval_soft_delete_user() -> None:
         ).execute(user.id)
         approved = await ApproveUserDeletionRequestUseCase(
             repo,
-            cast(AuthRepository, auth_repo),
+            cast(SessionService, sessions),
+            DB_SESSION,
             access_state,
             UnitOfWorkSpy(),
         ).execute(
@@ -421,7 +432,7 @@ def test_account_deletion_request_and_admin_approval_soft_delete_user() -> None:
 
         assert requested.status == UserStatus.DELETION_REQUESTED
         assert approved.status == UserStatus.DELETED
-        assert auth_repo.revoked_users == [user.id]
+        assert sessions.revoked == [(DB_SESSION, user.id, "account_status")]
 
     asyncio.run(scenario())
 
@@ -435,7 +446,8 @@ def test_admin_approval_requires_deletion_requested_status() -> None:
         with pytest.raises(InvalidUserStatusTransitionError):
             await ApproveUserDeletionRequestUseCase(
                 repo,
-                cast(AuthRepository, AuthRepositorySpy()),
+                cast(SessionService, SessionServiceSpy()),
+                DB_SESSION,
                 AccessStateStoreSpy(),
                 UnitOfWorkSpy(),
             ).execute(

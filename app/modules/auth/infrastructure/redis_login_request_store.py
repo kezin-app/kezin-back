@@ -14,8 +14,8 @@ class RedisLoginRequestStore(LoginRequestStore):
     def __init__(self, redis: Redis) -> None:
         self._redis = redis
 
-    async def delete_pending_logins(self, user_id: UUID, user_device_id: UUID) -> None:
-        pending_key = _pending_key(user_id, user_device_id)
+    async def delete_pending_logins(self, user_id: UUID, client_device_id: str) -> None:
+        pending_key = _pending_key(user_id, client_device_id)
         request_ids = await self._redis.smembers(pending_key)
         if request_ids:
             keys = [_request_key(_decode_id(request_id)) for request_id in request_ids]
@@ -27,7 +27,10 @@ class RedisLoginRequestStore(LoginRequestStore):
         *,
         request_id: str,
         user_id: UUID,
-        user_device_id: UUID,
+        client_device_id: str,
+        platform: str,
+        device_label: str | None,
+        app_version: str | None,
         otp_hash: str,
         attempts_left: int,
         expires_at: datetime,
@@ -37,7 +40,10 @@ class RedisLoginRequestStore(LoginRequestStore):
         payload = {
             "id": request_id,
             "user_id": str(user_id),
-            "user_device_id": str(user_device_id),
+            "client_device_id": client_device_id,
+            "platform": platform,
+            "device_label": device_label,
+            "app_version": app_version,
             "otp_hash": otp_hash,
             "attempts_left": attempts_left,
             "expires_at": expires_at.isoformat(),
@@ -45,7 +51,7 @@ class RedisLoginRequestStore(LoginRequestStore):
             "consumed_at": None,
         }
         request_key = _request_key(request_id)
-        pending_key = _pending_key(user_id, user_device_id)
+        pending_key = _pending_key(user_id, client_device_id)
         async with self._redis.pipeline(transaction=True) as pipe:
             pipe.set(request_key, json.dumps(payload), ex=ttl)
             pipe.sadd(pending_key, request_id)
@@ -60,7 +66,10 @@ class RedisLoginRequestStore(LoginRequestStore):
         return LoginRequest(
             id=str(data["id"]),
             user_id=UUID(str(data["user_id"])),
-            user_device_id=UUID(str(data["user_device_id"])),
+            client_device_id=str(data["client_device_id"]),
+            platform=str(data["platform"]),
+            device_label=_optional_text(data.get("device_label")),
+            app_version=_optional_text(data.get("app_version")),
             otp_hash=str(data["otp_hash"]),
             attempts_left=int(data["attempts_left"]),
             expires_at=datetime.fromisoformat(str(data["expires_at"])),
@@ -80,7 +89,8 @@ class RedisLoginRequestStore(LoginRequestStore):
             await cast(
                 Awaitable[Any],
                 self._redis.srem(
-                    _pending_key(login_request.user_id, login_request.user_device_id), request_id
+                    _pending_key(login_request.user_id, login_request.client_device_id),
+                    request_id,
                 ),
             )
 
@@ -99,8 +109,8 @@ def _request_key(request_id: str) -> str:
     return f"login_request:{request_id}"
 
 
-def _pending_key(user_id: UUID, user_device_id: UUID) -> str:
-    return f"login_request_pending:{user_id}:{user_device_id}"
+def _pending_key(user_id: UUID, client_device_id: str) -> str:
+    return f"login_request_pending:{user_id}:{client_device_id}"
 
 
 def _decode_id(value: str | bytes) -> str:
@@ -111,3 +121,7 @@ def _parse_optional_datetime(value: object) -> datetime | None:
     if value is None:
         return None
     return datetime.fromisoformat(str(value))
+
+
+def _optional_text(value: object) -> str | None:
+    return None if value is None else str(value)

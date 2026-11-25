@@ -1,5 +1,6 @@
 {
   "account_banned": "Сіздің аккаунтыңыз бұғатталған",
+  "account_deletion_pending": "Сіздің аккаунтыңыз жойылуды күтуде",
   "account_suspended": "Сіздің аккаунтыңыз уақытша тоқтатылған",
   "admin_case_link_invalid": "Көрсетілген өтініш жарамсыз",
   "all_sessions_deleted": "барлық сессиялар жойылды",
@@ -36,8 +37,10 @@
   "route_not_found": "Табылмады",
   "session_already_revoked": "Сессия бұрын қайтарылған",
   "session_deleted": "сессия жойылды",
+  "session_expired": "Сессия мерзімі өтті. Қайта кіріңіз",
   "session_not_found": "Сессия табылмады",
   "session_revoked": "Сессия қайтарылды",
+  "status_reason_generic": "Kezin ережелері бұзылды",
   "string_too_long": "Мәтін тым ұзын",
   "string_too_short": "Мәтін тым қысқа",
   "token_expired": "Токен мерзімі аяқталды",

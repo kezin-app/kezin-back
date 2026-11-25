@@ -3,16 +3,17 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID, uuid4
 
-from app.common.pagination.schemas import SortingMethod
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.modules.auth.application.dto import DeviceInfo, LoginResultDto, TokenPairDto
 from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
-from app.modules.auth.domain.entities import LoginRequest, UserSession
+from app.modules.auth.domain.entities import LoginRequest
 from app.modules.auth.domain.exceptions import InvalidOtpError
 from app.modules.users.domain.entities import User
 from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.domain.repositories import UserRepository
-from tests.access_state import AccessStateStoreSpy
 
 
 class UnitOfWorkSpy:
@@ -34,12 +35,6 @@ class PasswordHasherStub:
     def verify_otp(self, code: str, hashed: str) -> bool:
         return hashed == self.hash_otp(code)
 
-    def hash_refresh_token(self, token: str) -> str:
-        return f"refresh:{token}"
-
-    def verify_refresh_hash(self, token: str, stored_hex: str) -> bool:
-        return stored_hex == self.hash_refresh_token(token)
-
 
 class OtpProviderSpy:
     def __init__(self, *, fail_send: bool = False) -> None:
@@ -55,23 +50,6 @@ class OtpProviderSpy:
         self.sent_codes.append(
             {"email": email, "code": code, "expires_in_seconds": expires_in_seconds}
         )
-
-
-class TokenServiceStub:
-    def create_access_token(
-        self,
-        user_id: UUID,
-        session_id: UUID,
-        role: UserRole,
-        authorization_version: int,
-    ) -> str:
-        return f"access:{user_id}:{session_id}"
-
-    def create_refresh_token(self, user_id: UUID, session_id: UUID) -> str:
-        return f"refresh:{user_id}:{session_id}"
-
-    def decode_token(self, token: str) -> dict[str, object]:
-        raise NotImplementedError
 
 
 class UserRepositorySpy:
@@ -94,114 +72,51 @@ class UserRepositorySpy:
         self.user.is_verified = value
 
 
-class AuthRepositorySpy:
-    def __init__(self, user_device_id: UUID) -> None:
-        self.user_device_id = user_device_id
-        self.upserted_devices: list[dict[str, object]] = []
-        self.revoked_devices: list[tuple[UUID, UUID]] = []
-        self.created_sessions: list[dict[str, object]] = []
-        self.touched_devices: list[UUID] = []
+class SessionServiceSpy:
+    def __init__(self) -> None:
+        self.issued: list[tuple[object, UUID, SessionDevice]] = []
 
-    async def lock_user_refresh(self, user_id: UUID) -> None:
-        raise NotImplementedError
-
-    async def upsert_user_device(self, *, user_id: UUID, device: DeviceInfo, now: datetime) -> UUID:
-        self.upserted_devices.append({"user_id": user_id, "device": device, "now": now})
-        return self.user_device_id
-
-    async def update_user_device_notifications(
-        self,
-        *,
-        user_device_id: UUID,
-        push_provider: str | None,
-        push_token: str | None,
-        now: datetime,
-    ) -> None:
-        raise NotImplementedError
-
-    async def touch_user_device(self, user_device_id: UUID, at: datetime) -> None:
-        self.touched_devices.append(user_device_id)
-
-    async def revoke_active_sessions_for_user_device(
-        self, user_id: UUID, user_device_id: UUID, revoked_at: datetime
-    ) -> None:
-        self.revoked_devices.append((user_id, user_device_id))
-
-    async def create_session(
-        self,
-        *,
-        session_id: UUID,
-        user_id: UUID,
-        user_device_id: UUID,
-        refresh_token_hash: str,
-        expires_at: datetime,
-        created_at: datetime,
-        last_active_at: datetime,
-    ) -> None:
-        self.created_sessions.append(
-            {
-                "session_id": session_id,
-                "user_id": user_id,
-                "user_device_id": user_device_id,
-                "refresh_token_hash": refresh_token_hash,
-                "expires_at": expires_at,
-                "created_at": created_at,
-                "last_active_at": last_active_at,
-            }
+    async def issue_session(
+        self, session: AsyncSession, user_id: UUID, device: SessionDevice
+    ) -> IssuedTokens:
+        self.issued.append((session, user_id, device))
+        now = datetime.now(UTC)
+        return IssuedTokens(
+            access_token=f"access:{user_id}",
+            refresh_token=f"refresh:{user_id}",
+            access_expires_at=now + timedelta(minutes=15),
+            refresh_expires_at=now + timedelta(days=30),
+            session_scope="full",
         )
 
-    async def get_session(self, session_id: UUID) -> UserSession | None:
+    async def revoke_all_sessions(self, session: AsyncSession, user_id: UUID, reason: str) -> int:
         raise NotImplementedError
 
-    async def get_session_for_update(self, session_id: UUID) -> UserSession | None:
-        raise NotImplementedError
 
-    async def count_sessions_for_user(self, user_id: UUID, *, is_active: bool | None = None) -> int:
-        raise NotImplementedError
-
-    async def list_sessions_for_user(
-        self,
-        user_id: UUID,
-        *,
-        offset: int,
-        limit: int,
-        is_active: bool | None = None,
-        sort_key: str = "created_at",
-        sorting_method: SortingMethod = SortingMethod.DESC,
-    ) -> list[UserSession]:
-        raise NotImplementedError
-
-    async def revoke_session(self, session_id: UUID, user_id: UUID, revoked_at: datetime) -> bool:
-        raise NotImplementedError
-
-    async def revoke_session_by_id(self, session_id: UUID, revoked_at: datetime) -> None:
-        raise NotImplementedError
-
-    async def revoke_all_active_for_user(self, user_id: UUID, revoked_at: datetime) -> None:
-        raise NotImplementedError
-
-    async def update_session_last_active(self, session_id: UUID, at: datetime) -> None:
-        raise NotImplementedError
+DB_SESSION = cast(AsyncSession, object())
 
 
 class LoginRequestStoreSpy:
     def __init__(self, login_request: LoginRequest | None = None) -> None:
         self.login_request = login_request
-        self.deleted_pending: list[tuple[UUID, UUID]] = []
+        self.deleted_pending: list[tuple[UUID, str]] = []
         self.created_requests: list[dict[str, object]] = []
         self.deleted_requests: list[str] = []
         self.updated_attempts: list[tuple[str, int]] = []
         self.consumed_requests: list[tuple[str, datetime]] = []
 
-    async def delete_pending_logins(self, user_id: UUID, user_device_id: UUID) -> None:
-        self.deleted_pending.append((user_id, user_device_id))
+    async def delete_pending_logins(self, user_id: UUID, client_device_id: str) -> None:
+        self.deleted_pending.append((user_id, client_device_id))
 
     async def create_login_request(
         self,
         *,
         request_id: str,
         user_id: UUID,
-        user_device_id: UUID,
+        client_device_id: str,
+        platform: str,
+        device_label: str | None,
+        app_version: str | None,
         otp_hash: str,
         attempts_left: int,
         expires_at: datetime,
@@ -211,7 +126,10 @@ class LoginRequestStoreSpy:
             {
                 "request_id": request_id,
                 "user_id": user_id,
-                "user_device_id": user_device_id,
+                "client_device_id": client_device_id,
+                "platform": platform,
+                "device_label": device_label,
+                "app_version": app_version,
                 "otp_hash": otp_hash,
                 "attempts_left": attempts_left,
                 "expires_at": expires_at,
@@ -221,7 +139,10 @@ class LoginRequestStoreSpy:
         self.login_request = LoginRequest(
             id=request_id,
             user_id=user_id,
-            user_device_id=user_device_id,
+            client_device_id=client_device_id,
+            platform=platform,
+            device_label=device_label,
+            app_version=app_version,
             otp_hash=otp_hash,
             attempts_left=attempts_left,
             expires_at=expires_at,
@@ -282,14 +203,11 @@ def execute_verify(
 
 def test_login_user_writes_pending_otp_to_login_request_store() -> None:
     user = make_user()
-    user_device_id = uuid4()
-    auth_repository = AuthRepositorySpy(user_device_id)
     users = UserRepositorySpy(user)
     login_requests = LoginRequestStoreSpy()
     unit_of_work = UnitOfWorkSpy()
     otp_provider = OtpProviderSpy()
     use_case = LoginUserUseCase(
-        auth_repository,
         login_requests,
         cast(UserRepository, users),
         PasswordHasherStub(),
@@ -303,12 +221,16 @@ def test_login_user_writes_pending_otp_to_login_request_store() -> None:
     result = execute_login(use_case)
 
     assert result.login_request_id.startswith("req_")
-    assert login_requests.deleted_pending == [(user.id, user_device_id)]
+    assert login_requests.deleted_pending == [(user.id, "device-1")]
     assert len(login_requests.created_requests) == 1
     created = login_requests.created_requests[0]
     assert created["request_id"] == result.login_request_id
     assert created["otp_hash"] == "otp:654321"
     assert created["attempts_left"] == 3
+    assert created["client_device_id"] == "device-1"
+    assert created["platform"] == "ios"
+    assert created["device_label"] == "iPhone"
+    assert created["app_version"] == "1.0.0"
     assert otp_provider.sent_codes == [
         {"email": "user@example.com", "code": "654321", "expires_in_seconds": 300}
     ]
@@ -321,7 +243,6 @@ def test_login_user_deletes_redis_request_when_otp_send_fails() -> None:
     login_requests = LoginRequestStoreSpy()
     unit_of_work = UnitOfWorkSpy()
     use_case = LoginUserUseCase(
-        AuthRepositorySpy(uuid4()),
         login_requests,
         cast(UserRepository, UserRepositorySpy(user)),
         PasswordHasherStub(),
@@ -351,7 +272,10 @@ def test_verify_email_decrements_attempts_in_login_request_store_for_invalid_cod
     login_request = LoginRequest(
         id=request_id,
         user_id=user.id,
-        user_device_id=uuid4(),
+        client_device_id="device-1",
+        platform="ios",
+        device_label="iPhone",
+        app_version="1.0.0",
         otp_hash="otp:111111",
         attempts_left=3,
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
@@ -359,15 +283,14 @@ def test_verify_email_decrements_attempts_in_login_request_store_for_invalid_cod
     )
     login_requests = LoginRequestStoreSpy(login_request)
     unit_of_work = UnitOfWorkSpy()
+    sessions = SessionServiceSpy()
     use_case = VerifyEmailUseCase(
-        AuthRepositorySpy(login_request.user_device_id),
         login_requests,
         cast(UserRepository, UserRepositorySpy(user)),
-        TokenServiceStub(),
-        AccessStateStoreSpy(),
+        sessions,
+        DB_SESSION,
         PasswordHasherStub(),
         unit_of_work,
-        refresh_expire_days=14,
         dev_otp_code=None,
     )
 
@@ -379,37 +302,38 @@ def test_verify_email_decrements_attempts_in_login_request_store_for_invalid_cod
         raise AssertionError("Expected InvalidOtpError")
 
     assert login_requests.updated_attempts == [(request_id, 2)]
+    assert sessions.issued == []
     assert unit_of_work.commits == 1
     assert unit_of_work.rollbacks == 1
 
 
 def test_verify_email_marks_login_request_consumed_and_creates_session() -> None:
     user = make_user(email="user@example.com", is_verified=False)
-    user_device_id = uuid4()
     request_id = "req_existing"
     login_requests = LoginRequestStoreSpy(
         LoginRequest(
             id=request_id,
             user_id=user.id,
-            user_device_id=user_device_id,
+            client_device_id="device-1",
+            platform="android",
+            device_label="Pixel 9",
+            app_version="1.2.0",
             otp_hash="otp:111111",
             attempts_left=3,
             expires_at=datetime.now(UTC) + timedelta(minutes=5),
             consumed_at=None,
         )
     )
-    auth_repository = AuthRepositorySpy(user_device_id)
     users = UserRepositorySpy(user)
     unit_of_work = UnitOfWorkSpy()
+    sessions = SessionServiceSpy()
     use_case = VerifyEmailUseCase(
-        auth_repository,
         login_requests,
         cast(UserRepository, users),
-        TokenServiceStub(),
-        AccessStateStoreSpy(),
+        sessions,
+        DB_SESSION,
         PasswordHasherStub(),
         unit_of_work,
-        refresh_expire_days=14,
         dev_otp_code=None,
     )
 
@@ -417,12 +341,16 @@ def test_verify_email_marks_login_request_consumed_and_creates_session() -> None
         use_case, email="USER@EXAMPLE.COM", code="111111", request_id=request_id
     )
 
-    assert result.access_token.startswith(f"access:{user.id}:")
-    assert result.refresh_token.startswith(f"refresh:{user.id}:")
+    assert result.access_token == f"access:{user.id}"
+    assert result.refresh_token == f"refresh:{user.id}"
     assert login_requests.consumed_requests[0][0] == request_id
     assert users.verified_users == [(user.id, True)]
-    assert auth_repository.revoked_devices == [(user.id, user_device_id)]
-    assert len(auth_repository.created_sessions) == 1
-    assert auth_repository.touched_devices == [user_device_id]
+    assert sessions.issued == [
+        (
+            DB_SESSION,
+            user.id,
+            SessionDevice(platform="android", device_label="Pixel 9", app_version="1.2.0"),
+        )
+    ]
     assert unit_of_work.commits == 1
     assert unit_of_work.rollbacks == 0

@@ -140,6 +140,9 @@ def test_auth_sessions_matches_the_contract(
         "USING btree (user_id) WHERE (revoked_at IS NULL)"
     )
     assert indexes["ix_auth_sessions_expires"].endswith("USING btree (expires_at)")
+    assert indexes["ix_auth_sessions_previous_refresh_hash"].endswith(
+        "USING btree (previous_refresh_token_hash) WHERE (previous_refresh_token_hash IS NOT NULL)"
+    )
 
 
 def _identity(user_id: UUID, provider: str, subject: str) -> AuthIdentityModel:

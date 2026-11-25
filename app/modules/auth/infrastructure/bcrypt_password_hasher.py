@@ -1,5 +1,3 @@
-import hashlib
-import hmac
 import secrets
 
 import bcrypt
@@ -16,12 +14,6 @@ class BcryptPasswordHasher(PasswordHasher):
             return bcrypt.checkpw(code.encode("utf-8"), hashed.encode("utf-8"))
         except ValueError:
             return False
-
-    def hash_refresh_token(self, token: str) -> str:
-        return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-    def verify_refresh_hash(self, token: str, stored_hex: str) -> bool:
-        return hmac.compare_digest(self.hash_refresh_token(token), stored_hex)
 
 
 class SecureOtpCodeProvider(OtpCodeProvider):

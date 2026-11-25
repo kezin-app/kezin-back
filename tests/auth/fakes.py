@@ -1,0 +1,211 @@
+"""In-memory doubles for auth application tests."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+
+from app.common.contracts.accounts import AccountSummary
+from app.common.events.envelope import DomainEvent, EventEnvelope
+from app.common.events.jobs import JobRequest
+from app.common.pagination.schemas import SortingMethod
+from app.modules.auth.domain.entities import AuthSession
+from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
+
+JWT_SECRET = "synthetic-unit-test-jwt-secret-of-32-bytes"
+JWT_ALGORITHM = "HS256"
+
+
+def token_service() -> JwtTokenService:
+    return JwtTokenService(secret=JWT_SECRET, algorithm=JWT_ALGORITHM, access_expire_minutes=15)
+
+
+def account(
+    user_id: UUID | None = None,
+    *,
+    role: str = "user",
+    status: str = "active",
+    version: int = 1,
+    status_until: datetime | None = None,
+    reason: str | None = None,
+    case_id: UUID | None = None,
+    deletion_due_on: date | None = None,
+) -> AccountSummary:
+    return AccountSummary(
+        user_id=user_id or uuid4(),
+        role=role,  # type: ignore[arg-type]
+        status=status,  # type: ignore[arg-type]
+        status_until=status_until,
+        status_reason_code=reason,
+        status_case_id=case_id,
+        deletion_due_on=deletion_due_on,
+        authorization_version=version,
+    )
+
+
+def auth_session(
+    user_id: UUID,
+    *,
+    session_id: UUID | None = None,
+    scope: str = "full",
+    kind: str = "app",
+    refresh_token_hash: str | None = None,
+    previous_refresh_token_hash: str | None = None,
+    expires_at: datetime | None = None,
+    revoked_at: datetime | None = None,
+) -> AuthSession:
+    now = datetime.now(UTC)
+    return AuthSession(
+        id=session_id or uuid4(),
+        user_id=user_id,
+        kind=kind,
+        platform="ios",
+        scope=scope,
+        device_label="iPhone",
+        app_version="1.0.0",
+        refresh_token_hash=refresh_token_hash or uuid4().hex * 2,
+        previous_refresh_token_hash=previous_refresh_token_hash,
+        created_at=now,
+        last_active_at=now,
+        expires_at=expires_at or now + timedelta(days=30),
+        revoked_at=revoked_at,
+    )
+
+
+class InMemoryAuthRepository:
+    def __init__(self, *sessions: AuthSession) -> None:
+        self.sessions: dict[UUID, AuthSession] = {session.id: session for session in sessions}
+        self.reads: list[UUID] = []
+        self.locked_users: list[UUID] = []
+
+    async def add_session(self, session: AuthSession) -> None:
+        self.sessions[session.id] = session
+
+    async def get_session(self, session_id: UUID) -> AuthSession | None:
+        self.reads.append(session_id)
+        return self.sessions.get(session_id)
+
+    async def get_session_by_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None:
+        return next(
+            (s for s in self.sessions.values() if s.refresh_token_hash == refresh_token_hash),
+            None,
+        )
+
+    async def get_session_by_previous_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None:
+        return next(
+            (
+                s
+                for s in self.sessions.values()
+                if s.previous_refresh_token_hash == refresh_token_hash
+            ),
+            None,
+        )
+
+    async def lock_active_session_ids(self, user_id: UUID) -> list[UUID]:
+        self.locked_users.append(user_id)
+        return sorted(
+            s.id for s in self.sessions.values() if s.user_id == user_id and s.revoked_at is None
+        )
+
+    async def revoke_sessions(
+        self,
+        session_ids: Sequence[UUID],
+        *,
+        revoked_at: datetime,
+        reason: str,
+        revoked_by_session_id: UUID | None,
+    ) -> list[UUID]:
+        revoked = []
+        for session_id in sorted(session_ids):
+            session = self.sessions.get(session_id)
+            if session is None or session.revoked_at is not None:
+                continue
+            self.sessions[session_id] = replace(
+                session,
+                revoked_at=revoked_at,
+                revoke_reason=reason,
+                revoked_by_session_id=revoked_by_session_id,
+            )
+            revoked.append(session_id)
+        return revoked
+
+    async def rotate_refresh_token(
+        self,
+        session_id: UUID,
+        *,
+        refresh_token_hash: str,
+        previous_refresh_token_hash: str,
+        scope: str,
+        expires_at: datetime,
+        last_active_at: datetime,
+    ) -> None:
+        self.sessions[session_id] = replace(
+            self.sessions[session_id],
+            refresh_token_hash=refresh_token_hash,
+            previous_refresh_token_hash=previous_refresh_token_hash,
+            scope=scope,
+            expires_at=expires_at,
+            last_active_at=last_active_at,
+        )
+
+    async def count_sessions_for_user(self, user_id: UUID, *, is_active: bool | None = None) -> int:
+        raise NotImplementedError
+
+    async def list_sessions_for_user(
+        self,
+        user_id: UUID,
+        *,
+        offset: int,
+        limit: int,
+        is_active: bool | None = None,
+        sort_key: str = "created_at",
+        sorting_method: SortingMethod = SortingMethod.DESC,
+    ) -> list[AuthSession]:
+        raise NotImplementedError
+
+
+class AccountReaderStub:
+    def __init__(self, *accounts: AccountSummary) -> None:
+        self.accounts = {summary.user_id: summary for summary in accounts}
+        self.reads: list[UUID] = []
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        self.reads.append(user_id)
+        return self.accounts.get(user_id)
+
+
+class OutboxSpy:
+    def __init__(self) -> None:
+        self.events: list[DomainEvent] = []
+
+    async def emit(self, event: DomainEvent) -> EventEnvelope:
+        self.events.append(event)
+        return EventEnvelope(
+            outbox_id=uuid4(),
+            name=event.name,
+            version=event.version,
+            occurred_at=datetime.now(UTC),
+            aggregate_type=event.aggregate_type,
+            aggregate_id=event.aggregate_id,
+            aggregate_seq=len(self.events),
+            payload=event.payload,
+        )
+
+    async def request_job(self, request: JobRequest) -> UUID:
+        raise NotImplementedError
+
+
+class UnitOfWorkSpy:
+    def __init__(self) -> None:
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1

@@ -1,61 +1,50 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
 
 import jwt
 from jwt import ExpiredSignatureError, PyJWTError
 
-from app.common.authorization.enums import UserRole
 from app.modules.auth.domain.exceptions import InvalidTokenError, TokenExpiredError
-from app.modules.auth.domain.services import TokenService
+from app.modules.auth.domain.services import AccessTokenPayload, SignedAccessToken, TokenService
 
 
 class JwtTokenService(TokenService):
-    def __init__(
-        self,
-        *,
-        secret: str,
-        algorithm: str,
-        access_expire_minutes: int,
-        refresh_expire_days: int,
-    ) -> None:
+    """Signs and checks access tokens with exactly the contract claims (auth.md §2.2).
+
+    Claims: `sub`, `sid`, `kind`, `role`, `scope`, `ver`, `iat`, `exp`. The claim set itself
+    is checked by the application (`token_claims.parse_access_token_claims`).
+    """
+
+    def __init__(self, *, secret: str, algorithm: str, access_expire_minutes: int) -> None:
+        if access_expire_minutes < 1:
+            raise ValueError("the access token lifetime must be at least one minute")
         self._secret = secret
         self._algorithm = algorithm
-        self._access_expire_minutes = access_expire_minutes
-        self._refresh_expire_days = refresh_expire_days
+        self._access_ttl = timedelta(minutes=access_expire_minutes)
 
-    def create_access_token(
-        self,
-        user_id: UUID,
-        session_id: UUID,
-        role: UserRole,
-        authorization_version: int,
-    ) -> str:
-        now = datetime.now(UTC)
-        payload = {
-            "sub": str(user_id),
-            "sid": str(session_id),
-            "role": role.value,
-            "av": authorization_version,
-            "typ": "access",
+    def create_access_token(self, payload: AccessTokenPayload) -> SignedAccessToken:
+        now = datetime.now(UTC).replace(microsecond=0)
+        expires_at = now + self._access_ttl
+        claims = {
+            "sub": str(payload.user_id),
+            "sid": str(payload.session_id),
+            "kind": payload.kind,
+            "role": payload.role,
+            "scope": payload.scope,
+            "ver": payload.authorization_version,
             "iat": int(now.timestamp()),
-            "exp": int((now + timedelta(minutes=self._access_expire_minutes)).timestamp()),
+            "exp": int(expires_at.timestamp()),
         }
-        return jwt.encode(payload, self._secret, algorithm=self._algorithm)
+        token = jwt.encode(claims, self._secret, algorithm=self._algorithm)
+        return SignedAccessToken(token=token, expires_at=expires_at)
 
-    def create_refresh_token(self, user_id: UUID, session_id: UUID) -> str:
-        now = datetime.now(UTC)
-        payload = {
-            "sub": str(user_id),
-            "jti": str(session_id),
-            "typ": "refresh",
-            "iat": int(now.timestamp()),
-            "exp": int((now + timedelta(days=self._refresh_expire_days)).timestamp()),
-        }
-        return jwt.encode(payload, self._secret, algorithm=self._algorithm)
-
-    def decode_token(self, token: str) -> dict[str, object]:
+    def decode_access_token(self, token: str) -> dict[str, object]:
         try:
-            result = jwt.decode(token, self._secret, algorithms=[self._algorithm])
+            result = jwt.decode(
+                token,
+                self._secret,
+                algorithms=[self._algorithm],
+                options={"require": ["exp", "iat"]},
+            )
         except ExpiredSignatureError as exc:
             raise TokenExpiredError() from exc
         except PyJWTError as exc:

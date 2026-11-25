@@ -1,11 +1,11 @@
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app.common.authorization.enums import UserRole
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user, device_payload
 
@@ -13,13 +13,21 @@ pytestmark = pytest.mark.integration
 
 
 def _expired_access_token(settings: Any) -> str:
-    token_service = JwtTokenService(
-        secret=settings.jwt_secret_key,
+    now = int(datetime.now(UTC).timestamp())
+    return jwt.encode(
+        {
+            "sub": str(uuid4()),
+            "sid": str(uuid4()),
+            "kind": "app",
+            "role": "user",
+            "scope": "full",
+            "ver": 1,
+            "iat": now - 1200,
+            "exp": now - 300,
+        },
+        settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
-        access_expire_minutes=-5,
-        refresh_expire_days=1,
     )
-    return token_service.create_access_token(uuid4(), uuid4(), UserRole.USER, 1)
 
 
 def test_versioned_route_serves_an_authenticated_request(

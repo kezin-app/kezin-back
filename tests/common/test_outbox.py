@@ -216,7 +216,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
 
     events = build_event_registry()
 
-    assert events.definitions == frozenset()
+    assert events.definitions == frozenset(
+        {EventDefinition("auth.session.created"), EventDefinition("auth.session.revoked")}
+    )
     assert build_subscriber_registry(events).by_name == {}
     assert build_job_registry().names == ("platform.purge_idempotency_keys",)
     assert [job.name for job in JOBS] == ["platform.purge_idempotency_keys"]

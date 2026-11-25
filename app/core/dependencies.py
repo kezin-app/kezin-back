@@ -8,12 +8,12 @@ from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
     AuthorizationIdentityRepository,
-    SessionRevocationRepository,
 )
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.sessions import SessionService
 from app.common.events.envelope import EventDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
@@ -30,7 +30,13 @@ from app.core.integrations.providers import (
 )
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
+from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
+from app.modules.auth.application.ports.session_service import AuthSessionService
+from app.modules.auth.application.sessions import AUTH_EVENTS
 from app.modules.auth.domain.repositories import AuthRepository
+from app.modules.auth.domain.services import RefreshTokenService, TokenService
+from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
+from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
 from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
 from app.modules.users.domain.repositories import UserRepository
@@ -54,14 +60,23 @@ def get_authorization_identity_repository(
     return SqlAlchemyUserRepository(session)
 
 
-def get_session_revocation_repository(
-    session: AsyncSession = Depends(get_db),
-) -> SessionRevocationRepository:
-    return SqlAlchemyAuthRepository(session)
-
-
 def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStore:
-    return RedisAccessStateStore(redis)
+    return RedisAccessStateStore(
+        redis, ttl_seconds=get_settings().auth_access_state_cache_ttl_seconds
+    )
+
+
+def get_token_service() -> TokenService:
+    settings = get_settings()
+    return JwtTokenService(
+        secret=settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+        access_expire_minutes=settings.access_token_expire_minutes,
+    )
+
+
+def get_refresh_token_service() -> RefreshTokenService:
+    return OpaqueRefreshTokenService()
 
 
 # Cross-module ports (AD-3), Protocols in `app/common/contracts`. The users ports auth consumes
@@ -84,10 +99,45 @@ def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
     return InterimPersonReader(session)
 
 
+# Ports auth provides. `SessionService` writes on the caller's session; the `AccessTokenService`
+# implementation validates on the request session and backs the common HTTP dependency
+# (`app/core/authentication.py`).
+def get_session_service(
+    request: Request,
+    tokens: TokenService = Depends(get_token_service),
+    refresh_tokens: RefreshTokenService = Depends(get_refresh_token_service),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> SessionService:
+    events: EventRegistry = request.app.state.event_registry
+    return AuthSessionService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=InterimAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+        tokens=tokens,
+        refresh_tokens=refresh_tokens,
+        access_state=access_state,
+        refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
+def get_access_token_service(
+    tokens: TokenService = Depends(get_token_service),
+    repository: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> AuthAccessTokenService:
+    return AuthAccessTokenService(
+        tokens=tokens,
+        repository=repository,
+        account_reader=account_reader,
+        access_state=access_state,
+    )
+
+
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
-MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {}
+MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {"auth": AUTH_EVENTS}
 
 
 def build_subscribers() -> tuple[Subscriber, ...]:

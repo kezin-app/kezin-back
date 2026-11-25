@@ -1,16 +1,27 @@
+"""Claim set of an access token (auth.md §2.2, user decision 2026-11-25).
+
+An access token carries exactly `sub`, `sid`, `kind`, `role`, `scope`, `ver`, `iat` and `exp`.
+A missing claim, an unknown claim (for example epic 1's provisional `restriction` and
+`blocked_until`) or a value outside the contract makes the token invalid (fail closed). Only
+claim names and defect kinds are logged, never values or the token.
+"""
+
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Final, get_args
+from uuid import UUID
 
-from app.common.authorization.restriction import SessionRestriction, SessionScope
+from app.common.authorization.restriction import SessionScope
+from app.common.contracts.accounts import AccountRole
+from app.modules.auth.domain.enums import SessionKind
 from app.modules.auth.domain.exceptions import InvalidTokenError
 
 logger = logging.getLogger(__name__)
 
-SCOPE_CLAIM = "scope"
-RESTRICTION_CLAIM = "restriction"
-BLOCKED_UNTIL_CLAIM = "blocked_until"
+ACCESS_TOKEN_CLAIMS: Final = frozenset({"sub", "sid", "kind", "role", "scope", "ver", "iat", "exp"})
+CONTRACT_ROLES: Final = frozenset(get_args(AccountRole))
 
 
 def _invalid_claim(claim: str, reason: str) -> InvalidTokenError:
@@ -18,50 +29,66 @@ def _invalid_claim(claim: str, reason: str) -> InvalidTokenError:
     return InvalidTokenError()
 
 
-def _blocked_until(payload: Mapping[str, object]) -> datetime | None:
-    if BLOCKED_UNTIL_CLAIM not in payload:
-        return None
-    value = payload[BLOCKED_UNTIL_CLAIM]
-    # A JWT NumericDate: seconds since the epoch, UTC.
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise _invalid_claim(BLOCKED_UNTIL_CLAIM, "not_numeric_date")
-    try:
-        return datetime.fromtimestamp(value, UTC)
-    except (OverflowError, OSError, ValueError) as exc:
-        raise _invalid_claim(BLOCKED_UNTIL_CLAIM, "out_of_range") from exc
-
-
 @dataclass(frozen=True, slots=True)
-class SessionClaims:
-    scope: SessionScope | None
-    restriction: SessionRestriction | None
+class AccessClaims:
+    user_id: UUID
+    session_id: UUID
+    kind: SessionKind
+    role: str
+    scope: SessionScope
+    authorization_version: int
+    expires_at: datetime
 
 
-def parse_session_claims(payload: Mapping[str, object]) -> SessionClaims:
-    """Read the session scope claims of a decoded, signature-checked access token.
+def _uuid(payload: Mapping[str, object], claim: str) -> UUID:
+    value = payload[claim]
+    if not isinstance(value, str):
+        raise _invalid_claim(claim, "not_a_string")
+    try:
+        return UUID(value)
+    except ValueError as exc:
+        raise _invalid_claim(claim, "not_a_uuid") from exc
 
-    A token without `scope` (template) or with scope `full` is unrestricted and must not carry
-    restriction claims. Scope `account_restricted` carries them; any other scope value is an
-    invalid token (fail closed). A missing or unknown `restriction` value is kept for the gate,
-    which treats it as a ban.
-    """
-    scope: SessionScope | None = None
-    if SCOPE_CLAIM in payload:
-        raw_scope = payload[SCOPE_CLAIM]
-        if not isinstance(raw_scope, str) or raw_scope not in set(SessionScope):
-            raise _invalid_claim(SCOPE_CLAIM, "unknown_scope")
-        scope = SessionScope(raw_scope)
-    if scope is not SessionScope.ACCOUNT_RESTRICTED:
-        for claim in (RESTRICTION_CLAIM, BLOCKED_UNTIL_CLAIM):
-            if claim in payload:
-                raise _invalid_claim(claim, "without_restricted_scope")
-        return SessionClaims(scope=scope, restriction=None)
-    restriction = payload.get(RESTRICTION_CLAIM)
-    return SessionClaims(
-        scope=scope,
-        restriction=SessionRestriction(
-            # A value of another JSON type is an unknown restriction, as is an unknown string.
-            restriction=None if restriction is None else str(restriction),
-            blocked_until=_blocked_until(payload),
-        ),
+
+def _choice[Choice](
+    payload: Mapping[str, object], claim: str, choices: Mapping[str, Choice]
+) -> Choice:
+    value = payload[claim]
+    if not isinstance(value, str) or value not in choices:
+        raise _invalid_claim(claim, "unknown_value")
+    return choices[value]
+
+
+def _integer(payload: Mapping[str, object], claim: str) -> int:
+    value = payload[claim]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise _invalid_claim(claim, "not_an_integer")
+    return value
+
+
+def parse_access_token_claims(payload: Mapping[str, object]) -> AccessClaims:
+    """Read the claims of a decoded, signature- and expiry-checked access token."""
+    unknown = sorted(set(payload) - ACCESS_TOKEN_CLAIMS)
+    if unknown:
+        raise _invalid_claim(",".join(unknown), "unknown_claim")
+    missing = sorted(ACCESS_TOKEN_CLAIMS - set(payload))
+    if missing:
+        raise _invalid_claim(",".join(missing), "missing_claim")
+    version = _integer(payload, "ver")
+    if version < 1:
+        raise _invalid_claim("ver", "not_positive")
+    _integer(payload, "iat")
+    expires = _integer(payload, "exp")
+    try:
+        expires_at = datetime.fromtimestamp(expires, UTC)
+    except (OverflowError, OSError, ValueError) as exc:
+        raise _invalid_claim("exp", "out_of_range") from exc
+    return AccessClaims(
+        user_id=_uuid(payload, "sub"),
+        session_id=_uuid(payload, "sid"),
+        kind=_choice(payload, "kind", {kind.value: kind for kind in SessionKind}),
+        role=_choice(payload, "role", {role: role for role in CONTRACT_ROLES}),
+        scope=_choice(payload, "scope", {scope.value: scope for scope in SessionScope}),
+        authorization_version=version,
+        expires_at=expires_at,
     )

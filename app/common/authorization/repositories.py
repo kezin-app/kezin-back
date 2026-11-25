@@ -1,8 +1,14 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.authorization.entities import AuthorizationIdentity, CachedAccessState
+from app.common.authorization.entities import (
+    AuthorizationIdentity,
+    CachedAccessState,
+    CachedSessionState,
+)
+from app.common.contracts.accounts import AccountSummary
 
 
 class AuthorizationIdentityRepository(Protocol):
@@ -16,23 +22,28 @@ class AuthorizationIdentityRepository(Protocol):
 
 
 class AccessStateStore(Protocol):
-    async def get(self, user_id: UUID, session_id: UUID) -> CachedAccessState: ...
+    """Redis cache of what request validation reads (Q-E2-8: 60 seconds).
 
-    async def cache(
-        self,
-        *,
-        user_id: UUID,
-        authorization_version: int,
-        session_id: UUID,
-        session_expires_at: datetime,
-    ) -> None: ...
+    A Redis error raises `DependencyUnavailableError` and malformed data raises
+    `InvalidDependencyStateError`; neither is ever reported as a miss (template-foundation.mdc).
+    """
+
+    async def get(
+        self, user_id: UUID, session_id: UUID, authorization_version: int
+    ) -> CachedAccessState: ...
+
+    async def cache_session(self, session_id: UUID, state: CachedSessionState) -> None:
+        """Read-through write: only when the key is absent, so it never replaces a tombstone."""
+        ...
+
+    async def cache_account(self, summary: AccountSummary) -> None: ...
 
     async def set_authorization_version(self, user_id: UUID, version: int) -> None: ...
 
-    async def revoke_session(self, user_id: UUID, session_id: UUID) -> None: ...
+    async def mark_sessions_revoked(self, session_ids: Iterable[UUID]) -> None:
+        """Write a revocation tombstone per session for the cache TTL (replaces any state)."""
+        ...
 
-    async def revoke_all_sessions(self, user_id: UUID) -> None: ...
-
-
-class SessionRevocationRepository(Protocol):
-    async def revoke_all_active_for_user(self, user_id: UUID, revoked_at: datetime) -> None: ...
+    async def forget_sessions(self, session_ids: Iterable[UUID]) -> None:
+        """Drop the cached state of still-active sessions (refresh rotation)."""
+        ...

@@ -1,5 +1,6 @@
 {
   "account_banned": "Your account is blocked",
+  "account_deletion_pending": "Your account is scheduled for deletion",
   "account_suspended": "Your account is temporarily suspended",
   "admin_case_link_invalid": "The linked case is not valid",
   "all_sessions_deleted": "all sessions deleted",
@@ -36,8 +37,10 @@
   "route_not_found": "Not found",
   "session_already_revoked": "Session already revoked",
   "session_deleted": "session deleted",
+  "session_expired": "Your session has expired. Sign in again",
   "session_not_found": "Session not found",
   "session_revoked": "Session revoked",
+  "status_reason_generic": "Kezin rules were violated",
   "string_too_long": "Text is too long",
   "string_too_short": "Text is too short",
   "token_expired": "Token expired",

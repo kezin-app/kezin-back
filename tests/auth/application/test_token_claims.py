@@ -1,124 +1,135 @@
 import logging
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
-from app.common.authorization.restriction import SessionRestriction, SessionScope
-from app.modules.auth.application.token_claims import SessionClaims, parse_session_claims
+from app.common.authorization.restriction import SessionScope
+from app.modules.auth.application.token_claims import (
+    ACCESS_TOKEN_CLAIMS,
+    AccessClaims,
+    parse_access_token_claims,
+)
+from app.modules.auth.domain.enums import SessionKind
 from app.modules.auth.domain.exceptions import InvalidTokenError
 
 CLAIMS_LOGGER = "app.modules.auth.application.token_claims"
-BLOCKED_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
-TEMPLATE_PAYLOAD: dict[str, object] = {
-    "sub": "00000000-0000-0000-0000-000000000001",
-    "sid": "00000000-0000-0000-0000-000000000002",
-    "role": "user",
-    "av": 1,
-    "typ": "access",
-}
+EXPIRES_AT = datetime(2026, 11, 25, 12, 15, tzinfo=UTC)
 
 
-def _payload(**claims: object) -> dict[str, object]:
-    return {**TEMPLATE_PAYLOAD, **claims}
+def _payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "sub": str(uuid4()),
+        "sid": str(uuid4()),
+        "kind": "app",
+        "role": "user",
+        "scope": "full",
+        "ver": 3,
+        "iat": int(EXPIRES_AT.timestamp()) - 900,
+        "exp": int(EXPIRES_AT.timestamp()),
+    }
+    payload.update(overrides)
+    return payload
 
 
-def parse_session_restriction(payload: dict[str, object]) -> SessionRestriction | None:
-    claims = parse_session_claims(payload)
-    assert (claims.scope is SessionScope.ACCOUNT_RESTRICTED) == (claims.restriction is not None)
-    return claims.restriction
-
-
-def test_template_token_without_scope_is_unrestricted() -> None:
-    assert parse_session_claims(TEMPLATE_PAYLOAD) == SessionClaims(scope=None, restriction=None)
-
-
-def test_full_scope_is_unrestricted() -> None:
-    assert parse_session_claims(_payload(scope="full")) == SessionClaims(
-        scope=SessionScope.FULL,
-        restriction=None,
-    )
-
-
-@pytest.mark.parametrize("restriction", ["suspended", "banned", "unknown-kind"])
-def test_restricted_scope_keeps_the_raw_restriction_claim(restriction: str) -> None:
-    parsed = parse_session_restriction(
-        _payload(scope="account_restricted", restriction=restriction)
-    )
-
-    assert parsed == SessionRestriction(restriction=restriction, blocked_until=None)
-    assert (
-        parse_session_claims(_payload(scope="account_restricted", restriction=restriction)).scope
-        is SessionScope.ACCOUNT_RESTRICTED
-    )
-
-
-@pytest.mark.parametrize("payload_restriction", [{}, {"restriction": None}])
-def test_restricted_scope_without_a_restriction_claim_is_kept_as_missing(
-    payload_restriction: dict[str, object],
-) -> None:
-    parsed = parse_session_restriction(_payload(scope="account_restricted", **payload_restriction))
-
-    assert parsed == SessionRestriction(restriction=None)
-
-
-@pytest.mark.parametrize("value", [1, True, ["suspended"], {"kind": "suspended"}])
-def test_restriction_claim_of_another_type_is_an_unknown_restriction(value: object) -> None:
-    parsed = parse_session_restriction(_payload(scope="account_restricted", restriction=value))
-
-    assert parsed is not None
-    assert parsed.restriction is not None
-    assert parsed.kind is None
-
-
-@pytest.mark.parametrize("value", [int(BLOCKED_UNTIL.timestamp()), BLOCKED_UNTIL.timestamp()])
-def test_blocked_until_is_read_as_a_numeric_date(value: int | float) -> None:
-    parsed = parse_session_restriction(
-        _payload(scope="account_restricted", restriction="suspended", blocked_until=value)
-    )
-
-    assert parsed is not None
-    assert parsed.blocked_until == BLOCKED_UNTIL
-
-
-@pytest.mark.parametrize("value", ["2026-12-31T18:00:00Z", None, True, 10**20, float("nan")])
-def test_malformed_blocked_until_is_an_invalid_token(
-    value: object,
-    caplog: pytest.LogCaptureFixture,
+def _rejected(
+    caplog: pytest.LogCaptureFixture, payload: dict[str, object], claim: str, reason: str
 ) -> None:
     caplog.set_level(logging.WARNING, logger=CLAIMS_LOGGER)
-
     with pytest.raises(InvalidTokenError):
-        parse_session_restriction(
-            _payload(scope="account_restricted", restriction="banned", blocked_until=value)
-        )
-    assert "claim=blocked_until" in caplog.text
+        parse_access_token_claims(payload)
+    warnings = [record.getMessage() for record in caplog.records if record.name == CLAIMS_LOGGER]
+    assert warnings == [f"access_token_claim_invalid claim={claim} reason={reason}"]
 
 
-@pytest.mark.parametrize(
-    "scope", ["FULL", "ACCOUNT_RESTRICTED", "", "admin", None, 1, ["account_restricted"]]
-)
-def test_unknown_scope_is_an_invalid_token_with_a_warning(
-    scope: object,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.WARNING, logger=CLAIMS_LOGGER)
+def test_the_claim_set_is_exactly_the_contract_set() -> None:
+    assert ACCESS_TOKEN_CLAIMS == {"sub", "sid", "kind", "role", "scope", "ver", "iat", "exp"}
 
-    with pytest.raises(InvalidTokenError):
-        parse_session_restriction(_payload(scope=scope, restriction="suspended"))
-    assert [record.levelno for record in caplog.records] == [logging.WARNING]
-    assert "claim=scope reason=unknown_scope" in caplog.text
+
+@pytest.mark.parametrize("scope", list(SessionScope))
+def test_contract_claims_are_parsed(scope: SessionScope) -> None:
+    payload = _payload(scope=scope.value)
+
+    claims = parse_access_token_claims(payload)
+
+    assert claims == AccessClaims(
+        user_id=claims.user_id,
+        session_id=claims.session_id,
+        kind=SessionKind.APP,
+        role="user",
+        scope=scope,
+        authorization_version=3,
+        expires_at=EXPIRES_AT,
+    )
+    assert str(claims.user_id) == payload["sub"]
+    assert str(claims.session_id) == payload["sid"]
 
 
 @pytest.mark.parametrize(
     "claims",
-    [{"restriction": "suspended"}, {"blocked_until": int(BLOCKED_UNTIL.timestamp())}],
+    [
+        {"restriction": "suspended"},
+        {"blocked_until": 1_800_000_000},
+        {"restriction": "banned", "blocked_until": 1_800_000_000},
+    ],
 )
-@pytest.mark.parametrize("scope", [None, "full"])
-def test_restriction_claims_without_the_restricted_scope_are_an_invalid_token(
-    claims: dict[str, object],
-    scope: str | None,
+def test_the_provisional_restriction_claims_make_the_token_invalid(
+    caplog: pytest.LogCaptureFixture, claims: dict[str, object]
 ) -> None:
-    payload = _payload(**claims) if scope is None else _payload(scope=scope, **claims)
+    payload = _payload(scope="account_restricted", **claims)
+
+    _rejected(caplog, payload, ",".join(sorted(claims)), "unknown_claim")
+
+
+@pytest.mark.parametrize("claim", ["typ", "av", "jti", "iss"])
+def test_any_other_claim_makes_the_token_invalid(
+    caplog: pytest.LogCaptureFixture, claim: str
+) -> None:
+    _rejected(caplog, _payload(**{claim: "x"}), claim, "unknown_claim")
+
+
+@pytest.mark.parametrize("claim", sorted(ACCESS_TOKEN_CLAIMS))
+def test_a_missing_claim_makes_the_token_invalid(
+    caplog: pytest.LogCaptureFixture, claim: str
+) -> None:
+    payload = _payload()
+    del payload[claim]
+
+    _rejected(caplog, payload, claim, "missing_claim")
+
+
+@pytest.mark.parametrize(
+    ("claim", "value", "reason"),
+    [
+        ("sub", "not-a-uuid", "not_a_uuid"),
+        ("sub", 7, "not_a_string"),
+        ("sid", None, "not_a_string"),
+        ("kind", "robot", "unknown_value"),
+        ("role", "owner", "unknown_value"),
+        ("role", "USER", "unknown_value"),
+        ("scope", "FULL", "unknown_value"),
+        ("scope", "", "unknown_value"),
+        ("scope", None, "unknown_value"),
+        ("ver", "3", "not_an_integer"),
+        ("ver", True, "not_an_integer"),
+        ("ver", 1.5, "not_an_integer"),
+        ("ver", 0, "not_positive"),
+        ("iat", "now", "not_an_integer"),
+        ("exp", 10**20, "out_of_range"),
+    ],
+)
+def test_a_value_outside_the_contract_makes_the_token_invalid(
+    caplog: pytest.LogCaptureFixture, claim: str, value: object, reason: str
+) -> None:
+    _rejected(caplog, _payload(**{claim: value}), claim, reason)
+
+
+def test_claim_values_are_never_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    payload = _payload(scope="secret-scope-value")
 
     with pytest.raises(InvalidTokenError):
-        parse_session_claims(payload)
+        parse_access_token_claims(payload)
+
+    assert "secret-scope-value" not in caplog.text
+    assert str(payload["sub"]) not in caplog.text

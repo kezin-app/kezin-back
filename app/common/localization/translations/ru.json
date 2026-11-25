@@ -1,5 +1,6 @@
 {
   "account_banned": "Ваш аккаунт заблокирован",
+  "account_deletion_pending": "Ваш аккаунт ожидает удаления",
   "account_suspended": "Ваш аккаунт временно приостановлен",
   "admin_case_link_invalid": "Указанное обращение недействительно",
   "all_sessions_deleted": "все сессии удалены",
@@ -36,8 +37,10 @@
   "route_not_found": "Не найдено",
   "session_already_revoked": "Сессия уже отозвана",
   "session_deleted": "сессия удалена",
+  "session_expired": "Сессия истекла. Войдите снова",
   "session_not_found": "Сессия не найдена",
   "session_revoked": "Сессия отозвана",
+  "status_reason_generic": "Нарушены правила Kezin",
   "string_too_long": "Текст слишком длинный",
   "string_too_short": "Текст слишком короткий",
   "token_expired": "Срок действия токена истек",

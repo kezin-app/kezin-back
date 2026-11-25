@@ -22,6 +22,8 @@ from app.core.database import Base
 
 
 class UserDeviceModel(Base):
+    """Template table, no longer written (sessions live in `auth_sessions`); dropped in story 9."""
+
     __tablename__ = "user_devices"
     __table_args__ = (
         UniqueConstraint("user_id", "client_device_id", name="uq_user_devices_user_client"),
@@ -51,6 +53,8 @@ class UserDeviceModel(Base):
 
 
 class UserSessionModel(Base):
+    """Template table, no longer written (sessions live in `auth_sessions`); dropped in story 9."""
+
     __tablename__ = "user_sessions"
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -125,6 +129,11 @@ class AuthSessionModel(Base):
             postgresql_where=text("revoked_at IS NULL"),
         ),
         Index("ix_auth_sessions_expires", "expires_at"),
+        Index(
+            "ix_auth_sessions_previous_refresh_hash",
+            "previous_refresh_token_hash",
+            postgresql_where=text("previous_refresh_token_hash IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)

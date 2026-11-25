@@ -30,7 +30,9 @@ async def bootstrap_super_admin() -> None:
         async with session_maker() as session:
             use_case = BootstrapSuperAdminUseCase(
                 SqlAlchemyUserRepository(session),
-                RedisAccessStateStore(redis),
+                RedisAccessStateStore(
+                    redis, ttl_seconds=settings.auth_access_state_cache_ttl_seconds
+                ),
                 SqlAlchemyUnitOfWork(session),
             )
             user = await use_case.execute(email)

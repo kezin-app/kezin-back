@@ -5,12 +5,20 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
+from app.common.contracts.accounts import AccountReader
+from app.common.contracts.sessions import SessionService
+from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_access_state_store,
+    get_account_reader,
     get_auth_repository,
     get_authorization_identity_repository,
+    get_event_outbox,
+    get_refresh_token_service,
+    get_session_service,
+    get_token_service,
 )
 from app.core.redis import get_redis
 from app.modules.auth.application.use_cases.get_sessions import GetSessionsUseCase
@@ -24,13 +32,17 @@ from app.modules.auth.application.use_cases.update_device_notifications import (
 )
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
 from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore
-from app.modules.auth.domain.services import OtpCodeProvider, PasswordHasher, TokenService
+from app.modules.auth.domain.services import (
+    OtpCodeProvider,
+    PasswordHasher,
+    RefreshTokenService,
+    TokenService,
+)
 from app.modules.auth.infrastructure.bcrypt_password_hasher import (
     BcryptPasswordHasher,
     SecureOtpCodeProvider,
 )
 from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
-from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
 
 
@@ -72,19 +84,8 @@ def get_otp_provider() -> OtpCodeProvider:
     return SecureOtpCodeProvider()
 
 
-def get_token_service() -> TokenService:
-    settings = get_settings()
-    return JwtTokenService(
-        secret=settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
-        access_expire_minutes=settings.access_token_expire_minutes,
-        refresh_expire_days=settings.refresh_token_expire_days,
-    )
-
-
 def login_user_use_case(
     session: AsyncSession = Depends(get_db),
-    auth_repo: AuthRepository = Depends(get_auth_repository),
     login_request_store: LoginRequestStore = Depends(get_login_request_store),
     user_repo: AuthorizationIdentityRepository = Depends(get_authorization_identity_repository),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
@@ -92,7 +93,6 @@ def login_user_use_case(
 ) -> LoginUserUseCase:
     settings = get_settings()
     return LoginUserUseCase(
-        auth_repo,
         login_request_store,
         user_repo,
         password_hasher,
@@ -106,41 +106,38 @@ def login_user_use_case(
 
 def verify_email_use_case(
     session: AsyncSession = Depends(get_db),
-    auth_repo: AuthRepository = Depends(get_auth_repository),
     login_request_store: LoginRequestStore = Depends(get_login_request_store),
     user_repo: AuthorizationIdentityRepository = Depends(get_authorization_identity_repository),
-    token_service: TokenService = Depends(get_token_service),
-    access_state_store: AccessStateStore = Depends(get_access_state_store),
+    session_service: SessionService = Depends(get_session_service),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
 ) -> VerifyEmailUseCase:
-    settings = get_settings()
     return VerifyEmailUseCase(
-        auth_repo,
         login_request_store,
         user_repo,
-        token_service,
-        access_state_store,
+        session_service,
+        session,
         password_hasher,
         SqlAlchemyUnitOfWork(session),
-        refresh_expire_days=settings.refresh_token_expire_days,
-        dev_otp_code=settings.dev_otp_code,
+        dev_otp_code=get_settings().dev_otp_code,
     )
 
 
 def refresh_token_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
-    user_repo: AuthorizationIdentityRepository = Depends(get_authorization_identity_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
     token_service: TokenService = Depends(get_token_service),
+    refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
-    password_hasher: PasswordHasher = Depends(get_password_hasher),
 ) -> RefreshTokenUseCase:
     return RefreshTokenUseCase(
         auth_repo,
-        user_repo,
+        account_reader,
+        outbox,
         token_service,
+        refresh_token_service,
         access_state_store,
-        password_hasher,
         SqlAlchemyUnitOfWork(session),
         refresh_expire_days=get_settings().refresh_token_expire_days,
     )
@@ -155,32 +152,36 @@ def get_sessions_use_case(
 def revoke_token_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
 ) -> RevokeTokenUseCase:
-    return RevokeTokenUseCase(auth_repo, access_state_store, SqlAlchemyUnitOfWork(session))
+    return RevokeTokenUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
 
 
 def revoke_all_tokens_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
 ) -> RevokeAllTokensUseCase:
-    return RevokeAllTokensUseCase(auth_repo, access_state_store, SqlAlchemyUnitOfWork(session))
+    return RevokeAllTokensUseCase(
+        auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session)
+    )
 
 
 def logout_user_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
 ) -> LogoutUserUseCase:
-    return LogoutUserUseCase(auth_repo, access_state_store, SqlAlchemyUnitOfWork(session))
+    return LogoutUserUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
 
 
 def update_device_notifications_use_case(
-    session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> UpdateDeviceNotificationsUseCase:
-    return UpdateDeviceNotificationsUseCase(auth_repo, SqlAlchemyUnitOfWork(session))
+    return UpdateDeviceNotificationsUseCase(auth_repo)
 
 
 LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(login_user_use_case)]

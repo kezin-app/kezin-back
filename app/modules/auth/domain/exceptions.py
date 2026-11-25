@@ -1,4 +1,7 @@
+from datetime import date
+
 from app.common.exceptions.base import ApplicationError
+from app.common.responses.error_response import ErrorPresentation
 
 
 class OtpRecipientRejectedError(ApplicationError):
@@ -82,3 +85,28 @@ class SessionAlreadyRevokedError(ApplicationError):
 class SessionRevokedError(ApplicationError):
     def __init__(self) -> None:
         super().__init__("SESSION_REVOKED")
+
+
+class SessionExpiredError(ApplicationError):
+    """The session's refresh lifetime is over (BRQ-01 A18); the user signs in again."""
+
+    def __init__(self) -> None:
+        super().__init__("SESSION_EXPIRED")
+
+
+class AccountDeletionPendingError(ApplicationError):
+    """The account waits for deletion (BRQ-01 A19); no session is usable or issued."""
+
+    presentation = ErrorPresentation.FULL_SCREEN
+
+    def __init__(self, *, deletion_due_on: date | None) -> None:
+        details = {"deletion_due_on": deletion_due_on} if deletion_due_on is not None else {}
+        super().__init__("ACCOUNT_DELETION_PENDING", details)
+
+
+class AccountNotAvailableError(Exception):
+    """No session can be issued: the account is unknown or deleted.
+
+    Not an API error: a caller resolves the account before it asks for a session, so reaching
+    this is a defect (answered as INTERNAL_ERROR).
+    """

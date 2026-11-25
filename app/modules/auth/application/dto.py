@@ -4,7 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.auth.domain.entities import DeviceInfo, DeviceNotifications, UserSession
+from app.modules.auth.domain.entities import AuthSession, DeviceInfo, DeviceNotifications
 
 
 class UnitOfWork(Protocol):
@@ -51,22 +51,25 @@ class SessionDto:
     is_revoked: bool
 
     @classmethod
-    def from_entity(cls, session: UserSession) -> SessionDto:
-        if session.user_device is None:
-            raise ValueError("session.user_device is required")
+    def from_entity(cls, session: AuthSession) -> SessionDto:
+        """Template response shape over an `auth_sessions` row (story 3 replaces the route).
+
+        `auth_sessions` keeps no install identifier, OS version or push token: the device id is
+        the session id, `os` is the platform and `model` the device label.
+        """
         return cls(
             id=session.id,
             user_id=session.user_id,
             refresh_token_hash=session.refresh_token_hash,
             device=DeviceDto(
-                id=session.user_device.id,
-                client_device_id=session.user_device.client_device_id,
-                os=session.user_device.os,
-                os_version=session.user_device.os_version,
-                model=session.user_device.model,
-                app_version=session.user_device.app_version,
-                push_provider=session.user_device.push_provider,
-                has_notification_token=session.user_device.push_token is not None,
+                id=session.id,
+                client_device_id="",
+                os=session.platform,
+                os_version="",
+                model=session.device_label or "",
+                app_version=session.app_version or "",
+                push_provider=None,
+                has_notification_token=False,
             ),
             created_at=session.created_at,
             expires_at=session.expires_at,

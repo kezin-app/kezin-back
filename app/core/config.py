@@ -124,6 +124,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str
     access_token_expire_minutes: int
     refresh_token_expire_days: int
+    # Session state and AccountSummary cached for request validation (Q-E2-8: 60 seconds).
+    auth_access_state_cache_ttl_seconds: int = Field(default=60, ge=1)
     otp_expire_seconds: int
     otp_max_attempts: int
     dev_otp_code: str | None

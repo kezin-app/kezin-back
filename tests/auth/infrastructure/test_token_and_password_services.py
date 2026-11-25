@@ -1,73 +1,110 @@
 import asyncio
+import hashlib
 import smtplib
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from uuid import uuid4
 
+import jwt
 import pytest
 
 from app.common.exceptions.base import ApplicationError
-from app.modules.auth.domain.enums import TokenType
-from app.modules.auth.domain.exceptions import InvalidTokenError
+from app.modules.auth.domain.exceptions import InvalidTokenError, TokenExpiredError
+from app.modules.auth.domain.services import AccessTokenPayload
 from app.modules.auth.infrastructure.bcrypt_password_hasher import (
     BcryptPasswordHasher,
     SecureOtpCodeProvider,
 )
 from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
-from app.modules.users.domain.enums import UserRole
+from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
+
+SECRET = "synthetic-test-secret-at-least-32-bytes"
 
 
-def test_jwt_token_service_generates_access_and_refresh_payloads() -> None:
+def _service(minutes: int = 15) -> JwtTokenService:
+    return JwtTokenService(secret=SECRET, algorithm="HS256", access_expire_minutes=minutes)
+
+
+def test_jwt_token_service_signs_exactly_the_contract_claims() -> None:
     user_id = uuid4()
     session_id = uuid4()
-    service = JwtTokenService(
-        secret="synthetic-test-secret-at-least-32-bytes",
-        algorithm="HS256",
-        access_expire_minutes=1,
-        refresh_expire_days=14,
+    service = _service()
+
+    signed = service.create_access_token(
+        AccessTokenPayload(
+            user_id=user_id,
+            session_id=session_id,
+            kind="app",
+            role="admin",
+            scope="account_restricted",
+            authorization_version=3,
+        )
     )
+    payload = service.decode_access_token(signed.token)
 
-    access_payload = service.decode_token(
-        service.create_access_token(user_id, session_id, UserRole.ADMIN, 3)
-    )
-    refresh_payload = service.decode_token(service.create_refresh_token(user_id, session_id))
-
-    assert access_payload["typ"] == TokenType.ACCESS.value
-    assert access_payload["sub"] == str(user_id)
-    assert access_payload["sid"] == str(session_id)
-    assert access_payload["role"] == UserRole.ADMIN.value
-    assert access_payload["av"] == 3
-    assert refresh_payload["typ"] == TokenType.REFRESH.value
-    assert refresh_payload["sub"] == str(user_id)
-    assert refresh_payload["jti"] == str(session_id)
-
-
-def test_jwt_token_service_rejects_invalid_token() -> None:
-    service = JwtTokenService(
-        secret="test-secret",
-        algorithm="HS256",
-        access_expire_minutes=1,
-        refresh_expire_days=14,
-    )
-
-    try:
-        service.decode_token("not-a-token")
-    except InvalidTokenError:
-        return
-
-    raise AssertionError("invalid token must raise InvalidTokenError")
+    assert payload == {
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "kind": "app",
+        "role": "admin",
+        "scope": "account_restricted",
+        "ver": 3,
+        "iat": payload["iat"],
+        "exp": int(signed.expires_at.timestamp()),
+    }
+    assert payload["exp"] - payload["iat"] == 15 * 60  # type: ignore[operator]
+    assert signed.expires_at > datetime.now(UTC)
 
 
-def test_password_hasher_verifies_otp_and_refresh_hashes() -> None:
+@pytest.mark.parametrize(
+    "token",
+    [
+        "not-a-token",
+        jwt.encode(
+            {"sub": "x", "exp": 4_000_000_000, "iat": 1}, "other-synthetic-secret-of-32-bytes-long"
+        ),
+        jwt.encode({"sub": "x", "exp": 4_000_000_000}, SECRET),
+        jwt.encode({"sub": "x", "iat": 1}, SECRET),
+    ],
+)
+def test_jwt_token_service_rejects_invalid_tokens(token: str) -> None:
+    with pytest.raises(InvalidTokenError):
+        _service().decode_access_token(token)
+
+
+def test_jwt_token_service_reports_an_expired_token() -> None:
+    token = jwt.encode({"sub": "x", "iat": 1, "exp": 2}, SECRET)
+
+    with pytest.raises(TokenExpiredError):
+        _service().decode_access_token(token)
+
+
+def test_jwt_token_service_refuses_a_lifetime_under_a_minute() -> None:
+    with pytest.raises(ValueError, match="at least one minute"):
+        _service(0)
+
+
+def test_refresh_tokens_are_random_and_stored_as_sha256() -> None:
+    service = OpaqueRefreshTokenService()
+
+    first = service.generate()
+    second = service.generate()
+
+    assert first != second
+    assert len(first) >= 43
+    assert service.hash(first) == hashlib.sha256(first.encode()).hexdigest()
+    assert len(service.hash(first)) == 64
+    assert service.hash(first) != service.hash(second)
+
+
+def test_password_hasher_verifies_otp_hashes() -> None:
     hasher = BcryptPasswordHasher()
 
     otp_hash = hasher.hash_otp("000000")
-    refresh_hash = hasher.hash_refresh_token("refresh-token")
 
     assert hasher.verify_otp("000000", otp_hash)
     assert not hasher.verify_otp("111111", otp_hash)
-    assert hasher.verify_refresh_hash("refresh-token", refresh_hash)
-    assert not hasher.verify_refresh_hash("other-token", refresh_hash)
 
 
 def test_secure_otp_code_provider_returns_six_digits() -> None:

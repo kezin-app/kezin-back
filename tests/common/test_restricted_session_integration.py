@@ -1,9 +1,16 @@
+"""Access validation and the restricted-session gate against the stack (story 2-2 matrix).
+
+Users are seeded through the template login, which issues sessions through `SessionService`.
+Statuses the template users table cannot hold (suspension, deletion date, reason and case) come
+from an `AccountReader` double bound in place of the interim adapter.
+"""
+
 import asyncio
 import logging
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
@@ -14,12 +21,16 @@ from sqlalchemy import func, select, update
 
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.authorization.enums import UserRole
+from app.common.authorization.redis_store import RedisAccessStateStore
+from app.common.contracts.accounts import AccountSummary
 from app.common.idempotency.dependency import IdempotentRequest
 from app.common.idempotency.models import IdempotencyKeyModel
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.core.authentication import CurrentPrincipalDep, RestrictedSessionAllowed, require_roles
 from app.core.database import create_engine, create_session_maker
+from app.core.dependencies import get_access_state_store, get_account_reader
 from app.core.idempotency import idempotent
+from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole as UsersUserRole
 from app.modules.users.domain.enums import UserStatus
 from app.modules.users.infrastructure.sqlalchemy_models import UserModel
@@ -31,8 +42,10 @@ pytestmark = pytest.mark.integration
 HANDLERS_LOGGER = "app.common.exceptions.handlers"
 CLAIMS_LOGGER = "app.modules.auth.application.token_claims"
 GATE_LOGGER = "app.common.authorization.restricted_session"
-BLOCKED_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
+STATUS_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
+CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")
 TEST_PREFIX = "/v1/restricted-session-tests"
+GENERIC_REASON_EN = "Kezin rules were violated"
 
 
 @dataclass
@@ -61,13 +74,19 @@ def _test_router(probe: UseCaseProbe) -> APIRouter:
         restriction = principal.restriction
         return {
             "user_id": str(principal.user_id),
+            "scope": principal.scope.value,
             "is_restricted": principal.is_restricted,
-            "restriction": None if restriction is None else restriction.restriction,
             "kind": None if restriction is None or restriction.kind is None else restriction.kind,
             "blocked_until": (
                 None
                 if restriction is None or restriction.blocked_until is None
                 else restriction.blocked_until.isoformat()
+            ),
+            "status_reason_code": None if restriction is None else restriction.status_reason_code,
+            "appeal_case_id": (
+                None
+                if restriction is None or restriction.appeal_case_id is None
+                else str(restriction.appeal_case_id)
             ),
         }
 
@@ -103,165 +122,394 @@ def _test_router(probe: UseCaseProbe) -> APIRouter:
     return router
 
 
+class AccountReaderDouble:
+    """Stands in for the interim `AccountReader` with statuses the template cannot store."""
+
+    def __init__(self, summary: AccountSummary) -> None:
+        self.summary = summary
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        return self.summary if user_id == self.summary.user_id else None
+
+
 @dataclass
 class GateApi:
     client: TestClient
+    application: FastAPI
     probe: UseCaseProbe
     settings: Any
+    user_id: UUID
     access_token: str
+    refresh_token: str
 
-    def token(self, *, secret: str | None = None, **claims: object) -> str:
-        payload = jwt.decode(
-            self.access_token,
+    def get(self, path: str, token: str | None = None, **headers: str) -> Any:
+        return self.client.get(
+            path, headers={**auth_headers(token or self.access_token), **headers}
+        )
+
+    def claims(self, token: str | None = None) -> dict[str, Any]:
+        return jwt.decode(
+            token or self.access_token,
             self.settings.jwt_secret_key,
             algorithms=[self.settings.jwt_algorithm],
         )
-        payload.update(claims)
+
+    def forged(self, *, secret: str | None = None, **claims: object) -> str:
         return jwt.encode(
-            payload,
+            {**self.claims(), **claims},
             secret or self.settings.jwt_secret_key,
             algorithm=self.settings.jwt_algorithm,
         )
 
-    def restricted(self, **claims: object) -> str:
-        return self.token(scope="account_restricted", **claims)
+    def use_account(self, **fields: Any) -> None:
+        """Bind an `AccountReader` double for this user and drop the cached access state."""
+        summary = AccountSummary(
+            user_id=self.user_id,
+            role="user",
+            status="active",
+            status_until=None,
+            status_reason_code=None,
+            status_case_id=None,
+            deletion_due_on=None,
+            authorization_version=int(self.claims()["ver"]),
+        )
+        double = AccountReaderDouble(replace(summary, **fields))
+        self.application.dependency_overrides[get_account_reader] = lambda: double
+        self.forget_access_state()
 
-    def get(self, path: str, token: str) -> Any:
-        return self.client.get(path, headers=auth_headers(token))
+    def forget_access_state(self) -> None:
+        async def command() -> None:
+            redis = Redis.from_url(self.settings.redis_url)
+            try:
+                keys = [key async for key in redis.scan_iter(match="auth:*")]
+                keys += [key async for key in redis.scan_iter(match="authz:*")]
+                if keys:
+                    await redis.delete(*keys)
+            finally:
+                await redis.aclose()
+
+        asyncio.run(command())
+
+    def db(self, statement: Any) -> Any:
+        async def command() -> Any:
+            engine = create_engine(
+                self.settings.database_url_async,
+                connect_timeout=self.settings.database_connect_timeout,
+            )
+            try:
+                async with create_session_maker(engine)() as session:
+                    result = await session.execute(statement)
+                    value = result.scalar() if statement.is_select else None
+                    await session.commit()
+                    return value
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(command())
+
+    def set_status(self, status: UserStatus, *, bump_version: bool = False) -> None:
+        values: dict[str, Any] = {"status": status.value}
+        if bump_version:
+            values["authorization_version"] = UserModel.authorization_version + 1
+        self.db(update(UserModel).where(UserModel.id == self.user_id).values(**values))
+        # The summary cache holds a status for 60 seconds (Q-E2-8); tests expire it now.
+        self.forget_access_state()
+
+
+def _gate_api(
+    client: TestClient, settings: Any, *, status: UserStatus = UserStatus.ACTIVE
+) -> GateApi:
+    probe = UseCaseProbe()
+    application = client.app
+    assert isinstance(application, FastAPI)
+    application.include_router(_test_router(probe), prefix="/v1")
+    user = create_authenticated_user(client, settings, status=status)
+    return GateApi(
+        client, application, probe, settings, user.id, user.access_token, user.refresh_token
+    )
 
 
 @pytest.fixture()
 def gate_api(integration_client: TestClient, integration_settings: Any) -> GateApi:
-    probe = UseCaseProbe()
-    application = integration_client.app
-    assert isinstance(application, FastAPI)
-    application.include_router(_test_router(probe), prefix="/v1")
-    user = create_authenticated_user(integration_client, integration_settings)
-    return GateApi(integration_client, probe, integration_settings, user.access_token)
+    return _gate_api(integration_client, integration_settings)
 
 
-# --- normal token ----------------------------------------------------------------------------
+# --- active user ---------------------------------------------------------------------------
 
 
-def test_token_without_scope_behaves_as_before_on_every_route(gate_api: GateApi) -> None:
-    token = gate_api.access_token
+def test_active_user_with_a_fresh_full_scope_token_passes_every_route(gate_api: GateApi) -> None:
+    assert gate_api.claims()["scope"] == "full"
 
-    assert gate_api.get(f"{TEST_PREFIX}/default", token).status_code == 200
-    assert gate_api.get(f"{TEST_PREFIX}/role-guarded", token).status_code == 200
-    allowed = gate_api.get(f"{TEST_PREFIX}/allowed", token)
+    assert gate_api.get(f"{TEST_PREFIX}/default").status_code == 200
+    assert gate_api.get(f"{TEST_PREFIX}/role-guarded").status_code == 200
+    allowed = gate_api.get(f"{TEST_PREFIX}/allowed")
     assert allowed.status_code == 200
     assert allowed.json()["is_restricted"] is False
     assert gate_api.probe.executions == 3
-    assert gate_api.get("/v1/users/me", token).status_code == 200
-    assert gate_api.get("/v1/auth/sessions", token).status_code == 200
+    assert gate_api.get("/v1/users/me").status_code == 200
+    assert gate_api.get("/v1/auth/sessions").status_code == 200
 
 
-# --- restricted token on default and role-guarded routes ------------------------------------
+def test_issued_token_carries_exactly_the_contract_claims(gate_api: GateApi) -> None:
+    claims = gate_api.claims()
+
+    assert set(claims) == {"sub", "sid", "kind", "role", "scope", "ver", "iat", "exp"}
+    assert claims["sub"] == str(gate_api.user_id)
+    assert claims["kind"] == "app"
+    assert claims["role"] == "user"
+    assert claims["exp"] - claims["iat"] == 15 * 60
 
 
-@pytest.mark.parametrize("route", ["default", "role-guarded"])
-@pytest.mark.parametrize(
-    ("claims", "error_code", "defect"),
-    [
-        ({"restriction": "suspended"}, "ACCOUNT_SUSPENDED", None),
-        ({"restriction": "banned"}, "ACCOUNT_BANNED", None),
-        ({}, "ACCOUNT_BANNED", "restriction_claim_missing"),
-        ({"restriction": "frozen"}, "ACCOUNT_BANNED", "restriction_claim_unknown"),
-    ],
-)
-def test_restricted_token_is_rejected_before_the_use_case_runs(
-    gate_api: GateApi,
-    caplog: pytest.LogCaptureFixture,
-    route: str,
-    claims: dict[str, object],
-    error_code: str,
-    defect: str | None,
-) -> None:
-    caplog.set_level(logging.WARNING, logger=HANDLERS_LOGGER)
-    caplog.set_level(logging.WARNING, logger=GATE_LOGGER)
-    token = gate_api.restricted(**claims)
+# --- sessions --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("route", ["default", "allowed"])
+def test_revoked_session_is_session_revoked(gate_api: GateApi, route: str) -> None:
+    gate_api.get(f"{TEST_PREFIX}/default")  # caches the session as active
+    logout = gate_api.client.post("/v1/auth/logout", headers=auth_headers(gate_api.access_token))
+    assert logout.status_code == 200
+    executions = gate_api.probe.executions
+
+    response = gate_api.get(f"{TEST_PREFIX}/{route}")
+
+    assert_error_response(response, status=401, error_code="SESSION_REVOKED")
+    assert gate_api.probe.executions == executions
+
+
+@pytest.mark.parametrize("route", ["default", "allowed"])
+def test_expired_session_is_session_expired(gate_api: GateApi, route: str) -> None:
+    gate_api.db(
+        update(AuthSessionModel)
+        .where(AuthSessionModel.user_id == gate_api.user_id)
+        .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+    gate_api.forget_access_state()
+
+    response = gate_api.get(f"{TEST_PREFIX}/{route}")
+
+    assert_error_response(response, status=401, error_code="SESSION_EXPIRED")
+    assert gate_api.probe.executions == 0
+
+
+@pytest.mark.parametrize("route", ["default", "allowed"])
+def test_expired_access_token_is_token_expired(gate_api: GateApi, route: str) -> None:
+    expired_at = datetime.now(UTC) - timedelta(minutes=5)
+
+    response = gate_api.get(
+        f"{TEST_PREFIX}/{route}", gate_api.forged(exp=int(expired_at.timestamp()))
+    )
+
+    assert_error_response(response, status=401, error_code="TOKEN_EXPIRED")
+    assert gate_api.probe.executions == 0
+
+
+@pytest.mark.parametrize("route", ["default", "allowed"])
+def test_bad_signature_is_an_invalid_token(gate_api: GateApi, route: str) -> None:
+    token = gate_api.forged(secret="another-synthetic-secret-key-of-32-bytes")
 
     response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
 
-    body = assert_error_response(response, status=403, error_code=error_code)
+    assert_error_response(response, status=401, error_code="INVALID_TOKEN")
+    assert gate_api.probe.executions == 0
+
+
+# --- authorization version ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cache", ["warm", "cold"])
+def test_token_behind_the_authorization_version_is_invalid(gate_api: GateApi, cache: str) -> None:
+    assert gate_api.get(f"{TEST_PREFIX}/default").status_code == 200
+    gate_api.db(
+        update(UserModel)
+        .where(UserModel.id == gate_api.user_id)
+        .values(authorization_version=UserModel.authorization_version + 1)
+    )
+    if cache == "cold":
+        gate_api.forget_access_state()
+    else:
+        asyncio.run(_set_version(gate_api, int(gate_api.claims()["ver"]) + 1))
+
+    response = gate_api.get(f"{TEST_PREFIX}/allowed")
+
+    assert_error_response(response, status=401, error_code="INVALID_TOKEN")
+    assert gate_api.probe.executions == 1
+
+
+async def _set_version(gate_api: GateApi, version: int) -> None:
+    redis = Redis.from_url(gate_api.settings.redis_url)
+    try:
+        await RedisAccessStateStore(redis, ttl_seconds=60).set_authorization_version(
+            gate_api.user_id, version
+        )
+    finally:
+        await redis.aclose()
+
+
+def test_admin_status_change_invalidates_the_old_token_at_once(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    api = _gate_api(integration_client, integration_settings)
+    admin = create_authenticated_user(
+        integration_client, integration_settings, role=UsersUserRole.ADMIN
+    )
+    assert api.get(f"{TEST_PREFIX}/default").status_code == 200
+
+    changed = integration_client.patch(
+        f"/v1/users/{api.user_id}/status",
+        headers=auth_headers(admin.access_token),
+        json={"status": "blocked"},
+    )
+    assert changed.status_code == 200
+
+    assert_error_response(api.get(f"{TEST_PREFIX}/allowed"), status=401, error_code="INVALID_TOKEN")
+
+
+# --- banned and suspended accounts -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("route", ["default", "role-guarded"])
+def test_full_scope_token_of_a_user_banned_since_issue_is_rejected_before_the_use_case(
+    gate_api: GateApi,
+    caplog: pytest.LogCaptureFixture,
+    route: str,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    assert gate_api.claims()["scope"] == "full"
+    gate_api.set_status(UserStatus.BLOCKED)
+
+    response = gate_api.get(f"{TEST_PREFIX}/{route}", **{"Accept-Language": "en"})
+
+    body = assert_error_response(response, status=403, error_code="ACCOUNT_BANNED")
+    assert body["message"] == "Your account is blocked"
     assert body["details"]["type"] == "full_screen"
+    assert body["details"]["status_reason"] == GENERIC_REASON_EN
     assert "blocked_until" not in body["details"]
+    assert "appeal_case_id" not in body["details"]
     assert gate_api.probe.executions == 0
     records = [
         record
         for record in caplog.records
-        if record.name == HANDLERS_LOGGER and f"code={error_code}" in record.getMessage()
+        if record.name == HANDLERS_LOGGER and "code=ACCOUNT_BANNED" in record.getMessage()
     ]
     assert [record.levelno for record in records] == [logging.WARNING]
-    assert token not in caplog.text
-    defect_records = [record for record in caplog.records if record.name == GATE_LOGGER]
-    if defect is None:
-        assert defect_records == []
-    else:
-        assert [record.levelno for record in defect_records] == [logging.WARNING]
-        assert defect_records[0].defect == defect
-        assert f"defect={defect}" in defect_records[0].getMessage()
+    assert gate_api.access_token not in caplog.text
+    assert [r for r in caplog.records if r.name == GATE_LOGGER] == []
+
+
+def test_banned_user_signs_in_to_a_restricted_session(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    api = _gate_api(integration_client, integration_settings, status=UserStatus.BLOCKED)
+
+    assert api.claims()["scope"] == "account_restricted"
+    assert_error_response(
+        api.get(f"{TEST_PREFIX}/default"), status=403, error_code="ACCOUNT_BANNED"
+    )
+    allowed = api.get(f"{TEST_PREFIX}/allowed")
+    assert allowed.status_code == 200
+    assert allowed.json()["scope"] == "account_restricted"
+    assert allowed.json()["kind"] == "banned"
+    assert api.get("/v1/users/me").status_code == 200
+    assert api.get("/v1/auth/sessions").status_code == 200
+    assert_error_response(api.get("/v1/users/me/profile"), status=403, error_code="ACCOUNT_BANNED")
 
 
 @pytest.mark.parametrize(
-    ("restriction", "error_code"),
-    [("suspended", "ACCOUNT_SUSPENDED"), ("banned", "ACCOUNT_BANNED"), (None, "ACCOUNT_BANNED")],
+    ("status", "error_code"),
+    [("suspended", "ACCOUNT_SUSPENDED"), ("banned", "ACCOUNT_BANNED")],
 )
-def test_rejection_carries_blocked_until_when_the_token_has_it(
-    gate_api: GateApi,
-    restriction: str | None,
-    error_code: str,
+def test_rejection_carries_end_reason_and_appeal_case_from_the_account(
+    gate_api: GateApi, status: str, error_code: str
 ) -> None:
-    claims: dict[str, object] = {"blocked_until": int(BLOCKED_UNTIL.timestamp())}
-    if restriction is not None:
-        claims["restriction"] = restriction
+    gate_api.use_account(
+        status=status,
+        status_until=STATUS_UNTIL,
+        status_reason_code="no_such_reason_key",
+        status_case_id=CASE_ID,
+    )
 
-    response = gate_api.get(f"{TEST_PREFIX}/default", gate_api.restricted(**claims))
+    response = gate_api.get(f"{TEST_PREFIX}/default", **{"Accept-Language": "en"})
 
     body = assert_error_response(response, status=403, error_code=error_code)
-    assert datetime.fromisoformat(body["details"]["blocked_until"]) == BLOCKED_UNTIL
-
-
-def test_suspension_whose_end_has_passed_is_still_rejected_with_the_value_as_is(
-    gate_api: GateApi,
-) -> None:
-    ended_at = datetime(2025, 1, 31, 18, 0, tzinfo=UTC)
-    token = gate_api.restricted(restriction="suspended", blocked_until=int(ended_at.timestamp()))
-
-    response = gate_api.get(f"{TEST_PREFIX}/default", token)
-
-    body = assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
-    assert datetime.fromisoformat(body["details"]["blocked_until"]) == ended_at
+    assert datetime.fromisoformat(body["details"]["blocked_until"]) == STATUS_UNTIL
+    assert body["details"]["status_reason"] == GENERIC_REASON_EN
+    assert body["details"]["appeal_case_id"] == str(CASE_ID)
     assert gate_api.probe.executions == 0
 
 
 @pytest.mark.parametrize(
-    ("restriction", "language", "expected"),
+    ("status", "language", "message", "reason"),
     [
-        ("suspended", "en", "Your account is temporarily suspended"),
-        ("suspended", "ru", "Ваш аккаунт временно приостановлен"),
-        ("suspended", "kk", "Сіздің аккаунтыңыз уақытша тоқтатылған"),
-        ("banned", "en", "Your account is blocked"),
-        ("banned", "ru", "Ваш аккаунт заблокирован"),
-        ("banned", "kk", "Сіздің аккаунтыңыз бұғатталған"),
+        ("suspended", "ru", "Ваш аккаунт временно приостановлен", "Нарушены правила Kezin"),
+        ("suspended", "kk", "Сіздің аккаунтыңыз уақытша тоқтатылған", "Kezin ережелері бұзылды"),
+        ("banned", "en", "Your account is blocked", GENERIC_REASON_EN),
     ],
 )
-def test_rejection_message_is_localized(
-    gate_api: GateApi,
-    restriction: str,
-    language: str,
-    expected: str,
+def test_rejection_message_and_reason_are_localized(
+    gate_api: GateApi, status: str, language: str, message: str, reason: str
 ) -> None:
-    response = gate_api.client.get(
-        f"{TEST_PREFIX}/default",
-        headers={
-            **auth_headers(gate_api.restricted(restriction=restriction)),
-            "Accept-Language": language,
-        },
-    )
+    gate_api.use_account(status=status)
+
+    response = gate_api.get(f"{TEST_PREFIX}/default", **{"Accept-Language": language})
 
     assert response.status_code == 403
-    assert response.json()["message"] == expected
+    assert response.json()["message"] == message
+    assert response.json()["details"]["status_reason"] == reason
+
+
+def test_suspension_whose_end_has_passed_is_still_rejected_until_users_lifts_it(
+    gate_api: GateApi,
+) -> None:
+    ended_at = datetime(2025, 1, 31, 18, 0, tzinfo=UTC)
+    gate_api.use_account(status="suspended", status_until=ended_at)
+
+    response = gate_api.get(f"{TEST_PREFIX}/default")
+
+    body = assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
+    assert datetime.fromisoformat(body["details"]["blocked_until"]) == ended_at
+
+
+def test_opt_in_route_accepts_a_restricted_session_and_exposes_the_restriction(
+    gate_api: GateApi,
+) -> None:
+    gate_api.use_account(
+        status="suspended",
+        status_until=STATUS_UNTIL,
+        status_reason_code="spam",
+        status_case_id=CASE_ID,
+    )
+
+    response = gate_api.get(f"{TEST_PREFIX}/allowed")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "user_id": str(gate_api.user_id),
+        "scope": "full",
+        "is_restricted": True,
+        "kind": "suspended",
+        "blocked_until": STATUS_UNTIL.isoformat(),
+        "status_reason_code": "spam",
+        "appeal_case_id": str(CASE_ID),
+    }
+    assert gate_api.probe.executions == 1
+
+
+def test_restricted_scope_of_a_reactivated_account_is_a_ban_naming_the_defect(
+    integration_client: TestClient,
+    integration_settings: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger=GATE_LOGGER)
+    api = _gate_api(integration_client, integration_settings, status=UserStatus.BLOCKED)
+    api.set_status(UserStatus.ACTIVE)
+
+    response = api.get(f"{TEST_PREFIX}/default")
+
+    assert_error_response(response, status=403, error_code="ACCOUNT_BANNED")
+    defects = [record for record in caplog.records if record.name == GATE_LOGGER]
+    assert [record.levelno for record in defects] == [logging.WARNING]
+    assert defects[0].defect == "restricted_scope_without_restricted_status"
+    assert api.get(f"{TEST_PREFIX}/allowed").json()["kind"] is None
 
 
 def test_restricted_admin_gets_the_account_code_on_a_staff_role_route(
@@ -269,288 +517,181 @@ def test_restricted_admin_gets_the_account_code_on_a_staff_role_route(
     integration_settings: Any,
 ) -> None:
     admin = create_authenticated_user(
-        integration_client,
-        integration_settings,
-        role=UsersUserRole.ADMIN,
+        integration_client, integration_settings, role=UsersUserRole.ADMIN
     )
-    api = GateApi(integration_client, UseCaseProbe(), integration_settings, admin.access_token)
+    assert (
+        integration_client.get("/v1/users", headers=auth_headers(admin.access_token)).status_code
+        == 200
+    )
+    integration_client.app.dependency_overrides[get_account_reader] = (  # type: ignore[attr-defined]
+        lambda: AccountReaderDouble(
+            AccountSummary(
+                user_id=admin.id,
+                role="admin",
+                status="suspended",
+                status_until=None,
+                status_reason_code=None,
+                status_case_id=None,
+                deletion_due_on=None,
+                authorization_version=int(
+                    jwt.decode(
+                        admin.access_token,
+                        integration_settings.jwt_secret_key,
+                        algorithms=[integration_settings.jwt_algorithm],
+                    )["ver"]
+                ),
+            )
+        )
+    )
+    asyncio.run(_flush_redis(integration_settings))
 
-    assert api.get("/v1/users", admin.access_token).status_code == 200
-    response = api.get("/v1/users", api.restricted(restriction="suspended"))
+    response = integration_client.get("/v1/users", headers=auth_headers(admin.access_token))
 
     assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
 
 
-def test_restricted_token_on_a_role_route_it_lacks_the_role_for_gets_the_account_code(
-    gate_api: GateApi,
-) -> None:
-    response = gate_api.get("/v1/users", gate_api.restricted(restriction="banned"))
-
-    assert_error_response(response, status=403, error_code="ACCOUNT_BANNED")
-
-
-def test_template_default_route_rejects_a_restricted_token(gate_api: GateApi) -> None:
-    response = gate_api.get("/v1/users/me/profile", gate_api.restricted(restriction="suspended"))
-
-    assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
+async def _flush_redis(settings: Any) -> None:
+    redis = Redis.from_url(settings.redis_url)
+    try:
+        await redis.flushdb()
+    finally:
+        await redis.aclose()
 
 
-# --- opt-in routes ---------------------------------------------------------------------------
-
-
-def test_opt_in_route_accepts_a_restricted_token_and_exposes_the_restriction(
-    gate_api: GateApi,
-) -> None:
-    token = gate_api.restricted(
-        restriction="suspended",
-        blocked_until=int(BLOCKED_UNTIL.timestamp()),
-    )
-
-    response = gate_api.get(f"{TEST_PREFIX}/allowed", token)
-
-    assert response.status_code == 200
-    assert response.json()["is_restricted"] is True
-    assert response.json()["kind"] == "suspended"
-    assert datetime.fromisoformat(response.json()["blocked_until"]) == BLOCKED_UNTIL
-    assert gate_api.probe.executions == 1
-
-
-def test_opt_in_route_accepts_an_unknown_restriction_without_a_kind(gate_api: GateApi) -> None:
-    response = gate_api.get(f"{TEST_PREFIX}/allowed", gate_api.restricted(restriction="frozen"))
-
-    assert response.status_code == 200
-    assert response.json()["restriction"] == "frozen"
-    assert response.json()["kind"] is None
-
-
-def test_template_opt_in_routes_accept_a_restricted_token(gate_api: GateApi) -> None:
-    token = gate_api.restricted(restriction="banned")
-
-    assert gate_api.get("/v1/users/me", token).status_code == 200
-    assert gate_api.get("/v1/auth/sessions", token).status_code == 200
-    response = gate_api.client.delete(
-        f"/v1/auth/sessions/{uuid4()}",
-        headers=auth_headers(token),
-    )
-    assert_error_response(response, status=404, error_code="SESSION_NOT_FOUND")
-
-
-# --- invalid tokens ----------------------------------------------------------------------------
+# --- deletion pending ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("route", ["default", "allowed"])
-def test_restricted_token_with_a_bad_signature_is_invalid(gate_api: GateApi, route: str) -> None:
-    token = gate_api.token(
-        scope="account_restricted",
-        restriction="suspended",
-        secret="another-synthetic-secret-key-of-32-bytes",
-    )
+def test_deletion_pending_account_is_refused_with_its_due_date(
+    gate_api: GateApi, route: str
+) -> None:
+    gate_api.use_account(status="deletion_requested", deletion_due_on=date(2026, 12, 10))
 
-    response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
+    response = gate_api.get(f"{TEST_PREFIX}/{route}")
+
+    body = assert_error_response(response, status=403, error_code="ACCOUNT_DELETION_PENDING")
+    assert body["details"]["deletion_due_on"] == "2026-12-10"
+    assert gate_api.probe.executions == 0
+
+
+def test_deletion_pending_template_user_is_refused(gate_api: GateApi) -> None:
+    gate_api.set_status(UserStatus.DELETION_REQUESTED)
+
+    response = gate_api.get("/v1/users/me")
+
+    body = assert_error_response(response, status=403, error_code="ACCOUNT_DELETION_PENDING")
+    assert "deletion_due_on" not in body["details"]
+
+
+def test_deleted_account_is_an_invalid_token(gate_api: GateApi) -> None:
+    gate_api.set_status(UserStatus.DELETED)
+
+    response = gate_api.get(f"{TEST_PREFIX}/allowed")
 
     assert_error_response(response, status=401, error_code="INVALID_TOKEN")
-    assert gate_api.probe.executions == 0
+
+
+# --- old tokens and unknown claims ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize("route", ["default", "allowed"])
-def test_expired_restricted_token_is_expired(gate_api: GateApi, route: str) -> None:
-    expired_at = datetime.now(UTC) - timedelta(minutes=5)
-    token = gate_api.restricted(restriction="suspended", exp=int(expired_at.timestamp()))
-
-    response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
-
-    assert_error_response(response, status=401, error_code="TOKEN_EXPIRED")
-    assert gate_api.probe.executions == 0
-
-
-@pytest.mark.parametrize("route", ["default", "allowed"])
-def test_restricted_token_of_a_revoked_session_is_revoked(gate_api: GateApi, route: str) -> None:
-    token = gate_api.restricted(restriction="suspended")
-    logout = gate_api.client.post("/v1/auth/logout", headers=auth_headers(gate_api.access_token))
-    assert logout.status_code == 200
-
-    response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
-
-    assert_error_response(response, status=401, error_code="SESSION_REVOKED")
-    assert gate_api.probe.executions == 0
-
-
-@pytest.mark.parametrize("route", ["default", "allowed"])
-@pytest.mark.parametrize("scope", ["FULL", "admin", ""])
-def test_unknown_scope_is_an_invalid_token_with_a_warning(
+@pytest.mark.parametrize(
+    "claims",
+    [
+        {"scope": "account_restricted", "restriction": "suspended"},
+        {"scope": "account_restricted", "blocked_until": 1_800_000_000},
+        {"typ": "access", "av": 1},
+    ],
+)
+def test_old_token_with_provisional_claims_is_an_invalid_token_with_a_warning(
     gate_api: GateApi,
     caplog: pytest.LogCaptureFixture,
     route: str,
-    scope: str,
+    claims: dict[str, object],
 ) -> None:
     caplog.set_level(logging.WARNING)
-    token = gate_api.token(scope=scope, restriction="suspended")
+    token = gate_api.forged(**claims)
 
     response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
 
     assert_error_response(response, status=401, error_code="INVALID_TOKEN")
     assert gate_api.probe.executions == 0
     warnings = [
-        record
+        record.getMessage()
         for record in caplog.records
         if record.name == CLAIMS_LOGGER and record.levelno == logging.WARNING
     ]
     assert len(warnings) == 1
-    assert "unknown_scope" in warnings[0].getMessage()
+    assert "unknown_claim" in warnings[0]
     assert token not in caplog.text
 
 
-# --- scope full ------------------------------------------------------------------------------
-
-
-def test_full_scope_token_passes_default_role_guarded_and_opt_in_routes(gate_api: GateApi) -> None:
-    token = gate_api.token(scope="full")
-
-    assert gate_api.get(f"{TEST_PREFIX}/default", token).status_code == 200
-    assert gate_api.get(f"{TEST_PREFIX}/role-guarded", token).status_code == 200
-    allowed = gate_api.get(f"{TEST_PREFIX}/allowed", token)
-    assert allowed.status_code == 200
-    assert allowed.json()["is_restricted"] is False
-    assert gate_api.get("/v1/users/me/profile", token).status_code != 403
-    assert gate_api.probe.executions == 3
-
-
-@pytest.mark.parametrize("claims", [{"restriction": "suspended"}, {"blocked_until": 1_800_000_000}])
-def test_full_scope_with_restriction_claims_is_an_invalid_token(
-    gate_api: GateApi,
-    claims: dict[str, object],
-) -> None:
-    response = gate_api.get(f"{TEST_PREFIX}/allowed", gate_api.token(scope="full", **claims))
+@pytest.mark.parametrize("scope", ["FULL", "admin", ""])
+def test_unknown_scope_is_an_invalid_token(gate_api: GateApi, scope: str) -> None:
+    response = gate_api.get(f"{TEST_PREFIX}/allowed", gate_api.forged(scope=scope))
 
     assert_error_response(response, status=401, error_code="INVALID_TOKEN")
-    assert gate_api.probe.executions == 0
 
 
-# --- non-active users --------------------------------------------------------------------------
+# --- Redis failure ---------------------------------------------------------------------------
 
 
-def _user_id_and_session_id(gate_api: GateApi) -> tuple[str, str]:
-    payload = jwt.decode(
-        gate_api.access_token,
-        gate_api.settings.jwt_secret_key,
-        algorithms=[gate_api.settings.jwt_algorithm],
+def test_redis_failure_is_dependency_unavailable_not_a_cache_miss(
+    gate_api: GateApi,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.ERROR, logger=HANDLERS_LOGGER)
+    unreachable = Redis(host="127.0.0.1", port=9, socket_connect_timeout=0.2)
+    gate_api.application.dependency_overrides[get_access_state_store] = lambda: (
+        RedisAccessStateStore(unreachable, ttl_seconds=60)
     )
-    return str(payload["sub"]), str(payload["sid"])
+    try:
+        response = gate_api.get(f"{TEST_PREFIX}/allowed")
+    finally:
+        asyncio.run(unreachable.aclose())
 
-
-def _set_status_keeping_the_token(gate_api: GateApi, status: UserStatus) -> None:
-    user_id, _ = _user_id_and_session_id(gate_api)
-
-    async def command() -> None:
-        engine = create_engine(
-            gate_api.settings.database_url_async,
-            connect_timeout=gate_api.settings.database_connect_timeout,
-        )
-        try:
-            async with create_session_maker(engine)() as session:
-                await session.execute(
-                    update(UserModel).where(UserModel.id == user_id).values(status=status.value)
-                )
-                await session.commit()
-        finally:
-            await engine.dispose()
-
-    asyncio.run(command())
-
-
-def _forget_access_state(gate_api: GateApi) -> None:
-    user_id, session_id = _user_id_and_session_id(gate_api)
-
-    async def command() -> None:
-        redis = Redis.from_url(gate_api.settings.redis_url)
-        try:
-            await redis.delete(f"authz:user:{user_id}:version", f"auth:session:{session_id}")
-        finally:
-            await redis.aclose()
-
-    asyncio.run(command())
-
-
-@pytest.mark.parametrize("status", [UserStatus.BLOCKED, UserStatus.DELETION_REQUESTED])
-@pytest.mark.parametrize("cache", ["miss", "hit"])
-def test_restricted_token_of_a_non_active_user_reaches_the_gate(
-    gate_api: GateApi,
-    status: UserStatus,
-    cache: str,
-) -> None:
-    token = gate_api.restricted(restriction="suspended")
-    _set_status_keeping_the_token(gate_api, status)
-
-    for route in ("default", "allowed"):
-        _forget_access_state(gate_api)
-        if cache == "hit":
-            assert gate_api.get(f"{TEST_PREFIX}/allowed", token).status_code == 200
-        executions = gate_api.probe.executions
-
-        response = gate_api.get(f"{TEST_PREFIX}/{route}", token)
-
-        if route == "default":
-            assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
-            assert gate_api.probe.executions == executions
-        else:
-            assert response.status_code == 200
-            assert response.json()["is_restricted"] is True
-            assert gate_api.probe.executions == executions + 1
-    assert gate_api.get("/v1/users/me", token).status_code == 200
-
-
-def test_unrestricted_token_of_a_non_active_user_stays_invalid_on_a_cache_miss(
-    gate_api: GateApi,
-) -> None:
-    _set_status_keeping_the_token(gate_api, UserStatus.BLOCKED)
-    _forget_access_state(gate_api)
-
-    response = gate_api.get(f"{TEST_PREFIX}/allowed", gate_api.access_token)
-
-    assert_error_response(response, status=401, error_code="INVALID_TOKEN")
+    assert_error_response(response, status=503, error_code="DEPENDENCY_UNAVAILABLE")
+    assert gate_api.probe.executions == 0
+    errors = [
+        record
+        for record in caplog.records
+        if record.name == HANDLERS_LOGGER and "DEPENDENCY_UNAVAILABLE" in record.getMessage()
+    ]
+    assert [record.levelno for record in errors] == [logging.ERROR]
+    assert gate_api.access_token not in caplog.text
 
 
 # --- idempotent routes -------------------------------------------------------------------------
 
 
 def _idempotency_key_count(gate_api: GateApi) -> int:
-    async def query() -> int:
-        engine = create_engine(
-            gate_api.settings.database_url_async,
-            connect_timeout=gate_api.settings.database_connect_timeout,
-        )
-        try:
-            async with create_session_maker(engine)() as session:
-                result = await session.execute(
-                    select(func.count()).select_from(IdempotencyKeyModel)
-                )
-                return int(result.scalar_one())
-        finally:
-            await engine.dispose()
-
-    return asyncio.run(query())
+    return int(gate_api.db(select(func.count()).select_from(IdempotencyKeyModel)))
 
 
-def _post_note(gate_api: GateApi, resource: str, token: str) -> Any:
+def _post_note(gate_api: GateApi, resource: str) -> Any:
     return gate_api.client.post(
         f"{TEST_PREFIX}/{resource}",
-        headers={**auth_headers(token), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(gate_api.access_token), "Idempotency-Key": str(uuid4())},
         json={},
     )
 
 
-def test_restricted_token_on_a_plain_idempotent_route_is_rejected_without_a_key(
+def test_restricted_session_on_a_plain_idempotent_route_is_rejected_without_a_key(
     gate_api: GateApi,
 ) -> None:
-    response = _post_note(gate_api, "notes", gate_api.restricted(restriction="banned"))
+    gate_api.set_status(UserStatus.BLOCKED)
+
+    response = _post_note(gate_api, "notes")
 
     assert_error_response(response, status=403, error_code="ACCOUNT_BANNED")
     assert gate_api.probe.executions == 0
     assert _idempotency_key_count(gate_api) == 0
 
 
-def test_restricted_token_on_an_opted_in_idempotent_route_proceeds(gate_api: GateApi) -> None:
-    response = _post_note(gate_api, "allowed-notes", gate_api.restricted(restriction="banned"))
+def test_restricted_session_on_an_opted_in_idempotent_route_proceeds(gate_api: GateApi) -> None:
+    gate_api.set_status(UserStatus.BLOCKED)
+
+    response = _post_note(gate_api, "allowed-notes")
 
     assert response.status_code == 201
     assert response.json() == {"created": True}
