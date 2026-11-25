@@ -4,10 +4,24 @@ from types import MappingProxyType
 
 COMMON_OWNER = "common"
 
-# Every code the contract registry assigns to `common`. Statuses are validated against
-# docs/api/error-registry.json at startup; some codes get their emitter in a later story.
+# Codes the platform emits although the contract registry assigns them to a module, mapped to
+# that owner. The restricted-session gate in `app.common.authorization` answers every route
+# without `RestrictedSessionAllowed` with these (AD-18); the owner module never registers them.
+# The startup owner check allows exactly these codes and owners.
+FRAMEWORK_EMITTED_MODULE_CODES: Mapping[str, str] = MappingProxyType(
+    {
+        "ACCOUNT_BANNED": "auth",
+        "ACCOUNT_SUSPENDED": "auth",
+    }
+)
+
+# Every code the contract registry assigns to `common`, plus FRAMEWORK_EMITTED_MODULE_CODES.
+# Statuses are validated against docs/api/error-registry.json at startup; some codes get their
+# emitter in a later story.
 FRAMEWORK_ERROR_STATUS: Mapping[str, int] = MappingProxyType(
     {
+        "ACCOUNT_BANNED": 403,
+        "ACCOUNT_SUSPENDED": 403,
         "ADMIN_CASE_LINK_INVALID": 422,
         "DEPENDENCY_UNAVAILABLE": 503,
         "FORBIDDEN": 403,
@@ -119,7 +133,12 @@ class ErrorRegistry:
                 raise ErrorRegistryError(
                     f"error code {code} registered by {owner} is not in the contract registry"
                 )
-            if owner != COMMON_OWNER and contract_code.owner != owner:
+            expected_owner = (
+                FRAMEWORK_EMITTED_MODULE_CODES.get(code, COMMON_OWNER)
+                if owner == COMMON_OWNER
+                else owner
+            )
+            if contract_code.owner != expected_owner:
                 raise ErrorRegistryError(
                     f"error code {code} is registered by {owner}, "
                     f"the contract registry assigns it to {contract_code.owner}"

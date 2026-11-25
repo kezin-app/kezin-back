@@ -1,4 +1,6 @@
 {
+  "account_banned": "Ваш аккаунт заблокирован",
+  "account_suspended": "Ваш аккаунт временно приостановлен",
   "admin_case_link_invalid": "Указанное обращение недействительно",
   "all_sessions_deleted": "все сессии удалены",
   "dependency_unavailable": "Необходимый сервис временно недоступен",

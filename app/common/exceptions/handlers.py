@@ -177,7 +177,11 @@ class ErrorBoundary:
         response: JSONResponse | None = None
         if not rejected_keys:
             try:
-                response = self.error_response(exc.code, context=exc.details)
+                response = self.error_response(
+                    exc.code,
+                    presentation=exc.presentation,
+                    context=exc.details,
+                )
             except ValidationError as error:
                 rejected_keys = _rejected_detail_keys(error)
         if response is None:

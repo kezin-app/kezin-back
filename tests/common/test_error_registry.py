@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.common.exceptions.registry import (
+    FRAMEWORK_EMITTED_MODULE_CODES,
     FRAMEWORK_ERROR_STATUS,
     FRAMEWORK_HTTP_STATUS_CODES,
     ContractErrorCode,
@@ -50,7 +51,10 @@ FORBIDDEN_WORDS = ("проверено", "безопасно", "checked")
 
 def _contract(**codes: tuple[int, str]) -> dict[str, ContractErrorCode]:
     contract = {
-        code: ContractErrorCode(status=status, owner="common")
+        code: ContractErrorCode(
+            status=status,
+            owner=FRAMEWORK_EMITTED_MODULE_CODES.get(code, "common"),
+        )
         for code, status in FRAMEWORK_ERROR_STATUS.items()
     }
     contract.update(
@@ -76,8 +80,44 @@ def test_merged_registry_matches_the_contract_registry() -> None:
     assert non_legacy
     assert {code: contract[code].status for code in non_legacy} == non_legacy
     common_owned = {code for code, entry in contract.items() if entry.owner == "common"}
-    assert common_owned == set(FRAMEWORK_ERROR_STATUS)
+    assert common_owned == set(FRAMEWORK_ERROR_STATUS) - set(FRAMEWORK_EMITTED_MODULE_CODES)
     assert common_owned <= set(statuses)
+
+
+def test_framework_emits_exactly_the_two_account_codes_of_the_auth_module() -> None:
+    contract = load_contract_error_registry()
+
+    assert dict(FRAMEWORK_EMITTED_MODULE_CODES) == {
+        "ACCOUNT_BANNED": "auth",
+        "ACCOUNT_SUSPENDED": "auth",
+    }
+    for code, owner in FRAMEWORK_EMITTED_MODULE_CODES.items():
+        assert contract[code] == ContractErrorCode(status=403, owner=owner)
+        assert FRAMEWORK_ERROR_STATUS[code] == 403
+        assert code not in MODULE_ERROR_STATUS[owner]
+
+
+def test_owner_module_cannot_register_an_account_code_the_framework_emits() -> None:
+    with pytest.raises(ErrorRegistryError, match="ACCOUNT_SUSPENDED.*common.*auth"):
+        ErrorRegistry.merge({"auth": {"ACCOUNT_SUSPENDED": 403}})
+
+
+def test_framework_code_owned_by_a_module_outside_the_exception_fails() -> None:
+    with pytest.raises(ErrorRegistryError, match="FORBIDDEN.*common.*auth"):
+        build_error_registry(
+            {},
+            contract=_contract(FORBIDDEN=(403, "auth")),
+            legacy_codes=frozenset(),
+        )
+
+
+def test_framework_emitted_account_code_with_another_contract_owner_fails() -> None:
+    with pytest.raises(ErrorRegistryError, match="ACCOUNT_BANNED.*common.*users"):
+        build_error_registry(
+            {},
+            contract=_contract(ACCOUNT_BANNED=(403, "users")),
+            legacy_codes=frozenset(),
+        )
 
 
 def test_module_codes_registered_from_the_contract_keep_their_owner() -> None:

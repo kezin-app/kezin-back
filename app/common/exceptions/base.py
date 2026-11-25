@@ -1,15 +1,19 @@
 import logging
 from typing import Any
 
+from app.common.responses.error_response import ErrorPresentation
+
 
 class ApplicationError(Exception):
     """An expected failure with a stable code.
 
     `details` holds only fields of the closed `ErrorDetails` model and reaches the client.
     `log_context` holds safe diagnostic values that stay in the server log.
+    `presentation` is the `details.type` the client uses unless `details` sets one.
     """
 
     log_level: int = logging.WARNING
+    presentation: ErrorPresentation = ErrorPresentation.SNACKBAR
 
     def __init__(
         self,

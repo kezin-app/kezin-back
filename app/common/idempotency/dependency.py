@@ -7,7 +7,7 @@ import anyio
 from fastapi import Depends, Header, Request, Response
 from fastapi.dependencies.models import Dependant
 from fastapi.encoders import jsonable_encoder
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.entities import CurrentPrincipal
@@ -140,18 +140,20 @@ def _declared_scopes(dependant: Dependant) -> list[str]:
 def validate_idempotency_scopes(routes: Iterable[Any]) -> None:
     """Fail unless every idempotent route uses its own operation id as the scope, once."""
     route_of_scope: dict[str, str] = {}
-    for route in routes:
-        if not isinstance(route, APIRoute):
+    # Routers mounted with `include_router` are walked too (FastAPI keeps them lazily included).
+    for route in iter_route_contexts(list(routes)):
+        if not isinstance(route.original_route, APIRoute):
             continue
+        path = str(route.path)
         for scope in _declared_scopes(route.dependant):
             if route.operation_id != scope:
                 raise IdempotencyUsageError(
-                    f"route {route.path} declares the idempotency scope {scope!r}, its "
+                    f"route {path} declares the idempotency scope {scope!r}, its "
                     f"operation_id is {route.operation_id!r}; they must be equal"
                 )
             if scope in route_of_scope:
                 raise IdempotencyUsageError(
                     f"the idempotency scope {scope!r} is declared by {route_of_scope[scope]} "
-                    f"and by {route.path}"
+                    f"and by {path}"
                 )
-            route_of_scope[scope] = route.path
+            route_of_scope[scope] = path

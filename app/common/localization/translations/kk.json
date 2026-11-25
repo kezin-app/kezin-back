@@ -1,4 +1,6 @@
 {
+  "account_banned": "Сіздің аккаунтыңыз бұғатталған",
+  "account_suspended": "Сіздің аккаунтыңыз уақытша тоқтатылған",
   "admin_case_link_invalid": "Көрсетілген өтініш жарамсыз",
   "all_sessions_deleted": "барлық сессиялар жойылды",
   "dependency_unavailable": "Қажетті қызмет уақытша қолжетімсіз",

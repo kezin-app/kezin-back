@@ -5,7 +5,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from fastapi import Depends, FastAPI, Form
+from fastapi import APIRouter, Depends, FastAPI, Form
 from fastapi.testclient import TestClient
 
 from app.common.authorization.entities import CurrentPrincipal
@@ -318,6 +318,50 @@ def test_scope_that_differs_from_the_operation_id_is_refused(operation_id: str |
 
     with pytest.raises(IdempotencyUsageError, match="must be equal"):
         validate_idempotency_scopes(application.routes)
+
+
+def _included_application(router: APIRouter) -> FastAPI:
+    application = FastAPI()
+    api = APIRouter(prefix="/v1")
+    api.include_router(router)
+    application.include_router(api)
+    return application
+
+
+def test_scope_mismatch_in_an_included_router_is_refused() -> None:
+    router = APIRouter(prefix="/notes")
+
+    @router.post("", operation_id="tests_create_other_note")
+    async def create_note(idempotency: IdempotentRequest = Depends(_dependency())) -> None:
+        return None
+
+    with pytest.raises(IdempotencyUsageError, match="/v1/notes.*must be equal"):
+        validate_idempotency_scopes(_included_application(router).routes)
+
+
+def test_duplicate_scope_in_an_included_router_is_refused() -> None:
+    router = APIRouter(prefix="/notes")
+
+    @router.post("", operation_id=SCOPE)
+    async def create_note(idempotency: IdempotentRequest = Depends(_dependency())) -> None:
+        return None
+
+    @router.put("", operation_id=SCOPE)
+    async def replace_note(idempotency: IdempotentRequest = Depends(_dependency())) -> None:
+        return None
+
+    with pytest.raises(IdempotencyUsageError, match="declared by /v1/notes and by /v1/notes"):
+        validate_idempotency_scopes(_included_application(router).routes)
+
+
+def test_included_router_with_matching_scopes_is_accepted() -> None:
+    router = APIRouter(prefix="/notes")
+
+    @router.post("", operation_id=SCOPE)
+    async def create_note(idempotency: IdempotentRequest = Depends(_dependency())) -> None:
+        return None
+
+    validate_idempotency_scopes(_included_application(router).routes)
 
 
 def test_route_with_form_parameters_fails_with_a_clear_defect() -> None:

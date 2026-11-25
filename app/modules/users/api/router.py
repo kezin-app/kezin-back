@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.pagination.schemas import PaginatedResponse, SortingMethod, build_base_list_request
-from app.core.authentication import CurrentUserIdDep, require_roles
+from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
 from app.modules.users.api.dependencies import (
     ApproveUserDeletionRequestUseCaseDep,
     ChangeUserRoleUseCaseDep,
@@ -105,7 +105,10 @@ async def users_list(
 
 
 @router.get("/me", response_model=UserResponse)
-async def users_me(user_id: CurrentUserIdDep, use_case: GetCurrentUserUseCaseDep) -> UserResponse:
+async def users_me(
+    user_id: RestrictedSessionUserIdDep,
+    use_case: GetCurrentUserUseCaseDep,
+) -> UserResponse:
     return UserResponse.from_dto(await use_case.execute(user_id))
 
 

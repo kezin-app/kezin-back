@@ -4,6 +4,8 @@ from uuid import UUID
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.authorization.enums import UserRole, UserStatus
 from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
+from app.common.authorization.restriction import SessionScope
+from app.modules.auth.application.token_claims import SessionClaims, parse_session_claims
 from app.modules.auth.domain.enums import TokenType
 from app.modules.auth.domain.exceptions import (
     InvalidTokenError,
@@ -12,6 +14,14 @@ from app.modules.auth.domain.exceptions import (
 )
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.domain.services import TokenService
+
+
+def _status_admits(status: UserStatus, scope: SessionScope | None) -> bool:
+    """An unrestricted token needs an active user. A restricted token (suspended or banned
+    user) is admitted for every status except deleted; the restricted-session gate decides."""
+    if scope is SessionScope.ACCOUNT_RESTRICTED:
+        return status != UserStatus.DELETED
+    return status == UserStatus.ACTIVE
 
 
 class ValidateAccessTokenUseCase:
@@ -40,6 +50,7 @@ class ValidateAccessTokenUseCase:
             raise InvalidTokenError() from exc
         if authorization_version < 1:
             raise InvalidTokenError()
+        claims = parse_session_claims(payload)
 
         cached = await self._access_state.get(user_id, session_id)
         if cached.authorization_version is not None:
@@ -48,10 +59,10 @@ class ValidateAccessTokenUseCase:
         if cached.session_active is False:
             raise InvalidTokenError()
         if cached.authorization_version is not None and cached.session_active is True:
-            return CurrentPrincipal(user_id, session_id, role, authorization_version)
+            return self._principal(user_id, session_id, role, authorization_version, claims)
 
         user = await self._users.get_by_id(user_id)
-        if user is None or user.status != UserStatus.ACTIVE:
+        if user is None or not _status_admits(user.status, claims.scope):
             raise InvalidTokenError()
         if user.role != role or user.authorization_version != authorization_version:
             raise InvalidTokenError()
@@ -70,4 +81,21 @@ class ValidateAccessTokenUseCase:
             session_id=session_id,
             session_expires_at=session.expires_at,
         )
-        return CurrentPrincipal(user_id, session_id, role, authorization_version)
+        return self._principal(user_id, session_id, role, authorization_version, claims)
+
+    @staticmethod
+    def _principal(
+        user_id: UUID,
+        session_id: UUID,
+        role: UserRole,
+        authorization_version: int,
+        claims: SessionClaims,
+    ) -> CurrentPrincipal:
+        return CurrentPrincipal(
+            user_id,
+            session_id,
+            role,
+            authorization_version,
+            restriction=claims.restriction,
+            scope=claims.scope,
+        )
