@@ -61,6 +61,7 @@ app/common/
     identity.py
     sessions.py
     access_tokens.py
+    active_users.py
     accounts.py
     consents.py
     account_merge.py

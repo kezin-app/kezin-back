@@ -12,6 +12,7 @@ from app.common.authorization.restriction import SessionScope
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.sessions import IssuedTokens, SessionDevice, SessionService
 from app.common.events.outbox import EventOutbox
+from app.modules.auth.application.activity_days import record_activity_day
 from app.modules.auth.application.sessions import (
     account_for_session,
     revoke_user_sessions,
@@ -35,9 +36,10 @@ class AuthSessionService(SessionService):
     """Writing port (AD-3): works on the caller's `AsyncSession` and never commits.
 
     `issue_session` derives the scope from `AccountSummary.status`, writes one `auth_sessions`
-    row (only the refresh token's SHA-256 is stored; 30 days, D-5) and emits
-    `auth.session.created`. It raises `ACCOUNT_DELETION_PENDING` for an account waiting for
-    deletion, and `AccountNotAvailableError` (a caller defect) for an unknown or deleted one.
+    row (only the refresh token's SHA-256 is stored; 30 days, D-5), records the user's
+    `auth_user_activity_days` row for the day (auth.md §2.4) and emits `auth.session.created`.
+    It raises `ACCOUNT_DELETION_PENDING` for an account waiting for deletion, and
+    `AccountNotAvailableError` (a caller defect) for an unknown or deleted one.
 
     `revoke_all_sessions` locks the user's active sessions in ascending id order, revokes them
     with the given reason and emits `auth.session.revoked` per session; an unknown user revokes
@@ -92,7 +94,9 @@ class AuthSessionService(SessionService):
             last_active_at=now,
             expires_at=now + self._refresh_ttl,
         )
-        await self._repository_for(session).add_session(auth_session)
+        repository = self._repository_for(session)
+        await repository.add_session(auth_session)
+        await record_activity_day(repository, user_id=user_id, at=now)
         await self._outbox_for(session).emit(session_created_event(auth_session))
         access = sign_access_token(
             self._tokens,

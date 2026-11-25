@@ -220,8 +220,14 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         {EventDefinition("auth.session.created"), EventDefinition("auth.session.revoked")}
     )
     assert build_subscriber_registry(events).by_name == {}
-    assert build_job_registry().names == ("platform.purge_idempotency_keys",)
-    assert [job.name for job in JOBS] == ["platform.purge_idempotency_keys"]
+    assert build_job_registry().names == (
+        "auth.purge_activity_days",
+        "platform.purge_idempotency_keys",
+    )
+    assert [job.name for job in JOBS] == [
+        "platform.purge_idempotency_keys",
+        "auth.purge_activity_days",
+    ]
 
 
 def test_api_and_worker_refuse_to_start_with_a_subscriber_for_an_unknown_event(

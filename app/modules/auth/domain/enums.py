@@ -26,3 +26,11 @@ class RevokeReason(StrEnum):
     ACCOUNT_LINKED = "account_linked"
     TOKEN_REUSE = "token_reuse"
     IDLE_TIMEOUT = "idle_timeout"
+
+
+class AuthIdentityProvider(StrEnum):
+    """`auth_identities.provider`."""
+
+    PHONE = "phone"
+    APPLE = "apple"
+    GOOGLE = "google"

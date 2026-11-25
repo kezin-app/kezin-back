@@ -23,7 +23,11 @@ from app.common.events.registry import EventRegistry, JobRegistry, SubscriberReg
 from app.common.idempotency.purge import PURGE_IDEMPOTENCY_KEYS_JOB
 from app.core.config import Settings, get_settings
 from app.core.database import create_engine, create_session_maker
-from app.core.dependencies import build_event_registry, build_subscriber_registry
+from app.core.dependencies import (
+    build_event_registry,
+    build_module_jobs,
+    build_subscriber_registry,
+)
 from app.core.jobs import (
     STALLED_WORKER_SECONDS,
     BackoffRetryStrategy,
@@ -48,7 +52,7 @@ from app.core.outbox.dispatcher import OutboxDispatcher
 logger = logging.getLogger("app.worker")
 
 # Every job of the worker, each declared once in its owner's package.
-JOBS: tuple[JobDefinition, ...] = (PURGE_IDEMPOTENCY_KEYS_JOB,)
+JOBS: tuple[JobDefinition, ...] = (PURGE_IDEMPOTENCY_KEYS_JOB, *build_module_jobs())
 
 HEARTBEAT_PATH = Path("/tmp/kezin-worker-heartbeat")
 HEARTBEAT_MAX_AGE_SECONDS = 30.0

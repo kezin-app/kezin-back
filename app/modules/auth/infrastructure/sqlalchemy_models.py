@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CHAR,
+    Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -153,3 +155,17 @@ class AuthSessionModel(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoke_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
     revoked_by_session_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+
+class UserActivityDayModel(Base):
+    """One row per app user and Asia/Almaty day with activity (auth.md §2.4; BRQ-13 S4).
+
+    `user_id` points at users without a foreign key (AD-1). Read only as counts; purged after
+    35 days.
+    """
+
+    __tablename__ = "auth_user_activity_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    is_kz: Mapped[bool] = mapped_column(Boolean, nullable=False)

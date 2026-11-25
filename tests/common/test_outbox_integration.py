@@ -37,6 +37,10 @@ from app.core.outbox import dispatcher as dispatcher_module
 from app.core.outbox.delivery import ATTEMPT_LIMIT_REASON, DeliveryOutcome, EventDelivery
 from app.core.outbox.dispatcher import DISPATCHER_SUBSCRIBER, JobDeferrer, OutboxDispatcher
 from app.core.outbox.store import JOB_REQUEST_AGGREGATE_TYPE, OutboxStore
+from app.modules.auth.application.jobs import (
+    PURGE_ACTIVITY_DAYS_CRON,
+    PURGE_ACTIVITY_DAYS_JOB_NAME,
+)
 from app.worker import heartbeat_is_fresh
 from tests.outbox_harness import (
     CREATE_EFFECTS_TABLE,
@@ -850,7 +854,7 @@ def test_purge_job_deletes_only_expired_idempotency_keys(outbox_settings: Any) -
     asyncio.run(scenario())
 
 
-def test_worker_declares_the_purge_job_as_a_daily_periodic_job(outbox_settings: Any) -> None:
+def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: Any) -> None:
     from app.worker import build_runtime
 
     runtime = build_runtime(outbox_settings)
@@ -859,8 +863,12 @@ def test_worker_declares_the_purge_job_as_a_daily_periodic_job(outbox_settings: 
         periodic_task.task.name: periodic_task.cron
         for periodic_task in runtime.job_app.periodic_registry.periodic_tasks.values()
     }
-    assert periodic == {PURGE_IDEMPOTENCY_KEYS_JOB_NAME: PURGE_IDEMPOTENCY_KEYS_CRON}
+    assert periodic == {
+        PURGE_IDEMPOTENCY_KEYS_JOB_NAME: PURGE_IDEMPOTENCY_KEYS_CRON,
+        PURGE_ACTIVITY_DAYS_JOB_NAME: PURGE_ACTIVITY_DAYS_CRON,
+    }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
+    assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks
 
 
 def test_run_job_command_reports_an_unknown_job(

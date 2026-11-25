@@ -6,6 +6,7 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import DependencyUnavailableError
+from app.modules.auth.application.activity_days import record_activity_day
 from app.modules.auth.application.clock import Clock, utc_now
 from app.modules.auth.application.dto import RefreshResultDto, SessionTokensDto, UnitOfWork
 from app.modules.auth.application.sessions import (
@@ -15,7 +16,7 @@ from app.modules.auth.application.sessions import (
     session_scope_for,
     sign_access_token,
 )
-from app.modules.auth.domain.enums import RevokeReason
+from app.modules.auth.domain.enums import RevokeReason, SessionKind
 from app.modules.auth.domain.exceptions import (
     AccountNotAvailableError,
     RefreshTokenInvalidError,
@@ -35,7 +36,8 @@ class RefreshTokenUseCase:
     current token is rotated in place (the old hash becomes `previous_refresh_token_hash`), the
     lifetime moves to 30 days from now (D-5) and `last_active_at` to now. The scope and the
     restriction are re-derived from the current `AccountSummary`, `consent_required` from
-    `ConsentStatusReader`.
+    `ConsentStatusReader`. An `app` session records the user's `auth_user_activity_days` row
+    for the day in the same transaction (auth.md §2.4).
 
     A token equal to a session's previous hash is a reuse: that session is revoked
     (`token_reuse`, D-10) and the answer is REFRESH_TOKEN_INVALID, like an unknown token. Two
@@ -98,6 +100,8 @@ class RefreshTokenUseCase:
                 expires_at=expires_at,
                 last_active_at=now,
             )
+            if session.kind == SessionKind.APP.value:
+                await record_activity_day(self._auth, user_id=session.user_id, at=now)
             access = sign_access_token(
                 self._tokens,
                 summary=summary,

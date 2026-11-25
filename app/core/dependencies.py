@@ -11,10 +11,12 @@ from app.common.authorization.repositories import (
 )
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
+from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.envelope import EventDefinition
+from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
 from app.common.events.subscriber import Subscriber
@@ -30,11 +32,13 @@ from app.core.integrations.providers import (
 )
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
+from app.modules.auth.application.jobs import purge_activity_days_job
 from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
 from app.modules.auth.application.ports.session_service import AuthSessionService
 from app.modules.auth.application.sessions import AUTH_EVENTS
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.domain.services import RefreshTokenService, TokenService
+from app.modules.auth.infrastructure.active_user_count_reader import AuthActiveUserCountReader
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
@@ -134,6 +138,13 @@ def get_access_token_service(
     )
 
 
+# Counts only (BRQ-13 R14); consumer: analytics (regulator user counter, BRQ-13 S4 steps 1-2).
+def get_active_user_count_reader(
+    session: AsyncSession = Depends(get_db),
+) -> ActiveUserCountReader:
+    return AuthActiveUserCountReader(session)
+
+
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
@@ -142,6 +153,11 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {"auth": AUTH_EVENTS}
 
 def build_subscribers() -> tuple[Subscriber, ...]:
     return ()
+
+
+def build_module_jobs() -> tuple[JobDefinition, ...]:
+    """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
+    return (purge_activity_days_job(SqlAlchemyAuthRepository),)
 
 
 def build_event_registry(

@@ -145,6 +145,24 @@ def test_auth_sessions_matches_the_contract(
     )
 
 
+# auth.md §2.4
+ACTIVITY_DAY_COLUMNS = {
+    "day": ("date", None, "NO"),
+    "user_id": ("uuid", None, "NO"),
+    "is_kz": ("boolean", None, "NO"),
+}
+
+
+def test_auth_user_activity_days_matches_the_contract(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    columns = _columns(integration_session_maker, "auth_user_activity_days")
+    constraints = _constraints(integration_session_maker, "auth_user_activity_days")
+
+    _assert_columns(columns, ACTIVITY_DAY_COLUMNS)
+    assert constraints == {"pk_auth_user_activity_days": ("p", "PRIMARY KEY (day, user_id)")}
+
+
 def _identity(user_id: UUID, provider: str, subject: str) -> AuthIdentityModel:
     return AuthIdentityModel(
         id=uuid4(),

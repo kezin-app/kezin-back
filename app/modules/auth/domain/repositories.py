@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -8,7 +8,8 @@ from app.modules.auth.domain.entities import AuthSession, LoginRequest
 
 
 class AuthRepository(Protocol):
-    """`auth_sessions` on one SQLAlchemy session; never commits."""
+    """Auth tables (`auth_sessions`, `auth_identities`, `auth_user_activity_days`) on one
+    SQLAlchemy session; never commits."""
 
     async def add_session(self, session: AuthSession) -> None: ...
 
@@ -70,6 +71,19 @@ class AuthRepository(Protocol):
         """A page of the active `app` sessions, ordered by the sort key, then by id in the same
         direction; `sort_key` is `created_at` or `last_active_at`, any other key raises
         INVALID_SORT_KEY."""
+        ...
+
+    async def get_phone(self, user_id: UUID) -> str | None:
+        """The E.164 subject of the user's `phone` identity, or None without one."""
+        ...
+
+    async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
+        """Insert the user's `auth_user_activity_days` row for `day`; an existing row is kept
+        unchanged."""
+        ...
+
+    async def delete_activity_days_before(self, day: date) -> int:
+        """Delete the activity rows whose day is before `day`; return how many were deleted."""
         ...
 
 

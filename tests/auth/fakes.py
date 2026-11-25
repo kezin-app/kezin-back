@@ -78,6 +78,8 @@ class InMemoryAuthRepository:
         self.sessions: dict[UUID, AuthSession] = {session.id: session for session in sessions}
         self.reads: list[UUID] = []
         self.locked_users: list[UUID] = []
+        self.phones: dict[UUID, str] = {}
+        self.activity_days: dict[tuple[date, UUID], bool] = {}
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -188,6 +190,18 @@ class InMemoryAuthRepository:
             reverse=sorting_method is SortingMethod.DESC,
         )
         return rows[offset : offset + limit]
+
+    async def get_phone(self, user_id: UUID) -> str | None:
+        return self.phones.get(user_id)
+
+    async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
+        self.activity_days.setdefault((day, user_id), is_kz)
+
+    async def delete_activity_days_before(self, day: date) -> int:
+        purged = [key for key in self.activity_days if key[0] < day]
+        for key in purged:
+            del self.activity_days[key]
+        return len(purged)
 
 
 class AccountReaderStub:

@@ -1,16 +1,21 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting
 from app.modules.auth.domain.entities import AuthSession
-from app.modules.auth.domain.enums import SessionKind
+from app.modules.auth.domain.enums import AuthIdentityProvider, SessionKind
 from app.modules.auth.domain.repositories import AuthRepository
-from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.sqlalchemy_models import (
+    AuthIdentityModel,
+    AuthSessionModel,
+    UserActivityDayModel,
+)
 
 
 def _session_entity(model: AuthSessionModel) -> AuthSession:
@@ -181,6 +186,32 @@ class SqlAlchemyAuthRepository(AuthRepository):
         )
         result = await self._session.execute(stmt.order_by(tie_break).offset(offset).limit(limit))
         return [_session_entity(row) for row in result.scalars().all()]
+
+    async def get_phone(self, user_id: UUID) -> str | None:
+        result = await self._session.execute(
+            select(AuthIdentityModel.subject).where(
+                AuthIdentityModel.user_id == user_id,
+                AuthIdentityModel.provider == AuthIdentityProvider.PHONE.value,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
+        await self._session.execute(
+            insert(UserActivityDayModel)
+            .values(day=day, user_id=user_id, is_kz=is_kz)
+            .on_conflict_do_nothing(
+                index_elements=[UserActivityDayModel.day, UserActivityDayModel.user_id]
+            )
+        )
+
+    async def delete_activity_days_before(self, day: date) -> int:
+        result = await self._session.execute(
+            delete(UserActivityDayModel)
+            .where(UserActivityDayModel.day < day)
+            .returning(UserActivityDayModel.day)
+        )
+        return len(result.all())
 
     @staticmethod
     def _active_conditions(user_id: UUID, now: datetime) -> list:
