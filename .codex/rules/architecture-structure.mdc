@@ -57,6 +57,15 @@ app/core/
 ```text
 app/common/
   json_text.py
+  contracts/
+    identity.py
+    sessions.py
+    access_tokens.py
+    accounts.py
+    consents.py
+    account_merge.py
+    people.py
+    media.py
   authorization/
     entities.py
     enums.py
@@ -131,6 +140,7 @@ app/modules/<module>/
     sqlalchemy_repositories.py
 ```
 
+- Cross-module ports (AD-3) live in `app/common/contracts/<capability>.py`, one file per capability, copied verbatim from the port registry `_ports.md`: a `Protocol` plus frozen dataclass value types and the exceptions the port may raise. Each file's docstring names its owner module. Read ports are implemented in `app/modules/<owner>/infrastructure/<capability>_reader.py`, writing ports in `app/modules/<owner>/application/ports/<capability>_service.py`, and `app/core/dependencies.py` binds them. Until the users epic, the users ports auth consumes are bound to interim adapters at those same paths (`infrastructure/account_reader.py`, `consent_status_reader.py`, `person_reader.py`, `application/ports/account_merge_service.py`; docstrings start with `INTERIM (epic 2):`). A writing port reaches its tables through the module's domain repository protocol, never by importing infrastructure.
 - `app/worker.py` is the entry point of the worker process and the only place that registers jobs; `app/core/dependencies.py` lists events and subscribers. Follow `outbox-jobs.mdc`.
 - `api/errors.py` holds the module's `ERROR_STATUS: dict[str, int]` map (error code -> HTTP status); `app/core/error_registry.py` merges every module's map at startup.
 - Vendor ports (SMS, push, geocoding) live in `app/common/integrations`; their implementations, including the development and test fakes, live in `app/core/integrations` and are selected by `*_PROVIDER` in `app/core/integrations/providers.py`, until module-specific adapters exist.

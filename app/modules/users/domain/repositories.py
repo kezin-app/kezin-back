@@ -1,3 +1,4 @@
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -48,6 +49,13 @@ class UserRepository(AuthorizationIdentityRepository, Protocol):
     async def update_role(self, user_id: UUID, role: UserRole) -> User | None: ...
 
     async def update_status(self, user_id: UUID, status: UserStatus) -> User | None: ...
+
+    async def lock_statuses(self, user_ids: Collection[UUID]) -> Mapping[UUID, UserStatus]:
+        """Locks the existing users rows (`FOR UPDATE`, ascending id) and returns their status.
+
+        Unknown ids are left out. Used by the interim account merge (epic 2).
+        """
+        ...
 
     async def get_profile(self, user_id: UUID) -> UserProfile | None: ...
 

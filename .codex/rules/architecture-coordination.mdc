@@ -13,7 +13,8 @@ globs: app/**/*.py,tests/**/*.py
 - Every business module must be isolated and named with plural business nouns.
 - Entity names must use singular nouns.
 - Modules must communicate through use cases, interfaces, or application services. A module must not directly access another module's infrastructure implementation.
-- `common` must contain only reusable cross-module functionality such as exceptions, localization, pagination, shared responses, authorization state, events, idempotency, and vendor ports. It must not contain module-specific business logic.
+- A module calls another module only through a port in `app/common/contracts` (AD-3); it imports the Protocol and value types from there, never from `app.modules.<other>`, and receives the implementation from `app/core/dependencies.py`. The owner module implements the port; a new or changed port follows `_ports.md` verbatim (the registry wins over a module data model).
+- `common` must contain only reusable cross-module functionality such as exceptions, localization, pagination, shared responses, authorization state, events, idempotency, vendor ports, and cross-module port contracts (`app/common/contracts`). It must not contain module-specific business logic.
 - `core` must contain only application-wide setup and configuration such as settings, database setup, logging, telemetry, middleware, and security setup. It must not contain business logic.
 - Keep exception handlers in `app/common/exceptions/handlers.py`, localization in `app/common/localization`, shared responses in `app/common/responses`, and pagination in `app/common/pagination`. User and role dependencies come from `app/core/authentication.py`, which applies the restricted-session gate.
 - Keep configuration, database setup, security setup, logging setup, telemetry setup, and middleware setup in `app/core`.

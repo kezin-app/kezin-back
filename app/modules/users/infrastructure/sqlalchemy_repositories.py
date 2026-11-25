@@ -1,3 +1,4 @@
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -256,6 +257,17 @@ class SqlAlchemyUserRepository(UserRepository):
         result = await self._session.execute(stmt)
         row = result.scalar_one_or_none()
         return _to_entity(row) if row is not None else None
+
+    async def lock_statuses(self, user_ids: Collection[UUID]) -> Mapping[UUID, UserStatus]:
+        if not user_ids:
+            return {}
+        rows = await self._session.execute(
+            select(UserModel.id, UserModel.status)
+            .where(UserModel.id.in_(set(user_ids)))
+            .order_by(UserModel.id)
+            .with_for_update()
+        )
+        return {row.id: UserStatus(row.status) for row in rows}
 
     async def get_profile(self, user_id: UUID) -> UserProfile | None:
         result = await self._session.execute(

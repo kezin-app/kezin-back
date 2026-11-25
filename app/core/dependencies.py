@@ -10,6 +10,10 @@ from app.common.authorization.repositories import (
     AuthorizationIdentityRepository,
     SessionRevocationRepository,
 )
+from app.common.contracts.account_merge import AccountMergeService
+from app.common.contracts.accounts import AccountReader
+from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.people import PersonReader
 from app.common.events.envelope import EventDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
@@ -28,7 +32,11 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
+from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
 from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.infrastructure.account_reader import InterimAccountReader
+from app.modules.users.infrastructure.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.infrastructure.person_reader import InterimPersonReader
 from app.modules.users.infrastructure.sqlalchemy_repositories import SqlAlchemyUserRepository
 
 
@@ -54,6 +62,26 @@ def get_session_revocation_repository(
 
 def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStore:
     return RedisAccessStateStore(redis)
+
+
+# Cross-module ports (AD-3), Protocols in `app/common/contracts`. The users ports auth consumes
+# are bound to the interim users adapters until the users epic replaces them (auth-design.md).
+# Readers are built per request over the request session; writing ports take the caller's
+# session as an argument.
+def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
+    return InterimAccountReader(session)
+
+
+def get_consent_status_reader() -> ConsentStatusReader:
+    return InterimConsentStatusReader()
+
+
+def get_account_merge_service() -> AccountMergeService:
+    return InterimAccountMergeService(SqlAlchemyUserRepository)
+
+
+def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
+    return InterimPersonReader(session)
 
 
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
