@@ -1,8 +1,3 @@
----
-description: Use for domain events, outbox emission, subscribers, the dispatcher, job requests, scheduled or periodic jobs, and the worker process.
-globs: app/**/*.py,tests/**/*.py,migrations/**/*.py,compose.local.yml
----
-
 # Outbox, Subscribers And Jobs
 
 - `platform` is the owner name for non-module tables, jobs and subscribers (`platform.purge_idempotency_keys`, `platform.dispatcher`); `common` is the error-registry owner name from the contract.

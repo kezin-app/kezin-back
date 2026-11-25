@@ -150,6 +150,11 @@ def test_content_violations(tmp_path: Path, relative: str, content: str, expecte
         ),
         ("domain/entities.py", "import pydantic\n", "domain must not import pydantic"),
         (
+            "application/dto.py",
+            "from fastapi import Request\n",
+            "application must not import fastapi",
+        ),
+        (
             "domain/rules/capacity.py",
             "from app.modules.events.application.dto import x\n",
             "domain must not import application",

@@ -1,8 +1,3 @@
----
-description: Use for backend logging, request tracing, observability, and diagnosing API/runtime failures.
-globs: app/**/*.py,Dockerfile,docker-compose.yml,config/run/*.env
----
-
 # Logging
 
 - Prefer structured, searchable log messages with stable keys such as `method`, `path`, `status_code`, `duration_ms`, `request_id`, `code`, and `cause`.

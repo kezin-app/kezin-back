@@ -12,7 +12,9 @@ This is the target structure. `auth` and `users` still use the older layout unti
 
 ## Check
 
-`make structure-check` runs `tool/ci/module_structure.py`, and the `Module Structure` job runs it on every pull request and merge. It checks the layout, the file names, the required class and function names, and the import rules below.
+`make structure-check` runs `tool/ci/module_structure.py`, and the `Project Rules` job runs it on every pull request and merge. It checks the layout, the file names, the required class and function names, and the import rules below.
+
+`make rules-check` runs `tool/ci/code_rules.py` in the same job. It checks the rules of the other files in this folder that can be verified from the source code.
 
 Modules that are not migrated yet are listed in `LEGACY_MODULES` in that script and are skipped. Remove a module from the list in the same change that migrates it.
 
@@ -147,7 +149,7 @@ Code used by only one use case stays in that use case's file.
 ## Import rules
 
 1. Imports point inward: `api -> application -> domain`, and `infrastructure -> domain`. `domain` imports none of the other layers and no FastAPI, SQLAlchemy, Pydantic or Redis.
-2. `application` imports no `api`, `infrastructure` or `public`.
+2. `application` imports no `api`, `infrastructure` or `public`, and no FastAPI or Starlette.
 3. `public` may import `application` and `domain`. A reader may also import `infrastructure/persistence` to query its own tables. A writing service reaches tables only through the domain repository interface.
 4. Modules never import each other. They meet only in `app/common/contracts` and `app/common/events`.
 5. A router calls exactly one use case and holds no logic.

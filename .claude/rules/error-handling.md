@@ -1,8 +1,3 @@
----
-description: Use for exceptions, validation failures, HTTP status codes, API error payloads, logging, rollback, and edge cases.
-globs: app/**/*.py
----
-
 # Error Handling
 
 - Handle errors and edge cases close to the start of the function that can detect them.

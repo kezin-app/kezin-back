@@ -7,8 +7,9 @@ extend-exclude = [".github"]
 "tool/ci/*.py" = "py312"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC", "LOG"]
 ignore = [
+    "ASYNC109", # Test harness helpers take an explicit timeout parameter.
     "B008",  # FastAPI uses Depends, Query, and File calls as parameter defaults.
     "UP042", # Keep str + Enum compatible with the current Pydantic/FastAPI models.
     "UP046", # Keep Generic syntax until the model layer adopts PEP 695 consistently.

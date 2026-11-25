@@ -1,8 +1,3 @@
----
-description: Use for FastAPI route handlers, route dependencies, request bodies, response schemas, and OpenAPI-facing behavior.
-globs: app/modules/*/api/router.py,app/modules/*/api/schemas.py,app/modules/*/api/dependencies.py,app/openapi.py
----
-
 # FastAPI Routes
 
 - Every module router is served under the `/v1` prefix: `app/main.py` includes module routers into one `APIRouter(prefix="/v1")`. Module routers keep their own prefix (`/auth`, `/users`) and never repeat `/v1`. Only `/health`, `/health/ready`, `/uploads`, `/docs`, `/docs/oauth2-redirect`, `/redoc` and `/openapi.json` stay at the root.
@@ -13,7 +8,7 @@ globs: app/modules/*/api/router.py,app/modules/*/api/schemas.py,app/modules/*/ap
 - Treat `sort_key` as a database column name and validate it through the shared sorting helper before applying SQL ordering.
 - Declare `response_model` and return type annotations for routes.
 - Use `async def` for route handlers and any function that performs database, network, or other async I/O.
-- Keep blocking work out of route handlers. Move heavy CPU work, synchronous I/O, and external calls behind dedicated services or async adapters.
+- Keep blocking work out of route handlers. Move heavy CPU work, synchronous I/O, and external calls behind integrations or async adapters.
 - Prefer FastAPI dependency injection for use cases, authentication context, settings, and request-scoped values.
 - Prefer `Annotated[..., Depends(...)]`, `Annotated[..., Query(...)]`, and dependency aliases when they improve readability.
 - Use named dependency aliases for repeated authenticated context values or service dependencies.

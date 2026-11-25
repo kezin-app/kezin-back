@@ -59,7 +59,7 @@ jobs:
         run: make PYTHON=python format-check lint type-check
 
   structure:
-    name: Module Structure
+    name: Project Rules
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -76,6 +76,9 @@ jobs:
 
       - name: Check module structure and file naming
         run: make PYTHON=python structure-check
+
+      - name: Check code rules
+        run: make PYTHON=python rules-check
 
   unit:
     name: Unit Tests

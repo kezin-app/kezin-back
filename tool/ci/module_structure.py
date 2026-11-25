@@ -81,6 +81,8 @@ FRAMEWORKS_FORBIDDEN_IN_DOMAIN = frozenset(
     {"fastapi", "starlette", "sqlalchemy", "pydantic", "redis"}
 )
 
+FRAMEWORKS_FORBIDDEN_IN_APPLICATION = frozenset({"fastapi", "starlette"})
+
 # Layer -> layers of the same module it must not import.
 FORBIDDEN_LAYERS: dict[str, frozenset[str]] = {
     "domain": frozenset({"api", "application", "infrastructure", "public"}),
@@ -209,6 +211,8 @@ def _import_violations(
         where = f"{path}:{line}"
         if layer == "domain" and target[0] in FRAMEWORKS_FORBIDDEN_IN_DOMAIN:
             violations.append(f"{where}: domain must not import {target[0]}")
+        if layer == "application" and target[0] in FRAMEWORKS_FORBIDDEN_IN_APPLICATION:
+            violations.append(f"{where}: application must not import {target[0]}")
         if target[: len(module_package)] != module_package or len(target) <= len(module_package):
             continue
         imported = target[len(module_package) :]
