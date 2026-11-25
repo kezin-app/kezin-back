@@ -57,3 +57,12 @@ class AuthSession:
     revoked_at: datetime | None = None
     revoke_reason: str | None = None
     revoked_by_session_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AuthIdentity:
+    """A row of `auth_identities` (auth.md §2.1) as the link of BRQ-01 A12 reads it."""
+
+    user_id: UUID
+    provider: str
+    subject: str

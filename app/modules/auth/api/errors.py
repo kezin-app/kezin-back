@@ -1,10 +1,12 @@
 ERROR_STATUS: dict[str, int] = {
     "ACCOUNT_DELETION_PENDING": 403,
+    "ACCOUNT_LINK_NOT_ALLOWED": 409,
     "CLIENT_INSTANCE_REQUIRED": 400,
     "INVALID_CREDENTIALS": 400,
     "INVALID_LOGIN_REQUEST": 400,
     "INVALID_OTP": 400,
     "INVALID_PHONE_NUMBER": 422,
+    "LINK_TOKEN_INVALID": 410,
     "LOGIN_REQUEST_ALREADY_USED": 410,
     "OTP_CODE_EXPIRED": 410,
     "OTP_CODE_INVALID": 400,
@@ -16,6 +18,10 @@ ERROR_STATUS: dict[str, int] = {
     "OTP_RECIPIENT_REJECTED": 422,
     "OTP_REQUEST_NOT_FOUND": 404,
     "OTP_RESEND_TOO_EARLY": 429,
+    "PHONE_ALREADY_VERIFIED": 409,
+    # Registered for consumers: events and participations raise it on the first join or
+    # publication without a verified phone (BRQ-01 R6); auth owns the phone state.
+    "PHONE_VERIFICATION_REQUIRED": 403,
     "PROVIDER_NOT_AVAILABLE_ON_PLATFORM": 403,
     "PROVIDER_TOKEN_INVALID": 400,
     "PROVIDER_UNAVAILABLE": 503,

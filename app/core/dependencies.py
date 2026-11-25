@@ -13,7 +13,7 @@ from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.consents import ConsentStatusReader
-from app.common.contracts.identity import RegistrationIdentityService
+from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.people import PersonReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.envelope import EventDefinition
@@ -44,6 +44,7 @@ from app.modules.auth.application.sessions import AUTH_EVENTS
 from app.modules.auth.domain.repositories import AuthRepository, RegistrationTokenStore
 from app.modules.auth.domain.services import RefreshTokenService, TokenService
 from app.modules.auth.infrastructure.active_user_count_reader import AuthActiveUserCountReader
+from app.modules.auth.infrastructure.identity_reader import AuthIdentityReader
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 from app.modules.auth.infrastructure.redis_registration_store import RedisRegistrationTokenStore
 from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
@@ -161,6 +162,12 @@ def get_access_token_service(
         account_reader=account_reader,
         access_state=access_state,
     )
+
+
+# Phone state and sign-in methods (BRQ-01 R5, R6; BRQ-13 S3, R7); consumers: users, and events
+# and participations for PHONE_VERIFICATION_REQUIRED.
+def get_identity_reader(session: AsyncSession = Depends(get_db)) -> IdentityReader:
+    return AuthIdentityReader(session, get_identifier_hasher())
 
 
 # Counts only (BRQ-13 R14); consumer: analytics (regulator user counter, BRQ-13 S4 steps 1-2).

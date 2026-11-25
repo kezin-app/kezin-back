@@ -15,20 +15,28 @@ from app.core.authentication import (
 from app.core.config import get_settings
 from app.core.security import guest_rate_limit, limiter
 from app.modules.auth.api.dependencies import (
+    ConfirmAccountLinkUseCaseDep,
     ListSessionsUseCaseDep,
     LoginUserUseCaseDep,
     RefreshTokenUseCaseDep,
+    RequestPhoneVerificationCodeUseCaseDep,
     RequestSmsCodeUseCaseDep,
     RevokeSessionUseCaseDep,
     SignInWithProviderUseCaseDep,
     SignOutUseCaseDep,
     UpdateDeviceNotificationsUseCaseDep,
     VerifyEmailUseCaseDep,
+    VerifyPhoneUseCaseDep,
     VerifySmsCodeUseCaseDep,
 )
 from app.modules.auth.api.schemas import (
     AuthAppleSignInRequest,
+    AuthConfirmLinkRequest,
     AuthGoogleSignInRequest,
+    AuthPhoneLinkRequired,
+    AuthPhoneVerificationResponse,
+    AuthPhoneVerified,
+    AuthPhoneVerifyRequest,
     AuthRefreshRequest,
     AuthRefreshResponse,
     AuthSessionPageResponse,
@@ -37,6 +45,7 @@ from app.modules.auth.api.schemas import (
     AuthSmsCodeRequest,
     AuthSmsCodeResponse,
     AuthSmsCodeVerifyRequest,
+    AuthTokensResponse,
     ClientPlatform,
     DeviceNotificationsRequest,
     DeviceNotificationsResponse,
@@ -44,6 +53,7 @@ from app.modules.auth.api.schemas import (
     LoginResponse,
     VerifyRequest,
     VerifyResponse,
+    phone_verification_response,
     sign_in_response,
 )
 
@@ -275,6 +285,70 @@ async def auth_revoke_session(
 ) -> SuccessResponse:
     await use_case.execute(principal.user_id, principal.session_id, session_id)
     return SuccessResponse(message=translate("session_ended"))
+
+
+@router.post(
+    "/phone-verification/sms-code",
+    operation_id="auth_request_phone_verification_code",
+    response_model=AuthSmsCodeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Request an SMS code to verify a phone for the signed-in account.",
+)
+async def auth_request_phone_verification_code(
+    body: AuthSmsCodeRequest,
+    user_id: CurrentUserIdDep,
+    use_case: RequestPhoneVerificationCodeUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthSmsCodeResponse:
+    """For Apple / Google accounts before the first join or publication (BRQ-01 S4.3, R6); the
+    sign-in code rules and limits apply (R7, R8)."""
+    result = await use_case.execute(user_id, body.phone, client_instance)
+    return AuthSmsCodeResponse.from_dto(result)
+
+
+@router.post(
+    "/phone-verification/verify",
+    operation_id="auth_verify_phone",
+    response_model=AuthPhoneVerificationResponse,
+    summary="Verify the phone of the signed-in account.",
+)
+async def auth_verify_phone(
+    body: AuthPhoneVerifyRequest,
+    user_id: CurrentUserIdDep,
+    use_case: VerifyPhoneUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthPhoneVerified | AuthPhoneLinkRequired:
+    """A free number is attached; a number of another account answers
+    `link_confirmation_required` with that account's person reference (BRQ-01 A12)."""
+    result = await use_case.execute(user_id, body.otp_request_id, body.code)
+    return phone_verification_response(result)
+
+
+@router.post(
+    "/phone-verification/confirm-link",
+    operation_id="auth_confirm_account_link",
+    response_model=AuthTokensResponse,
+    summary="Confirm linking the social identity to the account that owns the phone.",
+)
+async def auth_confirm_account_link(
+    body: AuthConfirmLinkRequest,
+    user_id: CurrentUserIdDep,
+    use_case: ConfirmAccountLinkUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthTokensResponse:
+    """Moves the Apple / Google identity to the phone's account, closes the provisional account
+    and signs in to the phone's account on this device (BRQ-01 A12, R5, AC8)."""
+    result = await use_case.execute(
+        user_id, body.link_token, body.device.to_session_device(app_version)
+    )
+    return AuthTokensResponse.from_dto(result)
 
 
 @router.patch("/device/notifications", response_model=DeviceNotificationsResponse)

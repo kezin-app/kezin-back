@@ -230,3 +230,25 @@ class ProviderUnavailableError(ApplicationError):
         )
         if reason == "not_configured":
             self.server_error_log_level = logging.WARNING
+
+
+class PhoneAlreadyVerifiedError(ApplicationError):
+    """Phone verification on an account that already has a phone (auth.md §8)."""
+
+    def __init__(self) -> None:
+        super().__init__("PHONE_ALREADY_VERIFIED")
+
+
+class LinkTokenInvalidError(ApplicationError):
+    """The link token of BRQ-01 A12 is unknown, used, expired or was issued to another user."""
+
+    def __init__(self) -> None:
+        super().__init__("LINK_TOKEN_INVALID")
+
+
+class AccountLinkNotAllowedError(ApplicationError):
+    """The account link of BRQ-01 A12 cannot proceed (`AccountMergeNotAllowed`, e.g. account A
+    already has an identity of the same provider). `reason` is for the log only."""
+
+    def __init__(self, *, reason: str) -> None:
+        super().__init__("ACCOUNT_LINK_NOT_ALLOWED", log_context={"reason": reason})

@@ -187,6 +187,7 @@ class RedisOtpStore(OtpStore):
         purpose: OtpPurpose,
         code_matches: Callable[[str], bool],
         now: datetime,
+        owner: UUID | None = None,
     ) -> OtpAttemptDecision:
         key = otp_record_key(otp_request_id)
         try:
@@ -194,7 +195,7 @@ class RedisOtpStore(OtpStore):
                 for _ in range(_MAX_WATCH_CONFLICTS):
                     try:
                         return await self._attempt_once(
-                            pipe, key, otp_request_id, purpose, code_matches, now
+                            pipe, key, otp_request_id, purpose, code_matches, now, owner
                         )
                     except WatchError:
                         continue
@@ -211,6 +212,7 @@ class RedisOtpStore(OtpStore):
         purpose: OtpPurpose,
         code_matches: Callable[[str], bool],
         now: datetime,
+        owner: UUID | None,
     ) -> OtpAttemptDecision:
         await pipe.watch(key)
         raw = await pipe.get(key)
@@ -218,7 +220,9 @@ class RedisOtpStore(OtpStore):
             record = decode_otp_record(otp_request_id, raw) if raw is not None else None
         except (TypeError, ValueError, KeyError, OverflowError, UnicodeDecodeError) as exc:
             raise InvalidDependencyStateError(_DEPENDENCY) from exc
-        decision = decide_code_attempt(record, purpose=purpose, code_matches=code_matches, now=now)
+        decision = decide_code_attempt(
+            record, purpose=purpose, code_matches=code_matches, now=now, owner=owner
+        )
         if decision.deletes_record:
             pipe.multi()
             pipe.delete(key)

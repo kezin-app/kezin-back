@@ -69,6 +69,15 @@ class RegistrationTokenService(Protocol):
     def hash(self, token: str) -> str: ...
 
 
+class LinkTokenService(Protocol):
+    """Opaque, random, single-use link tokens of BRQ-01 A12 (32-128 characters, auth.yaml);
+    only their SHA-256 is stored (`auth:link:{token_hash}`)."""
+
+    def generate(self) -> str: ...
+
+    def hash(self, token: str) -> str: ...
+
+
 @dataclass(frozen=True, slots=True)
 class VerifiedProviderIdentity:
     """What a verified Apple or Google identity token proves: the provider `sub` and the

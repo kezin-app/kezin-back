@@ -5,8 +5,10 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
+from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.people import PersonReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.outbox import EventOutbox
 from app.common.integrations.sms import SmsProvider
@@ -15,11 +17,13 @@ from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_access_state_store,
+    get_account_merge_service,
     get_account_reader,
     get_auth_repository,
     get_authorization_identity_repository,
     get_consent_status_reader,
     get_event_outbox,
+    get_person_reader,
     get_refresh_token_service,
     get_registration_token_store,
     get_session_service,
@@ -28,9 +32,14 @@ from app.core.dependencies import (
 )
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
+from app.modules.auth.application.sms_code_sender import SmsCodeSender
+from app.modules.auth.application.use_cases.confirm_account_link import ConfirmAccountLinkUseCase
 from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
 from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
+from app.modules.auth.application.use_cases.request_phone_verification_code import (
+    RequestPhoneVerificationCodeUseCase,
+)
 from app.modules.auth.application.use_cases.request_sms_code import RequestSmsCodeUseCase
 from app.modules.auth.application.use_cases.revoke_session import RevokeSessionUseCase
 from app.modules.auth.application.use_cases.sign_in_with_provider import (
@@ -41,8 +50,10 @@ from app.modules.auth.application.use_cases.update_device_notifications import (
     UpdateDeviceNotificationsUseCase,
 )
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
+from app.modules.auth.application.use_cases.verify_phone import VerifyPhoneUseCase
 from app.modules.auth.application.use_cases.verify_sms_code import VerifySmsCodeUseCase
 from app.modules.auth.domain.repositories import (
+    AccountLinkStore,
     AuthRepository,
     LoginRequestStore,
     OtpStore,
@@ -51,6 +62,7 @@ from app.modules.auth.domain.repositories import (
 from app.modules.auth.domain.services import (
     AppleTokenVerifier,
     GoogleTokenVerifier,
+    LinkTokenService,
     OtpCodeHasher,
     OtpCodeProvider,
     PasswordHasher,
@@ -74,9 +86,13 @@ from app.modules.auth.infrastructure.provider_token_verifiers import (
     AppleIdentityTokenVerifier,
     GoogleIdTokenVerifier,
 )
+from app.modules.auth.infrastructure.redis_account_link_store import RedisAccountLinkStore
 from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
 from app.modules.auth.infrastructure.redis_otp_store import RedisOtpStore
-from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
+from app.modules.auth.infrastructure.registration_tokens import (
+    OpaqueLinkTokenService,
+    OpaqueRegistrationTokenService,
+)
 
 
 def get_login_request_store(redis: Redis = Depends(get_redis)) -> LoginRequestStore:
@@ -108,6 +124,84 @@ def request_sms_code_use_case(
         dev_otp_code=settings.dev_otp_code,
         autofill_domain=settings.sms_autofill_domain,
         android_app_hash=settings.sms_android_app_hash,
+    )
+
+
+def request_phone_verification_code_use_case(
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    otp_store: OtpStore = Depends(get_otp_store),
+    code_hasher: OtpCodeHasher = Depends(get_otp_code_hasher),
+    sms_provider: SmsProvider = Depends(get_sms_provider),
+) -> RequestPhoneVerificationCodeUseCase:
+    settings = get_settings()
+    return RequestPhoneVerificationCodeUseCase(
+        auth_repo,
+        SmsCodeSender(
+            otp_store,
+            code_hasher,
+            sms_provider,
+            code_generator=generate_otp_code,
+            dev_otp_code=settings.dev_otp_code,
+            autofill_domain=settings.sms_autofill_domain,
+            android_app_hash=settings.sms_android_app_hash,
+        ),
+    )
+
+
+def get_account_link_store(redis: Redis = Depends(get_redis)) -> AccountLinkStore:
+    return RedisAccountLinkStore(redis)
+
+
+def get_link_token_service() -> LinkTokenService:
+    return OpaqueLinkTokenService()
+
+
+def verify_phone_use_case(
+    session: AsyncSession = Depends(get_db),
+    otp_store: OtpStore = Depends(get_otp_store),
+    code_hasher: OtpCodeHasher = Depends(get_otp_code_hasher),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    link_store: AccountLinkStore = Depends(get_account_link_store),
+    link_tokens: LinkTokenService = Depends(get_link_token_service),
+) -> VerifyPhoneUseCase:
+    return VerifyPhoneUseCase(
+        otp_store,
+        code_hasher,
+        auth_repo,
+        account_reader,
+        person_reader,
+        outbox,
+        link_store,
+        link_tokens,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def confirm_account_link_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    account_merge: AccountMergeService = Depends(get_account_merge_service),
+    consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
+    session_service: SessionService = Depends(get_session_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    link_store: AccountLinkStore = Depends(get_account_link_store),
+    link_tokens: LinkTokenService = Depends(get_link_token_service),
+) -> ConfirmAccountLinkUseCase:
+    return ConfirmAccountLinkUseCase(
+        auth_repo,
+        account_reader,
+        account_merge,
+        consent_reader,
+        session_service,
+        session,
+        outbox,
+        link_store,
+        link_tokens,
+        SqlAlchemyUnitOfWork(session),
     )
 
 
@@ -322,6 +416,13 @@ RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_
 VerifySmsCodeUseCaseDep = Annotated[VerifySmsCodeUseCase, Depends(verify_sms_code_use_case)]
 SignInWithProviderUseCaseDep = Annotated[
     SignInWithProviderUseCase, Depends(sign_in_with_provider_use_case)
+]
+RequestPhoneVerificationCodeUseCaseDep = Annotated[
+    RequestPhoneVerificationCodeUseCase, Depends(request_phone_verification_code_use_case)
+]
+VerifyPhoneUseCaseDep = Annotated[VerifyPhoneUseCase, Depends(verify_phone_use_case)]
+ConfirmAccountLinkUseCaseDep = Annotated[
+    ConfirmAccountLinkUseCase, Depends(confirm_account_link_use_case)
 ]
 RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_use_case)]
 ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]

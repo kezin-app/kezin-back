@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -8,8 +8,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from app.common.authorization.exceptions import localized_status_reason
 from app.common.contracts.sessions import SessionDevice
 from app.common.pagination.schemas import PaginationMeta
+from app.common.responses.person_ref import PersonRef
 from app.modules.auth.application.dto import (
     AccountRestrictionDto,
+    PhoneLinkRequiredDto,
+    PhoneVerificationResultDto,
+    PhoneVerifiedDto,
     RefreshResultDto,
     RegistrationRequiredDto,
     SessionItemDto,
@@ -296,10 +300,12 @@ class AuthGoogleSignInRequest(BaseModel):
     device: AuthDeviceInfo
 
 
-class AuthSignedIn(BaseModel):
+class AuthTokensResponse(BaseModel):
+    """`AuthTokensResponse` of auth.yaml (`auth_confirm_account_link`); `AuthSignedIn` adds the
+    `outcome` to the same fields."""
+
     model_config = ConfigDict(extra="forbid")
 
-    outcome: Literal["signed_in"]
     user_id: UUID
     tokens: AuthTokens
     consent_required: bool
@@ -307,18 +313,29 @@ class AuthSignedIn(BaseModel):
     account_restriction: AuthAccountRestriction | None
 
     @classmethod
+    def from_dto(cls, dto: SignedInDto) -> AuthTokensResponse:
+        return cls(**_signed_in_fields(dto))
+
+
+def _signed_in_fields(dto: SignedInDto) -> dict[str, Any]:
+    restriction = dto.account_restriction
+    return {
+        "user_id": dto.user_id,
+        "tokens": AuthTokens.from_dto(dto.tokens),
+        "consent_required": dto.consent_required,
+        "session_scope": AuthSessionScope(dto.session_scope.value),
+        "account_restriction": (
+            AuthAccountRestriction.from_dto(restriction) if restriction is not None else None
+        ),
+    }
+
+
+class AuthSignedIn(AuthTokensResponse):
+    outcome: Literal["signed_in"]
+
+    @classmethod
     def from_dto(cls, dto: SignedInDto) -> AuthSignedIn:
-        restriction = dto.account_restriction
-        return cls(
-            outcome="signed_in",
-            user_id=dto.user_id,
-            tokens=AuthTokens.from_dto(dto.tokens),
-            consent_required=dto.consent_required,
-            session_scope=AuthSessionScope(dto.session_scope.value),
-            account_restriction=(
-                AuthAccountRestriction.from_dto(restriction) if restriction is not None else None
-            ),
-        )
+        return cls(outcome="signed_in", **_signed_in_fields(dto))
 
 
 class AuthRegistrationRequired(BaseModel):
@@ -348,3 +365,68 @@ def sign_in_response(dto: SignInResultDto) -> AuthSignedIn | AuthRegistrationReq
     if isinstance(dto, SignedInDto):
         return AuthSignedIn.from_dto(dto)
     return AuthRegistrationRequired.from_dto(dto)
+
+
+# Phone verification and account link (`auth_request_phone_verification_code`,
+# `auth_verify_phone`, `auth_confirm_account_link`; BRQ-01 S4.3, A12).
+
+
+class AuthPhoneVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp_request_id: UUID
+    code: str = Field(..., pattern=r"^\d{6}$")
+
+
+class AuthPhoneVerified(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["verified"]
+    phone_verified_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: PhoneVerifiedDto) -> AuthPhoneVerified:
+        return cls(outcome="verified", phone_verified_at=dto.phone_verified_at)
+
+
+class AuthPhoneLinkRequired(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["link_confirmation_required"]
+    link_token: str = Field(
+        ...,
+        min_length=32,
+        max_length=128,
+        description="Single use, valid 10 minutes (D-10); stored only as a hash.",
+    )
+    link_expires_at: datetime
+    existing_account: PersonRef
+
+    @classmethod
+    def from_dto(cls, dto: PhoneLinkRequiredDto) -> AuthPhoneLinkRequired:
+        return cls(
+            outcome="link_confirmation_required",
+            link_token=dto.link_token,
+            link_expires_at=dto.link_expires_at,
+            existing_account=PersonRef.from_value(dto.existing_account),
+        )
+
+
+AuthPhoneVerificationResponse = Annotated[
+    AuthPhoneVerified | AuthPhoneLinkRequired, Field(discriminator="outcome")
+]
+
+
+def phone_verification_response(
+    dto: PhoneVerificationResultDto,
+) -> AuthPhoneVerified | AuthPhoneLinkRequired:
+    if isinstance(dto, PhoneVerifiedDto):
+        return AuthPhoneVerified.from_dto(dto)
+    return AuthPhoneLinkRequired.from_dto(dto)
+
+
+class AuthConfirmLinkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    link_token: str = Field(..., min_length=32, max_length=128)
+    device: AuthDeviceInfo

@@ -2,13 +2,13 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting
-from app.modules.auth.domain.entities import AuthSession
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession
 from app.modules.auth.domain.enums import AuthIdentityProvider, SessionKind
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.infrastructure.sqlalchemy_models import (
@@ -240,6 +240,68 @@ class SqlAlchemyAuthRepository(AuthRepository):
             .returning(AuthIdentityModel.id)
         )
         return result.scalar_one_or_none() is not None
+
+    async def bind_phone_identity(
+        self, *, user_id: UUID, phone: str, verified_at: datetime
+    ) -> bool:
+        # ON CONFLICT without a target: the phone bound to another account
+        # (`uq_auth_identities_provider_subject`) and a phone the user already has
+        # (`uq_auth_identities_user_provider`) both answer False without an IntegrityError; the
+        # caller tells them apart. It relies on these being the table's only unique keys besides
+        # the primary key (tests/auth/integration/test_identity_reader_integration.py asserts
+        # it); a new unique constraint must revisit this method.
+        result = await self._session.execute(
+            insert(AuthIdentityModel)
+            .values(
+                user_id=user_id,
+                provider=AuthIdentityProvider.PHONE.value,
+                subject=phone,
+                email=None,
+                verified_at=verified_at,
+            )
+            .on_conflict_do_nothing()
+            .returning(AuthIdentityModel.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def lock_identity_changes(self, user_id: UUID) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"auth:identity:{user_id}"},
+        )
+
+    async def lock_identities(self, user_ids: Sequence[UUID]) -> list[AuthIdentity]:
+        if not user_ids:
+            return []
+        result = await self._session.execute(
+            select(AuthIdentityModel.user_id, AuthIdentityModel.provider, AuthIdentityModel.subject)
+            .where(AuthIdentityModel.user_id.in_(set(user_ids)))
+            .order_by(AuthIdentityModel.id)
+            .with_for_update()
+        )
+        return [
+            AuthIdentity(user_id=row.user_id, provider=row.provider, subject=row.subject)
+            for row in result
+        ]
+
+    async def move_identities(
+        self,
+        *,
+        from_user_id: UUID,
+        to_user_id: UUID,
+        providers: Sequence[AuthIdentityProvider],
+    ) -> None:
+        if not providers:
+            return
+        await self._session.execute(
+            update(AuthIdentityModel)
+            .where(
+                AuthIdentityModel.user_id == from_user_id,
+                AuthIdentityModel.provider.in_([provider.value for provider in providers]),
+            )
+            .values(user_id=to_user_id)
+            .execution_options(synchronize_session=False)
+        )
 
     async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
         await self._session.execute(

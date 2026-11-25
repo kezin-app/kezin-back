@@ -40,7 +40,7 @@ OTHER_INSTANCE = "synthetic-instance-0002"
 CODE = "482913"
 OTP_KEY = "synthetic-unit-test-otp-hmac-key-of-32-bytes"
 T0 = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
-LOGGER = "app.modules.auth.application.use_cases.request_sms_code"
+LOGGER = "app.modules.auth.application.sms_code_sender"
 
 
 @dataclass
@@ -269,6 +269,7 @@ def test_a_provider_failure_deletes_the_code_and_offers_provider_sign_in(
     warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
     assert [record.getMessage() for record in warnings] == [
         f"sms_code_delivery_failed phone=…0042 otp_request_id={_only_id(warnings[0])}"
+        " purpose=sign_in"
     ]
 
 

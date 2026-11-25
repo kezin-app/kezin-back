@@ -11,7 +11,7 @@ itself, never by e-mail (BRQ-01 R5). The caller commits.
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.restriction import SessionScope
-from app.common.contracts.accounts import AccountReader
+from app.common.contracts.accounts import AccountReader, AccountSummary
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.modules.auth.application.clock import Clock, utc_now
@@ -26,6 +26,39 @@ from app.modules.auth.domain.enums import AuthIdentityProvider
 from app.modules.auth.domain.registration import PendingRegistration
 from app.modules.auth.domain.repositories import AuthRepository, RegistrationTokenStore
 from app.modules.auth.domain.services import RegistrationTokenService
+
+
+class AccountSignIn:
+    """Opens an app session for an account that exists and is not `deleted` (SMS, Apple /
+    Google and the account link of BRQ-01 A12): `SessionService.issue_session` (scope from the
+    status, ACCOUNT_DELETION_PENDING for a deletion-pending account, `auth.session.created`),
+    `consent_required` and `account_restriction`. The caller commits."""
+
+    def __init__(
+        self,
+        consent_reader: ConsentStatusReader,
+        session_service: SessionService,
+        session: AsyncSession,
+    ) -> None:
+        self._consents = consent_reader
+        self._sessions = session_service
+        self._session = session
+
+    async def sign_in(self, summary: AccountSummary, device: SessionDevice) -> SignedInDto:
+        issued = await self._sessions.issue_session(self._session, summary.user_id, device)
+        consent_required = await self._consents.has_pending_consents(summary.user_id)
+        return SignedInDto(
+            user_id=summary.user_id,
+            tokens=SessionTokensDto(
+                access_token=issued.access_token,
+                refresh_token=issued.refresh_token,
+                access_expires_at=issued.access_expires_at,
+                refresh_expires_at=issued.refresh_expires_at,
+            ),
+            consent_required=consent_required,
+            session_scope=SessionScope(issued.session_scope),
+            account_restriction=account_restriction_for(summary),
+        )
 
 
 class IdentitySignIn:
@@ -43,9 +76,7 @@ class IdentitySignIn:
     ) -> None:
         self._auth = auth_repository
         self._accounts = account_reader
-        self._consents = consent_reader
-        self._sessions = session_service
-        self._session = session
+        self._account_sign_in = AccountSignIn(consent_reader, session_service, session)
         self._registrations = registration_tokens
         self._registration_tokens = registration_token_service
         self._clock = clock
@@ -66,20 +97,7 @@ class IdentitySignIn:
                 # register again); it goes in this transaction, so the token can be bound.
                 await self._auth.delete_identity(provider, subject)
             return await self._registration_required(provider, subject, email)
-        issued = await self._sessions.issue_session(self._session, summary.user_id, device)
-        consent_required = await self._consents.has_pending_consents(summary.user_id)
-        return SignedInDto(
-            user_id=summary.user_id,
-            tokens=SessionTokensDto(
-                access_token=issued.access_token,
-                refresh_token=issued.refresh_token,
-                access_expires_at=issued.access_expires_at,
-                refresh_expires_at=issued.refresh_expires_at,
-            ),
-            consent_required=consent_required,
-            session_scope=SessionScope(issued.session_scope),
-            account_restriction=account_restriction_for(summary),
-        )
+        return await self._account_sign_in.sign_in(summary, device)
 
     async def _registration_required(
         self, provider: AuthIdentityProvider, subject: str, email: str | None

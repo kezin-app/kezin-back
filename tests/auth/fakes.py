@@ -10,7 +10,7 @@ from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
 from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.entities import AuthSession
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
 
 JWT_SECRET = "synthetic-unit-test-jwt-secret-of-32-bytes"
@@ -82,6 +82,7 @@ class InMemoryAuthRepository:
         self.activity_days: dict[tuple[date, UUID], bool] = {}
         # (provider, subject) -> (user_id, email, verified_at)
         self.identities: dict[tuple[str, str], tuple[UUID, str | None, datetime]] = {}
+        self.identity_change_locks: list[UUID] = []
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -194,7 +195,41 @@ class InMemoryAuthRepository:
         return rows[offset : offset + limit]
 
     async def get_phone(self, user_id: UUID) -> str | None:
-        return self.phones.get(user_id)
+        bound = next(
+            (
+                subject
+                for (provider, subject), (owner, _, _) in self.identities.items()
+                if provider == "phone" and owner == user_id
+            ),
+            None,
+        )
+        return bound or self.phones.get(user_id)
+
+    async def bind_phone_identity(
+        self, *, user_id: UUID, phone: str, verified_at: datetime
+    ) -> bool:
+        if ("phone", phone) in self.identities or await self.get_phone(user_id) is not None:
+            return False
+        self.identities[("phone", phone)] = (user_id, None, verified_at)
+        return True
+
+    async def lock_identity_changes(self, user_id: UUID) -> None:
+        self.identity_change_locks.append(user_id)
+
+    async def lock_identities(self, user_ids: Sequence[UUID]) -> list[AuthIdentity]:
+        self.locked_users.extend(sorted(user_ids))
+        return [
+            AuthIdentity(user_id=owner, provider=provider, subject=subject)
+            for (provider, subject), (owner, _, _) in self.identities.items()
+            if owner in user_ids
+        ]
+
+    async def move_identities(
+        self, *, from_user_id: UUID, to_user_id: UUID, providers: Sequence[str]
+    ) -> None:
+        for key, (owner, email, verified_at) in list(self.identities.items()):
+            if owner == from_user_id and key[0] in {str(p) for p in providers}:
+                self.identities[key] = (to_user_id, email, verified_at)
 
     async def find_identity_user_id(self, provider: str, subject: str) -> UUID | None:
         bound = self.identities.get((str(provider), subject))

@@ -39,7 +39,7 @@ pytestmark = pytest.mark.integration
 
 PHONE = "+77010000042"
 INSTANCE = "synthetic-instance-0001"
-LOGGER = "app.modules.auth.application.use_cases.request_sms_code"
+LOGGER = "app.modules.auth.application.sms_code_sender"
 
 
 @dataclass

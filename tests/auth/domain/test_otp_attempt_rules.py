@@ -1,5 +1,6 @@
 """Code attempt rules (BRQ-01 A8, A9, R7; auth.md §2.5)."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -134,3 +135,24 @@ def test_a_record_of_another_purpose_is_not_found_and_kept() -> None:
     assert decision.outcome is OtpAttemptOutcome.NOT_FOUND
     assert not decision.deletes_record
     assert decision.replacement is None
+
+
+def test_a_verify_phone_record_is_redeemed_only_by_its_owner() -> None:
+    owner = uuid4()
+    record = replace(_record(purpose=OtpPurpose.VERIFY_PHONE), user_id=owner)
+
+    for presented_by in (None, uuid4()):
+        decision = decide_code_attempt(
+            record,
+            purpose=OtpPurpose.VERIFY_PHONE,
+            code_matches=_matches,
+            now=SENT_AT,
+            owner=presented_by,
+        )
+        assert decision.outcome is OtpAttemptOutcome.NOT_FOUND
+        assert not decision.deletes_record
+
+    decision = decide_code_attempt(
+        record, purpose=OtpPurpose.VERIFY_PHONE, code_matches=_matches, now=SENT_AT, owner=owner
+    )
+    assert decision.outcome is OtpAttemptOutcome.VERIFIED

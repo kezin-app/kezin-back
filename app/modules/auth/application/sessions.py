@@ -10,6 +10,7 @@ from app.common.contracts.accounts import AccountSummary
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.common.events.outbox import EventOutbox
 from app.modules.auth.application.dto import AccountRestrictionDto
+from app.modules.auth.application.identity_events import IDENTITY_LINKED, PHONE_VERIFIED
 from app.modules.auth.domain.entities import AuthSession
 from app.modules.auth.domain.exceptions import AccountDeletionPendingError, AccountNotAvailableError
 from app.modules.auth.domain.repositories import AuthRepository
@@ -19,7 +20,12 @@ SESSION_CREATED: Final = "auth.session.created"
 SESSION_REVOKED: Final = "auth.session.revoked"
 
 # Events auth emits through the platform outbox (`_events.md`); registered in app/core.
-AUTH_EVENTS: Final = (EventDefinition(SESSION_CREATED), EventDefinition(SESSION_REVOKED))
+AUTH_EVENTS: Final = (
+    EventDefinition(SESSION_CREATED),
+    EventDefinition(SESSION_REVOKED),
+    EventDefinition(PHONE_VERIFIED),
+    EventDefinition(IDENTITY_LINKED),
+)
 
 
 def account_for_session(summary: AccountSummary | None) -> AccountSummary:

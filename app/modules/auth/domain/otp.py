@@ -39,10 +39,15 @@ def is_e164_phone(value: str) -> bool:
     return _E164.fullmatch(value) is not None
 
 
+def phone_last4(phone: str) -> str:
+    """The last 4 digits of a phone (`4567`), as staff lists show them (BRQ-13 R7)."""
+    digits = "".join(character for character in phone if character.isdigit())
+    return digits[-_VISIBLE_PHONE_DIGITS:]
+
+
 def phone_tail(phone: str) -> str:
     """The only form of a phone number allowed in logs: its last 4 digits (`…4567`)."""
-    digits = "".join(character for character in phone if character.isdigit())
-    return f"…{digits[-_VISIBLE_PHONE_DIGITS:]}"
+    return f"…{phone_last4(phone)}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,16 +172,19 @@ def decide_code_attempt(
     purpose: OtpPurpose,
     code_matches: Callable[[str], bool],
     now: datetime,
+    owner: UUID | None = None,
 ) -> OtpAttemptDecision:
     """Apply one code attempt to the stored record.
 
-    Order: an unknown, consumed or other-purpose record is NOT_FOUND (nothing changes); a record
+    Order: an unknown, consumed or other-purpose record, or one issued to another user than
+    `owner` (None for sign-in codes, the caller for `verify_phone` codes), is NOT_FOUND (nothing
+    changes, so nobody else can spend its attempts); a record
     past its 5 minutes is EXPIRED (deleted, no attempt spent); a matching code is VERIFIED
     (deleted: single use); a wrong code spends one attempt, and the third wrong code is
     INVALIDATED (deleted). `code_matches` compares the presented code with the stored HMAC hash
     in constant time.
     """
-    if record is None or record.purpose is not purpose:
+    if record is None or record.purpose is not purpose or record.user_id != owner:
         return OtpAttemptDecision(OtpAttemptOutcome.NOT_FOUND)
     if now >= record.expires_at:
         return OtpAttemptDecision(OtpAttemptOutcome.EXPIRED)

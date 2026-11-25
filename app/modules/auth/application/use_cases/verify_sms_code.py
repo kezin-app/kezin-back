@@ -86,7 +86,7 @@ class VerifySmsCodeUseCase:
             code_matches=lambda code_hash: self._hasher.matches(code, code_hash),
             now=now,
         )
-        record = _verified_record(decision, otp_request_id)
+        record = verified_record(decision, otp_request_id)
         try:
             result = await self._sign_in_or_register(record, device)
             await self._unit_of_work.commit()
@@ -136,8 +136,9 @@ class VerifySmsCodeUseCase:
         return result
 
 
-def _verified_record(decision: OtpAttemptDecision, otp_request_id: UUID) -> OtpRecord:
-    """The redeemed record, or the error of a failed attempt."""
+def verified_record(decision: OtpAttemptDecision, otp_request_id: UUID) -> OtpRecord:
+    """The redeemed record, or the error of a failed attempt (shared with the phone
+    verification)."""
     outcome = decision.outcome
     if outcome is OtpAttemptOutcome.VERIFIED and decision.record is not None:
         return decision.record

@@ -4,7 +4,8 @@ from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.entities import AuthSession, LoginRequest
+from app.modules.auth.domain.account_link import PendingAccountLink
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession, LoginRequest
 from app.modules.auth.domain.enums import AuthIdentityProvider
 from app.modules.auth.domain.otp import OtpAttemptDecision, OtpLimitDecision, OtpPurpose, OtpRecord
 from app.modules.auth.domain.registration import PendingRegistration
@@ -104,6 +105,35 @@ class AuthRepository(Protocol):
         other transaction and then answers False)."""
         ...
 
+    async def bind_phone_identity(
+        self, *, user_id: UUID, phone: str, verified_at: datetime
+    ) -> bool:
+        """Insert the user's `phone` identity; False, with nothing written and the transaction
+        still usable, when the phone is bound already or the user already has a phone (either
+        unique key; a concurrent insert waits for the other transaction and then answers
+        False)."""
+        ...
+
+    async def lock_identity_changes(self, user_id: UUID) -> None:
+        """Serialize, until the end of the transaction, every identity change of the user (phone
+        verification and account link): a transaction-scoped advisory lock keyed by the user id,
+        so a phone can never be bound to an account that a concurrent link is closing."""
+        ...
+
+    async def lock_identities(self, user_ids: Sequence[UUID]) -> list[AuthIdentity]:
+        """Lock every `auth_identities` row of the users, in ascending row id order."""
+        ...
+
+    async def move_identities(
+        self,
+        *,
+        from_user_id: UUID,
+        to_user_id: UUID,
+        providers: Sequence[AuthIdentityProvider],
+    ) -> None:
+        """Rebind the `from_user_id` identities of `providers` to `to_user_id`."""
+        ...
+
     async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
         """Insert the user's `auth_user_activity_days` row for `day`; an existing row is kept
         unchanged."""
@@ -138,8 +168,10 @@ class OtpStore(Protocol):
         purpose: OtpPurpose,
         code_matches: Callable[[str], bool],
         now: datetime,
+        owner: UUID | None = None,
     ) -> OtpAttemptDecision:
-        """Apply `decide_code_attempt` to the stored record atomically: the attempt decrement,
+        """Apply `decide_code_attempt` to the stored record atomically (`owner`: the user a
+        `verify_phone` code was issued to, None for sign-in): the attempt decrement,
         the deletion on the third wrong code and the single-use deletion on success happen in
         one Redis transaction, so two concurrent attempts never both use one attempt or one
         code."""
@@ -159,6 +191,20 @@ class RegistrationTokenStore(Protocol):
     async def take(self, token_hash: str) -> PendingRegistration | None:
         """Read and delete in one atomic step (GETDEL): single use; None when unknown, used
         or expired."""
+        ...
+
+
+class AccountLinkStore(Protocol):
+    """`auth:link:{token_hash}` in Redis (auth.md §2.5). A Redis failure or an entry that cannot
+    be read raises DEPENDENCY_UNAVAILABLE."""
+
+    async def save(self, token_hash: str, link: PendingAccountLink, *, now: datetime) -> None:
+        """Keep `link` under the token's hash until `link.expires_at`."""
+        ...
+
+    async def take(self, token_hash: str) -> PendingAccountLink | None:
+        """Read and delete in one atomic step (GETDEL): single use; None when unknown, used or
+        expired."""
         ...
 
 

@@ -4,6 +4,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from app.common.authorization.restriction import SessionScope
+from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.auth.domain.entities import AuthSession, DeviceInfo, DeviceNotifications
 
@@ -138,3 +139,25 @@ class RegistrationRequiredDto:
 
 
 SignInResultDto = SignedInDto | RegistrationRequiredDto
+
+
+@dataclass(frozen=True, slots=True)
+class PhoneVerifiedDto:
+    """`AuthPhoneVerified` of auth.yaml: the phone is attached to the caller (BRQ-01 S4.3)."""
+
+    phone_verified_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PhoneLinkRequiredDto:
+    """`AuthPhoneLinkRequired` of auth.yaml: the phone belongs to account A (BRQ-01 A12).
+
+    `existing_account` is A's person reference only: never its phone or e-mail.
+    """
+
+    link_token: str
+    link_expires_at: datetime
+    existing_account: PersonRefValue
+
+
+PhoneVerificationResultDto = PhoneVerifiedDto | PhoneLinkRequiredDto
