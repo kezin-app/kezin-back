@@ -43,6 +43,11 @@ MOCK_ENVIRONMENT = {
     "AUTH_IDENTIFIER_HMAC_KEY": "synthetic-mock-identifier-hmac-key-32-bytes",
     "SMS_AUTOFILL_DOMAIN": "",
     "SMS_ANDROID_APP_HASH": "",
+    # Synthetic audiences; tests sign provider tokens with local keys (Q-E2-5).
+    "APPLE_BUNDLE_ID": "kz.kezin.synthetic",
+    "GOOGLE_IOS_CLIENT_ID": "synthetic-ios.apps.googleusercontent.com",
+    "GOOGLE_ANDROID_CLIENT_ID": "synthetic-android.apps.googleusercontent.com",
+    "GOOGLE_WEB_CLIENT_ID": "synthetic-web.apps.googleusercontent.com",
     # Template e-mail sign-in only (removed in story 2-9); the SMS code rules are constants.
     "OTP_EXPIRE_SECONDS": "600",
     "OTP_MAX_ATTEMPTS": "5",

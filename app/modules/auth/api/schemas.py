@@ -271,6 +271,31 @@ class AuthSmsCodeVerifyRequest(BaseModel):
     device: AuthDeviceInfo
 
 
+class AuthAppleSignInRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    identity_token: str = Field(
+        ...,
+        min_length=1,
+        max_length=8192,
+        description="Apple identity token (JWT) from Sign in with Apple.",
+    )
+    nonce: str = Field(
+        ...,
+        min_length=16,
+        max_length=128,
+        description="Raw nonce whose SHA-256 the client put into the Apple request.",
+    )
+    device: AuthDeviceInfo
+
+
+class AuthGoogleSignInRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id_token: str = Field(..., min_length=1, max_length=8192)
+    device: AuthDeviceInfo
+
+
 class AuthSignedIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

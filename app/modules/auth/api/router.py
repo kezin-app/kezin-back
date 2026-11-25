@@ -20,12 +20,15 @@ from app.modules.auth.api.dependencies import (
     RefreshTokenUseCaseDep,
     RequestSmsCodeUseCaseDep,
     RevokeSessionUseCaseDep,
+    SignInWithProviderUseCaseDep,
     SignOutUseCaseDep,
     UpdateDeviceNotificationsUseCaseDep,
     VerifyEmailUseCaseDep,
     VerifySmsCodeUseCaseDep,
 )
 from app.modules.auth.api.schemas import (
+    AuthAppleSignInRequest,
+    AuthGoogleSignInRequest,
     AuthRefreshRequest,
     AuthRefreshResponse,
     AuthSessionPageResponse,
@@ -79,9 +82,9 @@ AppVersionHeader = Annotated[
 ]
 
 
-# Contract headers the verify operation declares but does not read: `X-Client-Platform` (the
-# body's `device.platform` is the session platform) and `Accept-Language` (read by the locale
-# middleware).
+# Contract headers of the sign-in operations. SMS verify does not read `X-Client-Platform` (the
+# body's `device.platform` is the session platform); Apple requires it to be `ios` and Google
+# takes the audience of its platform. `Accept-Language` is read by the locale middleware.
 ClientPlatformHeader = Annotated[
     ClientPlatform | None,
     Header(
@@ -160,6 +163,57 @@ async def auth_verify_sms_code(
     token for `POST /v1/users/registration`."""
     result = await use_case.execute(
         body.otp_request_id, body.code, body.device.to_session_device(app_version)
+    )
+    return sign_in_response(result)
+
+
+@router.post(
+    "/apple",
+    operation_id="auth_sign_in_with_apple",
+    response_model=AuthSignInResponse,
+    summary="Sign in with Apple (iOS only).",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def auth_sign_in_with_apple(
+    body: AuthAppleSignInRequest,
+    use_case: SignInWithProviderUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthSignInResponse:
+    """Guest-callable (`security: []`) with `X-Client-Platform: ios` only (BRQ-01 §5); a linked
+    Apple identity signs in, an unknown one gets a registration token."""
+    result = await use_case.sign_in_with_apple(
+        body.identity_token,
+        body.nonce,
+        client_platform=client_platform.value if client_platform is not None else None,
+        device=body.device.to_session_device(app_version),
+    )
+    return sign_in_response(result)
+
+
+@router.post(
+    "/google",
+    operation_id="auth_sign_in_with_google",
+    response_model=AuthSignInResponse,
+    summary="Sign in with Google.",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def auth_sign_in_with_google(
+    body: AuthGoogleSignInRequest,
+    use_case: SignInWithProviderUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthSignInResponse:
+    """Guest-callable (`security: []`) on iOS, Android and web (R16); a linked Google identity
+    signs in, an unknown one gets a registration token."""
+    result = await use_case.sign_in_with_google(
+        body.id_token,
+        client_platform=client_platform.value if client_platform is not None else None,
+        device=body.device.to_session_device(app_version),
     )
     return sign_in_response(result)
 

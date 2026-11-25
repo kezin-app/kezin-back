@@ -67,3 +67,28 @@ class RegistrationTokenService(Protocol):
     def generate(self) -> str: ...
 
     def hash(self, token: str) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedProviderIdentity:
+    """What a verified Apple or Google identity token proves: the provider `sub` and the
+    provider e-mail, if any (private, auth.md §2.1)."""
+
+    subject: str
+    email: str | None
+
+
+class AppleTokenVerifier(Protocol):
+    async def verify(self, identity_token: str, *, raw_nonce: str) -> VerifiedProviderIdentity:
+        """Check the signature (Apple keys, RS256), `iss`, `aud` (the bundle id), `exp` and that
+        the `nonce` claim is the SHA-256 hex of `raw_nonce`. Raise PROVIDER_TOKEN_INVALID, or
+        PROVIDER_UNAVAILABLE when no valid key can be had."""
+        ...
+
+
+class GoogleTokenVerifier(Protocol):
+    async def verify(self, id_token: str, *, platform: str) -> VerifiedProviderIdentity:
+        """Check the signature (Google keys, RS256), `iss`, `aud` (the client id of `platform`)
+        and `exp`. Raise PROVIDER_TOKEN_INVALID, or PROVIDER_UNAVAILABLE when no valid key can
+        be had or the platform has no client id."""
+        ...

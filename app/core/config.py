@@ -72,6 +72,25 @@ def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
         )
 
 
+def check_sign_in_provider_ids(
+    *,
+    apple_bundle_id: str,
+    google_client_ids: dict[str, str],
+    environment: str,
+) -> None:
+    """Apple and Google sign-in ids (Q-E2-5): required outside development and test, never
+    faked. While one is empty in development or test, that provider answers
+    PROVIDER_UNAVAILABLE."""
+    if environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    settings = {"APPLE_BUNDLE_ID": apple_bundle_id, **google_client_ids}
+    missing = [name for name, value in settings.items() if not value]
+    if missing:
+        raise IntegrationSettingsError(
+            f"{', '.join(missing)} must be set when ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_integration_settings(
     *,
     environment: str,
@@ -159,6 +178,12 @@ class Settings(BaseSettings):
     # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
     sms_autofill_domain: str = ""
     sms_android_app_hash: str = ""
+    # Sign in with Apple and Google (Q-E2-5): the `aud` an identity token must carry. Required
+    # outside development and test; no fakes. Empty in development: that provider is unavailable.
+    apple_bundle_id: str
+    google_ios_client_id: str
+    google_android_client_id: str
+    google_web_client_id: str
     otp_expire_seconds: int
     otp_max_attempts: int
     dev_otp_code: str | None
@@ -194,9 +219,17 @@ class Settings(BaseSettings):
             raise ValueError("must be an http(s) URL with a host, such as http://s3:8333")
         return value.rstrip("/")
 
-    @field_validator("sms_autofill_domain", "sms_android_app_hash", mode="before")
+    @field_validator(
+        "sms_autofill_domain",
+        "sms_android_app_hash",
+        "apple_bundle_id",
+        "google_ios_client_id",
+        "google_android_client_id",
+        "google_web_client_id",
+        mode="before",
+    )
     @classmethod
-    def _strip_sms_autofill_setting(cls, value: object) -> object:
+    def _strip_text_setting(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
     @field_validator("dev_otp_code", mode="before")
@@ -220,7 +253,29 @@ class Settings(BaseSettings):
             identifier_key=self.auth_identifier_hmac_key,
             environment=self.environment,
         )
+        check_sign_in_provider_ids(
+            apple_bundle_id=self.apple_bundle_id,
+            google_client_ids=self.google_client_id_settings,
+            environment=self.environment,
+        )
         return self
+
+    @property
+    def google_client_id_settings(self) -> dict[str, str]:
+        return {
+            "GOOGLE_IOS_CLIENT_ID": self.google_ios_client_id,
+            "GOOGLE_ANDROID_CLIENT_ID": self.google_android_client_id,
+            "GOOGLE_WEB_CLIENT_ID": self.google_web_client_id,
+        }
+
+    @property
+    def google_client_ids(self) -> dict[str, str]:
+        """The Google `aud` per client platform (ios, android, web)."""
+        return {
+            "ios": self.google_ios_client_id,
+            "android": self.google_android_client_id,
+            "web": self.google_web_client_id,
+        }
 
     @property
     def s3_public_endpoint_url(self) -> str:

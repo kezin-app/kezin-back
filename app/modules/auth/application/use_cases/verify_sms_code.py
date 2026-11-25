@@ -3,20 +3,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.authorization.restriction import SessionScope
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionDevice, SessionService
 from app.common.exceptions.base import ApplicationError
 from app.modules.auth.application.clock import Clock, utc_now
-from app.modules.auth.application.dto import (
-    RegistrationRequiredDto,
-    SessionTokensDto,
-    SignedInDto,
-    SignInResultDto,
-    UnitOfWork,
-)
-from app.modules.auth.application.sessions import account_restriction_for
+from app.modules.auth.application.dto import SignedInDto, SignInResultDto, UnitOfWork
+from app.modules.auth.application.identity_sign_in import IdentitySignIn
 from app.modules.auth.domain.enums import AuthIdentityProvider
 from app.modules.auth.domain.exceptions import (
     OtpCodeExpiredError,
@@ -31,7 +24,6 @@ from app.modules.auth.domain.otp import (
     OtpRecord,
     phone_tail,
 )
-from app.modules.auth.domain.registration import PendingRegistration
 from app.modules.auth.domain.repositories import AuthRepository, OtpStore, RegistrationTokenStore
 from app.modules.auth.domain.services import OtpCodeHasher, RegistrationTokenService
 
@@ -71,13 +63,16 @@ class VerifySmsCodeUseCase:
     ) -> None:
         self._otp = otp_store
         self._hasher = code_hasher
-        self._auth = auth_repository
-        self._accounts = account_reader
-        self._consents = consent_reader
-        self._sessions = session_service
-        self._session = session
-        self._registrations = registration_tokens
-        self._registration_tokens = registration_token_service
+        self._identity_sign_in = IdentitySignIn(
+            auth_repository,
+            account_reader,
+            consent_reader,
+            session_service,
+            session,
+            registration_tokens,
+            registration_token_service,
+            clock=clock,
+        )
         self._unit_of_work = unit_of_work
         self._clock = clock
 
@@ -122,58 +117,23 @@ class VerifySmsCodeUseCase:
     async def _sign_in_or_register(
         self, record: OtpRecord, device: SessionDevice
     ) -> SignInResultDto:
-        user_id = await self._auth.find_identity_user_id(AuthIdentityProvider.PHONE, record.phone)
-        summary = await self._accounts.get_account_summary(user_id) if user_id is not None else None
-        if summary is None or summary.status == "deleted":
-            if user_id is not None:
-                # The identity of an erased or missing account is stale (auth.md §2.1: the phone
-                # can register again); it goes in this transaction, so the token can be bound.
-                await self._auth.delete_identity(AuthIdentityProvider.PHONE, record.phone)
-            return await self._registration_required(record)
-        issued = await self._sessions.issue_session(self._session, summary.user_id, device)
-        consent_required = await self._consents.has_pending_consents(summary.user_id)
-        logger.info(
-            "sms_code_signed_in user_id=%s otp_request_id=%s scope=%s",
-            summary.user_id,
-            record.otp_request_id,
-            issued.session_scope,
+        result = await self._identity_sign_in.sign_in_or_register(
+            provider=AuthIdentityProvider.PHONE, subject=record.phone, email=None, device=device
         )
-        return SignedInDto(
-            user_id=summary.user_id,
-            tokens=SessionTokensDto(
-                access_token=issued.access_token,
-                refresh_token=issued.refresh_token,
-                access_expires_at=issued.access_expires_at,
-                refresh_expires_at=issued.refresh_expires_at,
-            ),
-            consent_required=consent_required,
-            session_scope=SessionScope(issued.session_scope),
-            account_restriction=account_restriction_for(summary),
-        )
-
-    async def _registration_required(self, record: OtpRecord) -> RegistrationRequiredDto:
-        verified_at = self._clock()
-        registration = PendingRegistration(
-            provider=AuthIdentityProvider.PHONE,
-            subject=record.phone,
-            phone=record.phone,
-            email=None,
-            verified_at=verified_at,
-        )
-        token = self._registration_tokens.generate()
-        await self._registrations.save(
-            self._registration_tokens.hash(token), registration, now=verified_at
-        )
-        logger.info(
-            "sms_code_registration_required otp_request_id=%s phone=%s",
-            record.otp_request_id,
-            phone_tail(record.phone),
-        )
-        return RegistrationRequiredDto(
-            registration_token=token,
-            registration_expires_at=registration.expires_at,
-            identity_kind="phone",
-        )
+        if isinstance(result, SignedInDto):
+            logger.info(
+                "sms_code_signed_in user_id=%s otp_request_id=%s scope=%s",
+                result.user_id,
+                record.otp_request_id,
+                result.session_scope.value,
+            )
+        else:
+            logger.info(
+                "sms_code_registration_required otp_request_id=%s phone=%s",
+                record.otp_request_id,
+                phone_tail(record.phone),
+            )
+        return result
 
 
 def _verified_record(decision: OtpAttemptDecision, otp_request_id: UUID) -> OtpRecord:

@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime
 
 from app.common.exceptions.base import ApplicationError
@@ -196,3 +197,36 @@ class OtpCodeExpiredError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("OTP_CODE_EXPIRED")
+
+
+class ProviderNotAvailableOnPlatformError(ApplicationError):
+    """Sign in with Apple outside iOS (BRQ-01 §5); refused before the token is verified."""
+
+    def __init__(self, *, provider: str, platform: str | None) -> None:
+        super().__init__(
+            "PROVIDER_NOT_AVAILABLE_ON_PLATFORM",
+            log_context={"provider": provider, "platform": platform or "-"},
+        )
+
+
+class ProviderTokenInvalidError(ApplicationError):
+    """An Apple or Google identity token failed verification (signature, issuer, audience,
+    expiry, nonce). `reason` names the failed check for the log; the token never is."""
+
+    def __init__(self, *, provider: str, reason: str) -> None:
+        super().__init__(
+            "PROVIDER_TOKEN_INVALID", log_context={"provider": provider, "reason": reason}
+        )
+
+
+class ProviderUnavailableError(ApplicationError):
+    """The provider's signing keys are unreachable and no valid cached key exists, or the
+    provider is not configured (an empty audience setting, development only). An outage logs
+    ERROR; a missing configuration only WARNING, since it repeats on every attempt."""
+
+    def __init__(self, *, provider: str, reason: str) -> None:
+        super().__init__(
+            "PROVIDER_UNAVAILABLE", log_context={"provider": provider, "reason": reason}
+        )
+        if reason == "not_configured":
+            self.server_error_log_level = logging.WARNING

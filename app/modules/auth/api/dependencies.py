@@ -33,6 +33,9 @@ from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
 from app.modules.auth.application.use_cases.request_sms_code import RequestSmsCodeUseCase
 from app.modules.auth.application.use_cases.revoke_session import RevokeSessionUseCase
+from app.modules.auth.application.use_cases.sign_in_with_provider import (
+    SignInWithProviderUseCase,
+)
 from app.modules.auth.application.use_cases.sign_out import SignOutUseCase
 from app.modules.auth.application.use_cases.update_device_notifications import (
     UpdateDeviceNotificationsUseCase,
@@ -46,6 +49,8 @@ from app.modules.auth.domain.repositories import (
     RegistrationTokenStore,
 )
 from app.modules.auth.domain.services import (
+    AppleTokenVerifier,
+    GoogleTokenVerifier,
     OtpCodeHasher,
     OtpCodeProvider,
     PasswordHasher,
@@ -58,7 +63,17 @@ from app.modules.auth.infrastructure.bcrypt_password_hasher import (
     SecureOtpCodeProvider,
 )
 from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeProvider
+from app.modules.auth.infrastructure.jwks import (
+    APPLE_JWKS_URL,
+    GOOGLE_JWKS_URL,
+    CachedJwks,
+    HttpJwksFetcher,
+)
 from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher, generate_otp_code
+from app.modules.auth.infrastructure.provider_token_verifiers import (
+    AppleIdentityTokenVerifier,
+    GoogleIdTokenVerifier,
+)
 from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
 from app.modules.auth.infrastructure.redis_otp_store import RedisOtpStore
 from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
@@ -114,6 +129,55 @@ def verify_sms_code_use_case(
     return VerifySmsCodeUseCase(
         otp_store,
         code_hasher,
+        auth_repo,
+        account_reader,
+        consent_reader,
+        session_service,
+        session,
+        registration_tokens,
+        registration_token_service,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+# Provider signing keys are cached per process, for as long as the provider's cache headers
+# allow (BRQ-01 S4.1). Tests override these two dependencies with locally generated keys.
+_APPLE_JWKS = CachedJwks("apple", HttpJwksFetcher(APPLE_JWKS_URL))
+_GOOGLE_JWKS = CachedJwks("google", HttpJwksFetcher(GOOGLE_JWKS_URL))
+
+
+def get_apple_jwks() -> CachedJwks:
+    return _APPLE_JWKS
+
+
+def get_google_jwks() -> CachedJwks:
+    return _GOOGLE_JWKS
+
+
+def get_apple_token_verifier(keys: CachedJwks = Depends(get_apple_jwks)) -> AppleTokenVerifier:
+    return AppleIdentityTokenVerifier(keys, bundle_id=get_settings().apple_bundle_id)
+
+
+def get_google_token_verifier(
+    keys: CachedJwks = Depends(get_google_jwks),
+) -> GoogleTokenVerifier:
+    return GoogleIdTokenVerifier(keys, client_ids=get_settings().google_client_ids)
+
+
+def sign_in_with_provider_use_case(
+    session: AsyncSession = Depends(get_db),
+    apple_verifier: AppleTokenVerifier = Depends(get_apple_token_verifier),
+    google_verifier: GoogleTokenVerifier = Depends(get_google_token_verifier),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
+    session_service: SessionService = Depends(get_session_service),
+    registration_tokens: RegistrationTokenStore = Depends(get_registration_token_store),
+    registration_token_service: RegistrationTokenService = Depends(get_registration_token_service),
+) -> SignInWithProviderUseCase:
+    return SignInWithProviderUseCase(
+        apple_verifier,
+        google_verifier,
         auth_repo,
         account_reader,
         consent_reader,
@@ -256,6 +320,9 @@ LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(login_user_use_case)]
 VerifyEmailUseCaseDep = Annotated[VerifyEmailUseCase, Depends(verify_email_use_case)]
 RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_code_use_case)]
 VerifySmsCodeUseCaseDep = Annotated[VerifySmsCodeUseCase, Depends(verify_sms_code_use_case)]
+SignInWithProviderUseCaseDep = Annotated[
+    SignInWithProviderUseCase, Depends(sign_in_with_provider_use_case)
+]
 RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_use_case)]
 ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]
 RevokeSessionUseCaseDep = Annotated[RevokeSessionUseCase, Depends(revoke_session_use_case)]
