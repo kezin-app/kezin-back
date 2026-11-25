@@ -58,6 +58,25 @@ jobs:
       - name: Run static checks
         run: make PYTHON=python format-check lint type-check
 
+  structure:
+    name: Module Structure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
+      - name: Check module structure and file naming
+        run: make PYTHON=python structure-check
+
   unit:
     name: Unit Tests
     runs-on: ubuntu-latest
@@ -132,6 +151,7 @@ jobs:
     if: always()
     needs:
       - quality
+      - structure
       - unit
       - runtime
     runs-on: ubuntu-latest
@@ -143,10 +163,12 @@ jobs:
         id: result
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
+          STRUCTURE_RESULT: ${{ needs.structure.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
           RUNTIME_RESULT: ${{ needs.runtime.result }}
         run: |
           if [[ "${QUALITY_RESULT}" != "success" ||
+                "${STRUCTURE_RESULT}" != "success" ||
                 "${UNIT_RESULT}" != "success" ||
                 "${RUNTIME_RESULT}" != "success" ]]; then
             echo "::error::Application checks did not all succeed."
