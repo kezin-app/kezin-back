@@ -16,7 +16,7 @@ REDIS_HOST_PORT ?= $(call stack_setting,REDIS_HOST_PORT,16379)
 S3_HOST_PORT ?= $(call stack_setting,S3_HOST_PORT,18333)
 STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
 STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
-STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT)
+STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT) S3_ENDPOINT_URL=http://127.0.0.1:$(S3_HOST_PORT) S3_PUBLIC_ENDPOINT_URL="$${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:$(S3_HOST_PORT)}"
 MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 CONTRACTS_DIR ?= $(lastword $(sort $(wildcard $(MAKEFILE_DIR)../_bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts)))
 CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
@@ -29,14 +29,22 @@ TEST_POSTGRES_PORT ?= 5432
 TEST_REDIS_PORT ?= 6379
 TEST_POSTGRES_DB ?= mobile_app_test
 UVICORN_SMOKE_PORT ?= 8000
+# CI has no S3 store: storage integration tests skip and the smoke checks liveness only.
+TEST_S3_ENDPOINT_URL ?=
 else
 TEST_POSTGRES_PORT ?= $(POSTGRES_HOST_PORT)
 TEST_REDIS_PORT ?= $(REDIS_HOST_PORT)
 TEST_POSTGRES_DB ?= kezin_test
 UVICORN_SMOKE_PORT ?= 58010
+TEST_S3_ENDPOINT_URL ?= http://127.0.0.1:$(S3_HOST_PORT)
 endif
 TEST_REDIS_DB ?= 1
-TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB)
+TEST_S3_BUCKET ?= $(call stack_setting,S3_BUCKET,kezin-media)
+# Exported rather than written on the command line, so make does not echo them.
+export TEST_S3_ACCESS_KEY_ID ?= $(call stack_setting,AWS_ACCESS_KEY_ID,kezin-local)
+export TEST_S3_SECRET_ACCESS_KEY ?= $(call stack_setting,AWS_SECRET_ACCESS_KEY,kezin-local-secret)
+UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
+TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
 .PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check test test-up test-all validate contract-sync contract-diff contract-check
@@ -58,10 +66,10 @@ help:
 	@echo "  make format # format Python sources"
 	@echo "  make validate # run format, lint, mypy, and unit-test checks"
 	@echo "  make runtime-check # run integration tests and Uvicorn smoke (locally after make test-up)"
-	@echo "  make container-smoke # run the locally built image, check /health/ready and the shipped migrations"
+	@echo "  make container-smoke # run the locally built image, check that it starts and ships one Alembic head"
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
-	@echo "  make test-up # start the stack's PostgreSQL and Redis and create the test database"
-	@echo "  make test-all # run all tests against the stack's PostgreSQL and Redis"
+	@echo "  make test-up # start the stack's PostgreSQL, Redis and S3 store and create the test database"
+	@echo "  make test-all # run all tests against the stack's PostgreSQL, Redis and S3 store"
 	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
 	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
@@ -180,7 +188,7 @@ smoke-uvicorn:
 				echo "Uvicorn exited before answering on port $$smoke_port."; \
 				exit 1; \
 			fi; \
-			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}/health/ready"; then \
+			if curl --fail --silent --show-error "http://127.0.0.1:$${smoke_port}$(UVICORN_SMOKE_PATH)"; then \
 				exit 0; \
 			fi; \
 			sleep 1; \
@@ -198,7 +206,9 @@ compose-check:
 test: test-unit
 
 test-up: check-docker check-env
-	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis
+	@docker image inspect $(LOCAL_IMAGE) >/dev/null 2>&1 || $(STACK_BUILD)
+	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis s3
+	$(STACK_COMPOSE) run --rm s3-init
 	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
 
 test-all: test-up
@@ -214,3 +224,4 @@ contract-diff: check-docker
 
 contract-check: check-docker
 	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check check
+

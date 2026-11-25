@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
@@ -15,6 +15,7 @@ from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
+from app.core.storage import open_object_storage
 from app.modules.auth.api.router import router as auth_router
 from app.modules.users.api.router import router as users_router
 
@@ -24,16 +25,22 @@ API_PREFIX = "/v1"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    engine = create_engine(
-        settings.database_url_async,
-        connect_timeout=settings.database_connect_timeout,
-    )
-    app.state.engine = engine
-    app.state.session_maker = create_session_maker(engine)
-    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=False)
-    yield
-    await app.state.redis.aclose()
-    await engine.dispose()
+    # Every resource is released in reverse order on any exit, including a failed startup.
+    async with AsyncExitStack() as resources:
+        engine = create_engine(
+            settings.database_url_async,
+            connect_timeout=settings.database_connect_timeout,
+        )
+        resources.push_async_callback(engine.dispose)
+        app.state.engine = engine
+        app.state.session_maker = create_session_maker(engine)
+        redis = Redis.from_url(settings.redis_url, decode_responses=False)
+        resources.push_async_callback(redis.aclose)
+        app.state.redis = redis
+        app.state.object_storage = await resources.enter_async_context(
+            open_object_storage(settings),
+        )
+        yield
 
 
 def create_app() -> FastAPI:

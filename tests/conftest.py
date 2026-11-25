@@ -177,6 +177,7 @@ def integration_session_maker(
 def integration_client(integration_settings: Any) -> Generator[TestClient]:
     from app.core.security import limiter
     from app.main import create_app
+    from tests.integration_helpers import stub_storage_without_s3_store
 
     asyncio.run(
         _truncate_tables(
@@ -188,4 +189,5 @@ def integration_client(integration_settings: Any) -> Generator[TestClient]:
     limiter.reset()
     application = create_app()
     with TestClient(application, raise_server_exceptions=False) as client:
+        stub_storage_without_s3_store(application)
         yield client

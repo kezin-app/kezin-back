@@ -1,4 +1,5 @@
 import asyncio
+import os
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -137,3 +138,21 @@ def count_active_sessions(_client: TestClient, user_id: UUID) -> int:
         return len(result.scalars().all())
 
     return _run_db_operation(query)
+
+
+def s3_store_configured() -> bool:
+    """The Makefile passes the local stack's store; CI has no S3 service."""
+    return bool(os.environ.get("TEST_S3_ENDPOINT_URL"))
+
+
+class PassingStorageStub:
+    """Stands in for the S3 store in tests that are not about S3 when no store is configured."""
+
+    async def check_bucket(self) -> None:
+        return None
+
+
+def stub_storage_without_s3_store(application: Any) -> None:
+    """Replace `object_storage` with a passing stub unless a real S3 store is configured."""
+    if not s3_store_configured():
+        application.state.object_storage = PassingStorageStub()

@@ -24,7 +24,7 @@ mypy_path = "."
 files = ["app", "main.py", "migrations", "tool/local", "tool/contracts"]
 
 [[tool.mypy.overrides]]
-module = ["botocore.*", "yaml"]
+module = ["aiobotocore.*", "botocore.*", "yaml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

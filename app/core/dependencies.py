@@ -14,7 +14,16 @@ from app.common.events.envelope import EventDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
 from app.common.events.subscriber import Subscriber
+from app.common.integrations.geocoding import GeocodingProvider
+from app.common.integrations.push import PushProvider
+from app.common.integrations.sms import SmsProvider
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.integrations.providers import (
+    build_geocoding_provider,
+    build_push_provider,
+    build_sms_provider,
+)
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
 from app.modules.auth.domain.repositories import AuthRepository
@@ -75,3 +84,17 @@ def build_subscriber_registry(
 
 def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) -> EventOutbox:
     return OutboxStore(session, request.app.state.event_registry)
+
+
+# Vendor ports (CAP-13). `*_PROVIDER` settings were checked at startup; modules depend on the
+# Protocols in `app/common/integrations` and receive the selected implementation here.
+def get_sms_provider() -> SmsProvider:
+    return build_sms_provider(get_settings().sms_provider)
+
+
+def get_push_provider() -> PushProvider:
+    return build_push_provider(get_settings().push_provider)
+
+
+def get_geocoding_provider() -> GeocodingProvider:
+    return build_geocoding_provider(get_settings().geocoding_provider)

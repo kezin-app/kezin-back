@@ -14,6 +14,7 @@ from app.common.responses.error_response import ErrorResponse
 from app.core.config import get_settings
 from app.core.database import get_engine
 from app.core.redis import get_redis
+from app.core.storage import S3_DEPENDENCY, ObjectStorage, get_object_storage
 
 READINESS_CHECK_TIMEOUT_SECONDS = 2.0
 
@@ -36,15 +37,21 @@ async def _ping_redis(redis: Redis) -> None:
     await redis.ping()
 
 
+async def _check_s3_bucket(storage: ObjectStorage) -> None:
+    await storage.check_bucket()
+
+
 async def _is_available(dependency: str, ping: Awaitable[None]) -> bool:
     try:
         async with asyncio.timeout(READINESS_CHECK_TIMEOUT_SECONDS):
             await ping
     except Exception as exc:
+        # A port's own failure keeps the vendor error as its cause; log that category.
+        cause = exc.__cause__ if isinstance(exc, DependencyUnavailableError) else exc
         logger.warning(
             "readiness_check_failed dependency=%s cause=%s",
             dependency,
-            type(exc).__name__,
+            type(cause or exc).__name__,
         )
         return False
     return True
@@ -69,10 +76,12 @@ async def health() -> dict[str, str]:
 async def ready(
     engine: AsyncEngine = Depends(get_engine),
     redis: Redis = Depends(get_redis),
+    storage: ObjectStorage = Depends(get_object_storage),
 ) -> ReadinessResponse:
     pings = {
         "postgres": _ping_postgres(engine),
         "redis": _ping_redis(redis),
+        S3_DEPENDENCY: _check_s3_bucket(storage),
     }
     availability = await asyncio.gather(
         *(_is_available(dependency, ping) for dependency, ping in pings.items()),

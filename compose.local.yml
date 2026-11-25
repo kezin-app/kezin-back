@@ -16,6 +16,8 @@ x-app: &app
 x-app-environment: &app-environment
   DATABASE_URL: ${POSTGRES_SCHEME:?}://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@${POSTGRES_DOCKER_HOST:?}:${POSTGRES_PORT:?}/${POSTGRES_DB:?}
   REDIS_URL: ${REDIS_SCHEME:?}://${REDIS_DOCKER_HOST:?}:${REDIS_PORT:?}/${REDIS_DB:?}
+  # Presigned URLs name the store as clients reach it: the host port unless the env file sets one.
+  S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:${S3_HOST_PORT:-18333}}
 
 services:
   postgres:

@@ -168,12 +168,15 @@ def test_application_starts_on_an_unmigrated_database_without_issuing_ddl(
 ) -> None:
     from app.core.config import get_settings
     from app.main import create_app
+    from tests.integration_helpers import stub_storage_without_s3_store
 
     with monkeypatch.context() as patched_environment:
         patched_environment.setenv("DATABASE_URL", empty_database_url)
         get_settings.cache_clear()
         try:
-            with TestClient(create_app()) as client:
+            application = create_app()
+            with TestClient(application) as client:
+                stub_storage_without_s3_store(application)
                 liveness = client.get("/health")
                 readiness = client.get("/health/ready")
         finally:

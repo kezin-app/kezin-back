@@ -84,3 +84,36 @@ def test_apply_mock_environment_clears_connection_urls(monkeypatch: pytest.Monke
 
     assert "DATABASE_URL" not in os.environ
     assert "REDIS_URL" not in os.environ
+
+
+def test_s3_endpoint_comes_from_the_test_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_S3_ENDPOINT_URL", "http://127.0.0.1:18334")
+
+    environment = _load_mock_environment()
+
+    assert environment["S3_ENDPOINT_URL"] == "http://127.0.0.1:18334"
+    assert environment["S3_PUBLIC_ENDPOINT_URL"] == "http://127.0.0.1:18334"
+
+
+@pytest.mark.parametrize("unset_value", [None, ""])
+def test_s3_endpoint_without_a_test_store_points_at_a_closed_port(
+    monkeypatch: pytest.MonkeyPatch,
+    unset_value: str | None,
+) -> None:
+    if unset_value is None:
+        monkeypatch.delenv("TEST_S3_ENDPOINT_URL", raising=False)
+    else:
+        monkeypatch.setenv("TEST_S3_ENDPOINT_URL", unset_value)
+
+    environment = _load_mock_environment()
+
+    assert environment["S3_ENDPOINT_URL"] == mock_environment.UNCONFIGURED_S3_ENDPOINT_URL
+
+
+def test_vendor_providers_are_the_fakes() -> None:
+    environment = _load_mock_environment()
+
+    assert environment["SMS_PROVIDER"] == "fake"
+    assert environment["PUSH_PROVIDER"] == "fake"
+    assert environment["GEOCODING_PROVIDER"] == "fake"
+    assert environment["DEV_OTP_CODE"] == "000000"

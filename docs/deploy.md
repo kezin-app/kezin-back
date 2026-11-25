@@ -255,8 +255,57 @@ Health endpoints:
 
 ```bash
 curl http://127.0.0.1:18000/health        # liveness, no dependency access
-curl http://127.0.0.1:18000/health/ready  # PostgreSQL and Redis; 503 when one is unavailable
+curl http://127.0.0.1:18000/health/ready  # PostgreSQL, Redis and the S3 bucket; 503 when one is unavailable
 ```
+
+### Object storage
+
+The API uses one S3 client (`app/core/storage.py`, aiobotocore, path-style addressing, checksums
+only when required) configured in `config/run/config.development.env`:
+
+| Key | Local value | Meaning |
+| --- | --- | --- |
+| `S3_ENDPOINT_URL` | `http://s3:8333` | Endpoint the API uses inside the Compose network; `make run` overrides it with `http://127.0.0.1:$S3_HOST_PORT` |
+| `S3_PUBLIC_ENDPOINT_URL` | unset: `http://127.0.0.1:$S3_HOST_PORT` | Endpoint in presigned URLs handed to clients; Compose and `make run` derive it from `S3_HOST_PORT` unless the env file sets it (a device on the LAN needs the machine's address) |
+| `S3_REGION`, `S3_BUCKET` | `us-east-1`, `kezin-media` | Region and bucket |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | dev placeholders | Credentials of the SeaweedFS store |
+| `S3_PRESIGN_EXPIRE_SECONDS` | `900` | Lifetime of a presigned PUT (15 minutes) |
+
+A presigned PUT is bound to its `Content-Type`: the store answers 403 to another content type and
+to an upload after expiry.
+
+### Vendor providers
+
+SMS, push and geocoding are reached through Protocols in `app/common/integrations`; the
+implementation is chosen by a setting and bound in `app/core`. Only the logging fakes exist:
+
+| Key | Value | Fake behaviour |
+| --- | --- | --- |
+| `SMS_PROVIDER` | `fake` | Logs the recipient's last 4 digits and the text with every run of 4 or more digits masked |
+| `PUSH_PROVIDER` | `fake` | Logs the device count, notification type and payload keys; never a token |
+| `GEOCODING_PROVIDER` | `fake` | Answers from a fixed Almaty gazetteer; logs the query length, never the text |
+
+The dev OTP is `DEV_OTP_CODE` (`000000`). Any process refuses to start when a provider names
+something other than `fake` ("not available yet"), or when a fake or a non-empty `DEV_OTP_CODE`
+is configured with an `ENVIRONMENT` other than `development` or `test`.
+
+### Deployment is blocked until real adapters exist
+
+No environment other than `development` or `test` can start yet: the only SMS, push and
+geocoding implementations are the fakes, which are refused there, and the deploy Compose file
+and `deploy/ec2/bootstrap.sh` provide no S3 store or S3 settings. Deploying needs real SMS,
+push and geocoding adapters selectable by `*_PROVIDER`, a production S3 endpoint, and these
+settings in the server's env file (all required; the process stops at startup without them):
+
+| Setting | Value in production |
+| --- | --- |
+| `S3_ENDPOINT_URL` | Endpoint the API uses for the store |
+| `S3_PUBLIC_ENDPOINT_URL` | Endpoint clients upload to through presigned URLs |
+| `S3_REGION`, `S3_BUCKET` | Region and bucket |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Store credentials |
+| `S3_PRESIGN_EXPIRE_SECONDS` | Optional, default `900` |
+| `SMS_PROVIDER`, `PUSH_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
+| `DEV_OTP_CODE` | Empty |
 
 ### Schema migrations
 
@@ -269,8 +318,12 @@ To change the schema, edit the SQLAlchemy models, start and migrate the stack (`
 
 ### Tests
 
-`make test-all` starts the stack's PostgreSQL and Redis when they are not running, creates the
-database `kezin_test` and runs every test. Integration tests migrate `kezin_test` with
+`make test-all` starts the stack's PostgreSQL, Redis and S3 store when they are not running
+(building the image first if it is missing, for the one-shot `s3-init`), creates the database
+`kezin_test` and runs every test. Integration tests migrate `kezin_test` with
 `alembic upgrade head`, truncate its tables between tests and use Redis database `1`; the
-development data in `kezin` and Redis database `0` is not touched. `make test-up` prepares the
+development data in `kezin` and Redis database `0` is not touched. Storage tests upload under
+`tests/storage/` in the `kezin-media` bucket and delete what they create; without
+`TEST_S3_ENDPOINT_URL` (CI has no S3 service) they skip, and the Uvicorn smoke checks `/health`
+instead of `/health/ready`. `make test-up` prepares the
 same stores without running tests, for `make test-integration` and `make runtime-check`.

@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.main import create_app
 
 SENSITIVE_CONNECTION_TEXT = "postgresql://synthetic-user:synthetic-password@synthetic-host:5432/db"
+SENSITIVE_S3_TEXT = "aws_secret_access_key=synthetic-secret"
 ENGLISH = {"Accept-Language": "en"}
 
 
@@ -60,6 +61,11 @@ class FakeRedis(FakeDependency):
         return True
 
 
+class FakeStorage(FakeDependency):
+    async def check_bucket(self) -> None:
+        await self.simulate_dependency()
+
+
 class LogCollector(logging.Handler):
     def __init__(self) -> None:
         super().__init__()
@@ -88,18 +94,24 @@ def application_logs() -> Generator[LogCollector]:
             logger.removeHandler(collector)
 
 
-def _application(engine: FakeEngine, redis: FakeRedis) -> FastAPI:
+def _application(
+    engine: FakeEngine,
+    redis: FakeRedis,
+    storage: FakeStorage | None = None,
+) -> FastAPI:
     application = create_app()
     application.state.engine = engine
     application.state.redis = redis
+    application.state.object_storage = storage or FakeStorage()
     return application
 
 
 def test_health_endpoint_returns_status_without_touching_dependencies() -> None:
     engine = FakeEngine(error=ConnectionRefusedError())
     redis = FakeRedis(error=ConnectionRefusedError())
+    storage = FakeStorage(error=ConnectionRefusedError())
 
-    response = TestClient(_application(engine, redis)).get("/health")
+    response = TestClient(_application(engine, redis, storage)).get("/health")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -108,34 +120,49 @@ def test_health_endpoint_returns_status_without_touching_dependencies() -> None:
     }
     assert engine.calls == 0
     assert redis.calls == 0
+    assert storage.calls == 0
 
 
-def test_readiness_reports_ready_when_postgres_and_redis_answer() -> None:
+def test_readiness_reports_ready_when_postgres_redis_and_s3_answer() -> None:
     engine = FakeEngine()
     redis = FakeRedis()
+    storage = FakeStorage()
 
-    response = TestClient(_application(engine, redis)).get("/health/ready")
+    response = TestClient(_application(engine, redis, storage)).get("/health/ready")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "checks": {"postgres": "ok", "redis": "ok"}}
+    assert response.json() == {
+        "status": "ready",
+        "checks": {"postgres": "ok", "redis": "ok", "s3": "ok"},
+    }
     assert engine.executed_statements == 1
     assert redis.calls == 1
+    assert storage.calls == 1
 
 
 @pytest.mark.parametrize(
-    ("engine", "redis", "failed_dependency", "cause"),
+    ("engine", "redis", "storage", "failed_dependency", "cause"),
     [
         (
             FakeEngine(error=ConnectionRefusedError(SENSITIVE_CONNECTION_TEXT)),
             FakeRedis(),
+            FakeStorage(),
             "postgres",
             "ConnectionRefusedError",
         ),
         (
             FakeEngine(),
             FakeRedis(error=ConnectionError(SENSITIVE_CONNECTION_TEXT)),
+            FakeStorage(),
             "redis",
             "ConnectionError",
+        ),
+        (
+            FakeEngine(),
+            FakeRedis(),
+            FakeStorage(error=ConnectionRefusedError(SENSITIVE_S3_TEXT)),
+            "s3",
+            "ConnectionRefusedError",
         ),
     ],
 )
@@ -143,10 +170,14 @@ def test_readiness_fails_closed_when_a_dependency_is_unreachable(
     application_logs: LogCollector,
     engine: FakeEngine,
     redis: FakeRedis,
+    storage: FakeStorage,
     failed_dependency: str,
     cause: str,
 ) -> None:
-    response = TestClient(_application(engine, redis)).get("/health/ready", headers=ENGLISH)
+    response = TestClient(_application(engine, redis, storage)).get(
+        "/health/ready",
+        headers=ENGLISH,
+    )
 
     body = ErrorResponse.model_validate(response.json())
     readiness_warnings = application_logs.messages("app.core.health")
@@ -162,9 +193,10 @@ def test_readiness_fails_closed_when_a_dependency_is_unreachable(
         record.levelno == (logging.WARNING if record.name == "app.core.health" else logging.ERROR)
         for record in application_logs.records
     )
-    assert SENSITIVE_CONNECTION_TEXT not in response.text
-    for record in application_logs.records:
-        assert SENSITIVE_CONNECTION_TEXT not in logging.Formatter().format(record)
+    for sensitive_text in (SENSITIVE_CONNECTION_TEXT, SENSITIVE_S3_TEXT):
+        assert sensitive_text not in response.text
+        for record in application_logs.records:
+            assert sensitive_text not in logging.Formatter().format(record)
 
 
 def test_readiness_fails_closed_when_a_dependency_times_out(
@@ -212,3 +244,41 @@ def test_readiness_fails_closed_when_postgres_times_out(
     assert response.status_code == 503
     assert len(readiness_warnings) == 1
     assert "dependency=postgres cause=TimeoutError" in readiness_warnings[0]
+
+
+def test_readiness_fails_closed_when_s3_times_out(
+    application_logs: LogCollector,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(health, "READINESS_CHECK_TIMEOUT_SECONDS", 0.05)
+    application = _application(FakeEngine(), FakeRedis(), FakeStorage(delay_seconds=30))
+
+    response = TestClient(application).get("/health/ready")
+
+    readiness_warnings = application_logs.messages("app.core.health")
+    assert response.status_code == 503
+    assert len(readiness_warnings) == 1
+    assert "dependency=s3 cause=TimeoutError" in readiness_warnings[0]
+
+
+def test_readiness_logs_the_vendor_cause_of_a_port_failure(
+    application_logs: LogCollector,
+) -> None:
+    from app.common.exceptions.base import DependencyUnavailableError
+
+    class FailingPortStorage(FakeStorage):
+        async def check_bucket(self) -> None:
+            try:
+                raise PermissionError(SENSITIVE_S3_TEXT)
+            except PermissionError as exc:
+                raise DependencyUnavailableError("s3") from exc
+
+    application = _application(FakeEngine(), FakeRedis(), FailingPortStorage())
+
+    response = TestClient(application).get("/health/ready")
+
+    readiness_warnings = application_logs.messages("app.core.health")
+    assert response.status_code == 503
+    assert len(readiness_warnings) == 1
+    assert "dependency=s3 cause=PermissionError" in readiness_warnings[0]
+    assert SENSITIVE_S3_TEXT not in readiness_warnings[0]
