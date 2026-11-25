@@ -160,3 +160,39 @@ class OtpDeliveryFailedError(ApplicationError):
             {"offer": ErrorOffer.SIGN_IN_WITH_PROVIDER},
             log_context={"phone": phone_tail},
         )
+
+
+class OtpRequestNotFoundError(ApplicationError):
+    """The `otp_request_id` is unknown, used or invalidated (auth.md §8)."""
+
+    def __init__(self) -> None:
+        super().__init__("OTP_REQUEST_NOT_FOUND")
+
+
+class OtpCodeInvalidError(ApplicationError):
+    """A wrong code with attempts left (BRQ-01 A8)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, *, attempts_left: int) -> None:
+        super().__init__(
+            "OTP_CODE_INVALID",
+            {
+                "attempts_left": attempts_left,
+                "field_errors": [{"field_name": "code", "message": "otp_code_invalid"}],
+            },
+        )
+
+
+class OtpCodeInvalidatedError(ApplicationError):
+    """The third wrong code invalidated the code (BRQ-01 A8, AC7); a new one is needed."""
+
+    def __init__(self) -> None:
+        super().__init__("OTP_CODE_INVALIDATED")
+
+
+class OtpCodeExpiredError(ApplicationError):
+    """The code is older than 5 minutes (BRQ-01 A9, R7); a new one is needed."""
+
+    def __init__(self) -> None:
+        super().__init__("OTP_CODE_EXPIRED")

@@ -13,6 +13,7 @@ from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.identity import RegistrationIdentityService
 from app.common.contracts.people import PersonReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.envelope import EventDefinition
@@ -32,15 +33,21 @@ from app.core.integrations.providers import (
 )
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
+from app.core.security import get_identifier_hasher
 from app.modules.auth.application.jobs import purge_activity_days_job
 from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
+from app.modules.auth.application.ports.registration_identity_service import (
+    AuthRegistrationIdentityService,
+)
 from app.modules.auth.application.ports.session_service import AuthSessionService
 from app.modules.auth.application.sessions import AUTH_EVENTS
-from app.modules.auth.domain.repositories import AuthRepository
+from app.modules.auth.domain.repositories import AuthRepository, RegistrationTokenStore
 from app.modules.auth.domain.services import RefreshTokenService, TokenService
 from app.modules.auth.infrastructure.active_user_count_reader import AuthActiveUserCountReader
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
+from app.modules.auth.infrastructure.redis_registration_store import RedisRegistrationTokenStore
 from app.modules.auth.infrastructure.refresh_token_service import OpaqueRefreshTokenService
+from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
 from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
 from app.modules.users.application.ports.account_merge_service import InterimAccountMergeService
 from app.modules.users.domain.repositories import UserRepository
@@ -121,6 +128,24 @@ def get_session_service(
         refresh_tokens=refresh_tokens,
         access_state=access_state,
         refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
+# Consumer: users registration (BRQ-01 S5). Redeems the registration token (Redis GETDEL, Q-E2-1)
+# and binds the identity on the caller's session.
+def get_registration_token_store(redis: Redis = Depends(get_redis)) -> RegistrationTokenStore:
+    """`auth:registration:{token_hash}`; written by the SMS verify use case, redeemed here."""
+    return RedisRegistrationTokenStore(redis)
+
+
+def get_registration_identity_service(
+    tokens: RegistrationTokenStore = Depends(get_registration_token_store),
+) -> RegistrationIdentityService:
+    return AuthRegistrationIdentityService(
+        repository_for=SqlAlchemyAuthRepository,
+        tokens=tokens,
+        token_service=OpaqueRegistrationTokenService(),
+        identifiers=get_identifier_hasher(),
     )
 
 

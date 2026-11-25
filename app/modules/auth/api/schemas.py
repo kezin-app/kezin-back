@@ -1,18 +1,22 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.common.authorization.exceptions import localized_status_reason
+from app.common.contracts.sessions import SessionDevice
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.auth.application.dto import (
     AccountRestrictionDto,
     RefreshResultDto,
+    RegistrationRequiredDto,
     SessionItemDto,
     SessionsPageDto,
     SessionTokensDto,
+    SignedInDto,
+    SignInResultDto,
     SignOutScope,
     SmsCodeRequestedDto,
 )
@@ -227,3 +231,95 @@ class AuthSmsCodeResponse(BaseModel):
             expires_at=dto.expires_at,
             resend_available_at=dto.resend_available_at,
         )
+
+
+class AuthIdentityProvider(StrEnum):
+    PHONE = "phone"
+    APPLE = "apple"
+    GOOGLE = "google"
+
+
+SESSION_APP_VERSION_MAX_LENGTH = 32
+
+
+class AuthDeviceInfo(BaseModel):
+    """Shown in the sessions list only; no install, advertising or hardware identifier (D-10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    platform: ClientPlatform
+    device_label: str | None = Field(..., max_length=128)
+
+    def to_session_device(self, app_version: str | None) -> SessionDevice:
+        """The session's device; `app_version` is the `X-App-Version` header. The contract
+        bounds that header by its semver pattern only, so a value longer than the
+        `auth_sessions.app_version` column (32) is not stored rather than refused."""
+        if app_version is not None and len(app_version) > SESSION_APP_VERSION_MAX_LENGTH:
+            app_version = None
+        return SessionDevice(
+            platform=self.platform.value,
+            device_label=self.device_label,
+            app_version=app_version,
+        )
+
+
+class AuthSmsCodeVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp_request_id: UUID
+    code: str = Field(..., pattern=r"^\d{6}$")
+    device: AuthDeviceInfo
+
+
+class AuthSignedIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["signed_in"]
+    user_id: UUID
+    tokens: AuthTokens
+    consent_required: bool
+    session_scope: AuthSessionScope
+    account_restriction: AuthAccountRestriction | None
+
+    @classmethod
+    def from_dto(cls, dto: SignedInDto) -> AuthSignedIn:
+        restriction = dto.account_restriction
+        return cls(
+            outcome="signed_in",
+            user_id=dto.user_id,
+            tokens=AuthTokens.from_dto(dto.tokens),
+            consent_required=dto.consent_required,
+            session_scope=AuthSessionScope(dto.session_scope.value),
+            account_restriction=(
+                AuthAccountRestriction.from_dto(restriction) if restriction is not None else None
+            ),
+        )
+
+
+class AuthRegistrationRequired(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["registration_required"]
+    registration_token: str = Field(..., min_length=32, max_length=128)
+    registration_expires_at: datetime
+    identity_kind: AuthIdentityProvider
+
+    @classmethod
+    def from_dto(cls, dto: RegistrationRequiredDto) -> AuthRegistrationRequired:
+        return cls(
+            outcome="registration_required",
+            registration_token=dto.registration_token,
+            registration_expires_at=dto.registration_expires_at,
+            identity_kind=AuthIdentityProvider(dto.identity_kind),
+        )
+
+
+AuthSignInResponse = Annotated[
+    AuthSignedIn | AuthRegistrationRequired, Field(discriminator="outcome")
+]
+
+
+def sign_in_response(dto: SignInResultDto) -> AuthSignedIn | AuthRegistrationRequired:
+    if isinstance(dto, SignedInDto):
+        return AuthSignedIn.from_dto(dto)
+    return AuthRegistrationRequired.from_dto(dto)

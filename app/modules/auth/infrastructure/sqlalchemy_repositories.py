@@ -196,6 +196,51 @@ class SqlAlchemyAuthRepository(AuthRepository):
         )
         return result.scalar_one_or_none()
 
+    async def find_identity_user_id(
+        self, provider: AuthIdentityProvider, subject: str
+    ) -> UUID | None:
+        result = await self._session.execute(
+            select(AuthIdentityModel.user_id).where(
+                AuthIdentityModel.provider == provider.value,
+                AuthIdentityModel.subject == subject,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def delete_identity(self, provider: AuthIdentityProvider, subject: str) -> None:
+        await self._session.execute(
+            delete(AuthIdentityModel).where(
+                AuthIdentityModel.provider == provider.value,
+                AuthIdentityModel.subject == subject,
+            )
+        )
+
+    async def add_identity(
+        self,
+        *,
+        user_id: UUID,
+        provider: AuthIdentityProvider,
+        subject: str,
+        email: str | None,
+        verified_at: datetime,
+    ) -> bool:
+        # ON CONFLICT on the identity's unique key: a bound identity answers False without an
+        # IntegrityError, so the caller's transaction stays usable. Any other conflict (one
+        # identity per provider per account) still raises: the caller broke the port's rules.
+        result = await self._session.execute(
+            insert(AuthIdentityModel)
+            .values(
+                user_id=user_id,
+                provider=provider.value,
+                subject=subject,
+                email=email,
+                verified_at=verified_at,
+            )
+            .on_conflict_do_nothing(constraint="uq_auth_identities_provider_subject")
+            .returning(AuthIdentityModel.id)
+        )
+        return result.scalar_one_or_none() is not None
+
     async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
         await self._session.execute(
             insert(UserActivityDayModel)

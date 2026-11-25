@@ -1,11 +1,13 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.auth.domain.entities import AuthSession, LoginRequest
-from app.modules.auth.domain.otp import OtpLimitDecision, OtpRecord
+from app.modules.auth.domain.enums import AuthIdentityProvider
+from app.modules.auth.domain.otp import OtpAttemptDecision, OtpLimitDecision, OtpPurpose, OtpRecord
+from app.modules.auth.domain.registration import PendingRegistration
 
 
 class AuthRepository(Protocol):
@@ -78,6 +80,30 @@ class AuthRepository(Protocol):
         """The E.164 subject of the user's `phone` identity, or None without one."""
         ...
 
+    async def find_identity_user_id(
+        self, provider: AuthIdentityProvider, subject: str
+    ) -> UUID | None:
+        """The account bound to the identity `(provider, subject)`, or None."""
+        ...
+
+    async def delete_identity(self, provider: AuthIdentityProvider, subject: str) -> None:
+        """Delete the `auth_identities` row of `(provider, subject)`, if any."""
+        ...
+
+    async def add_identity(
+        self,
+        *,
+        user_id: UUID,
+        provider: AuthIdentityProvider,
+        subject: str,
+        email: str | None,
+        verified_at: datetime,
+    ) -> bool:
+        """Insert an `auth_identities` row; False, with nothing written and the transaction still
+        usable, when `(provider, subject)` is bound already (a concurrent insert waits for the
+        other transaction and then answers False)."""
+        ...
+
     async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
         """Insert the user's `auth_user_activity_days` row for `day`; an existing row is kept
         unchanged."""
@@ -104,6 +130,36 @@ class OtpStore(Protocol):
         ...
 
     async def delete_code(self, otp_request_id: UUID) -> None: ...
+
+    async def attempt_code(
+        self,
+        otp_request_id: UUID,
+        *,
+        purpose: OtpPurpose,
+        code_matches: Callable[[str], bool],
+        now: datetime,
+    ) -> OtpAttemptDecision:
+        """Apply `decide_code_attempt` to the stored record atomically: the attempt decrement,
+        the deletion on the third wrong code and the single-use deletion on success happen in
+        one Redis transaction, so two concurrent attempts never both use one attempt or one
+        code."""
+        ...
+
+
+class RegistrationTokenStore(Protocol):
+    """`auth:registration:{token_hash}` in Redis (auth.md §2.5, Q-E2-1). A Redis failure or an
+    entry that cannot be read raises DEPENDENCY_UNAVAILABLE."""
+
+    async def save(
+        self, token_hash: str, registration: PendingRegistration, *, now: datetime
+    ) -> None:
+        """Keep `registration` under the token's hash until `registration.expires_at`."""
+        ...
+
+    async def take(self, token_hash: str) -> PendingRegistration | None:
+        """Read and delete in one atomic step (GETDEL): single use; None when unknown, used
+        or expired."""
+        ...
 
 
 class LoginRequestStore(Protocol):

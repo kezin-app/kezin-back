@@ -13,10 +13,15 @@ A code request reads the five limit keys under WATCH, applies `decide_code_reque
 one MULTI; a concurrent change to any of those keys retries the whole check, so two requests can
 never pass a limit together. The decision reads the stored times, never only the presence of a
 key, so it does not depend on Redis expiring a key at an exact moment.
+
+A code attempt reads the record under WATCH, applies `decide_code_attempt` and writes the
+decrement (TTL until the code's expiry) or the deletion in one MULTI; a concurrent attempt on the same record
+retries, so a code is redeemed at most once and every wrong code spends exactly one attempt.
 """
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -30,10 +35,12 @@ from app.common.rate_limit.hashing import IdentifierHasher
 from app.modules.auth.domain.otp import (
     OTP_LIMIT_WINDOW,
     OTP_RESEND_INTERVAL,
+    OtpAttemptDecision,
     OtpLimitDecision,
     OtpLimitState,
     OtpPurpose,
     OtpRecord,
+    decide_code_attempt,
     decide_code_request,
 )
 from app.modules.auth.domain.repositories import OtpStore
@@ -172,6 +179,60 @@ class RedisOtpStore(OtpStore):
             await self._redis.delete(otp_record_key(otp_request_id))
         except RedisError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def attempt_code(
+        self,
+        otp_request_id: UUID,
+        *,
+        purpose: OtpPurpose,
+        code_matches: Callable[[str], bool],
+        now: datetime,
+    ) -> OtpAttemptDecision:
+        key = otp_record_key(otp_request_id)
+        try:
+            async with self._redis.pipeline(transaction=True) as pipe:
+                for _ in range(_MAX_WATCH_CONFLICTS):
+                    try:
+                        return await self._attempt_once(
+                            pipe, key, otp_request_id, purpose, code_matches, now
+                        )
+                    except WatchError:
+                        continue
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+        logger.error("otp_attempt_conflicts attempts=%s", _MAX_WATCH_CONFLICTS)
+        raise DependencyUnavailableError(_DEPENDENCY)
+
+    @staticmethod
+    async def _attempt_once(
+        pipe: Pipeline,
+        key: str,
+        otp_request_id: UUID,
+        purpose: OtpPurpose,
+        code_matches: Callable[[str], bool],
+        now: datetime,
+    ) -> OtpAttemptDecision:
+        await pipe.watch(key)
+        raw = await pipe.get(key)
+        try:
+            record = decode_otp_record(otp_request_id, raw) if raw is not None else None
+        except (TypeError, ValueError, KeyError, OverflowError, UnicodeDecodeError) as exc:
+            raise InvalidDependencyStateError(_DEPENDENCY) from exc
+        decision = decide_code_attempt(record, purpose=purpose, code_matches=code_matches, now=now)
+        if decision.deletes_record:
+            pipe.multi()
+            pipe.delete(key)
+            await pipe.execute()
+        elif decision.replacement is not None:
+            # The record lives until the code's expiry; the remaining TTL is derived from it
+            # rather than kept, so a key that expired meanwhile is never stored without one.
+            replacement = decision.replacement
+            pipe.multi()
+            pipe.set(key, encode_otp_record(replacement), px=_ttl_ms(replacement.expires_at, now))
+            await pipe.execute()
+        else:
+            await pipe.unwatch()
+        return decision
 
     async def _reserve_once(
         self, pipe: Pipeline, keys: _LimitKeys, record: OtpRecord, now: datetime

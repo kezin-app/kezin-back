@@ -23,20 +23,25 @@ from app.modules.auth.api.dependencies import (
     SignOutUseCaseDep,
     UpdateDeviceNotificationsUseCaseDep,
     VerifyEmailUseCaseDep,
+    VerifySmsCodeUseCaseDep,
 )
 from app.modules.auth.api.schemas import (
     AuthRefreshRequest,
     AuthRefreshResponse,
     AuthSessionPageResponse,
+    AuthSignInResponse,
     AuthSignOutRequest,
     AuthSmsCodeRequest,
     AuthSmsCodeResponse,
+    AuthSmsCodeVerifyRequest,
+    ClientPlatform,
     DeviceNotificationsRequest,
     DeviceNotificationsResponse,
     LoginRequest,
     LoginResponse,
     VerifyRequest,
     VerifyResponse,
+    sign_in_response,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -59,6 +64,36 @@ ClientInstanceHeader = Annotated[
             "Random value generated per app install, used only as a rate-limit key for guests "
             "and the OTP per-device limit; never stored with any user data or analytics."
         ),
+    ),
+]
+
+
+# The contract's `AppVersion` header (semver, BRQ-01 S9); stored as the session's `app_version`.
+AppVersionHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-App-Version",
+        pattern=r"^\d+\.\d+\.\d+$",
+        description="Installed app version (semver). Trace BRQ-01 S9, R15.",
+    ),
+]
+
+
+# Contract headers the verify operation declares but does not read: `X-Client-Platform` (the
+# body's `device.platform` is the session platform) and `Accept-Language` (read by the locale
+# middleware).
+ClientPlatformHeader = Annotated[
+    ClientPlatform | None,
+    Header(
+        alias="X-Client-Platform",
+        description="Client platform, used for the version gate and per-platform config.",
+    ),
+]
+AcceptLanguageHeader = Annotated[
+    str | None,
+    Header(
+        alias="Accept-Language",
+        description="Response language for system strings (en, kk, ru). Unsupported or missing → ru.",
     ),
 ]
 
@@ -104,6 +139,29 @@ async def auth_request_sms_code(
 ) -> AuthSmsCodeResponse:
     """Guest-callable (`security: []`); the SMS text is in the Accept-Language language."""
     return AuthSmsCodeResponse.from_dto(await use_case.execute(body.phone, client_instance))
+
+
+@router.post(
+    "/sms-code/verify",
+    operation_id="auth_verify_sms_code",
+    response_model=AuthSignInResponse,
+    summary="Verify the SMS code and sign in, or start registration for a new number.",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def auth_verify_sms_code(
+    body: AuthSmsCodeVerifyRequest,
+    use_case: VerifySmsCodeUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthSignInResponse:
+    """Guest-callable (`security: []`); a known number signs in, a new one gets a registration
+    token for `POST /v1/users/registration`."""
+    result = await use_case.execute(
+        body.otp_request_id, body.code, body.device.to_session_device(app_version)
+    )
+    return sign_in_response(result)
 
 
 @router.post(

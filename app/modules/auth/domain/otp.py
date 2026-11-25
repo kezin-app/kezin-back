@@ -7,8 +7,8 @@ together, Q-AUTH-2); the request over a limit blocks the number or the device fo
 """
 
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
@@ -127,3 +127,69 @@ class OtpRecord:
     @property
     def expires_at(self) -> datetime:
         return self.sent_at + OTP_TTL
+
+
+class OtpAttemptOutcome(StrEnum):
+    VERIFIED = "verified"
+    INVALID = "invalid"
+    INVALIDATED = "invalidated"
+    EXPIRED = "expired"
+    NOT_FOUND = "not_found"
+
+
+@dataclass(frozen=True, slots=True)
+class OtpAttemptDecision:
+    """The result of one code attempt (BRQ-01 A8, A9; auth.md §2.5).
+
+    `record` is the record the attempt was made against: the redeemed one when `VERIFIED`,
+    otherwise None. `attempts_left` is set for `INVALID` only. `replacement` is the record the
+    store keeps after a wrong code that leaves attempts; every other outcome deletes the record
+    (or finds none).
+    """
+
+    outcome: OtpAttemptOutcome
+    record: OtpRecord | None = None
+    attempts_left: int | None = None
+    replacement: OtpRecord | None = None
+
+    @property
+    def deletes_record(self) -> bool:
+        return self.outcome in (
+            OtpAttemptOutcome.VERIFIED,
+            OtpAttemptOutcome.INVALIDATED,
+            OtpAttemptOutcome.EXPIRED,
+        )
+
+
+def decide_code_attempt(
+    record: OtpRecord | None,
+    *,
+    purpose: OtpPurpose,
+    code_matches: Callable[[str], bool],
+    now: datetime,
+) -> OtpAttemptDecision:
+    """Apply one code attempt to the stored record.
+
+    Order: an unknown, consumed or other-purpose record is NOT_FOUND (nothing changes); a record
+    past its 5 minutes is EXPIRED (deleted, no attempt spent); a matching code is VERIFIED
+    (deleted: single use); a wrong code spends one attempt, and the third wrong code is
+    INVALIDATED (deleted). `code_matches` compares the presented code with the stored HMAC hash
+    in constant time.
+    """
+    if record is None or record.purpose is not purpose:
+        return OtpAttemptDecision(OtpAttemptOutcome.NOT_FOUND)
+    if now >= record.expires_at:
+        return OtpAttemptDecision(OtpAttemptOutcome.EXPIRED)
+    if record.attempts_left <= 0:
+        # A stored record never keeps zero attempts; treat one as spent, never as a free try.
+        return OtpAttemptDecision(OtpAttemptOutcome.INVALIDATED)
+    if code_matches(record.code_hash):
+        return OtpAttemptDecision(OtpAttemptOutcome.VERIFIED, record=record)
+    attempts_left = record.attempts_left - 1
+    if attempts_left == 0:
+        return OtpAttemptDecision(OtpAttemptOutcome.INVALIDATED)
+    return OtpAttemptDecision(
+        OtpAttemptOutcome.INVALID,
+        attempts_left=attempts_left,
+        replacement=replace(record, attempts_left=attempts_left),
+    )

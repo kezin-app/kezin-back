@@ -58,3 +58,12 @@ class OtpCodeHasher(Protocol):
     def matches(self, code: str, code_hash: str) -> bool:
         """Constant-time comparison of `code` with a stored hash."""
         ...
+
+
+class RegistrationTokenService(Protocol):
+    """Opaque, random, single-use registration tokens (32-128 characters, auth.yaml); only their
+    SHA-256 is stored (`auth:registration:{token_hash}`)."""
+
+    def generate(self) -> str: ...
+
+    def hash(self, token: str) -> str: ...

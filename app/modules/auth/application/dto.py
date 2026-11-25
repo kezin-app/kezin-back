@@ -115,3 +115,26 @@ class SmsCodeRequestedDto:
     code_length: int
     expires_at: datetime
     resend_available_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SignedInDto:
+    """`AuthSignedIn` of auth.yaml: a known identity signed in (BRQ-01 S3.4, A19, A22)."""
+
+    user_id: UUID
+    tokens: SessionTokensDto
+    consent_required: bool
+    session_scope: SessionScope
+    account_restriction: AccountRestrictionDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class RegistrationRequiredDto:
+    """`AuthRegistrationRequired` of auth.yaml: a verified identity without an account (S5)."""
+
+    registration_token: str
+    registration_expires_at: datetime
+    identity_kind: Literal["phone", "apple", "google"]
+
+
+SignInResultDto = SignedInDto | RegistrationRequiredDto

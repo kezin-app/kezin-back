@@ -21,6 +21,7 @@ from app.core.dependencies import (
     get_consent_status_reader,
     get_event_outbox,
     get_refresh_token_service,
+    get_registration_token_store,
     get_session_service,
     get_sms_provider,
     get_token_service,
@@ -37,12 +38,19 @@ from app.modules.auth.application.use_cases.update_device_notifications import (
     UpdateDeviceNotificationsUseCase,
 )
 from app.modules.auth.application.use_cases.verify_email import VerifyEmailUseCase
-from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore, OtpStore
+from app.modules.auth.application.use_cases.verify_sms_code import VerifySmsCodeUseCase
+from app.modules.auth.domain.repositories import (
+    AuthRepository,
+    LoginRequestStore,
+    OtpStore,
+    RegistrationTokenStore,
+)
 from app.modules.auth.domain.services import (
     OtpCodeHasher,
     OtpCodeProvider,
     PasswordHasher,
     RefreshTokenService,
+    RegistrationTokenService,
     TokenService,
 )
 from app.modules.auth.infrastructure.bcrypt_password_hasher import (
@@ -53,6 +61,7 @@ from app.modules.auth.infrastructure.email_otp_provider import SmtpEmailOtpCodeP
 from app.modules.auth.infrastructure.otp_codes import HmacOtpCodeHasher, generate_otp_code
 from app.modules.auth.infrastructure.redis_login_request_store import RedisLoginRequestStore
 from app.modules.auth.infrastructure.redis_otp_store import RedisOtpStore
+from app.modules.auth.infrastructure.registration_tokens import OpaqueRegistrationTokenService
 
 
 def get_login_request_store(redis: Redis = Depends(get_redis)) -> LoginRequestStore:
@@ -84,6 +93,35 @@ def request_sms_code_use_case(
         dev_otp_code=settings.dev_otp_code,
         autofill_domain=settings.sms_autofill_domain,
         android_app_hash=settings.sms_android_app_hash,
+    )
+
+
+def get_registration_token_service() -> RegistrationTokenService:
+    return OpaqueRegistrationTokenService()
+
+
+def verify_sms_code_use_case(
+    session: AsyncSession = Depends(get_db),
+    otp_store: OtpStore = Depends(get_otp_store),
+    code_hasher: OtpCodeHasher = Depends(get_otp_code_hasher),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
+    session_service: SessionService = Depends(get_session_service),
+    registration_tokens: RegistrationTokenStore = Depends(get_registration_token_store),
+    registration_token_service: RegistrationTokenService = Depends(get_registration_token_service),
+) -> VerifySmsCodeUseCase:
+    return VerifySmsCodeUseCase(
+        otp_store,
+        code_hasher,
+        auth_repo,
+        account_reader,
+        consent_reader,
+        session_service,
+        session,
+        registration_tokens,
+        registration_token_service,
+        SqlAlchemyUnitOfWork(session),
     )
 
 
@@ -217,6 +255,7 @@ def update_device_notifications_use_case(
 LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(login_user_use_case)]
 VerifyEmailUseCaseDep = Annotated[VerifyEmailUseCase, Depends(verify_email_use_case)]
 RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_code_use_case)]
+VerifySmsCodeUseCaseDep = Annotated[VerifySmsCodeUseCase, Depends(verify_sms_code_use_case)]
 RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_use_case)]
 ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]
 RevokeSessionUseCaseDep = Annotated[RevokeSessionUseCase, Depends(revoke_session_use_case)]

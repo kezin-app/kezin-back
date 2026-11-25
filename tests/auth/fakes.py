@@ -80,6 +80,8 @@ class InMemoryAuthRepository:
         self.locked_users: list[UUID] = []
         self.phones: dict[UUID, str] = {}
         self.activity_days: dict[tuple[date, UUID], bool] = {}
+        # (provider, subject) -> (user_id, email, verified_at)
+        self.identities: dict[tuple[str, str], tuple[UUID, str | None, datetime]] = {}
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -193,6 +195,28 @@ class InMemoryAuthRepository:
 
     async def get_phone(self, user_id: UUID) -> str | None:
         return self.phones.get(user_id)
+
+    async def find_identity_user_id(self, provider: str, subject: str) -> UUID | None:
+        bound = self.identities.get((str(provider), subject))
+        return bound[0] if bound is not None else None
+
+    async def delete_identity(self, provider: str, subject: str) -> None:
+        self.identities.pop((str(provider), subject), None)
+
+    async def add_identity(
+        self,
+        *,
+        user_id: UUID,
+        provider: str,
+        subject: str,
+        email: str | None,
+        verified_at: datetime,
+    ) -> bool:
+        key = (str(provider), subject)
+        if key in self.identities:
+            return False
+        self.identities[key] = (user_id, email, verified_at)
+        return True
 
     async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
         self.activity_days.setdefault((day, user_id), is_kz)
