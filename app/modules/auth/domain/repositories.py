@@ -26,6 +26,11 @@ class AuthRepository(Protocol):
         """Lock the user's sessions that are not revoked, in ascending id order."""
         ...
 
+    async def lock_active_app_session_ids(self, user_id: UUID, *, now: datetime) -> list[UUID]:
+        """Lock the user's `app` sessions that are neither revoked nor expired at `now`, in
+        ascending id order."""
+        ...
+
     async def revoke_sessions(
         self,
         session_ids: Sequence[UUID],
@@ -48,20 +53,24 @@ class AuthRepository(Protocol):
         last_active_at: datetime,
     ) -> None: ...
 
-    async def count_sessions_for_user(
-        self, user_id: UUID, *, is_active: bool | None = None
-    ) -> int: ...
+    async def count_active_sessions(self, user_id: UUID, *, now: datetime) -> int:
+        """`app` sessions of the user that are neither revoked nor expired at `now`."""
+        ...
 
-    async def list_sessions_for_user(
+    async def list_active_sessions(
         self,
         user_id: UUID,
         *,
+        now: datetime,
         offset: int,
         limit: int,
-        is_active: bool | None = None,
-        sort_key: str = "created_at",
-        sorting_method: SortingMethod = SortingMethod.DESC,
-    ) -> list[AuthSession]: ...
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> list[AuthSession]:
+        """A page of the active `app` sessions, ordered by the sort key, then by id in the same
+        direction; `sort_key` is `created_at` or `last_active_at`, any other key raises
+        INVALID_SORT_KEY."""
+        ...
 
 
 class LoginRequestStore(Protocol):

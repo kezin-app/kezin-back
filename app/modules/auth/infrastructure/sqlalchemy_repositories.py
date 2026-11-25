@@ -6,8 +6,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
-from app.common.pagination.sqlalchemy import apply_sorting, model_sort_columns
+from app.common.pagination.sqlalchemy import apply_sorting
 from app.modules.auth.domain.entities import AuthSession
+from app.modules.auth.domain.enums import SessionKind
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.infrastructure.sqlalchemy_models import AuthSessionModel
 
@@ -32,7 +33,11 @@ def _session_entity(model: AuthSessionModel) -> AuthSession:
     )
 
 
-_SESSION_SORT_COLUMNS = model_sort_columns(AuthSessionModel)
+# Sort keys of `auth_list_sessions` (auth.yaml); any other key is INVALID_SORT_KEY.
+_SESSION_LIST_SORT_COLUMNS = {
+    "created_at": AuthSessionModel.created_at,
+    "last_active_at": AuthSessionModel.last_active_at,
+}
 
 
 class SqlAlchemyAuthRepository(AuthRepository):
@@ -81,6 +86,15 @@ class SqlAlchemyAuthRepository(AuthRepository):
         result = await self._session.execute(
             select(AuthSessionModel.id)
             .where(AuthSessionModel.user_id == user_id, AuthSessionModel.revoked_at.is_(None))
+            .order_by(AuthSessionModel.id)
+            .with_for_update()
+        )
+        return list(result.scalars().all())
+
+    async def lock_active_app_session_ids(self, user_id: UUID, *, now: datetime) -> list[UUID]:
+        result = await self._session.execute(
+            select(AuthSessionModel.id)
+            .where(*self._active_conditions(user_id, now))
             .order_by(AuthSessionModel.id)
             .with_for_update()
         )
@@ -135,41 +149,47 @@ class SqlAlchemyAuthRepository(AuthRepository):
             .execution_options(synchronize_session=False)
         )
 
-    async def count_sessions_for_user(self, user_id: UUID, *, is_active: bool | None = None) -> int:
+    async def count_active_sessions(self, user_id: UUID, *, now: datetime) -> int:
         result = await self._session.execute(
             select(func.count())
             .select_from(AuthSessionModel)
-            .where(*self._list_conditions(user_id, is_active))
+            .where(*self._active_conditions(user_id, now))
         )
         return int(result.scalar_one() or 0)
 
-    async def list_sessions_for_user(
+    async def list_active_sessions(
         self,
         user_id: UUID,
         *,
+        now: datetime,
         offset: int,
         limit: int,
-        is_active: bool | None = None,
-        sort_key: str = "created_at",
-        sorting_method: SortingMethod = SortingMethod.DESC,
+        sort_key: str,
+        sorting_method: SortingMethod,
     ) -> list[AuthSession]:
         stmt = apply_sorting(
-            select(AuthSessionModel).where(*self._list_conditions(user_id, is_active)),
+            select(AuthSessionModel).where(*self._active_conditions(user_id, now)),
             sort_key=sort_key,
             sorting_method=sorting_method,
-            sort_columns=_SESSION_SORT_COLUMNS,
+            sort_columns=_SESSION_LIST_SORT_COLUMNS,
         )
-        result = await self._session.execute(stmt.offset(offset).limit(limit))
+        # The id, in the same direction, keeps the order stable across pages on a tie.
+        tie_break = (
+            AuthSessionModel.id.asc()
+            if sorting_method == SortingMethod.ASC
+            else AuthSessionModel.id.desc()
+        )
+        result = await self._session.execute(stmt.order_by(tie_break).offset(offset).limit(limit))
         return [_session_entity(row) for row in result.scalars().all()]
 
     @staticmethod
-    def _list_conditions(user_id: UUID, is_active: bool | None) -> list:
-        conditions = [AuthSessionModel.user_id == user_id]
-        if is_active is True:
-            conditions.append(AuthSessionModel.revoked_at.is_(None))
-        elif is_active is False:
-            conditions.append(AuthSessionModel.revoked_at.is_not(None))
-        return conditions
+    def _active_conditions(user_id: UUID, now: datetime) -> list:
+        return [
+            AuthSessionModel.user_id == user_id,
+            AuthSessionModel.kind == SessionKind.APP.value,
+            AuthSessionModel.revoked_at.is_(None),
+            AuthSessionModel.expires_at > now,
+        ]
 
     async def _one_for_update(self, condition) -> AuthSession | None:
         result = await self._session.execute(

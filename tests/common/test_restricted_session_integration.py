@@ -266,8 +266,12 @@ def test_issued_token_carries_exactly_the_contract_claims(gate_api: GateApi) -> 
 @pytest.mark.parametrize("route", ["default", "allowed"])
 def test_revoked_session_is_session_revoked(gate_api: GateApi, route: str) -> None:
     gate_api.get(f"{TEST_PREFIX}/default")  # caches the session as active
-    logout = gate_api.client.post("/v1/auth/logout", headers=auth_headers(gate_api.access_token))
-    assert logout.status_code == 200
+    sign_out = gate_api.client.post(
+        "/v1/auth/sign-out",
+        headers=auth_headers(gate_api.access_token),
+        json={"scope": "this_device"},
+    )
+    assert sign_out.status_code == 200
     executions = gate_api.probe.executions
 
     response = gate_api.get(f"{TEST_PREFIX}/{route}")

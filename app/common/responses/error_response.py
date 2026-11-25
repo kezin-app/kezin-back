@@ -1,9 +1,9 @@
 from datetime import date, datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 ERROR_CODE_PATTERN = r"^[A-Z][A-Z0-9_]*$"
 
@@ -53,7 +53,16 @@ class ErrorDetails(BaseModel):
         default=None,
         description="End of a suspension or block",
     )
-    offer: ErrorOffer | None = Field(
+    # Inline enum, as in the contract's ErrorDetails (it has no ErrorOffer component).
+    offer: Annotated[
+        ErrorOffer | None,
+        WithJsonSchema(
+            {
+                "type": ["string", "null"],
+                "enum": [*(offer.value for offer in ErrorOffer), None],
+            }
+        ),
+    ] = Field(
         default=None,
         description="Alternative the client should offer",
     )

@@ -1,12 +1,16 @@
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+import logging
+from datetime import timedelta
 
 from app.common.authorization.repositories import AccessStateStore
 from app.common.contracts.accounts import AccountReader
+from app.common.contracts.consents import ConsentStatusReader
 from app.common.events.outbox import EventOutbox
-from app.modules.auth.application.dto import TokenPairDto, UnitOfWork
+from app.common.exceptions.base import DependencyUnavailableError
+from app.modules.auth.application.clock import Clock, utc_now
+from app.modules.auth.application.dto import RefreshResultDto, SessionTokensDto, UnitOfWork
 from app.modules.auth.application.sessions import (
     account_for_session,
+    account_restriction_for,
     revoke_user_sessions,
     session_scope_for,
     sign_access_token,
@@ -14,33 +18,36 @@ from app.modules.auth.application.sessions import (
 from app.modules.auth.domain.enums import RevokeReason
 from app.modules.auth.domain.exceptions import (
     AccountNotAvailableError,
-    InvalidRefreshTokenError,
+    RefreshTokenInvalidError,
     SessionExpiredError,
     SessionRevokedError,
 )
 from app.modules.auth.domain.repositories import AuthRepository
 from app.modules.auth.domain.services import RefreshTokenService, TokenService
 
-Clock = Callable[[], datetime]
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
+logger = logging.getLogger(__name__)
 
 
 class RefreshTokenUseCase:
-    """Template `POST /v1/auth/refresh` over `auth_sessions` (replaced in story 3).
+    """`auth_refresh_token` (auth.yaml; BRQ-01 S8.1, A18, A19, A22).
 
-    The opaque refresh token is single use: it is rotated in place, the previous hash is kept,
-    and presenting the previous token again revokes the session (`token_reuse`, D-10). The
-    scope is re-derived from the current account status and the lifetime moves to 30 days from
-    now (D-5).
+    The opaque refresh token is single use. The session row is locked by the token's hash; a
+    current token is rotated in place (the old hash becomes `previous_refresh_token_hash`), the
+    lifetime moves to 30 days from now (D-5) and `last_active_at` to now. The scope and the
+    restriction are re-derived from the current `AccountSummary`, `consent_required` from
+    `ConsentStatusReader`.
+
+    A token equal to a session's previous hash is a reuse: that session is revoked
+    (`token_reuse`, D-10) and the answer is REFRESH_TOKEN_INVALID, like an unknown token. Two
+    concurrent refreshes with one token queue on the row lock; the second no longer matches the
+    current hash after the first commits, so it is handled as a reuse.
     """
 
     def __init__(
         self,
         auth_repository: AuthRepository,
         account_reader: AccountReader,
+        consent_reader: ConsentStatusReader,
         outbox: EventOutbox,
         token_service: TokenService,
         refresh_token_service: RefreshTokenService,
@@ -52,6 +59,7 @@ class RefreshTokenUseCase:
     ) -> None:
         self._auth = auth_repository
         self._accounts = account_reader
+        self._consents = consent_reader
         self._outbox = outbox
         self._tokens = token_service
         self._refresh_tokens = refresh_token_service
@@ -60,13 +68,13 @@ class RefreshTokenUseCase:
         self._refresh_ttl = timedelta(days=refresh_expire_days)
         self._clock = clock
 
-    async def execute(self, refresh_token: str) -> TokenPairDto:
+    async def execute(self, refresh_token: str) -> RefreshResultDto:
         token_hash = self._refresh_tokens.hash(refresh_token)
         try:
             session = await self._auth.get_session_by_refresh_hash_for_update(token_hash)
             if session is None:
                 await self._revoke_on_reuse(token_hash)
-                raise InvalidRefreshTokenError()
+                raise RefreshTokenInvalidError()
             now = self._clock()
             if session.revoked_at is not None:
                 raise SessionRevokedError()
@@ -77,15 +85,17 @@ class RefreshTokenUseCase:
                     await self._accounts.get_account_summary(session.user_id)
                 )
             except AccountNotAvailableError as exc:
-                raise InvalidRefreshTokenError() from exc
+                raise RefreshTokenInvalidError() from exc
             scope = session_scope_for(summary)
+            consent_required = await self._consents.has_pending_consents(session.user_id)
             new_refresh_token = self._refresh_tokens.generate()
+            expires_at = now + self._refresh_ttl
             await self._auth.rotate_refresh_token(
                 session.id,
                 refresh_token_hash=self._refresh_tokens.hash(new_refresh_token),
                 previous_refresh_token_hash=token_hash,
                 scope=scope.value,
-                expires_at=now + self._refresh_ttl,
+                expires_at=expires_at,
                 last_active_at=now,
             )
             access = sign_access_token(
@@ -99,14 +109,38 @@ class RefreshTokenUseCase:
         except Exception:
             await self._unit_of_work.rollback()
             raise
-        await self._access_state.forget_sessions([session.id])
-        return TokenPairDto(access_token=access.token, refresh_token=new_refresh_token)
+        # The cached session state still holds the old expiry; the next request reads it again.
+        # The rotation is committed: a Redis failure here must not cost the client its new pair
+        # (its retry would be a reuse); the stale entry expires with the cache TTL.
+        try:
+            await self._access_state.forget_sessions([session.id])
+        except DependencyUnavailableError:
+            logger.warning("refresh_cache_forget_failed session_id=%s", session.id, exc_info=True)
+        return RefreshResultDto(
+            tokens=SessionTokensDto(
+                access_token=access.token,
+                refresh_token=new_refresh_token,
+                access_expires_at=access.expires_at,
+                refresh_expires_at=expires_at,
+            ),
+            consent_required=consent_required,
+            session_scope=scope,
+            account_restriction=account_restriction_for(summary),
+        )
 
     async def _revoke_on_reuse(self, token_hash: str) -> None:
-        """A rotated token presented again: revoke its session, keep the revocation."""
+        """A rotated token presented again: revoke its session and commit the revocation.
+
+        The previous token of a session that is revoked already is SESSION_REVOKED, not a
+        reuse. The tombstone is written after the commit, so a Redis failure cannot undo the
+        revocation; that failure is logged and the answer stays REFRESH_TOKEN_INVALID.
+        """
         reused = await self._auth.get_session_by_previous_refresh_hash_for_update(token_hash)
         if reused is None:
             return
+        if reused.revoked_at is not None:
+            raise SessionRevokedError()
+        logger.warning("refresh_token_reused session_id=%s", reused.id)
         revoked = await revoke_user_sessions(
             self._auth,
             self._outbox,
@@ -117,4 +151,7 @@ class RefreshTokenUseCase:
             at=self._clock(),
         )
         await self._unit_of_work.commit()
-        await self._access_state.mark_sessions_revoked(revoked)
+        try:
+            await self._access_state.mark_sessions_revoked(revoked)
+        except DependencyUnavailableError:
+            logger.error("refresh_reuse_tombstone_failed session_id=%s", reused.id, exc_info=True)

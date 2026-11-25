@@ -1,64 +1,41 @@
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Request, status
 
 from app.common.localization.service import translate
-from app.common.pagination.schemas import PaginatedResponse, SortingMethod, build_base_list_request
+from app.common.pagination.schemas import BaseListDep
+from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import (
     CurrentSessionIdDep,
     CurrentUserIdDep,
-    RestrictedSessionUserIdDep,
+    RestrictedSessionAllowed,
 )
 from app.core.config import get_settings
 from app.core.security import limiter
 from app.modules.auth.api.dependencies import (
-    GetSessionsUseCaseDep,
+    ListSessionsUseCaseDep,
     LoginUserUseCaseDep,
-    LogoutUserUseCaseDep,
     RefreshTokenUseCaseDep,
-    RevokeAllTokensUseCaseDep,
-    RevokeTokenUseCaseDep,
+    RevokeSessionUseCaseDep,
+    SignOutUseCaseDep,
     UpdateDeviceNotificationsUseCaseDep,
     VerifyEmailUseCaseDep,
 )
 from app.modules.auth.api.schemas import (
+    AuthRefreshRequest,
+    AuthRefreshResponse,
+    AuthSessionPageResponse,
+    AuthSignOutRequest,
     DeviceNotificationsRequest,
     DeviceNotificationsResponse,
     LoginRequest,
     LoginResponse,
-    LogoutResponse,
-    RefreshRequest,
-    RefreshResponse,
-    RevokeTokenResponse,
-    SessionListRequest,
-    SessionResponse,
     VerifyRequest,
     VerifyResponse,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _config = get_settings()
-
-
-def get_session_list_request(
-    page_number: int = Query(1, ge=1, alias="page_number"),
-    limit: int = Query(20, ge=1, le=100, alias="limit"),
-    sorting_method: SortingMethod = Query(SortingMethod.DESC, alias="sorting_method"),
-    sort_key: str = Query("created_at", min_length=1, alias="sort_key"),
-    is_active: bool | None = Query(None, alias="is_active"),
-) -> SessionListRequest:
-    return build_base_list_request(
-        SessionListRequest,
-        page_number=page_number,
-        limit=limit,
-        sorting_method=sorting_method,
-        sort_key=sort_key,
-        is_active=is_active,
-    )
-
-
-SessionListDep = Annotated[SessionListRequest, Depends(get_session_list_request)]
 
 
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -87,42 +64,62 @@ async def auth_verify(
     return VerifyResponse(access_token=result.access_token, refresh_token=result.refresh_token)
 
 
-@router.post("/refresh", response_model=RefreshResponse)
-async def auth_refresh(body: RefreshRequest, use_case: RefreshTokenUseCaseDep) -> RefreshResponse:
-    result = await use_case.execute(body.refresh_token)
-    return RefreshResponse(access_token=result.access_token, refresh_token=result.refresh_token)
+@router.post(
+    "/refresh",
+    operation_id="auth_refresh_token",
+    response_model=AuthRefreshResponse,
+    summary="Rotate the refresh token and get a new access token.",
+)
+async def auth_refresh_token(
+    body: AuthRefreshRequest, use_case: RefreshTokenUseCaseDep
+) -> AuthRefreshResponse:
+    """Guest-callable (`security: []`); the session scope follows the current account status."""
+    return AuthRefreshResponse.from_dto(await use_case.execute(body.refresh_token))
 
 
-@router.get("/sessions", response_model=PaginatedResponse[SessionResponse])
+@router.post(
+    "/sign-out",
+    operation_id="auth_sign_out",
+    response_model=SuccessResponse,
+    summary="Sign out on this device or on all devices.",
+)
+async def auth_sign_out(
+    body: AuthSignOutRequest,
+    principal: RestrictedSessionAllowed,
+    use_case: SignOutUseCaseDep,
+) -> SuccessResponse:
+    await use_case.execute(principal.user_id, principal.session_id, body.scope)
+    return SuccessResponse(message=translate("signed_out"))
+
+
+@router.get(
+    "/sessions",
+    operation_id="auth_list_sessions",
+    response_model=AuthSessionPageResponse,
+    summary="List the user's active sessions.",
+)
 async def auth_list_sessions(
-    user_id: RestrictedSessionUserIdDep,
-    request: SessionListDep,
-    use_case: GetSessionsUseCaseDep,
-) -> PaginatedResponse[SessionResponse]:
-    result = await use_case.execute(user_id, request, is_active=request.is_active)
-    return PaginatedResponse(
-        items=[SessionResponse.from_dto(item) for item in result.items],
-        pagination=result.pagination,
-    )
+    principal: RestrictedSessionAllowed,
+    request: BaseListDep,
+    use_case: ListSessionsUseCaseDep,
+) -> AuthSessionPageResponse:
+    result = await use_case.execute(principal.user_id, principal.session_id, request)
+    return AuthSessionPageResponse.from_dto(result)
 
 
-@router.delete("/sessions", response_model=RevokeTokenResponse)
-async def auth_delete_all_sessions(
-    user_id: CurrentUserIdDep,
-    use_case: RevokeAllTokensUseCaseDep,
-) -> RevokeTokenResponse:
-    result = await use_case.execute(user_id)
-    return RevokeTokenResponse(message=translate(result.message_code))
-
-
-@router.delete("/sessions/{session_id}", response_model=RevokeTokenResponse)
-async def auth_delete_session(
+@router.delete(
+    "/sessions/{session_id}",
+    operation_id="auth_revoke_session",
+    response_model=SuccessResponse,
+    summary="End one session of the user.",
+)
+async def auth_revoke_session(
     session_id: UUID,
-    user_id: RestrictedSessionUserIdDep,
-    use_case: RevokeTokenUseCaseDep,
-) -> RevokeTokenResponse:
-    result = await use_case.execute(user_id, session_id)
-    return RevokeTokenResponse(message=translate(result.message_code))
+    principal: RestrictedSessionAllowed,
+    use_case: RevokeSessionUseCaseDep,
+) -> SuccessResponse:
+    await use_case.execute(principal.user_id, principal.session_id, session_id)
+    return SuccessResponse(message=translate("session_ended"))
 
 
 @router.patch("/device/notifications", response_model=DeviceNotificationsResponse)
@@ -134,13 +131,3 @@ async def auth_update_device_notifications(
 ) -> DeviceNotificationsResponse:
     await use_case.execute(user_id, session_id, body.to_domain())
     return DeviceNotificationsResponse()
-
-
-@router.post("/logout", response_model=LogoutResponse)
-async def auth_logout(
-    user_id: CurrentUserIdDep,
-    session_id: CurrentSessionIdDep,
-    use_case: LogoutUserUseCaseDep,
-) -> LogoutResponse:
-    result = await use_case.execute(user_id, session_id)
-    return LogoutResponse(message=translate(result.message_code))

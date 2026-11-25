@@ -1,10 +1,20 @@
 from datetime import datetime
+from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.common.pagination.schemas import BaseListRequest
-from app.modules.auth.application.dto import DeviceDto, SessionDto
+from app.common.authorization.exceptions import localized_status_reason
+from app.common.pagination.schemas import PaginationMeta
+from app.modules.auth.application.dto import (
+    AccountRestrictionDto,
+    RefreshResultDto,
+    SessionItemDto,
+    SessionsPageDto,
+    SessionTokensDto,
+    SignOutScope,
+)
 from app.modules.auth.domain.entities import DeviceInfo, DeviceNotifications
 
 
@@ -51,15 +61,6 @@ class VerifyResponse(BaseModel):
     refresh_token: str
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str = Field(..., min_length=1)
-
-
-class RefreshResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-
-
 class DeviceNotificationsRequest(BaseModel):
     push_provider: str | None = Field(None, max_length=32)
     push_token: str | None = Field(None, max_length=4096)
@@ -72,63 +73,125 @@ class DeviceNotificationsResponse(BaseModel):
     pass
 
 
-class DeviceResponse(BaseModel):
-    id: UUID
-    client_device_id: str
-    os: str
-    os_version: str
-    model: str
-    app_version: str
-    push_provider: str | None = None
-    has_notification_token: bool = False
+# Contract schemas of auth.yaml (`auth_refresh_token`, `auth_sign_out`, `auth_list_sessions`,
+# `auth_revoke_session`). Class names match the contract component names.
+
+
+class ClientPlatform(StrEnum):
+    IOS = "ios"
+    ANDROID = "android"
+    WEB = "web"
+
+
+class AuthSessionScope(StrEnum):
+    FULL = "full"
+    ACCOUNT_RESTRICTED = "account_restricted"
+
+
+class AuthRefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    refresh_token: str = Field(..., min_length=1, max_length=512)
+
+
+class AuthTokens(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    access_token: str
+    refresh_token: str
+    token_type: Literal["bearer"]
+    access_expires_at: datetime
+    refresh_expires_at: datetime
 
     @classmethod
-    def from_dto(cls, dto: DeviceDto) -> DeviceResponse:
+    def from_dto(cls, dto: SessionTokensDto) -> AuthTokens:
         return cls(
-            id=dto.id,
-            client_device_id=dto.client_device_id,
-            os=dto.os,
-            os_version=dto.os_version,
-            model=dto.model,
-            app_version=dto.app_version,
-            push_provider=dto.push_provider,
-            has_notification_token=dto.has_notification_token,
+            access_token=dto.access_token,
+            refresh_token=dto.refresh_token,
+            token_type="bearer",
+            access_expires_at=dto.access_expires_at,
+            refresh_expires_at=dto.refresh_expires_at,
         )
 
 
-class SessionResponse(BaseModel):
-    id: UUID
-    user_id: UUID
-    refresh_token_hash: str
-    device: DeviceResponse
+class AuthAccountRestriction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["suspended", "banned"]
+    blocked_until: datetime | None
+    status_reason: str
+    appeal_case_id: UUID | None
+
+    @classmethod
+    def from_dto(cls, dto: AccountRestrictionDto) -> AuthAccountRestriction:
+        return cls(
+            status=dto.status,
+            blocked_until=dto.blocked_until,
+            status_reason=localized_status_reason(dto.status_reason_code),
+            appeal_case_id=dto.appeal_case_id,
+        )
+
+
+class AuthRefreshResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tokens: AuthTokens
+    consent_required: bool
+    session_scope: AuthSessionScope
+    account_restriction: AuthAccountRestriction | None
+
+    @classmethod
+    def from_dto(cls, dto: RefreshResultDto) -> AuthRefreshResponse:
+        restriction = dto.account_restriction
+        return cls(
+            tokens=AuthTokens.from_dto(dto.tokens),
+            consent_required=dto.consent_required,
+            session_scope=AuthSessionScope(dto.session_scope.value),
+            account_restriction=(
+                AuthAccountRestriction.from_dto(restriction) if restriction is not None else None
+            ),
+        )
+
+
+class AuthSignOutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope: SignOutScope
+
+
+class AuthSessionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    platform: ClientPlatform
+    device_label: str | None = Field(..., max_length=128)
+    app_version: str | None = Field(..., max_length=32)
     created_at: datetime
-    expires_at: datetime
-    last_active: datetime
-    revoked_at: datetime | None
-    is_revoked: bool
+    last_active_at: datetime
+    is_current: bool
 
     @classmethod
-    def from_dto(cls, dto: SessionDto) -> SessionResponse:
+    def from_dto(cls, dto: SessionItemDto) -> AuthSessionItem:
         return cls(
-            id=dto.id,
-            user_id=dto.user_id,
-            refresh_token_hash=dto.refresh_token_hash,
-            device=DeviceResponse.from_dto(dto.device),
+            session_id=dto.session_id,
+            platform=ClientPlatform(dto.platform),
+            device_label=dto.device_label,
+            app_version=dto.app_version,
             created_at=dto.created_at,
-            expires_at=dto.expires_at,
-            last_active=dto.last_active,
-            revoked_at=dto.revoked_at,
-            is_revoked=dto.is_revoked,
+            last_active_at=dto.last_active_at,
+            is_current=dto.is_current,
         )
 
 
-class SessionListRequest(BaseListRequest):
-    is_active: bool | None = None
+class AuthSessionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    items: list[AuthSessionItem]
+    pagination: PaginationMeta
 
-class LogoutResponse(BaseModel):
-    message: str
-
-
-class RevokeTokenResponse(BaseModel):
-    message: str
+    @classmethod
+    def from_dto(cls, dto: SessionsPageDto) -> AuthSessionPageResponse:
+        return cls(
+            items=[AuthSessionItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )

@@ -1,10 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
+from app.common.authorization.restriction import SessionScope
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.auth.domain.entities import AuthSession, DeviceInfo, DeviceNotifications
+
+SignOutScope = Literal["this_device", "all_devices"]
 
 
 class UnitOfWork(Protocol):
@@ -22,80 +25,83 @@ class LoginResultDto:
 
 @dataclass(slots=True)
 class TokenPairDto:
+    """Tokens of the template e-mail sign-in (removed in story 9)."""
+
     access_token: str
     refresh_token: str
 
 
-@dataclass(slots=True)
-class DeviceDto:
-    id: UUID
-    client_device_id: str
-    os: str
-    os_version: str
-    model: str
-    app_version: str
-    push_provider: str | None
-    has_notification_token: bool
+@dataclass(frozen=True, slots=True)
+class SessionTokensDto:
+    """`AuthTokens` of auth.yaml; the refresh token appears only in sign-in and refresh."""
+
+    access_token: str
+    refresh_token: str
+    access_expires_at: datetime
+    refresh_expires_at: datetime
 
 
-@dataclass(slots=True)
-class SessionDto:
-    id: UUID
-    user_id: UUID
-    refresh_token_hash: str
-    device: DeviceDto
+@dataclass(frozen=True, slots=True)
+class AccountRestrictionDto:
+    """What the full-screen restricted state shows (`AuthAccountRestriction`, BRQ-01 A19).
+
+    `status_reason_code` is the users module's reason key; the API localizes it.
+    """
+
+    status: Literal["suspended", "banned"]
+    blocked_until: datetime | None
+    status_reason_code: str | None
+    appeal_case_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class RefreshResultDto:
+    tokens: SessionTokensDto
+    consent_required: bool
+    session_scope: SessionScope
+    account_restriction: AccountRestrictionDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionItemDto:
+    """One active session in the sessions list; no install or device identifier."""
+
+    session_id: UUID
+    platform: str
+    device_label: str | None
+    app_version: str | None
     created_at: datetime
-    expires_at: datetime
-    last_active: datetime
-    revoked_at: datetime | None
-    is_revoked: bool
+    last_active_at: datetime
+    is_current: bool
 
     @classmethod
-    def from_entity(cls, session: AuthSession) -> SessionDto:
-        """Template response shape over an `auth_sessions` row (story 3 replaces the route).
-
-        `auth_sessions` keeps no install identifier, OS version or push token: the device id is
-        the session id, `os` is the platform and `model` the device label.
-        """
+    def from_entity(cls, session: AuthSession, *, current_session_id: UUID) -> SessionItemDto:
         return cls(
-            id=session.id,
-            user_id=session.user_id,
-            refresh_token_hash=session.refresh_token_hash,
-            device=DeviceDto(
-                id=session.id,
-                client_device_id="",
-                os=session.platform,
-                os_version="",
-                model=session.device_label or "",
-                app_version=session.app_version or "",
-                push_provider=None,
-                has_notification_token=False,
-            ),
+            session_id=session.id,
+            platform=session.platform,
+            device_label=session.device_label,
+            app_version=session.app_version,
             created_at=session.created_at,
-            expires_at=session.expires_at,
-            last_active=session.last_active_at,
-            revoked_at=session.revoked_at,
-            is_revoked=session.revoked_at is not None,
+            last_active_at=session.last_active_at,
+            is_current=session.id == current_session_id,
         )
 
 
 @dataclass(slots=True)
 class SessionsPageDto:
-    items: list[SessionDto]
+    items: list[SessionItemDto]
     pagination: PaginationMeta
 
 
-@dataclass(slots=True)
-class MessageResultDto:
-    message_code: str
-
-
 __all__ = [
+    "AccountRestrictionDto",
     "DeviceInfo",
     "DeviceNotifications",
     "LoginResultDto",
-    "MessageResultDto",
+    "RefreshResultDto",
+    "SessionItemDto",
+    "SessionTokensDto",
     "SessionsPageDto",
-    "SessionDto",
+    "SignOutScope",
     "TokenPairDto",
 ]

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
 from app.common.contracts.accounts import AccountReader
+from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.sessions import SessionService
 from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
@@ -15,18 +16,18 @@ from app.core.dependencies import (
     get_account_reader,
     get_auth_repository,
     get_authorization_identity_repository,
+    get_consent_status_reader,
     get_event_outbox,
     get_refresh_token_service,
     get_session_service,
     get_token_service,
 )
 from app.core.redis import get_redis
-from app.modules.auth.application.use_cases.get_sessions import GetSessionsUseCase
+from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
 from app.modules.auth.application.use_cases.login_user import LoginUserUseCase
-from app.modules.auth.application.use_cases.logout_user import LogoutUserUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
-from app.modules.auth.application.use_cases.revoke_all_tokens import RevokeAllTokensUseCase
-from app.modules.auth.application.use_cases.revoke_token import RevokeTokenUseCase
+from app.modules.auth.application.use_cases.revoke_session import RevokeSessionUseCase
+from app.modules.auth.application.use_cases.sign_out import SignOutUseCase
 from app.modules.auth.application.use_cases.update_device_notifications import (
     UpdateDeviceNotificationsUseCase,
 )
@@ -126,6 +127,7 @@ def refresh_token_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
     account_reader: AccountReader = Depends(get_account_reader),
+    consent_reader: ConsentStatusReader = Depends(get_consent_status_reader),
     outbox: EventOutbox = Depends(get_event_outbox),
     token_service: TokenService = Depends(get_token_service),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
@@ -134,6 +136,7 @@ def refresh_token_use_case(
     return RefreshTokenUseCase(
         auth_repo,
         account_reader,
+        consent_reader,
         outbox,
         token_service,
         refresh_token_service,
@@ -143,39 +146,30 @@ def refresh_token_use_case(
     )
 
 
-def get_sessions_use_case(
+def list_sessions_use_case(
     auth_repo: AuthRepository = Depends(get_auth_repository),
-) -> GetSessionsUseCase:
-    return GetSessionsUseCase(auth_repo)
+) -> ListSessionsUseCase:
+    return ListSessionsUseCase(auth_repo)
 
 
-def revoke_token_use_case(
+def revoke_session_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
     outbox: EventOutbox = Depends(get_event_outbox),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
-) -> RevokeTokenUseCase:
-    return RevokeTokenUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
-
-
-def revoke_all_tokens_use_case(
-    session: AsyncSession = Depends(get_db),
-    auth_repo: AuthRepository = Depends(get_auth_repository),
-    outbox: EventOutbox = Depends(get_event_outbox),
-    access_state_store: AccessStateStore = Depends(get_access_state_store),
-) -> RevokeAllTokensUseCase:
-    return RevokeAllTokensUseCase(
+) -> RevokeSessionUseCase:
+    return RevokeSessionUseCase(
         auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session)
     )
 
 
-def logout_user_use_case(
+def sign_out_use_case(
     session: AsyncSession = Depends(get_db),
     auth_repo: AuthRepository = Depends(get_auth_repository),
     outbox: EventOutbox = Depends(get_event_outbox),
     access_state_store: AccessStateStore = Depends(get_access_state_store),
-) -> LogoutUserUseCase:
-    return LogoutUserUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
+) -> SignOutUseCase:
+    return SignOutUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
 
 
 def update_device_notifications_use_case(
@@ -187,10 +181,9 @@ def update_device_notifications_use_case(
 LoginUserUseCaseDep = Annotated[LoginUserUseCase, Depends(login_user_use_case)]
 VerifyEmailUseCaseDep = Annotated[VerifyEmailUseCase, Depends(verify_email_use_case)]
 RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_use_case)]
-GetSessionsUseCaseDep = Annotated[GetSessionsUseCase, Depends(get_sessions_use_case)]
-RevokeTokenUseCaseDep = Annotated[RevokeTokenUseCase, Depends(revoke_token_use_case)]
-RevokeAllTokensUseCaseDep = Annotated[RevokeAllTokensUseCase, Depends(revoke_all_tokens_use_case)]
-LogoutUserUseCaseDep = Annotated[LogoutUserUseCase, Depends(logout_user_use_case)]
+ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]
+RevokeSessionUseCaseDep = Annotated[RevokeSessionUseCase, Depends(revoke_session_use_case)]
+SignOutUseCaseDep = Annotated[SignOutUseCase, Depends(sign_out_use_case)]
 UpdateDeviceNotificationsUseCaseDep = Annotated[
     UpdateDeviceNotificationsUseCase,
     Depends(update_device_notifications_use_case),

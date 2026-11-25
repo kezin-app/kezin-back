@@ -15,7 +15,13 @@ from app.common.exceptions.base import ForbiddenError, UnauthorizedError
 from app.core.dependencies import get_access_token_service
 from app.modules.auth.application.ports.access_token_service import AuthAccessTokenService
 
-http_bearer = HTTPBearer(auto_error=False)
+# Named as the contract's security scheme so served operations declare `UserBearer`.
+http_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="UserBearer",
+    bearerFormat="JWT",
+    description="Access token of an app user (role user). Trace BRQ-01 S3, S4, S8.",
+)
 
 
 @session_authenticator

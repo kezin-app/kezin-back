@@ -46,9 +46,11 @@ from tool.contracts.contract_check import load_contract, path_template
 
 BLOCKED_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
 CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")
-# Template routes whose contract operation (same method and path) carries
-# x-allow-restricted-session: true.
-OPTED_IN_TEMPLATE_ROUTES = {
+# Served routes whose contract operation (same method and path) carries
+# x-allow-restricted-session: true: the three auth session operations (story 2-3) and the
+# template GET /v1/users/me.
+OPTED_IN_ROUTES = {
+    ("post", "/v1/auth/sign-out"),
     ("get", "/v1/auth/sessions"),
     ("delete", "/v1/auth/sessions/{session_id}"),
     ("get", "/v1/users/me"),
@@ -471,7 +473,7 @@ def test_application_routes_agree_with_the_contract() -> None:
     assert restricted_session_mismatches(declarations, load_contract()) == []
 
 
-def test_exactly_the_marked_template_routes_are_opted_in() -> None:
+def test_exactly_the_marked_routes_are_opted_in() -> None:
     declarations = route_declarations(create_app().routes)
 
     opted_in = {
@@ -479,11 +481,11 @@ def test_exactly_the_marked_template_routes_are_opted_in() -> None:
         for declaration in declarations
         if declaration.allows_restricted_session
     }
-    assert opted_in == OPTED_IN_TEMPLATE_ROUTES
+    assert opted_in == OPTED_IN_ROUTES
 
 
-@pytest.mark.parametrize(("method", "path"), sorted(OPTED_IN_TEMPLATE_ROUTES))
-def test_flipping_a_template_route_in_the_contract_fails_the_agreement(
+@pytest.mark.parametrize(("method", "path"), sorted(OPTED_IN_ROUTES))
+def test_flipping_an_opted_in_route_in_the_contract_fails_the_agreement(
     method: str,
     path: str,
 ) -> None:

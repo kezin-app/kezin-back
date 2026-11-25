@@ -1,14 +1,15 @@
-"""Session rules shared by the session port, request validation and the template routes."""
+"""Session rules shared by the session port, request validation and the session use cases."""
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Final
+from typing import Final, Literal
 from uuid import UUID
 
 from app.common.authorization.restriction import RestrictionKind, SessionScope
 from app.common.contracts.accounts import AccountSummary
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.common.events.outbox import EventOutbox
+from app.modules.auth.application.dto import AccountRestrictionDto
 from app.modules.auth.domain.entities import AuthSession
 from app.modules.auth.domain.exceptions import AccountDeletionPendingError, AccountNotAvailableError
 from app.modules.auth.domain.repositories import AuthRepository
@@ -41,6 +42,23 @@ def session_scope_for(summary: AccountSummary) -> SessionScope:
     if summary.status in (RestrictionKind.SUSPENDED, RestrictionKind.BANNED):
         return SessionScope.ACCOUNT_RESTRICTED
     return SessionScope.FULL
+
+
+def account_restriction_for(summary: AccountSummary) -> AccountRestrictionDto | None:
+    """`account_restriction` of a sign-in or refresh response: set for a suspended or banned
+    account, None otherwise (auth.yaml `AuthAccountRestriction`, BRQ-01 A19)."""
+    if summary.status == RestrictionKind.SUSPENDED:
+        status: Literal["suspended", "banned"] = "suspended"
+    elif summary.status == RestrictionKind.BANNED:
+        status = "banned"
+    else:
+        return None
+    return AccountRestrictionDto(
+        status=status,
+        blocked_until=summary.status_until,
+        status_reason_code=summary.status_reason_code,
+        appeal_case_id=summary.status_case_id,
+    )
 
 
 def sign_access_token(

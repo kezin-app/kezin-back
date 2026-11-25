@@ -62,12 +62,16 @@ class InvalidTokenError(ApplicationError):
         super().__init__("INVALID_TOKEN")
 
 
-class InvalidRefreshTokenError(ApplicationError):
+class RefreshTokenInvalidError(ApplicationError):
+    """The refresh token is unknown, or it was rotated already and is presented again."""
+
     def __init__(self) -> None:
-        super().__init__("INVALID_REFRESH_TOKEN")
+        super().__init__("REFRESH_TOKEN_INVALID")
 
 
 class SessionNotFoundError(ApplicationError):
+    """No active session of the caller has this id (another user's id included)."""
+
     def __init__(self) -> None:
         super().__init__("SESSION_NOT_FOUND")
 
@@ -75,11 +79,6 @@ class SessionNotFoundError(ApplicationError):
 class ForbiddenSessionError(ApplicationError):
     def __init__(self) -> None:
         super().__init__("FORBIDDEN")
-
-
-class SessionAlreadyRevokedError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("SESSION_ALREADY_REVOKED")
 
 
 class SessionRevokedError(ApplicationError):

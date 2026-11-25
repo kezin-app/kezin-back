@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from app.common.contracts.accounts import AccountSummary
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
+from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import SortingMethod
 from app.modules.auth.domain.entities import AuthSession
 from app.modules.auth.infrastructure.jwt_token_service import JwtTokenService
@@ -152,20 +153,41 @@ class InMemoryAuthRepository:
             last_active_at=last_active_at,
         )
 
-    async def count_sessions_for_user(self, user_id: UUID, *, is_active: bool | None = None) -> int:
-        raise NotImplementedError
+    def _active(self, user_id: UUID, now: datetime) -> list[AuthSession]:
+        return [
+            s
+            for s in self.sessions.values()
+            if s.user_id == user_id
+            and s.kind == "app"
+            and s.revoked_at is None
+            and s.expires_at > now
+        ]
 
-    async def list_sessions_for_user(
+    async def lock_active_app_session_ids(self, user_id: UUID, *, now: datetime) -> list[UUID]:
+        self.locked_users.append(user_id)
+        return sorted(s.id for s in self._active(user_id, now))
+
+    async def count_active_sessions(self, user_id: UUID, *, now: datetime) -> int:
+        return len(self._active(user_id, now))
+
+    async def list_active_sessions(
         self,
         user_id: UUID,
         *,
+        now: datetime,
         offset: int,
         limit: int,
-        is_active: bool | None = None,
-        sort_key: str = "created_at",
-        sorting_method: SortingMethod = SortingMethod.DESC,
+        sort_key: str,
+        sorting_method: SortingMethod,
     ) -> list[AuthSession]:
-        raise NotImplementedError
+        if sort_key not in ("created_at", "last_active_at"):
+            raise InvalidSortKeyError(sort_key, ["created_at", "last_active_at"])
+        rows = sorted(
+            self._active(user_id, now),
+            key=lambda s: (getattr(s, sort_key), s.id),
+            reverse=sorting_method is SortingMethod.DESC,
+        )
+        return rows[offset : offset + limit]
 
 
 class AccountReaderStub:
@@ -176,6 +198,16 @@ class AccountReaderStub:
     async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
         self.reads.append(user_id)
         return self.accounts.get(user_id)
+
+
+class ConsentReaderStub:
+    def __init__(self, *, pending: bool = False) -> None:
+        self.pending = pending
+        self.reads: list[UUID] = []
+
+    async def has_pending_consents(self, user_id: UUID) -> bool:
+        self.reads.append(user_id)
+        return self.pending
 
 
 class OutboxSpy:
