@@ -1,22 +1,22 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.modules.users.application.dto import UnitOfWork, UserProfileDto
+from app.modules.users.application.dto import UserProfileDto
 from app.modules.users.domain.enums import UserStatus
 from app.modules.users.domain.exceptions import (
     ForbiddenUserActionError,
     UserNotFoundError,
     UserProfileNotFoundError,
 )
-from app.modules.users.domain.repositories import UserRepository
-from app.modules.users.domain.services import AvatarStorageService
+from app.modules.users.domain.interfaces.integrations import AvatarStorage
+from app.modules.users.domain.interfaces.repositories import UnitOfWork, UserRepository
 
 
 class RemoveUserAvatarUseCase:
     def __init__(
         self,
         user_repository: UserRepository,
-        storage: AvatarStorageService,
+        storage: AvatarStorage,
         unit_of_work: UnitOfWork,
     ) -> None:
         self._users = user_repository

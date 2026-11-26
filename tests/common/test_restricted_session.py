@@ -3,7 +3,7 @@ import copy
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI
@@ -13,6 +13,7 @@ from app.common.authorization.enums import UserRole
 from app.common.authorization.exceptions import (
     AccountBannedError,
     AccountSuspendedError,
+    localized_status_reason,
     restricted_session_error,
 )
 from app.common.authorization.restricted_session import (
@@ -23,13 +24,15 @@ from app.common.authorization.restricted_session import (
 )
 from app.common.authorization.restriction import (
     RestrictedSessionRejection,
-    RestrictionClaimDefect,
+    RestrictionDefect,
     RestrictionKind,
     SessionRestriction,
     SessionScope,
     restricted_session_rejection,
+    session_restriction,
 )
 from app.common.idempotency.dependency import IdempotentRequest, idempotency_dependency
+from app.common.localization.service import reset_locale, set_locale
 from app.common.responses.error_response import ErrorPresentation
 from app.core.idempotency import idempotent
 from app.main import create_app
@@ -42,9 +45,12 @@ from tests.restricted_sessions import (
 from tool.contracts.contract_check import load_contract, path_template
 
 BLOCKED_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
-# Template routes whose contract operation (same method and path) carries
-# x-allow-restricted-session: true.
-OPTED_IN_TEMPLATE_ROUTES = {
+CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")
+# Served routes whose contract operation (same method and path) carries
+# x-allow-restricted-session: true: the three auth session operations (story 2-3) and the
+# template GET /v1/users/me.
+OPTED_IN_ROUTES = {
+    ("post", "/v1/auth/sign-out"),
     ("get", "/v1/auth/sessions"),
     ("delete", "/v1/auth/sessions/{session_id}"),
     ("get", "/v1/users/me"),
@@ -53,13 +59,56 @@ OPTED_IN_TEMPLATE_ROUTES = {
 
 def _principal(
     restriction: SessionRestriction | None = None,
-    scope: SessionScope | None = None,
+    scope: SessionScope = SessionScope.FULL,
 ) -> CurrentPrincipal:
-    if restriction is not None:
-        scope = SessionScope.ACCOUNT_RESTRICTED
     return CurrentPrincipal(
-        uuid4(), uuid4(), UserRole.USER, 1, restriction=restriction, scope=scope
+        uuid4(), uuid4(), UserRole.USER, 1, scope=scope, restriction=restriction
     )
+
+
+def _restriction(
+    *,
+    scope: SessionScope = SessionScope.FULL,
+    status: str = "active",
+    status_until: datetime | None = None,
+    reason: str | None = None,
+    case_id: UUID | None = None,
+) -> SessionRestriction | None:
+    return session_restriction(
+        scope=scope,
+        status=status,
+        status_until=status_until,
+        status_reason_code=reason,
+        status_case_id=case_id,
+    )
+
+
+# --- restriction from the account status and the scope -----------------------------------------
+
+
+@pytest.mark.parametrize("scope", list(SessionScope))
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [("suspended", RestrictionKind.SUSPENDED), ("banned", RestrictionKind.BANNED)],
+)
+def test_a_suspended_or_banned_status_restricts_the_session_whatever_its_scope(
+    scope: SessionScope, status: str, kind: RestrictionKind
+) -> None:
+    restriction = _restriction(
+        scope=scope, status=status, status_until=BLOCKED_UNTIL, reason="spam", case_id=CASE_ID
+    )
+
+    assert restriction == SessionRestriction(kind, BLOCKED_UNTIL, "spam", CASE_ID)
+
+
+def test_an_active_account_with_a_full_scope_is_unrestricted() -> None:
+    assert _restriction() is None
+
+
+def test_a_restricted_scope_of_an_active_account_stays_restricted_without_a_kind() -> None:
+    restriction = _restriction(scope=SessionScope.ACCOUNT_RESTRICTED)
+
+    assert restriction == SessionRestriction(kind=None)
 
 
 # --- gate decision -------------------------------------------------------------------------
@@ -69,101 +118,92 @@ def test_unrestricted_session_passes_the_gate() -> None:
     assert restricted_session_rejection(None) is None
 
 
-@pytest.mark.parametrize(
-    ("claim", "kind", "defect"),
-    [
-        ("suspended", RestrictionKind.SUSPENDED, None),
-        ("banned", RestrictionKind.BANNED, None),
-        (None, RestrictionKind.BANNED, RestrictionClaimDefect.MISSING),
-        ("frozen", RestrictionKind.BANNED, RestrictionClaimDefect.UNKNOWN),
-        ("SUSPENDED", RestrictionKind.BANNED, RestrictionClaimDefect.UNKNOWN),
-        ("", RestrictionKind.BANNED, RestrictionClaimDefect.UNKNOWN),
-    ],
-)
-def test_restricted_session_is_rejected_by_its_restriction_claim(
-    claim: str | None,
-    kind: RestrictionKind,
-    defect: RestrictionClaimDefect | None,
-) -> None:
-    rejection = restricted_session_rejection(SessionRestriction(restriction=claim))
-
-    assert rejection == RestrictedSessionRejection(kind, None, defect)
-
-
-def test_rejection_keeps_the_end_of_the_restriction() -> None:
+@pytest.mark.parametrize("kind", list(RestrictionKind))
+def test_restricted_session_is_rejected_by_its_account_status(kind: RestrictionKind) -> None:
     rejection = restricted_session_rejection(
-        SessionRestriction(restriction="suspended", blocked_until=BLOCKED_UNTIL)
+        SessionRestriction(kind, BLOCKED_UNTIL, "spam", CASE_ID)
     )
 
-    assert rejection is not None
-    assert rejection.blocked_until == BLOCKED_UNTIL
+    assert rejection == RestrictedSessionRejection(kind, BLOCKED_UNTIL, "spam", CASE_ID, None)
 
 
-def test_restriction_value_maps_known_claims_to_a_kind() -> None:
-    restriction = SessionRestriction(restriction="banned")
+def test_status_and_scope_mismatch_is_a_ban_naming_the_defect() -> None:
+    rejection = restricted_session_rejection(SessionRestriction(kind=None))
 
-    assert restriction.kind is RestrictionKind.BANNED
-    assert SessionRestriction(restriction="other").kind is None
+    assert rejection == RestrictedSessionRejection(
+        RestrictionKind.BANNED, None, None, None, RestrictionDefect.STATUS_NOT_RESTRICTED
+    )
 
 
 def test_principal_exposes_its_restriction() -> None:
-    restriction = SessionRestriction(restriction="suspended")
+    restriction = SessionRestriction(RestrictionKind.SUSPENDED)
 
     assert _principal().is_restricted is False
     assert _principal(restriction).is_restricted is True
     assert _principal(restriction).restriction == restriction
-    assert _principal(restriction).scope is SessionScope.ACCOUNT_RESTRICTED
-    assert _principal(scope=SessionScope.FULL).is_restricted is False
+    restricted_scope = _principal(restriction, SessionScope.ACCOUNT_RESTRICTED)
+    assert restricted_scope.scope is SessionScope.ACCOUNT_RESTRICTED
 
 
-@pytest.mark.parametrize(
-    ("restriction", "scope"),
-    [
-        (SessionRestriction(restriction="banned"), None),
-        (SessionRestriction(restriction="banned"), SessionScope.FULL),
-        (None, SessionScope.ACCOUNT_RESTRICTED),
-    ],
-)
-def test_principal_refuses_a_restriction_that_disagrees_with_its_scope(
-    restriction: SessionRestriction | None,
-    scope: SessionScope | None,
-) -> None:
+def test_principal_refuses_a_restricted_scope_without_a_restriction() -> None:
     with pytest.raises(ValueError, match="scope account_restricted"):
-        CurrentPrincipal(uuid4(), uuid4(), UserRole.USER, 1, restriction=restriction, scope=scope)
-
-
-@pytest.mark.parametrize("scope", [None, SessionScope.FULL])
-def test_unrestricted_scopes_pass_the_default_dependency(scope: SessionScope | None) -> None:
-    principal = _principal(scope=scope)
-
-    assert reject_restricted_session(principal) is principal
+        CurrentPrincipal(uuid4(), uuid4(), UserRole.USER, 1, scope=SessionScope.ACCOUNT_RESTRICTED)
 
 
 # --- typed errors --------------------------------------------------------------------------
 
 
-def test_suspension_error_carries_code_end_time_and_full_screen_presentation() -> None:
+def _localized(locale: str, code: str | None) -> str:
+    token = set_locale(locale)
+    try:
+        return localized_status_reason(code)
+    finally:
+        reset_locale(token)
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected"),
+    [
+        ("en", "Kezin rules were violated"),
+        ("ru", "Нарушены правила Kezin"),
+        ("kk", "Kezin ережелері бұзылды"),
+    ],
+)
+@pytest.mark.parametrize("code", [None, "", "no_such_reason"])
+def test_status_reason_is_the_generic_text_without_a_known_reason_code(
+    locale: str, expected: str, code: str | None
+) -> None:
+    assert _localized(locale, code) == expected
+
+
+def test_suspension_error_carries_end_time_reason_case_and_full_screen_presentation() -> None:
     error = restricted_session_error(
-        RestrictedSessionRejection(RestrictionKind.SUSPENDED, BLOCKED_UNTIL, None)
+        RestrictedSessionRejection(RestrictionKind.SUSPENDED, BLOCKED_UNTIL, None, CASE_ID, None)
     )
 
     assert isinstance(error, AccountSuspendedError)
     assert error.code == "ACCOUNT_SUSPENDED"
-    assert error.details == {"blocked_until": BLOCKED_UNTIL}
+    assert error.details == {
+        "blocked_until": BLOCKED_UNTIL,
+        "status_reason": localized_status_reason(None),
+        "appeal_case_id": CASE_ID,
+    }
     assert error.presentation is ErrorPresentation.FULL_SCREEN
     assert "defect" not in error.log_context
 
 
-def test_ban_error_without_end_time_has_no_context_and_names_the_claim_defect() -> None:
+def test_ban_error_without_end_time_or_case_names_the_defect() -> None:
     error = restricted_session_error(
-        RestrictedSessionRejection(RestrictionKind.BANNED, None, RestrictionClaimDefect.UNKNOWN)
+        RestrictedSessionRejection(
+            RestrictionKind.BANNED, None, None, None, RestrictionDefect.STATUS_NOT_RESTRICTED
+        )
     )
 
     assert isinstance(error, AccountBannedError)
     assert error.code == "ACCOUNT_BANNED"
-    assert error.details == {}
+    assert error.details == {"status_reason": localized_status_reason(None)}
     assert error.presentation is ErrorPresentation.FULL_SCREEN
-    assert error.log_context["defect"] == "restriction_claim_unknown"
+    assert error.log_context["defect"] == "restricted_scope_without_restricted_status"
 
 
 def test_reject_restricted_session_returns_an_unrestricted_principal() -> None:
@@ -173,26 +213,28 @@ def test_reject_restricted_session_returns_an_unrestricted_principal() -> None:
 
 
 @pytest.mark.parametrize(
-    ("claim", "error_type"),
+    ("kind", "error_type"),
     [
-        ("suspended", AccountSuspendedError),
-        ("banned", AccountBannedError),
+        (RestrictionKind.SUSPENDED, AccountSuspendedError),
+        (RestrictionKind.BANNED, AccountBannedError),
         (None, AccountBannedError),
     ],
 )
 def test_reject_restricted_session_raises_the_account_error(
-    claim: str | None,
+    kind: RestrictionKind | None,
     error_type: type[Exception],
 ) -> None:
     with pytest.raises(error_type):
-        reject_restricted_session(_principal(SessionRestriction(restriction=claim)))
+        reject_restricted_session(
+            _principal(SessionRestriction(kind), SessionScope.ACCOUNT_RESTRICTED)
+        )
 
 
 # --- dependencies ----------------------------------------------------------------------------
 
 
 def test_gate_dependency_rejects_and_opt_in_dependency_returns_a_restricted_principal() -> None:
-    restricted = _principal(SessionRestriction(restriction="suspended"))
+    restricted = _principal(SessionRestriction(RestrictionKind.SUSPENDED))
 
     async def authenticate() -> CurrentPrincipal:
         return restricted
@@ -431,7 +473,7 @@ def test_application_routes_agree_with_the_contract() -> None:
     assert restricted_session_mismatches(declarations, load_contract()) == []
 
 
-def test_exactly_the_marked_template_routes_are_opted_in() -> None:
+def test_exactly_the_marked_routes_are_opted_in() -> None:
     declarations = route_declarations(create_app().routes)
 
     opted_in = {
@@ -439,11 +481,11 @@ def test_exactly_the_marked_template_routes_are_opted_in() -> None:
         for declaration in declarations
         if declaration.allows_restricted_session
     }
-    assert opted_in == OPTED_IN_TEMPLATE_ROUTES
+    assert opted_in == OPTED_IN_ROUTES
 
 
-@pytest.mark.parametrize(("method", "path"), sorted(OPTED_IN_TEMPLATE_ROUTES))
-def test_flipping_a_template_route_in_the_contract_fails_the_agreement(
+@pytest.mark.parametrize(("method", "path"), sorted(OPTED_IN_ROUTES))
+def test_flipping_an_opted_in_route_in_the_contract_fails_the_agreement(
     method: str,
     path: str,
 ) -> None:

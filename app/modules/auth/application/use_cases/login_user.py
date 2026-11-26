@@ -3,17 +3,25 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.common.authorization.repositories import AuthorizationIdentityRepository
-from app.modules.auth.application.dto import DeviceInfo, LoginResultDto, UnitOfWork
-from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore
-from app.modules.auth.domain.services import OtpCodeProvider, PasswordHasher
+from app.modules.auth.application.dto import DeviceInfo, LoginResultDto
+from app.modules.auth.application.mappers.session_device_mapper import (
+    template_app_version,
+    template_device_label,
+    template_platform,
+)
+from app.modules.auth.domain.interfaces.integrations import OtpCodeProvider, PasswordHasher
+from app.modules.auth.domain.interfaces.repositories import UnitOfWork
+from app.modules.auth.domain.interfaces.stores import LoginRequestStore
 
 logger = logging.getLogger(__name__)
 
 
 class LoginUserUseCase:
+    """Template e-mail OTP login (removed in story 9). The device that will hold the session is
+    kept in the login request; nothing is written for it in PostgreSQL."""
+
     def __init__(
         self,
-        auth_repository: AuthRepository,
         login_request_store: LoginRequestStore,
         user_repository: AuthorizationIdentityRepository,
         password_hasher: PasswordHasher,
@@ -24,7 +32,6 @@ class LoginUserUseCase:
         otp_max_attempts: int,
         dev_otp_code: str | None = None,
     ) -> None:
-        self._auth = auth_repository
         self._login_requests = login_request_store
         self._users = user_repository
         self._hasher = password_hasher
@@ -39,10 +46,7 @@ class LoginUserUseCase:
         now = datetime.now(UTC)
         try:
             user = await self._users.get_or_create(normalized, now)
-            user_device_id = await self._auth.upsert_user_device(
-                user_id=user.id, device=device, now=now
-            )
-            await self._login_requests.delete_pending_logins(user.id, user_device_id)
+            await self._login_requests.delete_pending_logins(user.id, device.device_id)
             code = (
                 self._dev_otp_code if self._dev_otp_code else self._otp_provider.generate_otp_code()
             )
@@ -50,7 +54,10 @@ class LoginUserUseCase:
             await self._login_requests.create_login_request(
                 request_id=request_id,
                 user_id=user.id,
-                user_device_id=user_device_id,
+                client_device_id=device.device_id,
+                platform=template_platform(device.os),
+                device_label=template_device_label(device),
+                app_version=template_app_version(device),
                 otp_hash=self._hasher.hash_otp(code),
                 attempts_left=self._otp_max,
                 expires_at=now + timedelta(seconds=self._otp_ttl),

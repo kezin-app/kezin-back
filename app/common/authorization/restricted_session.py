@@ -1,8 +1,9 @@
 """Restricted-session gate (AD-18, CAP-9).
 
-A token with scope `account_restricted` (suspended or banned user, decision D-1) reaches only
-routes that declare the `RestrictedSessionAllowed` dependency; every other user dependency
-rejects it with ACCOUNT_SUSPENDED / ACCOUNT_BANNED (403). The composition root binds both
+A restricted session (a suspended or banned account, or a token with scope
+`account_restricted`, decision D-1) reaches only routes that declare the
+`RestrictedSessionAllowed` dependency; every other user dependency rejects it with
+ACCOUNT_SUSPENDED / ACCOUNT_BANNED (403, `blocked_until`, `status_reason`, `appeal_case_id`). The composition root binds both
 builders to the access token validation (`app/core/authentication.py`).
 """
 
@@ -33,7 +34,7 @@ def reject_restricted_session(principal: CurrentPrincipal) -> CurrentPrincipal:
     if rejection is not None:
         if rejection.defect is not None:
             logger.warning(
-                "restricted_session_claim_defect defect=%s",
+                "restricted_session_defect defect=%s",
                 rejection.defect.value,
                 extra={"defect": rejection.defect.value},
             )

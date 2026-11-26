@@ -1,10 +1,14 @@
 import secrets
-from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from datetime import UTC, datetime
 
-from app.common.authorization.repositories import AccessStateStore, AuthorizationIdentityRepository
-from app.modules.auth.application.dto import TokenPairDto, UnitOfWork
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.authorization.repositories import AuthorizationIdentityRepository
+from app.common.contracts.sessions import SessionService
+from app.modules.auth.application.dto import TokenPairDto
+from app.modules.auth.application.mappers.session_device_mapper import session_device
 from app.modules.auth.domain.exceptions import (
+    AccountNotAvailableError,
     InvalidCredentialsError,
     InvalidLoginRequestError,
     InvalidOtpError,
@@ -12,32 +16,32 @@ from app.modules.auth.domain.exceptions import (
     OtpExpiredError,
     TooManyAttemptsError,
 )
-from app.modules.auth.domain.repositories import AuthRepository, LoginRequestStore
-from app.modules.auth.domain.services import PasswordHasher, TokenService
+from app.modules.auth.domain.interfaces.integrations import PasswordHasher
+from app.modules.auth.domain.interfaces.repositories import UnitOfWork
+from app.modules.auth.domain.interfaces.stores import LoginRequestStore
 
 
 class VerifyEmailUseCase:
+    """Template e-mail OTP verification (removed in story 9). The session is opened through
+    `SessionService`, so its tokens carry the contract claims and validate everywhere."""
+
     def __init__(
         self,
-        auth_repository: AuthRepository,
         login_request_store: LoginRequestStore,
         user_repository: AuthorizationIdentityRepository,
-        token_service: TokenService,
-        access_state_store: AccessStateStore,
+        session_service: SessionService,
+        session: AsyncSession,
         password_hasher: PasswordHasher,
         unit_of_work: UnitOfWork,
         *,
-        refresh_expire_days: int,
         dev_otp_code: str | None = None,
     ) -> None:
-        self._auth = auth_repository
         self._login_requests = login_request_store
         self._users = user_repository
-        self._tokens = token_service
-        self._access_state = access_state_store
+        self._sessions = session_service
+        self._session = session
         self._hasher = password_hasher
         self._unit_of_work = unit_of_work
-        self._refresh_expire_days = refresh_expire_days
         self._dev_otp_code = dev_otp_code
 
     async def execute(self, email: str, code: str, login_request_id: str) -> TokenPairDto:
@@ -76,32 +80,15 @@ class VerifyEmailUseCase:
             await self._login_requests.mark_login_consumed(login_request_id, now)
             if not user.is_verified:
                 await self._users.set_verified(user.id, True)
-            await self._auth.revoke_active_sessions_for_user_device(
-                user.id, login_request.user_device_id, now
-            )
-            await self._access_state.revoke_all_sessions(user.id)
-
-            session_id = uuid4()
-            refresh_token = self._tokens.create_refresh_token(user.id, session_id)
-            await self._auth.create_session(
-                session_id=session_id,
-                user_id=user.id,
-                user_device_id=login_request.user_device_id,
-                refresh_token_hash=self._hasher.hash_refresh_token(refresh_token),
-                expires_at=now + timedelta(days=self._refresh_expire_days),
-                created_at=now,
-                last_active_at=now,
-            )
-            await self._auth.touch_user_device(login_request.user_device_id, now)
-            access_token = self._tokens.create_access_token(
-                user.id,
-                session_id,
-                user.role,
-                user.authorization_version,
-            )
+            try:
+                issued = await self._sessions.issue_session(
+                    self._session, user.id, session_device(login_request)
+                )
+            except AccountNotAvailableError as exc:
+                raise InvalidLoginRequestError() from exc
             await self._unit_of_work.commit()
         except Exception:
             await self._unit_of_work.rollback()
             raise
 
-        return TokenPairDto(access_token=access_token, refresh_token=refresh_token)
+        return TokenPairDto(access_token=issued.access_token, refresh_token=issued.refresh_token)

@@ -12,13 +12,18 @@ import code_rules  # noqa: E402
 INTEGRATION_TEST = "import pytest\n\npytestmark = pytest.mark.integration\n"
 
 
-def write_repository(root: Path, files: dict[str, str]) -> Path:
+def write_repository(root: Path, files: dict[str, str], *, packages: bool = True) -> Path:
     for directory in ("app", "tests"):
         (root / directory).mkdir(parents=True, exist_ok=True)
     for relative, content in files.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+        if packages and path.parts[len(root.parts)] == "tests":
+            folder = path.parent
+            while folder != root:
+                (folder / "__init__.py").touch()
+                folder = folder.parent
     return root
 
 
@@ -108,3 +113,30 @@ def test_main_reports_the_result(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
     assert code_rules.main(["--root", str(tmp_path)]) == 1
     assert "1 violation(s)" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("missing", "expected"),
+    [
+        ("tests/events/domain/__init__.py", "tests/events/domain: a folder that holds tests"),
+        ("tests/events/__init__.py", "tests/events: a folder that holds tests"),
+        ("tests/__init__.py", "tests: a folder that holds tests"),
+    ],
+)
+def test_a_test_folder_without_init_is_a_violation(
+    tmp_path: Path, missing: str, expected: str
+) -> None:
+    root = write_repository(
+        tmp_path, {"tests/events/domain/test_capacity.py": "def test_capacity() -> None: ...\n"}
+    )
+    (root / missing).unlink()
+
+    (violation,) = code_rules.check_repository(root)
+
+    assert violation.startswith(expected)
+
+
+def test_a_folder_of_helpers_only_needs_no_init(tmp_path: Path) -> None:
+    root = write_repository(tmp_path, {"tests/events/fakes.py": ""}, packages=False)
+
+    assert code_rules.check_repository(root) == []

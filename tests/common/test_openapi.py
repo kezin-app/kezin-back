@@ -1,9 +1,11 @@
+import copy
 import json
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.middleware import _normalize_nullable
 from app.main import create_app
 from tests.error_contract import (
     CONTRACT_ERROR_DETAILS_FIELDS,
@@ -97,11 +99,12 @@ def test_error_schemas_are_closed_to_the_contract_fields() -> None:
         "full_screen",
         "silent",
     ]
-    assert schemas["ErrorOffer"]["enum"] == [
+    assert error_details["properties"]["offer"]["enum"] == [
         "join_waitlist",
         "sign_in_with_provider",
         "open_settings",
         "update_app",
+        None,
     ]
 
 
@@ -114,3 +117,103 @@ def test_system_paths_are_served_at_the_root_and_not_under_v1(path: str) -> None
 
     assert client.get(path).status_code == 200
     assert client.get(f"/v1{path}").status_code == 404
+
+
+# --- nullable rewrite (`_normalize_nullable`) -------------------------------------------------
+
+
+def test_nullable_scalar_becomes_a_type_list_with_its_keywords() -> None:
+    node = {
+        "anyOf": [{"type": "string", "maxLength": 128}, {"type": "null"}],
+        "description": "label",
+    }
+
+    _normalize_nullable(node)
+
+    assert node == {"type": ["string", "null"], "maxLength": 128, "description": "label"}
+
+
+def test_nullable_enum_gains_null() -> None:
+    node = {"anyOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "null"}]}
+
+    _normalize_nullable(node)
+
+    assert node == {"type": ["string", "null"], "enum": ["a", "b", None]}
+
+
+def test_nullable_const_becomes_an_enum_that_accepts_null() -> None:
+    node = {"anyOf": [{"type": "string", "const": "bearer"}, {"type": "null"}]}
+
+    _normalize_nullable(node)
+
+    assert node == {"type": ["string", "null"], "enum": ["bearer", None]}
+
+
+def test_nullable_reference_becomes_one_of() -> None:
+    node = {"anyOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}], "default": None}
+
+    _normalize_nullable(node)
+
+    assert node == {
+        "oneOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}],
+        "default": None,
+    }
+
+
+def test_nested_nullable_schemas_are_rewritten() -> None:
+    node = {"properties": {"a": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}}
+
+    _normalize_nullable(node)
+
+    assert node == {"properties": {"a": {"type": ["integer", "null"]}}}
+
+
+@pytest.mark.parametrize(
+    "variants",
+    [
+        [{"type": "null"}, {"type": "null"}],
+        [{"type": "string"}, {"type": "integer"}],
+        [{"type": "string"}, {"type": "integer"}, {"type": "null"}],
+        [{"type": ["string", "integer"]}, {"type": "null"}],
+        [{"anyOf": [{"type": "string"}], "type": "string"}, {"type": "null"}],
+        ["string", {"type": "null"}],
+    ],
+)
+def test_other_any_of_shapes_are_left_unchanged(variants: list[Any]) -> None:
+    node = {"anyOf": copy.deepcopy(variants)}
+
+    _normalize_nullable(node)
+
+    assert node == {"anyOf": variants}
+
+
+# --- served schema pieces the contract check relies on ---------------------------------------
+
+AUTH_SESSION_OPERATIONS = [
+    ("/v1/auth/sign-out", "post"),
+    ("/v1/auth/sessions", "get"),
+    ("/v1/auth/sessions/{session_id}", "delete"),
+]
+
+
+def test_user_bearer_is_the_security_scheme_of_the_auth_session_operations() -> None:
+    schema = create_app().openapi()
+
+    scheme = schema["components"]["securitySchemes"]["UserBearer"]
+    assert scheme["type"] == "http"
+    assert scheme["scheme"] == "bearer"
+    for path, method in AUTH_SESSION_OPERATIONS:
+        assert schema["paths"][path][method]["security"] == [{"UserBearer": []}], path
+    assert "security" not in schema["paths"]["/v1/auth/refresh"]["post"]
+
+
+def test_nullable_fields_of_the_auth_schemas_are_written_as_in_the_contract() -> None:
+    schemas = create_app().openapi()["components"]["schemas"]
+
+    assert schemas["AuthRefreshResponse"]["properties"]["account_restriction"]["oneOf"] == [
+        {"$ref": "#/components/schemas/AuthAccountRestriction"},
+        {"type": "null"},
+    ]
+    device_label = schemas["AuthSessionItem"]["properties"]["device_label"]
+    assert device_label["type"] == ["string", "null"]
+    assert device_label["maxLength"] == 128

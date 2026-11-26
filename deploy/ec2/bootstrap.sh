@@ -241,5 +241,5 @@ cd "${app_directory}"
 docker compose pull
 docker logout "${ecr_registry}" >/dev/null
 docker compose up -d --remove-orphans
-docker compose exec -T app python -m app.modules.users.infrastructure.super_admin_bootstrap
+docker compose exec -T app python -m app.core.super_admin_bootstrap
 docker compose ps

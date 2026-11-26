@@ -8,9 +8,16 @@ from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
     AuthorizationIdentityRepository,
-    SessionRevocationRepository,
 )
+from app.common.contracts.account_merge import AccountMergeService
+from app.common.contracts.accounts import AccountReader
+from app.common.contracts.active_users import ActiveUserCountReader
+from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
+from app.common.contracts.people import PersonReader
+from app.common.contracts.sessions import SessionService
 from app.common.events.envelope import EventDefinition
+from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
 from app.common.events.subscriber import Subscriber
@@ -26,10 +33,42 @@ from app.core.integrations.providers import (
 )
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
-from app.modules.auth.domain.repositories import AuthRepository
-from app.modules.auth.infrastructure.sqlalchemy_repositories import SqlAlchemyAuthRepository
-from app.modules.users.domain.repositories import UserRepository
-from app.modules.users.infrastructure.sqlalchemy_repositories import SqlAlchemyUserRepository
+from app.core.security import get_identifier_hasher
+from app.modules.auth.application.jobs import purge_activity_days_job
+from app.modules.auth.domain.events import AUTH_EVENTS
+from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
+from app.modules.auth.domain.interfaces.repositories import AuthRepository
+from app.modules.auth.domain.interfaces.stores import RegistrationTokenStore
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
+    OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
+    RedisRegistrationTokenStore,
+)
+from app.modules.auth.public.access_token_service import AuthAccessTokenService
+from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
+from app.modules.auth.public.identity_reader import AuthIdentityReader
+from app.modules.auth.public.registration_identity_service import (
+    AuthRegistrationIdentityService,
+)
+from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyUserRepository,
+)
+from app.modules.users.public.account_merge_service import InterimAccountMergeService
+from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.person_reader import InterimPersonReader
 
 
 def get_auth_repository(session: AsyncSession = Depends(get_db)) -> AuthRepository:
@@ -46,24 +85,124 @@ def get_authorization_identity_repository(
     return SqlAlchemyUserRepository(session)
 
 
-def get_session_revocation_repository(
-    session: AsyncSession = Depends(get_db),
-) -> SessionRevocationRepository:
-    return SqlAlchemyAuthRepository(session)
-
-
 def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStore:
-    return RedisAccessStateStore(redis)
+    return RedisAccessStateStore(
+        redis, ttl_seconds=get_settings().auth_access_state_cache_ttl_seconds
+    )
+
+
+def get_access_token_signer() -> AccessTokenSigner:
+    settings = get_settings()
+    return JwtAccessTokenSigner(
+        secret=settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+        access_expire_minutes=settings.access_token_expire_minutes,
+    )
+
+
+def get_refresh_token_generator() -> RefreshTokenGenerator:
+    return OpaqueRefreshTokenGenerator()
+
+
+# Cross-module ports (AD-3), Protocols in `app/common/contracts`. The users ports auth consumes
+# are bound to the interim users adapters until the users epic replaces them (auth-design.md).
+# Readers are built per request over the request session; writing ports take the caller's
+# session as an argument.
+def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
+    return InterimAccountReader(session)
+
+
+def get_consent_status_reader() -> ConsentStatusReader:
+    return InterimConsentStatusReader()
+
+
+def get_account_merge_service() -> AccountMergeService:
+    return InterimAccountMergeService(SqlAlchemyUserRepository)
+
+
+def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
+    return InterimPersonReader(session)
+
+
+# Ports auth provides. `SessionService` writes on the caller's session; the `AccessTokenService`
+# implementation validates on the request session and backs the common HTTP dependency
+# (`app/core/authentication.py`).
+def get_session_service(
+    request: Request,
+    tokens: AccessTokenSigner = Depends(get_access_token_signer),
+    refresh_tokens: RefreshTokenGenerator = Depends(get_refresh_token_generator),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> SessionService:
+    events: EventRegistry = request.app.state.event_registry
+    return AuthSessionService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=InterimAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+        tokens=tokens,
+        refresh_tokens=refresh_tokens,
+        access_state=access_state,
+        refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
+# Consumer: users registration (BRQ-01 S5). Redeems the registration token (Redis GETDEL, Q-E2-1)
+# and binds the identity on the caller's session.
+def get_registration_token_store(redis: Redis = Depends(get_redis)) -> RegistrationTokenStore:
+    """`auth:registration:{token_hash}`; written by the SMS verify use case, redeemed here."""
+    return RedisRegistrationTokenStore(redis)
+
+
+def get_registration_identity_service(
+    tokens: RegistrationTokenStore = Depends(get_registration_token_store),
+) -> RegistrationIdentityService:
+    return AuthRegistrationIdentityService(
+        repository_for=SqlAlchemyAuthRepository,
+        tokens=tokens,
+        token_generator=OpaqueRegistrationTokenGenerator(),
+        identifiers=get_identifier_hasher(),
+    )
+
+
+def get_access_token_service(
+    tokens: AccessTokenSigner = Depends(get_access_token_signer),
+    repository: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> AuthAccessTokenService:
+    return AuthAccessTokenService(
+        tokens=tokens,
+        repository=repository,
+        account_reader=account_reader,
+        access_state=access_state,
+    )
+
+
+# Phone state and sign-in methods (BRQ-01 R5, R6; BRQ-13 S3, R7); consumers: users, and events
+# and participations for PHONE_VERIFICATION_REQUIRED.
+def get_identity_reader(session: AsyncSession = Depends(get_db)) -> IdentityReader:
+    return AuthIdentityReader(session, get_identifier_hasher())
+
+
+# Counts only (BRQ-13 R14); consumer: analytics (regulator user counter, BRQ-13 S4 steps 1-2).
+def get_active_user_count_reader(
+    session: AsyncSession = Depends(get_db),
+) -> ActiveUserCountReader:
+    return AuthActiveUserCountReader(session)
 
 
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
-MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {}
+MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {"auth": AUTH_EVENTS}
 
 
 def build_subscribers() -> tuple[Subscriber, ...]:
     return ()
+
+
+def build_module_jobs() -> tuple[JobDefinition, ...]:
+    """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
+    return (purge_activity_days_job(SqlAlchemyAuthRepository),)
 
 
 def build_event_registry(

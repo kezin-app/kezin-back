@@ -3,18 +3,17 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.authorization.repositories import AccessStateStore, SessionRevocationRepository
+from app.common.authorization.repositories import AccessStateStore
+from app.common.contracts.sessions import SessionService
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_access_state_store,
-    get_session_revocation_repository,
+    get_session_service,
     get_user_repository,
 )
 from app.modules.users.application.use_cases.approve_user_deletion_request import (
     ApproveUserDeletionRequestUseCase,
 )
-from app.modules.users.application.use_cases.change_user_role import ChangeUserRoleUseCase
-from app.modules.users.application.use_cases.change_user_status import ChangeUserStatusUseCase
 from app.modules.users.application.use_cases.create_user_preferences import (
     CreateUserPreferencesUseCase,
 )
@@ -26,7 +25,7 @@ from app.modules.users.application.use_cases.get_current_user_profile import (
 from app.modules.users.application.use_cases.get_user_by_id import GetUserByIdUseCase
 from app.modules.users.application.use_cases.get_user_preferences import GetUserPreferencesUseCase
 from app.modules.users.application.use_cases.get_user_profile_by_id import GetUserProfileByIdUseCase
-from app.modules.users.application.use_cases.get_users import GetUsersUseCase
+from app.modules.users.application.use_cases.list_users import ListUsersUseCase
 from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
@@ -36,17 +35,19 @@ from app.modules.users.application.use_cases.update_user_preferences import (
     UpdateUserPreferencesUseCase,
 )
 from app.modules.users.application.use_cases.update_user_profile import UpdateUserProfileUseCase
-from app.modules.users.domain.repositories import UserRepository
-from app.modules.users.domain.services import AvatarStorageService
-from app.modules.users.infrastructure.local_avatar_storage import LocalAvatarStorageService
+from app.modules.users.application.use_cases.update_user_role import UpdateUserRoleUseCase
+from app.modules.users.application.use_cases.update_user_status import UpdateUserStatusUseCase
+from app.modules.users.domain.interfaces.integrations import AvatarStorage
+from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
 
 
-def get_avatar_storage() -> AvatarStorageService:
-    return LocalAvatarStorageService()
+def get_avatar_storage() -> AvatarStorage:
+    return LocalAvatarStorage()
 
 
-def get_users_use_case(repo: UserRepository = Depends(get_user_repository)) -> GetUsersUseCase:
-    return GetUsersUseCase(repo)
+def list_users_use_case(repo: UserRepository = Depends(get_user_repository)) -> ListUsersUseCase:
+    return ListUsersUseCase(repo)
 
 
 def get_user_by_id_use_case(
@@ -73,20 +74,20 @@ def get_current_user_profile_use_case(
     return GetCurrentUserProfileUseCase(repo)
 
 
-def change_user_role_use_case(
+def update_user_role_use_case(
     session: AsyncSession = Depends(get_db),
     repo: UserRepository = Depends(get_user_repository),
     access_state: AccessStateStore = Depends(get_access_state_store),
-) -> ChangeUserRoleUseCase:
-    return ChangeUserRoleUseCase(repo, access_state, SqlAlchemyUnitOfWork(session))
+) -> UpdateUserRoleUseCase:
+    return UpdateUserRoleUseCase(repo, access_state, SqlAlchemyUnitOfWork(session))
 
 
-def change_user_status_use_case(
+def update_user_status_use_case(
     session: AsyncSession = Depends(get_db),
     repo: UserRepository = Depends(get_user_repository),
     access_state: AccessStateStore = Depends(get_access_state_store),
-) -> ChangeUserStatusUseCase:
-    return ChangeUserStatusUseCase(repo, access_state, SqlAlchemyUnitOfWork(session))
+) -> UpdateUserStatusUseCase:
+    return UpdateUserStatusUseCase(repo, access_state, SqlAlchemyUnitOfWork(session))
 
 
 def create_user_profile_use_case(
@@ -106,7 +107,7 @@ def update_user_profile_use_case(
 def update_user_avatar_use_case(
     session: AsyncSession = Depends(get_db),
     repo: UserRepository = Depends(get_user_repository),
-    storage: AvatarStorageService = Depends(get_avatar_storage),
+    storage: AvatarStorage = Depends(get_avatar_storage),
 ) -> UpdateUserAvatarUseCase:
     return UpdateUserAvatarUseCase(repo, storage, SqlAlchemyUnitOfWork(session))
 
@@ -114,7 +115,7 @@ def update_user_avatar_use_case(
 def remove_user_avatar_use_case(
     session: AsyncSession = Depends(get_db),
     repo: UserRepository = Depends(get_user_repository),
-    storage: AvatarStorageService = Depends(get_avatar_storage),
+    storage: AvatarStorage = Depends(get_avatar_storage),
 ) -> RemoveUserAvatarUseCase:
     return RemoveUserAvatarUseCase(repo, storage, SqlAlchemyUnitOfWork(session))
 
@@ -150,18 +151,19 @@ def request_account_deletion_use_case(
 def approve_user_deletion_request_use_case(
     session: AsyncSession = Depends(get_db),
     user_repo: UserRepository = Depends(get_user_repository),
-    auth_repo: SessionRevocationRepository = Depends(get_session_revocation_repository),
+    session_service: SessionService = Depends(get_session_service),
     access_state: AccessStateStore = Depends(get_access_state_store),
 ) -> ApproveUserDeletionRequestUseCase:
     return ApproveUserDeletionRequestUseCase(
         user_repo,
-        auth_repo,
+        session_service,
+        session,
         access_state,
         SqlAlchemyUnitOfWork(session),
     )
 
 
-GetUsersUseCaseDep = Annotated[GetUsersUseCase, Depends(get_users_use_case)]
+ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
 GetUserByIdUseCaseDep = Annotated[GetUserByIdUseCase, Depends(get_user_by_id_use_case)]
 GetUserProfileByIdUseCaseDep = Annotated[
     GetUserProfileByIdUseCase,
@@ -172,9 +174,9 @@ GetCurrentUserProfileUseCaseDep = Annotated[
     GetCurrentUserProfileUseCase,
     Depends(get_current_user_profile_use_case),
 ]
-ChangeUserRoleUseCaseDep = Annotated[ChangeUserRoleUseCase, Depends(change_user_role_use_case)]
-ChangeUserStatusUseCaseDep = Annotated[
-    ChangeUserStatusUseCase, Depends(change_user_status_use_case)
+UpdateUserRoleUseCaseDep = Annotated[UpdateUserRoleUseCase, Depends(update_user_role_use_case)]
+UpdateUserStatusUseCaseDep = Annotated[
+    UpdateUserStatusUseCase, Depends(update_user_status_use_case)
 ]
 CreateUserProfileUseCaseDep = Annotated[
     CreateUserProfileUseCase, Depends(create_user_profile_use_case)

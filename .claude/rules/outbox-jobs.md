@@ -18,6 +18,7 @@
 ## Subscribing
 
 - A reaction is a `Subscriber` (`app/common/events/subscriber.py`) with a stable `name` (`<module>.<reaction>`), an `event_name` and an `event_version`, implementing `handle(event, session)`. It is returned by `build_subscribers()` in `app/core/dependencies.py` and nowhere else.
+- A module subscriber is declared in `app/modules/<module>/application/subscribers.py` as a factory that takes the repository factory and returns the `Subscriber`; its `handle` calls one use case. `build_subscribers()` builds it with the concrete repository, the same way `build_module_jobs()` builds the factories of `application/jobs.py`.
 - `handle` applies its effect on the given session and does not commit. The worker commits the effect and the `event_inbox` row together; a repeated delivery finds the inbox row and skips the effect. Never keep a second deduplication store.
 - Delivery is at-least-once and FIFO per (subscriber, aggregate). Do not track sequence numbers for ordering; a projection may store the last `aggregate_seq` for its own needs.
 - Renaming a subscriber re-delivers past events to it: the name is the inbox key and part of the delivery locks.
@@ -29,6 +30,7 @@
 ## Jobs
 
 - A job is a `JobDefinition(name, handler, cron=None)` (`app/common/events/jobs.py`) named `<module>.<job>`, declared once in its owner's package and listed in `JOBS` in `app/worker.py`. `cron` (UTC) makes it periodic.
+- A module job that needs its repositories is declared in `app/modules/<module>/application/jobs.py` as a factory taking the repository factory; `build_module_jobs()` in `app/core/dependencies.py` builds it with the concrete repository and `JOBS` lists that tuple.
 - A handler is `async def handler(session, args)`. The worker runs it in one transaction and commits. It re-reads the current facts and returns without effect when they no longer apply.
 - Job args follow the payload rule: values are stored as JSON, ids and times are converted to text. Arg keys are Python identifiers. `timestamp` and `outbox_id` are reserved: the worker passes the tick of a periodic run as `timestamp` and keeps the job request's `outbox_id` for itself.
 - A failing job is retried like a delivery: exponential backoff, 10 attempts. After the last attempt the job is closed as `failed` and logged at ERROR with its name. If an outbox job request asked for it, an `outbox_dead_letters` row is written with the job name in `subscriber` and `job:<module>.<job>` in `name`. A handler must therefore be safe to run again.

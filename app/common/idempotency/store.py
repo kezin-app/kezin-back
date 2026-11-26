@@ -1,5 +1,4 @@
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import and_, delete, null, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -7,6 +6,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.common.clock import Clock, utc_now
 from app.common.exceptions.base import InvalidDependencyStateError
 from app.common.idempotency.entities import (
     IdempotencyClaim,
@@ -29,12 +29,6 @@ IDEMPOTENCY_STORE_DEPENDENCY = "postgresql.idempotency_keys"
 
 _LOCK_NOT_AVAILABLE_SQLSTATE = "55P03"
 _BEGIN_ATTEMPTS = 2
-
-Clock = Callable[[], datetime]
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def expiry_of(created_at: datetime) -> datetime:

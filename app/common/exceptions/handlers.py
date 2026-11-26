@@ -197,8 +197,9 @@ class ErrorBoundary:
             )
             return self._internal_error_response()
         cause = exc.__cause__
+        level = exc.server_error_log_level if status_code >= 500 else exc.log_level
         logger.log(
-            logging.ERROR if status_code >= 500 else exc.log_level,
+            level,
             "application_error code=%s status_code=%s method=%s path=%s cause=%s context=%r "
             "request_id=%s",
             exc.code,
@@ -208,7 +209,7 @@ class ErrorBoundary:
             type(cause).__name__ if cause else "-",
             exc.log_context,
             get_request_id(),
-            exc_info=status_code >= 500,
+            exc_info=status_code >= 500 and level >= logging.ERROR,
         )
         return response
 

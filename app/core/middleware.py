@@ -252,6 +252,50 @@ def _normalize_422_descriptions(schema: dict[str, Any]) -> None:
                 response_422["description"] = "Validation failed"
 
 
+_NULL_SCHEMA = {"type": "null"}
+
+
+def _normalize_nullable(node: Any) -> None:
+    """Write Pydantic's nullable `anyOf: [X, {type: null}]` the way the contract does.
+
+    A nullable scalar becomes `type: [T, "null"]` with X's keywords (an enum gains `null`, a
+    `const` becomes `enum: [value, null]`), and a
+    nullable reference becomes `oneOf: [{$ref}, {type: null}]`, so the contract check compares
+    like with like (OpenAPI 3.1).
+    """
+    if isinstance(node, list):
+        for item in node:
+            _normalize_nullable(item)
+        return
+    if not isinstance(node, dict):
+        return
+    for value in node.values():
+        _normalize_nullable(value)
+    variants = node.get("anyOf")
+    if not isinstance(variants, list) or len(variants) != 2 or _NULL_SCHEMA not in variants:
+        return
+    others = [variant for variant in variants if variant != _NULL_SCHEMA]
+    if len(others) != 1 or not isinstance(others[0], dict):
+        return
+    other = others[0]
+    if "$ref" in other:
+        node["oneOf"] = [other, dict(_NULL_SCHEMA)]
+        del node["anyOf"]
+        return
+    scalar_type = other.get("type")
+    if not isinstance(scalar_type, str) or any(key in other for key in ("anyOf", "oneOf")):
+        return
+    del node["anyOf"]
+    for key, value in other.items():
+        node.setdefault(key, value)
+    node["type"] = [scalar_type, "null"]
+    if "const" in node:
+        # `const` alone would reject null.
+        node["enum"] = [node.pop("const"), None]
+    elif isinstance(node.get("enum"), list) and None not in node["enum"]:
+        node["enum"] = [*node["enum"], None]
+
+
 def _inject_accept_language_parameter(schema: dict[str, Any]) -> None:
     supported = ", ".join(sorted(SUPPORTED_LOCALES))
     components = schema.setdefault("components", {}).setdefault("parameters", {})
@@ -302,6 +346,7 @@ def configure_openapi(app: FastAPI) -> None:
         _replace_http_validation_refs(openapi_schema)
         _strip_default_validation_models(openapi_schema)
         _normalize_422_descriptions(openapi_schema)
+        _normalize_nullable(openapi_schema)
         app.openapi_schema = openapi_schema
         return openapi_schema
 

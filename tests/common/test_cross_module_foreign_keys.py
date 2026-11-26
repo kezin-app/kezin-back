@@ -84,6 +84,9 @@ def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
         "user_preferences": "users",
         "user_devices": "auth",
         "user_sessions": "auth",
+        "auth_identities": "auth",
+        "auth_sessions": "auth",
+        "auth_user_activity_days": "auth",
     }.items() <= owners.items()
     assert describe_foreign_keys(crossing - CROSS_OWNER_FOREIGN_KEY_ALLOWLIST, owners) == []
     assert describe_foreign_keys(CROSS_OWNER_FOREIGN_KEY_ALLOWLIST - crossing, owners) == []

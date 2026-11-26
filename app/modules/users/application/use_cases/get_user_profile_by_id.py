@@ -1,10 +1,10 @@
 from uuid import UUID
 
 from app.modules.users.application.dto import UserProfileDto
-from app.modules.users.application.use_cases._permissions import ensure_can_manage_target
 from app.modules.users.domain.enums import UserRole
 from app.modules.users.domain.exceptions import UserNotFoundError, UserProfileNotFoundError
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.domain.rules.permissions import ensure_can_manage_target
 
 
 class GetUserProfileByIdUseCase:

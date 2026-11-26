@@ -8,8 +8,10 @@ from app.core.config import (
     IntegrationSettingsError,
     Settings,
     check_dev_otp_code,
+    check_hmac_keys,
     check_integration_settings,
     check_provider_setting,
+    check_sign_in_provider_ids,
 )
 from app.core.dependencies import get_geocoding_provider, get_push_provider, get_sms_provider
 from app.core.integrations.fakes import (
@@ -173,3 +175,121 @@ def test_settings_do_not_import_vendor_implementations() -> None:
     }
 
     assert not any(name.startswith("app.core.integrations") for name in imported)
+
+
+def test_the_two_hmac_keys_must_differ(monkeypatch: pytest.MonkeyPatch) -> None:
+    key = "synthetic-shared-hmac-key-of-at-least-32-bytes"
+    with pytest.raises(ValidationError) as error:
+        _settings(monkeypatch, AUTH_OTP_HMAC_KEY=key, AUTH_IDENTIFIER_HMAC_KEY=key)
+
+    assert "must be two different keys" in str(error.value)
+
+
+@pytest.mark.parametrize("setting", ["AUTH_OTP_HMAC_KEY", "AUTH_IDENTIFIER_HMAC_KEY"])
+def test_an_example_hmac_key_is_refused_outside_development_and_test(setting: str) -> None:
+    keys = {
+        "AUTH_OTP_HMAC_KEY": "synthetic-otp-hmac-key-of-at-least-32-bytes",
+        "AUTH_IDENTIFIER_HMAC_KEY": "synthetic-identifier-hmac-key-of-32-bytes",
+    }
+    keys[setting] = "change-me-synthetic-placeholder-of-32-bytes"
+    otp_key, identifier_key = keys["AUTH_OTP_HMAC_KEY"], keys["AUTH_IDENTIFIER_HMAC_KEY"]
+
+    with pytest.raises(IntegrationSettingsError) as error:
+        check_hmac_keys(otp_key=otp_key, identifier_key=identifier_key, environment="production")
+
+    assert f"{setting} still holds the example value" in str(error.value)
+    check_hmac_keys(otp_key=otp_key, identifier_key=identifier_key, environment="test")
+
+
+def test_an_example_hmac_key_is_allowed_in_development(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings(
+        monkeypatch,
+        ENVIRONMENT="development",
+        AUTH_OTP_HMAC_KEY="change-me-synthetic-otp-placeholder-32-bytes",
+    )
+
+    assert settings.auth_otp_hmac_key.startswith("change-me-")
+
+
+@pytest.mark.parametrize("code", ["00000", "0000000", "12a456", "١٢٣٤٥٦"])
+def test_a_dev_otp_must_be_six_ascii_digits(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        _settings(monkeypatch, DEV_OTP_CODE=code)
+
+    assert "DEV_OTP_CODE must be exactly 6 digits" in str(error.value)
+
+
+def test_sms_auto_fill_settings_are_stripped(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings(monkeypatch, SMS_AUTOFILL_DOMAIN="  ", SMS_ANDROID_APP_HASH=" Hash ")
+
+    assert settings.sms_autofill_domain == ""
+    assert settings.sms_android_app_hash == "Hash"
+
+
+SIGN_IN_PROVIDER_SETTINGS = (
+    "APPLE_BUNDLE_ID",
+    "GOOGLE_IOS_CLIENT_ID",
+    "GOOGLE_ANDROID_CLIENT_ID",
+    "GOOGLE_WEB_CLIENT_ID",
+)
+
+
+def _sign_in_ids(**overrides: str) -> dict[str, object]:
+    google = {
+        "GOOGLE_IOS_CLIENT_ID": "synthetic-ios",
+        "GOOGLE_ANDROID_CLIENT_ID": "synthetic-android",
+        "GOOGLE_WEB_CLIENT_ID": "synthetic-web",
+    }
+    apple = overrides.pop("APPLE_BUNDLE_ID", "kz.kezin.synthetic")
+    google.update(overrides)
+    return {"apple_bundle_id": apple, "google_client_ids": google}
+
+
+@pytest.mark.parametrize("setting", SIGN_IN_PROVIDER_SETTINGS)
+@pytest.mark.parametrize("environment", ["production", "staging"])
+def test_each_sign_in_provider_id_is_required_outside_development_and_test(
+    setting: str, environment: str
+) -> None:
+    with pytest.raises(IntegrationSettingsError) as error:
+        check_sign_in_provider_ids(
+            **_sign_in_ids(**{setting: ""}),  # type: ignore[arg-type]
+            environment=environment,
+        )
+
+    assert str(error.value) == f"{setting} must be set when ENVIRONMENT is {environment!r}"
+    check_sign_in_provider_ids(**_sign_in_ids(), environment=environment)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("environment", ["development", "test"])
+def test_sign_in_provider_ids_may_be_empty_in_development_and_test(
+    monkeypatch: pytest.MonkeyPatch, environment: str
+) -> None:
+    empty = dict.fromkeys(SIGN_IN_PROVIDER_SETTINGS, " ")
+
+    settings = _settings(monkeypatch, ENVIRONMENT=environment, **empty)
+
+    assert settings.apple_bundle_id == ""
+    assert settings.google_client_ids == {"ios": "", "android": "", "web": ""}
+
+
+@pytest.mark.parametrize("setting", SIGN_IN_PROVIDER_SETTINGS)
+def test_a_missing_sign_in_provider_setting_fails_startup(
+    monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    monkeypatch.delenv(setting, raising=False)
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert setting.lower() in str(error.value)
+
+
+def test_google_client_ids_are_keyed_by_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _settings(
+        monkeypatch,
+        GOOGLE_IOS_CLIENT_ID=" ios-id ",
+        GOOGLE_ANDROID_CLIENT_ID="android-id",
+        GOOGLE_WEB_CLIENT_ID="web-id",
+    )
+
+    assert settings.google_client_ids == {"ios": "ios-id", "android": "android-id", "web": "web-id"}

@@ -185,6 +185,8 @@ def integration_client(integration_settings: Any) -> Generator[TestClient]:
             integration_settings.database_connect_timeout,
         ),
     )
+    # flushdb also clears the `ratelimit:guest:*` counters: every TestClient request comes from
+    # one peer IP, so each test starts with an empty guest limit.
     asyncio.run(_reset_redis(integration_settings.redis_url))
     limiter.reset()
     application = create_app()

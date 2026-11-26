@@ -1,44 +1,49 @@
+"""Restricted-session decision (AD-18, decision D-1).
+
+The input is the validated session scope (access token claim `scope`) and the account status
+from `AccountSummary` (users), read per request through the Redis-cached `AccountReader`. Access
+tokens carry no restriction claims (user decision 2026-11-25).
+"""
+
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
 
 class SessionScope(StrEnum):
-    """Value of the access token `scope` claim; a token without the claim is unrestricted."""
+    """Value of the access token `scope` claim and of `auth_sessions.scope`."""
 
     FULL = "full"
     ACCOUNT_RESTRICTED = "account_restricted"
 
 
 class RestrictionKind(StrEnum):
-    """Value of the access token `restriction` claim of a restricted session."""
+    """Account statuses that restrict a session (`AccountSummary.status`)."""
 
     SUSPENDED = "suspended"
     BANNED = "banned"
 
 
-class RestrictionClaimDefect(StrEnum):
-    MISSING = "restriction_claim_missing"
-    UNKNOWN = "restriction_claim_unknown"
+class RestrictionDefect(StrEnum):
+    """Why a restricted session has no restricting account status; the gate treats it as a ban."""
+
+    STATUS_NOT_RESTRICTED = "restricted_scope_without_restricted_status"
 
 
 @dataclass(frozen=True, slots=True)
 class SessionRestriction:
-    """Restriction claims of a validated access token with scope `account_restricted`.
+    """Why a session is restricted: the account status and its details from `AccountSummary`.
 
-    `restriction` is the raw claim value: a missing or unknown value is kept as it is, so the
-    gate can name the defect, and is treated as a ban (fail closed).
+    `kind` is None when the token scope is `account_restricted` but the account status no longer
+    restricts it (the session keeps its scope until the next refresh); the gate answers it as a
+    ban and names the defect (fail closed).
     """
 
-    restriction: str | None
+    kind: RestrictionKind | None
     blocked_until: datetime | None = None
-
-    @property
-    def kind(self) -> RestrictionKind | None:
-        try:
-            return RestrictionKind(self.restriction) if self.restriction is not None else None
-        except ValueError:
-            return None
+    status_reason_code: str | None = None
+    appeal_case_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +52,35 @@ class RestrictedSessionRejection:
 
     kind: RestrictionKind
     blocked_until: datetime | None
-    defect: RestrictionClaimDefect | None
+    status_reason_code: str | None
+    appeal_case_id: UUID | None
+    defect: RestrictionDefect | None
+
+
+def session_restriction(
+    *,
+    scope: SessionScope,
+    status: str,
+    status_until: datetime | None,
+    status_reason_code: str | None,
+    status_case_id: UUID | None,
+) -> SessionRestriction | None:
+    """The restriction of a validated session, or None when it is unrestricted.
+
+    A `suspended` or `banned` status restricts the session whatever its scope (a full-scope
+    token issued before the ban); a scope of `account_restricted` restricts it whatever the
+    status. On a mismatch the status decides the kind (fail closed).
+    """
+    if status in (RestrictionKind.SUSPENDED, RestrictionKind.BANNED):
+        return SessionRestriction(
+            kind=RestrictionKind(status),
+            blocked_until=status_until,
+            status_reason_code=status_reason_code,
+            appeal_case_id=status_case_id,
+        )
+    if scope is SessionScope.ACCOUNT_RESTRICTED:
+        return SessionRestriction(kind=None)
+    return None
 
 
 def restricted_session_rejection(
@@ -59,12 +92,18 @@ def restricted_session_rejection(
     """
     if restriction is None:
         return None
-    kind = restriction.kind
-    if kind is not None:
-        return RestrictedSessionRejection(kind, restriction.blocked_until, None)
-    defect = (
-        RestrictionClaimDefect.MISSING
-        if restriction.restriction is None
-        else RestrictionClaimDefect.UNKNOWN
+    if restriction.kind is not None:
+        return RestrictedSessionRejection(
+            restriction.kind,
+            restriction.blocked_until,
+            restriction.status_reason_code,
+            restriction.appeal_case_id,
+            None,
+        )
+    return RestrictedSessionRejection(
+        RestrictionKind.BANNED,
+        restriction.blocked_until,
+        restriction.status_reason_code,
+        restriction.appeal_case_id,
+        RestrictionDefect.STATUS_NOT_RESTRICTED,
     )
-    return RestrictedSessionRejection(RestrictionKind.BANNED, restriction.blocked_until, defect)

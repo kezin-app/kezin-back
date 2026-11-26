@@ -1,10 +1,9 @@
-from collections.abc import Callable
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import Clock, utc_now
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import (
     JOB_NAME_PATTERN,
@@ -19,12 +18,6 @@ from app.core.outbox.models import OutboxEventModel
 
 JOB_REQUEST_AGGREGATE_TYPE = "job_request"
 JOB_REQUEST_VERSION = 1
-
-Clock = Callable[[], datetime]
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def aggregate_lock_key(aggregate_type: str, aggregate_id: UUID) -> str:

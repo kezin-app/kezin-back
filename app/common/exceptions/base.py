@@ -13,6 +13,9 @@ class ApplicationError(Exception):
     """
 
     log_level: int = logging.WARNING
+    # Level of the log line when the error answers 5xx; lowered only for an expected,
+    # repeating condition (for example a provider that is not configured in development).
+    server_error_log_level: int = logging.ERROR
     presentation: ErrorPresentation = ErrorPresentation.SNACKBAR
 
     def __init__(

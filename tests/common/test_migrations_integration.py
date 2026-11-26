@@ -24,7 +24,8 @@ TEMPLATE_TABLES = {
 }
 
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
-MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES
+AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
+MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES | AUTH_TABLES
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
@@ -38,7 +39,8 @@ _KEY_CONSTRAINT_NAMES = """
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
           'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions',
-          'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters'
+          'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
+          'auth_identities', 'auth_sessions', 'auth_user_activity_days'
       )
 """
 _PROCRASTINATE_ROUTINES_AND_TYPES = f"""

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from app.modules.users.application.dto import UserProfileDto
 from app.modules.users.domain.exceptions import UserProfileNotFoundError
-from app.modules.users.domain.repositories import UserRepository
+from app.modules.users.domain.interfaces.repositories import UserRepository
 
 
 class GetCurrentUserProfileUseCase:

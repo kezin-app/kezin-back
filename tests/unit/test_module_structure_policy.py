@@ -19,6 +19,7 @@ VALID_MODULE: dict[str, str] = {
     "api/errors.py": "ERROR_STATUS: dict[str, int] = {}\n",
     "application/dto.py": "",
     "application/jobs.py": "",
+    "application/subscribers.py": "",
     "application/use_cases/create_event.py": (
         "from app.modules.events.application.operations.notify_participants_operation import "
         "notify_participants\n"

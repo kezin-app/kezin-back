@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from app.core.database import create_engine, create_session_maker
-from app.modules.auth.infrastructure.sqlalchemy_models import UserSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole, UserStatus
-from app.modules.users.infrastructure.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,11 @@ def _run_db_operation(coro):
             await engine.dispose()
 
     return asyncio.run(runner())
+
+
+def run_db_operation(operation):
+    """Run `operation(session)` on a fresh engine against the integration database."""
+    return _run_db_operation(operation)
 
 
 def create_authenticated_user(
@@ -130,9 +135,9 @@ def set_user_role_and_status(
 def count_active_sessions(_client: TestClient, user_id: UUID) -> int:
     async def query(session) -> int:
         result = await session.execute(
-            select(UserSessionModel.id).where(
-                UserSessionModel.user_id == user_id,
-                UserSessionModel.revoked_at.is_(None),
+            select(AuthSessionModel.id).where(
+                AuthSessionModel.user_id == user_id,
+                AuthSessionModel.revoked_at.is_(None),
             ),
         )
         return len(result.scalars().all())

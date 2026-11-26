@@ -1,0 +1,320 @@
+"""In-memory doubles for auth application tests."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+
+from app.common.contracts.accounts import AccountSummary
+from app.common.events.envelope import DomainEvent, EventEnvelope
+from app.common.events.jobs import JobRequest
+from app.common.pagination.exceptions import InvalidSortKeyError
+from app.common.pagination.schemas import SortingMethod
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+
+JWT_SECRET = "synthetic-unit-test-jwt-secret-of-32-bytes"
+JWT_ALGORITHM = "HS256"
+
+
+def access_token_signer() -> JwtAccessTokenSigner:
+    return JwtAccessTokenSigner(
+        secret=JWT_SECRET, algorithm=JWT_ALGORITHM, access_expire_minutes=15
+    )
+
+
+def account(
+    user_id: UUID | None = None,
+    *,
+    role: str = "user",
+    status: str = "active",
+    version: int = 1,
+    status_until: datetime | None = None,
+    reason: str | None = None,
+    case_id: UUID | None = None,
+    deletion_due_on: date | None = None,
+) -> AccountSummary:
+    return AccountSummary(
+        user_id=user_id or uuid4(),
+        role=role,  # type: ignore[arg-type]
+        status=status,  # type: ignore[arg-type]
+        status_until=status_until,
+        status_reason_code=reason,
+        status_case_id=case_id,
+        deletion_due_on=deletion_due_on,
+        authorization_version=version,
+    )
+
+
+def auth_session(
+    user_id: UUID,
+    *,
+    session_id: UUID | None = None,
+    scope: str = "full",
+    kind: str = "app",
+    refresh_token_hash: str | None = None,
+    previous_refresh_token_hash: str | None = None,
+    expires_at: datetime | None = None,
+    revoked_at: datetime | None = None,
+) -> AuthSession:
+    now = datetime.now(UTC)
+    return AuthSession(
+        id=session_id or uuid4(),
+        user_id=user_id,
+        kind=kind,
+        platform="ios",
+        scope=scope,
+        device_label="iPhone",
+        app_version="1.0.0",
+        refresh_token_hash=refresh_token_hash or uuid4().hex * 2,
+        previous_refresh_token_hash=previous_refresh_token_hash,
+        created_at=now,
+        last_active_at=now,
+        expires_at=expires_at or now + timedelta(days=30),
+        revoked_at=revoked_at,
+    )
+
+
+class InMemoryAuthRepository:
+    def __init__(self, *sessions: AuthSession) -> None:
+        self.sessions: dict[UUID, AuthSession] = {session.id: session for session in sessions}
+        self.reads: list[UUID] = []
+        self.locked_users: list[UUID] = []
+        self.phones: dict[UUID, str] = {}
+        self.activity_days: dict[tuple[date, UUID], bool] = {}
+        # (provider, subject) -> (user_id, email, verified_at)
+        self.identities: dict[tuple[str, str], tuple[UUID, str | None, datetime]] = {}
+        self.identity_change_locks: list[UUID] = []
+
+    async def add_session(self, session: AuthSession) -> None:
+        self.sessions[session.id] = session
+
+    async def get_session(self, session_id: UUID) -> AuthSession | None:
+        self.reads.append(session_id)
+        return self.sessions.get(session_id)
+
+    async def get_session_by_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None:
+        return next(
+            (s for s in self.sessions.values() if s.refresh_token_hash == refresh_token_hash),
+            None,
+        )
+
+    async def get_session_by_previous_refresh_hash_for_update(
+        self, refresh_token_hash: str
+    ) -> AuthSession | None:
+        return next(
+            (
+                s
+                for s in self.sessions.values()
+                if s.previous_refresh_token_hash == refresh_token_hash
+            ),
+            None,
+        )
+
+    async def lock_active_session_ids(self, user_id: UUID) -> list[UUID]:
+        self.locked_users.append(user_id)
+        return sorted(
+            s.id for s in self.sessions.values() if s.user_id == user_id and s.revoked_at is None
+        )
+
+    async def revoke_sessions(
+        self,
+        session_ids: Sequence[UUID],
+        *,
+        revoked_at: datetime,
+        reason: str,
+        revoked_by_session_id: UUID | None,
+    ) -> list[UUID]:
+        revoked = []
+        for session_id in sorted(session_ids):
+            session = self.sessions.get(session_id)
+            if session is None or session.revoked_at is not None:
+                continue
+            self.sessions[session_id] = replace(
+                session,
+                revoked_at=revoked_at,
+                revoke_reason=reason,
+                revoked_by_session_id=revoked_by_session_id,
+            )
+            revoked.append(session_id)
+        return revoked
+
+    async def rotate_refresh_token(
+        self,
+        session_id: UUID,
+        *,
+        refresh_token_hash: str,
+        previous_refresh_token_hash: str,
+        scope: str,
+        expires_at: datetime,
+        last_active_at: datetime,
+    ) -> None:
+        self.sessions[session_id] = replace(
+            self.sessions[session_id],
+            refresh_token_hash=refresh_token_hash,
+            previous_refresh_token_hash=previous_refresh_token_hash,
+            scope=scope,
+            expires_at=expires_at,
+            last_active_at=last_active_at,
+        )
+
+    def _active(self, user_id: UUID, now: datetime) -> list[AuthSession]:
+        return [
+            s
+            for s in self.sessions.values()
+            if s.user_id == user_id
+            and s.kind == "app"
+            and s.revoked_at is None
+            and s.expires_at > now
+        ]
+
+    async def lock_active_app_session_ids(self, user_id: UUID, *, now: datetime) -> list[UUID]:
+        self.locked_users.append(user_id)
+        return sorted(s.id for s in self._active(user_id, now))
+
+    async def count_active_sessions(self, user_id: UUID, *, now: datetime) -> int:
+        return len(self._active(user_id, now))
+
+    async def list_active_sessions(
+        self,
+        user_id: UUID,
+        *,
+        now: datetime,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> list[AuthSession]:
+        if sort_key not in ("created_at", "last_active_at"):
+            raise InvalidSortKeyError(sort_key, ["created_at", "last_active_at"])
+        rows = sorted(
+            self._active(user_id, now),
+            key=lambda s: (getattr(s, sort_key), s.id),
+            reverse=sorting_method is SortingMethod.DESC,
+        )
+        return rows[offset : offset + limit]
+
+    async def get_phone(self, user_id: UUID) -> str | None:
+        bound = next(
+            (
+                subject
+                for (provider, subject), (owner, _, _) in self.identities.items()
+                if provider == "phone" and owner == user_id
+            ),
+            None,
+        )
+        return bound or self.phones.get(user_id)
+
+    async def bind_phone_identity(
+        self, *, user_id: UUID, phone: str, verified_at: datetime
+    ) -> bool:
+        if ("phone", phone) in self.identities or await self.get_phone(user_id) is not None:
+            return False
+        self.identities[("phone", phone)] = (user_id, None, verified_at)
+        return True
+
+    async def lock_identity_changes(self, user_id: UUID) -> None:
+        self.identity_change_locks.append(user_id)
+
+    async def lock_identities(self, user_ids: Sequence[UUID]) -> list[AuthIdentity]:
+        self.locked_users.extend(sorted(user_ids))
+        return [
+            AuthIdentity(user_id=owner, provider=provider, subject=subject)
+            for (provider, subject), (owner, _, _) in self.identities.items()
+            if owner in user_ids
+        ]
+
+    async def move_identities(
+        self, *, from_user_id: UUID, to_user_id: UUID, providers: Sequence[str]
+    ) -> None:
+        for key, (owner, email, verified_at) in list(self.identities.items()):
+            if owner == from_user_id and key[0] in {str(p) for p in providers}:
+                self.identities[key] = (to_user_id, email, verified_at)
+
+    async def find_identity_user_id(self, provider: str, subject: str) -> UUID | None:
+        bound = self.identities.get((str(provider), subject))
+        return bound[0] if bound is not None else None
+
+    async def delete_identity(self, provider: str, subject: str) -> None:
+        self.identities.pop((str(provider), subject), None)
+
+    async def add_identity(
+        self,
+        *,
+        user_id: UUID,
+        provider: str,
+        subject: str,
+        email: str | None,
+        verified_at: datetime,
+    ) -> bool:
+        key = (str(provider), subject)
+        if key in self.identities:
+            return False
+        self.identities[key] = (user_id, email, verified_at)
+        return True
+
+    async def add_activity_day(self, *, day: date, user_id: UUID, is_kz: bool) -> None:
+        self.activity_days.setdefault((day, user_id), is_kz)
+
+    async def delete_activity_days_before(self, day: date) -> int:
+        purged = [key for key in self.activity_days if key[0] < day]
+        for key in purged:
+            del self.activity_days[key]
+        return len(purged)
+
+
+class AccountReaderStub:
+    def __init__(self, *accounts: AccountSummary) -> None:
+        self.accounts = {summary.user_id: summary for summary in accounts}
+        self.reads: list[UUID] = []
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        self.reads.append(user_id)
+        return self.accounts.get(user_id)
+
+
+class ConsentReaderStub:
+    def __init__(self, *, pending: bool = False) -> None:
+        self.pending = pending
+        self.reads: list[UUID] = []
+
+    async def has_pending_consents(self, user_id: UUID) -> bool:
+        self.reads.append(user_id)
+        return self.pending
+
+
+class OutboxSpy:
+    def __init__(self) -> None:
+        self.events: list[DomainEvent] = []
+
+    async def emit(self, event: DomainEvent) -> EventEnvelope:
+        self.events.append(event)
+        return EventEnvelope(
+            outbox_id=uuid4(),
+            name=event.name,
+            version=event.version,
+            occurred_at=datetime.now(UTC),
+            aggregate_type=event.aggregate_type,
+            aggregate_id=event.aggregate_id,
+            aggregate_seq=len(self.events),
+            payload=event.payload,
+        )
+
+    async def request_job(self, request: JobRequest) -> UUID:
+        raise NotImplementedError
+
+
+class UnitOfWorkSpy:
+    def __init__(self) -> None:
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1

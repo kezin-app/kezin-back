@@ -2,21 +2,11 @@
 
 Applies to everything under `app/modules/`. Every module uses the same folders, the same file names and the same words.
 
-## Status
-
-This is the target structure. `auth` and `users` still use the older layout until they are migrated in a dedicated change.
-
-- A new module uses this structure from its first file.
-- Do not move or rename existing files as part of other work.
-- A new file in a module that is not migrated yet follows that module's current layout.
-
 ## Check
 
 `make structure-check` runs `tool/ci/module_structure.py`, and the `Project Rules` job runs it on every pull request and merge. It checks the layout, the file names, the required class and function names, and the import rules below.
 
 `make rules-check` runs `tool/ci/code_rules.py` in the same job. It checks the rules of the other files in this folder that can be verified from the source code.
-
-Modules that are not migrated yet are listed in `LEGACY_MODULES` in that script and are skipped. Remove a module from the list in the same change that migrates it.
 
 ## Module layout
 
@@ -39,6 +29,7 @@ app/modules/<module>/
       <channel>_<purpose>_text.py
     dto.py                          # use case input and output
     jobs.py                         # background job factories
+    subscribers.py                  # event subscriber factories
 
   domain/                           # pure Python, no framework imports
     entities.py
@@ -90,7 +81,7 @@ app/modules/<module>/
 ## Where a piece of code goes
 
 1. It reads or writes HTTP: `api/`.
-2. A router or a job calls it directly: `application/use_cases/`.
+2. A router, a job or a subscriber calls it directly: `application/use_cases/`. The job is declared in `application/jobs.py`, the subscriber in `application/subscribers.py`.
 3. Two or more use cases call it, and it does I/O: `application/operations/`.
 4. It only converts data: `application/mappers/`.
 5. It decides something from data alone: `domain/rules/`.
@@ -124,7 +115,7 @@ Code used by only one use case stays in that use case's file.
 | Rule | `<topic>.py` | pure functions and constants | `otp.py` |
 | Repository interface | `repositories.py` | `<Name>Repository` | `AuthRepository` |
 | Store interface | `stores.py` | `<Name>Store` | `OtpStore` |
-| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Provider / Client / Storage>` | `AccessTokenSigner`, `PasswordHasher` |
+| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Verifier / Provider / Client / Storage>` | `AccessTokenSigner`, `PasswordHasher` |
 | ORM models | `sqlalchemy_models.py` | `<Name>Model` | `AuthSessionModel` |
 | Repository implementation | `sqlalchemy_repositories.py` | `SqlAlchemy<Name>Repository` | `SqlAlchemyAuthRepository` |
 | Store implementation | `redis_<name>_store.py` | `Redis<Name>Store` | `redis_otp_store.py`, `RedisOtpStore` |

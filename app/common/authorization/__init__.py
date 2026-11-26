@@ -1,6 +1,7 @@
 from app.common.authorization.entities import (
     AuthorizationIdentity,
     CachedAccessState,
+    CachedSessionState,
     CurrentPrincipal,
 )
 from app.common.authorization.enums import UserRole, UserStatus
@@ -8,12 +9,13 @@ from app.common.authorization.exceptions import AccountBannedError, AccountSuspe
 from app.common.authorization.repositories import (
     AccessStateStore,
     AuthorizationIdentityRepository,
-    SessionRevocationRepository,
 )
 from app.common.authorization.restriction import (
+    RestrictionDefect,
     RestrictionKind,
     SessionRestriction,
     SessionScope,
+    session_restriction,
 )
 
 __all__ = [
@@ -23,11 +25,13 @@ __all__ = [
     "AuthorizationIdentity",
     "AuthorizationIdentityRepository",
     "CachedAccessState",
+    "CachedSessionState",
     "CurrentPrincipal",
+    "RestrictionDefect",
     "RestrictionKind",
     "SessionRestriction",
-    "SessionRevocationRepository",
     "SessionScope",
     "UserRole",
     "UserStatus",
+    "session_restriction",
 ]

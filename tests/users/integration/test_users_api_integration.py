@@ -1,13 +1,20 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole, UserStatus
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, create_authenticated_user
+from tests.integration_helpers import (
+    auth_headers,
+    count_active_sessions,
+    create_authenticated_user,
+    run_db_operation,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -620,3 +627,15 @@ def test_admin_approve_deletion_request_soft_deletes_user(
     )
     assert approval_response.status_code == 200
     assert approval_response.json()["status"] == UserStatus.DELETED.value
+    assert count_active_sessions(integration_client, target_user.id) == 0
+    assert _session_revoke_reasons(target_user.id) == ["account_status"]
+
+
+def _session_revoke_reasons(user_id: UUID) -> list[str | None]:
+    async def query(session) -> list[str | None]:
+        result = await session.execute(
+            select(AuthSessionModel.revoke_reason).where(AuthSessionModel.user_id == user_id)
+        )
+        return list(result.scalars().all())
+
+    return run_db_operation(query)

@@ -5015,7 +5015,9 @@ paths:
 
         A suspended or banned account A gets a restricted session, as for the SMS sign-in.
 
-        Errors: LINK_TOKEN_INVALID (410), ACCOUNT_DELETION_PENDING (403).
+        Errors: LINK_TOKEN_INVALID (410), ACCOUNT_DELETION_PENDING (403),
+
+        ACCOUNT_LINK_NOT_ALLOWED (409).
 
         Trace: BRQ-01 A12, R5, AC8.'
       security:
@@ -5041,6 +5043,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '410':
           $ref: '#/components/responses/Gone'
         '422':
@@ -10672,7 +10676,7 @@ paths:
 
         Errors: REGISTRATION_TOKEN_INVALID (410), CONSENT_REQUIRED (422),
 
-        DOCUMENT_VERSION_NOT_CURRENT (409), UNDER_MINIMUM_AGE (403),
+        IDENTITY_ALREADY_REGISTERED (409), DOCUMENT_VERSION_NOT_CURRENT (409), UNDER_MINIMUM_AGE (403),
 
         REGISTRATION_BLOCKED (403, details.retry_at = flag end), INVALID_DISPLAY_NAME (422),
 

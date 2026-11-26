@@ -7,6 +7,10 @@
     "status": 403,
     "owner": "auth"
   },
+  "ACCOUNT_LINK_NOT_ALLOWED": {
+    "status": 409,
+    "owner": "auth"
+  },
   "ACCOUNT_SUSPENDED": {
     "status": 403,
     "owner": "auth"
@@ -486,6 +490,10 @@
   "IDEMPOTENCY_KEY_REUSED": {
     "status": 409,
     "owner": "common"
+  },
+  "IDENTITY_ALREADY_REGISTERED": {
+    "status": 409,
+    "owner": "users"
   },
   "INCIDENT_CLASSIFICATION_REQUIRED": {
     "status": 422,

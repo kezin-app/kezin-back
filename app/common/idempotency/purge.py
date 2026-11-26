@@ -6,9 +6,9 @@ from typing import Any
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.clock import utc_now
 from app.common.events.jobs import JobDefinition
 from app.common.idempotency.models import IdempotencyKeyModel
-from app.common.idempotency.store import utc_now
 
 logger = logging.getLogger(__name__)
 

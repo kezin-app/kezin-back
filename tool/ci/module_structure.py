@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-LEGACY_MODULES = frozenset({"auth", "users"})
+LEGACY_MODULES: frozenset[str] = frozenset()
 
 MODULES_PACKAGE = ("app", "modules")
 INIT_FILE = "__init__.py"
@@ -23,7 +23,7 @@ IGNORED_DIRECTORIES = frozenset({"__pycache__"})
 FIXED_FILES: dict[tuple[str, ...], frozenset[str]] = {
     (): frozenset(),
     ("api",): frozenset({"router.py", "schemas.py", "dependencies.py", "errors.py"}),
-    ("application",): frozenset({"dto.py", "jobs.py"}),
+    ("application",): frozenset({"dto.py", "jobs.py", "subscribers.py"}),
     ("domain",): frozenset({"entities.py", "enums.py", "exceptions.py", "events.py"}),
     ("domain", "interfaces"): frozenset({"repositories.py", "stores.py", "integrations.py"}),
     ("infrastructure",): frozenset(),
