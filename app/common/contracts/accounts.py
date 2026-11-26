@@ -1,7 +1,5 @@
 """Account port. Owner: users. Consumers: auth, blocks, notifications, requests, plans,
 invitations, chats.
-
-Until the users epic, users implements it with interim adapters over the template tables.
 """
 
 from collections.abc import Collection, Mapping, Sequence

@@ -1,7 +1,4 @@
-"""Account merge port. Owner: users. Consumer: auth (BRQ-01 A12 / AC8).
-
-Until the users epic, users implements it with an interim adapter.
-"""
+"""Account merge port. Owner: users. Consumer: auth (BRQ-01 A12 / AC8)."""
 
 from typing import Protocol
 from uuid import UUID

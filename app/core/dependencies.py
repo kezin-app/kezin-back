@@ -108,10 +108,11 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
     WeekdayWorkingDayCalendarReader,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAccountHoldRepository,
     SqlAlchemyUserRepository,
 )
-from app.modules.users.public.account_merge_service import InterimAccountMergeService
-from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.account_merge_service import UsersAccountMergeService
+from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
 from app.modules.users.public.person_reader import InterimPersonReader
 
@@ -143,20 +144,17 @@ def get_refresh_token_generator() -> RefreshTokenGenerator:
     return OpaqueRefreshTokenGenerator()
 
 
-# Cross-module ports (AD-3), Protocols in `app/common/contracts`. The users ports auth consumes
-# are bound to the interim users adapters until the users epic replaces them (auth-design.md).
-# Readers are built per request over the request session; writing ports take the caller's
-# session as an argument.
+# Cross-module ports (AD-3), Protocols in `app/common/contracts`. `AccountReader` and
+# `AccountMergeService` are the users implementations over account holds (AD-10); the
+# `ConsentStatusReader` and `PersonReader` stay on the interim users adapters until users
+# stories 6 and 5 replace them. Readers are built per request over the request session; writing
+# ports take the caller's session as an argument.
 def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
-    return InterimAccountReader(session)
+    return UsersAccountReader(session)
 
 
 def get_consent_status_reader() -> ConsentStatusReader:
     return InterimConsentStatusReader()
-
-
-def get_account_merge_service() -> AccountMergeService:
-    return InterimAccountMergeService(SqlAlchemyUserRepository)
 
 
 def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
@@ -234,12 +232,27 @@ def get_session_service(
     events: EventRegistry = request.app.state.event_registry
     return AuthSessionService(
         repository_for=SqlAlchemyAuthRepository,
-        account_reader_for=InterimAccountReader,
+        account_reader_for=UsersAccountReader,
         outbox_for=lambda session: OutboxStore(session, events),
         tokens=tokens,
         refresh_tokens=refresh_tokens,
         access_state=access_state,
         refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
+# Consumer: auth account link (BRQ-01 A12, AC8). Adds the `merge` hold on the caller's session.
+def get_account_merge_service(
+    request: Request,
+    session_service: SessionService = Depends(get_session_service),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> AccountMergeService:
+    events: EventRegistry = request.app.state.event_registry
+    return UsersAccountMergeService(
+        holds_for=SqlAlchemyAccountHoldRepository,
+        outbox_for=lambda session: OutboxStore(session, events),
+        sessions=session_service,
+        access_state=access_state,
     )
 
 

@@ -47,7 +47,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
 from tests.integration_helpers import app_profile_fields, create_authenticated_user
 
@@ -118,7 +118,7 @@ class Stack:
     def session_service(self) -> AuthSessionService:
         return AuthSessionService(
             repository_for=SqlAlchemyAuthRepository,
-            account_reader_for=InterimAccountReader,
+            account_reader_for=UsersAccountReader,
             outbox_for=lambda session: OutboxStore(session, self.events),
             tokens=_tokens(self.settings),
             refresh_tokens=REFRESH_TOKENS,
@@ -139,7 +139,7 @@ class Stack:
         async with self.session_maker() as session:
             use_case = RefreshTokenUseCase(
                 SqlAlchemyAuthRepository(session),
-                InterimAccountReader(session),
+                UsersAccountReader(session),
                 InterimConsentStatusReader(),
                 OutboxStore(session, self.events),
                 tokens or _tokens(self.settings),

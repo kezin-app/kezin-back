@@ -44,7 +44,7 @@ app/core/
 ```
 
 - `app/core/dependencies.py` binds every cross-module port to its implementation.
-- Until the users epic, the users ports that auth consumes (`AccountReader`, `ConsentStatusReader`, `PersonReader`, `AccountMergeService`) are bound to interim adapters in the `users` module. Their docstrings start with `INTERIM (epic 2):`.
+- `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds. Until users stories 5 and 6, `PersonReader` and `ConsentStatusReader` are bound to interim adapters in the `users` module whose docstrings start with `INTERIM (epic 2):`.
 - The ports users consumes from owners that are not built yet (catalogs, legal_documents, reports, events, participations, attendances, blocks, media, app_configs) are bound to interim adapters in `app/modules/users/infrastructure/integrations/`. Their docstrings start with `INTERIM (epic 3):` and name the owner; each answers truthfully for a module that does not exist and reads no other module's tables; the methods users never calls raise `NotImplementedError` naming the owner's epic. The owner's epic rebinds the port and deletes the adapter. `CatalogReader`'s adapter is the only code that reads `seed/catalogs`.
 
 ## `app/common`: building blocks that modules import
@@ -54,6 +54,7 @@ app/core/
 ```text
 app/common/
   clock.py               # utc_now() and the Clock type; the only clock function
+  after_commit.py        # after-commit callbacks; the authorization-version write after commit
   json_text.py
   contracts/             # ports between modules, one file per capability
     identity.py  sessions.py  access_tokens.py  active_users.py  accounts.py
@@ -89,6 +90,7 @@ app/common/
 - Vendor ports live in `app/common/integrations`. Their implementations, including the development and test fakes, live in `app/core/integrations`, until a module owns its own adapter.
 - Request rate limits live in `app/common/rate_limit`: `store.py` (rolling-window counters in Redis, one atomic Lua script per request, fail closed), `hashing.py` (`IdentifierHasher`, HMAC-SHA-256 under `AUTH_IDENTIFIER_HMAC_KEY` for every IP, phone or `X-Client-Instance` value that appears in a Redis key), `dependency.py` (the guest limit) and `exceptions.py` (`RATE_LIMITED` with `retry_at`). `app/core/security.py` composes them into `guest_rate_limit(...)` for routes; follow `fastapi-routes.md`. Module-specific limits (the SMS code limits of auth) stay in the owning module and reuse `IdentifierHasher`.
 - There is no generic permissions package in `app/common`.
+- Writes to Redis that must follow the database (the authorization version, retro X6) are registered with `register_after_commit(session, callback)` from `app/common/after_commit.py`; `SqlAlchemyUnitOfWork.commit` runs them after a successful commit and logs a failing one at WARNING, and a rollback or a failed commit drops them. `register_authorization_version_write` (and `write_authorization_version` for a caller that commits itself) is the one authorization-version write; a failure logs `authorization_version_write_failed` at WARNING.
 - Code that needs the current time takes a `Clock` parameter that defaults to `utc_now`, both from `app/common/clock.py`. Never define another `utc_now()`.
 
 ## Modules

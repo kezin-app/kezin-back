@@ -51,12 +51,8 @@ INITIAL_EXCLUSIONS = {
     ("GET", "/v1/users/me/preferences"),
     ("POST", "/v1/users/me/preferences"),
     ("PATCH", "/v1/users/me/preferences"),
-    ("POST", "/v1/users/me/delete-request"),
     ("GET", "/v1/users/{user_id}"),
     ("GET", "/v1/users/{user_id}/profile"),
-    ("PATCH", "/v1/users/{user_id}/role"),
-    ("PATCH", "/v1/users/{user_id}/status"),
-    ("POST", "/v1/users/{user_id}/approve-deletion-request"),
 }
 ERRORS_SOURCE = """# Error code registry
 
@@ -82,7 +78,7 @@ def _contracts_folder(root: Path) -> Path:
 
 
 def test_exclusion_list_only_shrinks_from_the_template_operations() -> None:
-    assert len(INITIAL_EXCLUSIONS) == 24
+    assert len(INITIAL_EXCLUSIONS) == 20
     assert set(EXCLUDED_OPERATIONS) <= INITIAL_EXCLUSIONS
     assert len(set(EXCLUDED_OPERATIONS)) == len(EXCLUDED_OPERATIONS)
     assert set(ROOT_OPERATIONS) == {("GET", "/health"), ("GET", "/health/ready")}

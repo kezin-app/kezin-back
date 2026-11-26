@@ -140,7 +140,11 @@ class UserModel(Base):
 
 
 class UserAccountHoldModel(Base):
-    """A fact that restricts the account; the source of the derived status (users.md §2.1a)."""
+    """A fact that restricts the account; the source of the derived status (users.md §2.1a).
+
+    `source_ref` is unique per kind, except for `merge`: several provisional accounts may merge
+    into one account, and each account has at most one `merge` hold (story 3-2 amendment).
+    """
 
     __tablename__ = "user_account_holds"
     __table_args__ = (
@@ -160,7 +164,13 @@ class UserAccountHoldModel(Base):
             "kind",
             "source_ref",
             unique=True,
-            postgresql_where=text("source_ref IS NOT NULL"),
+            postgresql_where=text("source_ref IS NOT NULL AND kind <> 'merge'"),
+        ),
+        Index(
+            "uq_user_account_holds_merge_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("kind = 'merge'"),
         ),
     )
 

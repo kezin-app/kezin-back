@@ -34,7 +34,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 )
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.account_reader import UsersAccountReader
 from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
@@ -52,7 +52,7 @@ def _run[T](
         events = build_event_registry()
         service = AuthSessionService(
             repository_for=SqlAlchemyAuthRepository,
-            account_reader_for=InterimAccountReader,
+            account_reader_for=UsersAccountReader,
             outbox_for=lambda session: OutboxStore(session, events),
             tokens=JwtAccessTokenSigner(
                 secret=settings.jwt_secret_key,

@@ -1,14 +1,34 @@
 """In-memory doubles for users application tests."""
 
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.events.envelope import DomainEvent
 from app.common.pagination.schemas import SortingMethod
-from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences, UserProfile
-from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
+from app.modules.users.domain.entities import (
+    AccountHold,
+    DerivedAccountStatus,
+    HoldRelease,
+    LockedAccount,
+    NewAccountHold,
+    PhoneNumber,
+    User,
+    UserPreferences,
+    UserProfile,
+)
+from app.modules.users.domain.enums import (
+    AccountHoldKind,
+    UserLanguage,
+    UserRole,
+    UserStatus,
+    UserTheme,
+)
+from app.modules.users.domain.rules.account_status import RELEASABLE_HOLD_KINDS
 
 DB_SESSION = cast(AsyncSession, object())
 
@@ -107,23 +127,6 @@ class UserRepositorySpy:
 
     async def update_role(self, user_id: UUID, role: UserRole) -> User | None:
         raise NotImplementedError
-
-    async def update_status(self, user_id: UUID, status: UserStatus) -> User | None:
-        user = self.users.get(user_id)
-        if user is None:
-            return None
-        updated = User(
-            id=user.id,
-            email=user.email,
-            role=user.role,
-            status=status,
-            is_verified=user.is_verified,
-            created_at=user.created_at,
-            is_user_data_uploaded=user.is_user_data_uploaded,
-            authorization_version=user.authorization_version + 1,
-        )
-        self.users[user_id] = updated
-        return updated
 
     async def get_profile(self, user_id: UUID) -> UserProfile | None:
         return self.profiles.get(user_id)
@@ -276,3 +279,122 @@ def make_user(*, role: UserRole = UserRole.USER, status: UserStatus = UserStatus
         is_verified=True,
         created_at=datetime.now(UTC),
     )
+
+
+class SessionWithInfo:
+    """Stands in for the `AsyncSession` where only `info` (after-commit callbacks) is used."""
+
+    def __init__(self) -> None:
+        self.info: dict[str, Any] = {}
+
+
+class OutboxSpy:
+    def __init__(self) -> None:
+        self.events: list[DomainEvent] = []
+
+    async def emit(self, event: DomainEvent) -> object:
+        self.events.append(event)
+        return object()
+
+    async def request_job(self, request: object) -> UUID:
+        raise AssertionError("not used by users")
+
+
+class AccountHoldRepositoryFake:
+    """In-memory `AccountHoldRepository` over one table of accounts and holds."""
+
+    def __init__(self) -> None:
+        self.accounts: dict[UUID, LockedAccount] = {}
+        self.holds: list[AccountHold] = []
+        self.locked: list[list[UUID]] = []
+        self.derived_writes: list[tuple[UUID, DerivedAccountStatus]] = []
+
+    def add_account(
+        self,
+        *,
+        role: UserRole = UserRole.USER,
+        status: UserStatus = UserStatus.ACTIVE,
+        deleted_at: datetime | None = None,
+        authorization_version: int = 1,
+    ) -> UUID:
+        user_id = uuid4()
+        self.accounts[user_id] = LockedAccount(
+            user_id=user_id,
+            role=role,
+            derived=DerivedAccountStatus(status, None, None, None),
+            authorization_version=authorization_version,
+            deleted_at=deleted_at,
+        )
+        return user_id
+
+    async def lock_accounts(self, user_ids: Collection[UUID]) -> Mapping[UUID, LockedAccount]:
+        ordered = sorted(set(user_ids))
+        self.locked.append(ordered)
+        return {user_id: self.accounts[user_id] for user_id in ordered if user_id in self.accounts}
+
+    async def insert_hold(
+        self, user_id: UUID, hold: NewAccountHold, now: datetime
+    ) -> AccountHold | None:
+        duplicate = any(
+            existing.kind == hold.kind
+            and (
+                (hold.kind == AccountHoldKind.MERGE and existing.user_id == user_id)
+                or (
+                    hold.kind != AccountHoldKind.MERGE
+                    and hold.source_ref is not None
+                    and existing.source_ref == hold.source_ref
+                )
+            )
+            for existing in self.holds
+        )
+        if duplicate:
+            return None
+        created = AccountHold(
+            hold_id=uuid4(),
+            user_id=user_id,
+            kind=hold.kind,
+            source=hold.source,
+            source_ref=hold.source_ref,
+            reason_code=hold.reason_code,
+            case_id=hold.case_id,
+            starts_at=hold.starts_at,
+            ends_at=hold.ends_at,
+            created_at=now,
+            released_at=None,
+            release_cause=None,
+        )
+        self.holds.append(created)
+        return created
+
+    async def release_hold(
+        self, user_id: UUID, release: HoldRelease, now: datetime
+    ) -> AccountHold | None:
+        for index, hold in enumerate(self.holds):
+            if (
+                hold.user_id == user_id
+                and hold.source_ref == release.source_ref
+                and hold.kind in RELEASABLE_HOLD_KINDS
+                and hold.released_at is None
+            ):
+                released = replace(hold, released_at=now, release_cause=release.release_cause)
+                self.holds[index] = released
+                return released
+        return None
+
+    async def list_active_holds(self, user_id: UUID, now: datetime) -> Sequence[AccountHold]:
+        return [
+            hold
+            for hold in self.holds
+            if hold.user_id == user_id
+            and hold.released_at is None
+            and (hold.ends_at is None or hold.ends_at > now)
+        ]
+
+    async def write_derived_status(
+        self, user_id: UUID, derived: DerivedAccountStatus, now: datetime
+    ) -> int:
+        account = self.accounts[user_id]
+        version = account.authorization_version + 1
+        self.accounts[user_id] = replace(account, derived=derived, authorization_version=version)
+        self.derived_writes.append((user_id, derived))
+        return version

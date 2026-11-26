@@ -8,7 +8,6 @@ from app.common.authorization.entities import CurrentPrincipal
 from app.common.pagination.schemas import PaginatedResponse, SortingMethod, build_base_list_request
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
 from app.modules.users.api.dependencies import (
-    ApproveUserDeletionRequestUseCaseDep,
     CreateUserPreferencesUseCaseDep,
     CreateUserProfileUseCaseDep,
     GetCurrentUserProfileUseCaseDep,
@@ -18,20 +17,15 @@ from app.modules.users.api.dependencies import (
     GetUserProfileByIdUseCaseDep,
     ListUsersUseCaseDep,
     RemoveUserAvatarUseCaseDep,
-    RequestAccountDeletionUseCaseDep,
     UpdateUserAvatarUseCaseDep,
     UpdateUserPreferencesUseCaseDep,
     UpdateUserProfileUseCaseDep,
-    UpdateUserRoleUseCaseDep,
-    UpdateUserStatusUseCaseDep,
 )
 from app.modules.users.api.schemas import (
     CreateUserPreferencesRequest,
     CreateUserProfileRequest,
     UpdateUserPreferencesRequest,
     UpdateUserProfileRequest,
-    UpdateUserRoleRequest,
-    UpdateUserStatusRequest,
     UserListRequest,
     UserPreferencesResponse,
     UserProfileResponse,
@@ -43,7 +37,6 @@ from app.modules.users.domain.enums import UserRole, UserStatus
 router = APIRouter(prefix="/users", tags=["users"])
 
 ADMIN_ONLY_DESCRIPTION = "Only users with admin or super_admin roles can use this endpoint."
-SUPER_ADMIN_ONLY_DESCRIPTION = "Only users with the super_admin role can use this endpoint."
 
 
 def get_user_list_request(
@@ -79,10 +72,6 @@ UserListDep = Annotated[UserListRequest, Depends(get_user_list_request)]
 AdminPrincipalDep = Annotated[
     CurrentPrincipal,
     Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
-]
-SuperAdminPrincipalDep = Annotated[
-    CurrentPrincipal,
-    Depends(require_roles(UserRole.SUPER_ADMIN)),
 ]
 
 
@@ -232,14 +221,6 @@ async def users_update_preferences(
     return UserPreferencesResponse.from_dto(result)
 
 
-@router.post("/me/delete-request", response_model=UserResponse)
-async def users_request_delete(
-    user_id: CurrentUserIdDep,
-    use_case: RequestAccountDeletionUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(user_id))
-
-
 @router.get(
     "/{user_id}",
     response_model=UserResponse,
@@ -266,47 +247,3 @@ async def users_get_profile(
     use_case: GetUserProfileByIdUseCaseDep,
 ) -> UserProfileResponse:
     return UserProfileResponse.from_dto(await use_case.execute(principal.role, user_id))
-
-
-@router.patch(
-    "/{user_id}/role",
-    response_model=UserResponse,
-    summary="Super admin only: update user role",
-    description=SUPER_ADMIN_ONLY_DESCRIPTION,
-)
-async def users_update_role(
-    principal: SuperAdminPrincipalDep,
-    user_id: UUID,
-    body: UpdateUserRoleRequest,
-    use_case: UpdateUserRoleUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(principal.role, user_id, body.role))
-
-
-@router.patch(
-    "/{user_id}/status",
-    response_model=UserResponse,
-    summary="Admin only: update user status",
-    description=ADMIN_ONLY_DESCRIPTION,
-)
-async def users_update_status(
-    principal: AdminPrincipalDep,
-    user_id: UUID,
-    body: UpdateUserStatusRequest,
-    use_case: UpdateUserStatusUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(principal.role, user_id, body.status))
-
-
-@router.post(
-    "/{user_id}/approve-deletion-request",
-    response_model=UserResponse,
-    summary="Admin only: approve user deletion request",
-    description=ADMIN_ONLY_DESCRIPTION,
-)
-async def admin_users_approve_deletion_request(
-    principal: AdminPrincipalDep,
-    user_id: UUID,
-    use_case: ApproveUserDeletionRequestUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(principal.role, user_id))

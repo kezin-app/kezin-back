@@ -20,12 +20,8 @@ EXCLUDED_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("GET", "/v1/users/me/preferences"),
     ("POST", "/v1/users/me/preferences"),
     ("PATCH", "/v1/users/me/preferences"),
-    ("POST", "/v1/users/me/delete-request"),
     ("GET", "/v1/users/{user_id}"),
     ("GET", "/v1/users/{user_id}/profile"),
-    ("PATCH", "/v1/users/{user_id}/role"),
-    ("PATCH", "/v1/users/{user_id}/status"),
-    ("POST", "/v1/users/{user_id}/approve-deletion-request"),
 )
 
 ROOT_OPERATIONS: tuple[tuple[str, str], ...] = (

@@ -13,7 +13,6 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserModel,
     UserProfileModel,
 )
-from app.modules.users.public._interim import not_in_interim
 
 
 class InterimPersonReader:
@@ -40,4 +39,7 @@ class InterimPersonReader:
     async def search_by_display_name(
         self, query: str, offset: int, limit: int
     ) -> tuple[Sequence[PersonRefValue], int]:
-        not_in_interim("PersonReader.search_by_display_name")
+        raise NotImplementedError(
+            "PersonReader.search_by_display_name is not implemented by the interim "
+            "users adapter; it arrives with users story 5"
+        )

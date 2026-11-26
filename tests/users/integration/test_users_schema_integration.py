@@ -38,6 +38,7 @@ USERS_INDEXES = {
     "ix_users_display_name_trgm",
     "ix_account_holds_active",
     "uq_user_account_holds_kind_source_ref",
+    "uq_user_account_holds_merge_user",
     "ix_user_consent_records_current",
     "uq_user_acknowledgments_version",
     "ix_user_identity_flags_hash_until",

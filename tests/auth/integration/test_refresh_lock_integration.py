@@ -30,7 +30,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
     SqlAlchemyAuthRepository,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
 from tests.integration_helpers import app_profile_fields
 
@@ -93,7 +93,7 @@ def test_refresh_blocked_by_a_concurrent_rotation_revokes_the_session_as_reuse(
                 assert locked is not None
                 use_case = RefreshTokenUseCase(
                     SqlAlchemyAuthRepository(second),
-                    InterimAccountReader(second),
+                    UsersAccountReader(second),
                     InterimConsentStatusReader(),
                     OutboxStore(second, events),
                     JwtAccessTokenSigner(

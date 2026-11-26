@@ -1,11 +1,21 @@
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from app.common.authorization.repositories import AuthorizationIdentityRepository
 from app.common.pagination.schemas import SortingMethod
-from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences, UserProfile
+from app.modules.users.domain.entities import (
+    AccountHold,
+    DerivedAccountStatus,
+    HoldRelease,
+    LockedAccount,
+    NewAccountHold,
+    PhoneNumber,
+    User,
+    UserPreferences,
+    UserProfile,
+)
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
 
 
@@ -53,15 +63,6 @@ class UserRepository(AuthorizationIdentityRepository, Protocol):
     ) -> list[User]: ...
 
     async def update_role(self, user_id: UUID, role: UserRole) -> User | None: ...
-
-    async def update_status(self, user_id: UUID, status: UserStatus) -> User | None: ...
-
-    async def lock_statuses(self, user_ids: Collection[UUID]) -> Mapping[UUID, UserStatus]:
-        """Locks the existing users rows (`FOR UPDATE`, ascending id) and returns their status.
-
-        Unknown ids are left out. Used by the interim account merge (epic 2).
-        """
-        ...
 
     async def get_profile(self, user_id: UUID) -> UserProfile | None: ...
 
@@ -119,3 +120,36 @@ class UserRepository(AuthorizationIdentityRepository, Protocol):
         marketing_notifications_enabled: bool | None,
         now: datetime,
     ) -> UserPreferences | None: ...
+
+
+class AccountHoldRepository(Protocol):
+    """Account holds and the derived status columns of `users` (AD-10; users.md §2.1a).
+
+    `write_derived_status` is the only write of `status`, `status_until`, `status_reason_code`
+    and `status_case_id`; only `apply_account_hold` calls it.
+    """
+
+    async def lock_accounts(self, user_ids: Collection[UUID]) -> Mapping[UUID, LockedAccount]:
+        """Locks the existing users rows (`FOR UPDATE`, ascending id); unknown ids are left out."""
+        ...
+
+    async def insert_hold(
+        self, user_id: UUID, hold: NewAccountHold, now: datetime
+    ) -> AccountHold | None:
+        """Inserts the hold; `None` when a hold with the same unique key already exists."""
+        ...
+
+    async def release_hold(
+        self, user_id: UUID, release: HoldRelease, now: datetime
+    ) -> AccountHold | None:
+        """Releases the user's unreleased `suspension` / `ban` hold with that `source_ref`;
+        `None` when there is none. A `deletion`, `age_check` or `merge` hold is never released."""
+        ...
+
+    async def list_active_holds(self, user_id: UUID, now: datetime) -> Sequence[AccountHold]: ...
+
+    async def write_derived_status(
+        self, user_id: UUID, derived: DerivedAccountStatus, now: datetime
+    ) -> int:
+        """Writes the derived columns, bumps `authorization_version` and returns the new one."""
+        ...

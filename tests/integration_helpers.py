@@ -27,7 +27,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.public.account_reader import InterimAccountReader
+from app.modules.users.public.account_reader import UsersAccountReader
 
 SEED_CITY_ID = UUID("2a28dc09-fb56-53ec-ad97-5bca5d84256a")
 
@@ -84,7 +84,7 @@ def _session_service(settings: Any, redis: Redis) -> AuthSessionService:
     events = build_event_registry()
     return AuthSessionService(
         repository_for=SqlAlchemyAuthRepository,
-        account_reader_for=InterimAccountReader,
+        account_reader_for=UsersAccountReader,
         outbox_for=lambda session: OutboxStore(session, events),
         tokens=JwtAccessTokenSigner(
             secret=settings.jwt_secret_key,

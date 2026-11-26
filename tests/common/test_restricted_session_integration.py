@@ -2,14 +2,14 @@
 
 Users are seeded into the template users table and signed in through `SessionService`.
 Statuses the template users table cannot hold (suspension, deletion date, reason and case) come
-from an `AccountReader` double bound in place of the interim adapter.
+from an `AccountReader` double bound in place of the users reader.
 """
 
 import asyncio
 import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from uuid import UUID, uuid4
 
 import jwt
@@ -27,15 +27,43 @@ from app.common.idempotency.dependency import IdempotentRequest
 from app.common.idempotency.models import IdempotencyKeyModel
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.core.authentication import CurrentPrincipalDep, RestrictedSessionAllowed, require_roles
-from app.core.database import create_engine, create_session_maker
-from app.core.dependencies import get_access_state_store, get_account_reader
+from app.core.database import SqlAlchemyUnitOfWork, create_engine, create_session_maker
+from app.core.dependencies import (
+    build_event_registry,
+    get_access_state_store,
+    get_account_reader,
+)
 from app.core.idempotency import idempotent
+from app.core.outbox.store import OutboxStore
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.users.application.operations.apply_account_hold_operation import (
+    apply_account_hold,
+)
+from app.modules.users.domain.entities import NewAccountHold
+from app.modules.users.domain.enums import (
+    AccountHoldKind,
+    AccountHoldSource,
+    StatusChangeCause,
+    UserStatus,
+)
 from app.modules.users.domain.enums import UserRole as UsersUserRole
-from app.modules.users.domain.enums import UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAccountHoldRepository,
+)
+from app.modules.users.public.account_reader import UsersAccountReader
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, create_authenticated_user
+from tests.integration_helpers import auth_headers, create_authenticated_user, open_session
 
 pytestmark = pytest.mark.integration
 
@@ -349,23 +377,131 @@ async def _set_version(gate_api: GateApi, version: int) -> None:
         await redis.aclose()
 
 
-def test_admin_status_change_invalidates_the_old_token_at_once(
+class _NoRevocation:
+    async def revoke_all_sessions(self, *args: Any) -> int:
+        raise AssertionError("a ban revokes nothing")
+
+
+def _apply_ban_hold(settings: Any, user_id: UUID) -> None:
+    """A ban through the single status writer, committed through the unit of work (AD-10)."""
+
+    async def command() -> None:
+        engine = create_engine(
+            settings.database_url_async, connect_timeout=settings.database_connect_timeout
+        )
+        redis = Redis.from_url(settings.redis_url, decode_responses=False)
+        try:
+            async with create_session_maker(engine)() as session:
+                await apply_account_hold(
+                    SqlAlchemyAccountHoldRepository(session),
+                    OutboxStore(session, build_event_registry()),
+                    cast(Any, _NoRevocation()),
+                    RedisAccessStateStore(redis, ttl_seconds=60),
+                    session,
+                    user_id=user_id,
+                    add=NewAccountHold(
+                        kind=AccountHoldKind.BAN,
+                        source=AccountHoldSource.REPORTS_ACTION,
+                        source_ref=uuid4(),
+                        starts_at=datetime.now(UTC),
+                    ),
+                    cause=StatusChangeCause.MODERATION_APPLIED,
+                    now=datetime.now(UTC),
+                )
+                await SqlAlchemyUnitOfWork(session).commit()
+        finally:
+            await redis.aclose()
+            await engine.dispose()
+
+    asyncio.run(command())
+
+
+def test_a_ban_hold_invalidates_the_old_token_right_after_the_commit(
     integration_client: TestClient, integration_settings: Any
 ) -> None:
     api = _gate_api(integration_client, integration_settings)
-    admin = create_authenticated_user(
-        integration_client, integration_settings, role=UsersUserRole.ADMIN
-    )
     assert api.get(f"{TEST_PREFIX}/default").status_code == 200
 
-    changed = integration_client.patch(
-        f"/v1/users/{api.user_id}/status",
-        headers=auth_headers(admin.access_token),
-        json={"status": "banned"},
-    )
-    assert changed.status_code == 200
+    _apply_ban_hold(integration_settings, api.user_id)
 
     assert_error_response(api.get(f"{TEST_PREFIX}/allowed"), status=401, error_code="INVALID_TOKEN")
+
+
+def _apply_deletion_hold(settings: Any, user_id: UUID) -> None:
+    """A deletion through the single status writer with the real `SessionService`, committed
+    through the unit of work (AD-10; retro X5)."""
+
+    async def command() -> None:
+        engine = create_engine(
+            settings.database_url_async, connect_timeout=settings.database_connect_timeout
+        )
+        redis = Redis.from_url(settings.redis_url, decode_responses=False)
+        events = build_event_registry()
+        sessions = AuthSessionService(
+            repository_for=SqlAlchemyAuthRepository,
+            account_reader_for=UsersAccountReader,
+            outbox_for=lambda session: OutboxStore(session, events),
+            tokens=JwtAccessTokenSigner(
+                secret=settings.jwt_secret_key,
+                algorithm=settings.jwt_algorithm,
+                access_expire_minutes=settings.access_token_expire_minutes,
+            ),
+            refresh_tokens=OpaqueRefreshTokenGenerator(),
+            access_state=RedisAccessStateStore(redis, ttl_seconds=60),
+            refresh_expire_days=30,
+        )
+        try:
+            async with create_session_maker(engine)() as session:
+                await apply_account_hold(
+                    SqlAlchemyAccountHoldRepository(session),
+                    OutboxStore(session, events),
+                    sessions,
+                    RedisAccessStateStore(redis, ttl_seconds=60),
+                    session,
+                    user_id=user_id,
+                    add=NewAccountHold(
+                        kind=AccountHoldKind.DELETION,
+                        source=AccountHoldSource.USER,
+                        source_ref=uuid4(),
+                        starts_at=datetime.now(UTC),
+                    ),
+                    cause=StatusChangeCause.DELETION_REQUESTED,
+                    now=datetime.now(UTC),
+                )
+                await SqlAlchemyUnitOfWork(session).commit()
+        finally:
+            await redis.aclose()
+            await engine.dispose()
+
+    asyncio.run(command())
+
+
+def _active_session_count(api: GateApi) -> int:
+    return api.db(
+        select(func.count())
+        .select_from(AuthSessionModel)
+        .where(AuthSessionModel.user_id == api.user_id, AuthSessionModel.revoked_at.is_(None))
+    )
+
+
+def test_a_deletion_hold_revokes_every_session_and_the_old_token_is_refused(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    api = _gate_api(integration_client, integration_settings)
+    open_session(integration_settings, api.user_id)
+    assert api.get(f"{TEST_PREFIX}/default").status_code == 200
+    assert _active_session_count(api) == 2
+
+    _apply_deletion_hold(integration_settings, api.user_id)
+
+    assert _active_session_count(api) == 0
+    response = api.get(f"{TEST_PREFIX}/allowed")
+    error_code = response.json()["details"]["error_code"]
+    assert (response.status_code, error_code) in {
+        (401, "SESSION_REVOKED"),
+        (403, "ACCOUNT_DELETION_PENDING"),
+    }
+    assert_error_response(response, status=response.status_code, error_code=error_code)
 
 
 # --- banned and suspended accounts -----------------------------------------------------------

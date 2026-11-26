@@ -63,9 +63,6 @@ class UserRepositorySpy:
     async def update_role(self, user_id: UUID, role: UserRole) -> User | None:
         raise NotImplementedError
 
-    async def update_status(self, user_id: UUID, status: UserStatus) -> User | None:
-        raise NotImplementedError
-
     async def get_profile(self, user_id: UUID) -> UserProfile | None:
         raise NotImplementedError
 

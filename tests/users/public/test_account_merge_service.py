@@ -1,21 +1,35 @@
 import asyncio
-from unittest.mock import AsyncMock, Mock
+from typing import Any, cast
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
 from app.common.contracts.account_merge import AccountMergeNotAllowed
-from app.modules.users.public.account_merge_service import InterimAccountMergeService
+from app.modules.users.public.account_merge_service import UsersAccountMergeService
+from tests.access_state import AccessStateStoreSpy
+from tests.users.fakes import AccountHoldRepositoryFake, OutboxSpy, SessionServiceSpy
 
 
-def test_merge_into_the_same_account_is_refused_without_reading() -> None:
-    repository_for = Mock()
+def test_the_service_runs_on_the_callers_session_and_refuses_a_self_merge() -> None:
+    holds = AccountHoldRepositoryFake()
+    sessions_seen: list[object] = []
+
+    def holds_for(session: object) -> AccountHoldRepositoryFake:
+        sessions_seen.append(session)
+        return holds
+
+    service = UsersAccountMergeService(
+        holds_for=holds_for,
+        outbox_for=lambda session: OutboxSpy(),
+        sessions=cast(Any, SessionServiceSpy()),
+        access_state=AccessStateStoreSpy(),
+    )
+    caller_session = AsyncMock()
     user_id = uuid4()
 
     with pytest.raises(AccountMergeNotAllowed):
-        asyncio.run(
-            InterimAccountMergeService(repository_for).close_provisional_account(
-                AsyncMock(), user_id, user_id
-            )
-        )
-    repository_for.assert_not_called()
+        asyncio.run(service.close_provisional_account(caller_session, user_id, user_id))
+
+    assert sessions_seen == [caller_session]
+    assert holds.locked == []
