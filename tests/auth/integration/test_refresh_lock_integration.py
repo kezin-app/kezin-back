@@ -32,6 +32,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
 
@@ -45,6 +46,7 @@ async def _seed(session_maker: async_sessionmaker[AsyncSession], refresh_token: 
     async with session_maker() as session:
         session.add(
             UserModel(
+                **app_profile_fields(),
                 id=user_id,
                 email=f"{user_id.hex}@seed.invalid",
                 role="user",

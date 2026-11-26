@@ -45,6 +45,7 @@ app/core/
 
 - `app/core/dependencies.py` binds every cross-module port to its implementation.
 - Until the users epic, the users ports that auth consumes (`AccountReader`, `ConsentStatusReader`, `PersonReader`, `AccountMergeService`) are bound to interim adapters in the `users` module. Their docstrings start with `INTERIM (epic 2):`.
+- The ports users consumes from owners that are not built yet (catalogs, legal_documents, reports, events, participations, attendances, blocks, media, app_configs) are bound to interim adapters in `app/modules/users/infrastructure/integrations/`. Their docstrings start with `INTERIM (epic 3):` and name the owner; each answers truthfully for a module that does not exist and reads no other module's tables; the methods users never calls raise `NotImplementedError` naming the owner's epic. The owner's epic rebinds the port and deletes the adapter. `CatalogReader`'s adapter is the only code that reads `seed/catalogs`.
 
 ## `app/common`: building blocks that modules import
 
@@ -57,6 +58,9 @@ app/common/
   contracts/             # ports between modules, one file per capability
     identity.py  sessions.py  access_tokens.py  active_users.py  accounts.py
     consents.py  account_merge.py  people.py  media.py
+    catalogs.py  legal_documents.py  text_screening.py  open_matters.py
+    automated_decisions.py  blocks.py  organizer_event_stats.py  event_facts.py
+    event_membership.py  reliability.py  attendance_stats.py  working_days.py
   authorization/
     entities.py  enums.py  exceptions.py  repositories.py
     redis_store.py  restricted_session.py  restriction.py

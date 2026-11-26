@@ -47,7 +47,7 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import app_profile_fields, auth_headers, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -113,6 +113,7 @@ class Flow:
             if with_user:
                 session.add(
                     UserModel(
+                        **app_profile_fields(),
                         id=user_id,
                         email=f"{user_id.hex}@seed.invalid",
                         role="user",
@@ -233,7 +234,7 @@ def test_a_known_number_signs_in_with_a_full_session(
 def test_a_banned_owner_gets_a_restricted_session_whose_refresh_and_sign_out_work(
     flow: Flow,
 ) -> None:
-    user_id = flow.seed_account(status="blocked")
+    user_id = flow.seed_account(status="banned")
 
     response = flow.verify(flow.request_code())
 

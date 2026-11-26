@@ -9,7 +9,7 @@ from app.modules.users.application.mappers.person_ref_mapper import person_ref_f
     ("template_status", "is_deleted"),
     [
         ("active", False),
-        ("blocked", False),
+        ("banned", False),
         ("deletion_requested", True),
         ("deleted", True),
     ],

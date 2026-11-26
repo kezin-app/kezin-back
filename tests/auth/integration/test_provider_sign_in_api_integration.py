@@ -54,7 +54,7 @@ from tests.auth.provider_keys import (
 )
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import app_profile_fields, auth_headers, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -129,6 +129,7 @@ class Providers:
         async def command(session: Any) -> None:
             session.add(
                 UserModel(
+                    **app_profile_fields(),
                     id=user_id,
                     email=f"{user_id.hex}@seed.invalid",
                     role="user",
@@ -418,7 +419,7 @@ def test_a_banned_linked_account_gets_a_restricted_session(
     providers: Providers, provider: str
 ) -> None:
     # Template status `blocked` is read as `banned` by the interim AccountReader (Q-E2-4).
-    user_id = providers.seed_account(provider, status="blocked")
+    user_id = providers.seed_account(provider, status="banned")
 
     if provider == "apple":
         response = providers.sign_in_with_apple(providers.apple_token())

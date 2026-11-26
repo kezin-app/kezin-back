@@ -20,7 +20,9 @@ class BootstrapSuperAdminUseCase:
 
     async def execute(self, email: str) -> UserDto:
         normalized_email = email.strip().lower()
-        user = await self._users.get_or_create(normalized_email, datetime.now(UTC))
+        user = await self._users.get_or_create(
+            normalized_email, datetime.now(UTC), UserRole.SUPER_ADMIN
+        )
         if user.role == UserRole.SUPER_ADMIN:
             await self._unit_of_work.commit()
             return UserDto.from_entity(user)

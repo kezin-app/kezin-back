@@ -19,6 +19,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
 from app.modules.users.public.account_merge_service import InterimAccountMergeService
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.person_reader import InterimPersonReader
+from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
 
@@ -38,9 +39,9 @@ async def _seed_user(
     user_id = uuid4()
     now = datetime.now(UTC)
     async with session_maker() as session:
-        # A placeholder e-mail satisfies the template `email NOT NULL` (auth-design.md).
         session.add(
             UserModel(
+                **app_profile_fields(),
                 id=user_id,
                 email=f"{user_id.hex}@seed.invalid",
                 role=role,
@@ -64,12 +65,12 @@ async def _seed_user(
     return user_id
 
 
-def test_account_summary_of_a_blocked_template_user_is_banned(
+def test_account_summary_of_a_banned_user_is_banned(
     integration_session_maker: async_sessionmaker[AsyncSession],
 ) -> None:
     async def scenario() -> tuple[UUID, AccountSummary | None]:
         user_id = await _seed_user(
-            integration_session_maker, role="admin", status="blocked", authorization_version=4
+            integration_session_maker, role="admin", status="banned", authorization_version=4
         )
         async with integration_session_maker() as session:
             return user_id, await InterimAccountReader(session).get_account_summary(user_id)
@@ -173,7 +174,7 @@ def test_account_summaries_read_every_known_user_in_one_call(
 ) -> None:
     async def scenario() -> tuple[UUID, UUID, dict[UUID, AccountSummary]]:
         active = await _seed_user(integration_session_maker, authorization_version=2)
-        blocked = await _seed_user(integration_session_maker, role="super_admin", status="blocked")
+        blocked = await _seed_user(integration_session_maker, role="super_admin", status="banned")
         async with integration_session_maker() as session:
             summaries = await InterimAccountReader(session).get_account_summaries(
                 [active, blocked, uuid4()]

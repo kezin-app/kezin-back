@@ -34,7 +34,7 @@ class UserRepositorySpy:
     async def get_by_email(self, email: str) -> User | None:
         raise NotImplementedError
 
-    async def get_or_create(self, email: str, now: datetime) -> User:
+    async def get_or_create(self, email: str, now: datetime, role: UserRole) -> User:
         raise NotImplementedError
 
     async def set_verified(self, user_id: UUID, value: bool) -> None:

@@ -16,9 +16,11 @@ class UserRepositoryFake:
         self.user = user
         self.requested_emails: list[str] = []
         self.updated_roles: list[UserRole] = []
+        self.created_roles: list[UserRole] = []
 
-    async def get_or_create(self, email: str, _now: datetime) -> User:
+    async def get_or_create(self, email: str, _now: datetime, role: UserRole) -> User:
         self.requested_emails.append(email)
+        self.created_roles.append(role)
         return self.user
 
     async def update_role(self, _user_id, role: UserRole) -> User:
@@ -66,6 +68,7 @@ def test_bootstrap_promotes_user_and_normalizes_email() -> None:
 
     assert result.role == UserRole.SUPER_ADMIN
     assert repository.requested_emails == ["initial.admin@example.com"]
+    assert repository.created_roles == [UserRole.SUPER_ADMIN]
     assert repository.updated_roles == [UserRole.SUPER_ADMIN]
     assert unit_of_work.commits == 1
     assert unit_of_work.rollbacks == 0

@@ -1,7 +1,7 @@
 import asyncio
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -28,6 +28,17 @@ from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
+
+SEED_CITY_ID = UUID("2a28dc09-fb56-53ec-ad97-5bca5d84256a")
+
+
+def app_profile_fields() -> dict[str, Any]:
+    """The profile `ck_users_app_profile` requires of a role-`user` row (fixture data)."""
+    return {
+        "display_name": "Seed User",
+        "date_of_birth": date(1990, 1, 1),
+        "city_id": SEED_CITY_ID,
+    }
 
 
 @dataclass(frozen=True)
@@ -124,6 +135,7 @@ def create_authenticated_user(
     async def command(session) -> IssuedTokens:
         session.add(
             UserModel(
+                **app_profile_fields(),
                 id=user_id,
                 email=resolved_email,
                 role=role.value,

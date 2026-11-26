@@ -43,6 +43,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 )
 from app.modules.users.domain.events import USER_DELETED, USER_DELETED_VERSION
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from tests.integration_helpers import app_profile_fields
 from tests.outbox_harness import OutboxHarness
 
 pytestmark = pytest.mark.integration
@@ -79,6 +80,7 @@ class Seeder:
         async with self.session_maker() as session:
             session.add(
                 UserModel(
+                    **app_profile_fields(),
                     id=user_id,
                     email=f"{user_id.hex}@seed.invalid",
                     role="user",
