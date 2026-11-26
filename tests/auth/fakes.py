@@ -267,7 +267,7 @@ class InMemoryAuthRepository:
             del self.activity_days[key]
         return len(purged)
 
-    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         """Identities here have no ids, so `keep_ids` never matches one."""
         removed = [key for key, value in self.identities.items() if value[0] == user_id]
         for key in removed:
@@ -275,7 +275,7 @@ class InMemoryAuthRepository:
         self.phones.pop(user_id, None)
         return len(removed)
 
-    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         removed = [
             session.id
             for session in self.sessions.values()

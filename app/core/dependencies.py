@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
-    AuthorizationIdentityRepository,
 )
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
@@ -78,12 +77,6 @@ def get_auth_repository(session: AsyncSession = Depends(get_db)) -> AuthReposito
 
 
 def get_user_repository(session: AsyncSession = Depends(get_db)) -> UserRepository:
-    return SqlAlchemyUserRepository(session)
-
-
-def get_authorization_identity_repository(
-    session: AsyncSession = Depends(get_db),
-) -> AuthorizationIdentityRepository:
     return SqlAlchemyUserRepository(session)
 
 

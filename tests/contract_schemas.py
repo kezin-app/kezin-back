@@ -3,6 +3,16 @@ from typing import Any
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
+from tool.contracts.contract_exclusions import ROOT_OPERATIONS
+
+# The synthetic template routes of `served_schema(with_template_routes=True)`, skipped the way
+# the exclusion list skipped template routes before the template auth was retired.
+SYNTHETIC_TEMPLATE_SKIPS: tuple[tuple[str, str], ...] = (
+    ("POST", "/v1/auth/login"),
+    ("GET", "/v1/users"),
+    *ROOT_OPERATIONS,
+)
+
 
 class Widget(BaseModel):
     id: str

@@ -1,16 +1,33 @@
 import asyncio
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from redis.asyncio import Redis
 from sqlalchemy import select, update
 
+from app.common.authorization.redis_store import RedisAccessStateStore
+from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.core.database import create_engine, create_session_maker
+from app.core.dependencies import build_event_registry
+from app.core.outbox.store import OutboxStore
+from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
+    JwtAccessTokenSigner,
+)
+from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
+    OpaqueRefreshTokenGenerator,
+)
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
+from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAuthRepository,
+)
+from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from app.modules.users.public.account_reader import InterimAccountReader
 
 
 @dataclass(frozen=True)
@@ -19,19 +36,6 @@ class AuthenticatedUser:
     email: str
     access_token: str
     refresh_token: str
-
-
-def device_payload(device_id: str | None = None) -> dict[str, str]:
-    resolved_device_id = device_id or f"device-{uuid4().hex}"
-    return {
-        "device_id": resolved_device_id,
-        "os": "ios",
-        "os_version": "17.5",
-        "model": "iPhone 15",
-        "app_version": "1.0.0",
-        "push_provider": "apns",
-        "push_token": f"push-{resolved_device_id}",
-    }
 
 
 def auth_headers(access_token: str) -> dict[str, str]:
@@ -62,6 +66,49 @@ def run_db_operation(operation):
     return _run_db_operation(operation)
 
 
+INTEGRATION_DEVICE = SessionDevice(platform="ios", device_label="iPhone 15", app_version="1.0.0")
+
+
+def _session_service(settings: Any, redis: Redis) -> AuthSessionService:
+    events = build_event_registry()
+    return AuthSessionService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=InterimAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+        tokens=JwtAccessTokenSigner(
+            secret=settings.jwt_secret_key,
+            algorithm=settings.jwt_algorithm,
+            access_expire_minutes=settings.access_token_expire_minutes,
+        ),
+        refresh_tokens=OpaqueRefreshTokenGenerator(),
+        access_state=RedisAccessStateStore(
+            redis, ttl_seconds=settings.auth_access_state_cache_ttl_seconds
+        ),
+        refresh_expire_days=settings.refresh_token_expire_days,
+    )
+
+
+async def _issue_session(settings: Any, session, user_id: UUID) -> IssuedTokens:
+    redis = Redis.from_url(settings.redis_url, decode_responses=False)
+    try:
+        return await _session_service(settings, redis).issue_session(
+            session, user_id, INTEGRATION_DEVICE
+        )
+    finally:
+        await redis.aclose()
+
+
+def open_session(integration_settings: Any, user_id: UUID) -> IssuedTokens:
+    """Open one more app session for a seeded user through `SessionService` (another device)."""
+
+    async def command(session) -> IssuedTokens:
+        issued = await _issue_session(integration_settings, session, user_id)
+        await session.commit()
+        return issued
+
+    return _run_db_operation(command)
+
+
 def create_authenticated_user(
     client: TestClient,
     integration_settings: Any,
@@ -70,44 +117,34 @@ def create_authenticated_user(
     status: UserStatus = UserStatus.ACTIVE,
     email: str | None = None,
 ) -> AuthenticatedUser:
-    if integration_settings.dev_otp_code is None:
-        raise AssertionError("DEV_OTP_CODE is required for API integration auth helpers")
-
+    """Seed a template users row and open an app session for it through `SessionService`."""
     resolved_email = email or f"integration-{uuid4().hex}@example.com"
-    login_response = client.post(
-        "/v1/auth/login",
-        json={"email": resolved_email, "device": device_payload()},
-    )
-    assert login_response.status_code == 202
+    user_id = uuid4()
 
-    login_request_id = str(login_response.json()["login_request_id"])
-    user_id = get_user_id_by_email(client, resolved_email)
-    set_user_role_and_status(client, resolved_email, role=role, status=status)
-    verify_response = client.post(
-        "/v1/auth/verify-email",
-        json={
-            "email": resolved_email,
-            "code": integration_settings.dev_otp_code,
-            "login_request_id": login_request_id,
-        },
-    )
-    assert verify_response.status_code == 200
-    token_pair = verify_response.json()
+    async def command(session) -> IssuedTokens:
+        session.add(
+            UserModel(
+                id=user_id,
+                email=resolved_email,
+                role=role.value,
+                status=status.value,
+                authorization_version=1,
+                is_verified=True,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
+        issued = await _issue_session(integration_settings, session, user_id)
+        await session.commit()
+        return issued
 
+    issued = _run_db_operation(command)
     return AuthenticatedUser(
         id=user_id,
         email=resolved_email,
-        access_token=str(token_pair["access_token"]),
-        refresh_token=str(token_pair["refresh_token"]),
+        access_token=issued.access_token,
+        refresh_token=issued.refresh_token,
     )
-
-
-def get_user_id_by_email(_client: TestClient, email: str) -> UUID:
-    async def query(session) -> UUID:
-        result = await session.execute(select(UserModel.id).where(UserModel.email == email))
-        return result.scalar_one()
-
-    return _run_db_operation(query)
 
 
 def set_user_role_and_status(

@@ -100,12 +100,10 @@ def test_every_allowlisted_foreign_key_still_crosses_owners_in_the_migrated_sche
     assert describe_foreign_keys(CROSS_OWNER_FOREIGN_KEY_ALLOWLIST - crossing, owners) == []
 
 
-def test_migrated_schema_keeps_the_foreign_key_inside_the_auth_module(
+def test_migrated_schema_has_no_foreign_key_between_owners(
     integration_settings: Any,
 ) -> None:
     owners = _model_table_owners()
     foreign_keys = _migrated_schema(integration_settings.database_url_async).foreign_keys
-    same_owner = ForeignKeyColumn("user_sessions", "user_device_id", "user_devices", "id")
 
-    assert same_owner in foreign_keys
-    assert same_owner not in cross_owner_foreign_keys(foreign_keys, owners)
+    assert cross_owner_foreign_keys(foreign_keys, owners) == set()

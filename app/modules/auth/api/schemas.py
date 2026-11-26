@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.authorization.exceptions import localized_status_reason
 from app.common.contracts.sessions import SessionDevice
@@ -24,64 +24,7 @@ from app.modules.auth.application.dto import (
     SignOutScope,
     SmsCodeRequestedDto,
 )
-from app.modules.auth.domain.entities import DeviceInfo, DeviceNotifications
 from app.modules.auth.domain.rules.otp import E164_PATTERN
-
-
-class DeviceInfoRequest(BaseModel):
-    device_id: str = Field(..., min_length=1, max_length=255)
-    os: str = Field(..., max_length=64)
-    os_version: str = Field(..., max_length=64)
-    model: str = Field(..., max_length=128)
-    app_version: str = Field(..., max_length=64)
-    push_provider: str | None = Field(None, max_length=32)
-    push_token: str | None = Field(None, max_length=4096)
-
-    def to_domain(self) -> DeviceInfo:
-        return DeviceInfo(
-            device_id=self.device_id,
-            os=self.os,
-            os_version=self.os_version,
-            model=self.model,
-            app_version=self.app_version,
-            push_provider=self.push_provider,
-            push_token=self.push_token,
-        )
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    device: DeviceInfoRequest
-
-
-class LoginResponse(BaseModel):
-    message: str
-    login_request_id: str
-    otp_expires_in: int
-
-
-class VerifyRequest(BaseModel):
-    email: EmailStr
-    code: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
-    login_request_id: str = Field(..., min_length=1, max_length=64)
-
-
-class VerifyResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-
-
-class DeviceNotificationsRequest(BaseModel):
-    push_provider: str | None = Field(None, max_length=32)
-    push_token: str | None = Field(None, max_length=4096)
-
-    def to_domain(self) -> DeviceNotifications:
-        return DeviceNotifications(push_provider=self.push_provider, push_token=self.push_token)
-
-
-class DeviceNotificationsResponse(BaseModel):
-    pass
-
 
 # Contract schemas of auth.yaml (`auth_refresh_token`, `auth_sign_out`, `auth_list_sessions`,
 # `auth_revoke_session`). Class names match the contract component names.

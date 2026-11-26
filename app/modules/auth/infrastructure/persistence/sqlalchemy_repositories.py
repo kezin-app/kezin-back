@@ -320,7 +320,7 @@ class SqlAlchemyAuthRepository(AuthRepository):
         )
         return len(result.all())
 
-    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         statement = delete(AuthIdentityModel).where(AuthIdentityModel.user_id == user_id)
         if keep_ids:
             statement = statement.where(AuthIdentityModel.id.not_in(keep_ids))
@@ -329,7 +329,7 @@ class SqlAlchemyAuthRepository(AuthRepository):
         )
         return len(result.all())
 
-    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         statement = delete(AuthSessionModel).where(AuthSessionModel.user_id == user_id)
         if keep_ids:
             statement = statement.where(AuthSessionModel.id.not_in(keep_ids))

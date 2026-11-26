@@ -146,11 +146,11 @@ class AuthRepository(Protocol):
         """Delete the activity rows whose day is before `day`; return how many were deleted."""
         ...
 
-    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         """Delete the user's identities except the ids in `keep_ids`; return how many."""
         ...
 
-    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+    async def delete_account_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
         """Delete the user's sessions (any kind and state) except the ids in `keep_ids`;
         return how many."""
         ...

@@ -14,10 +14,10 @@ class RemoveDeletedUserAccessUseCase:
         self._auth = auth_repository
 
     async def execute(self, deletion: UserDeletionDto) -> RemovedUserAccessDto:
-        identities = await self._auth.delete_user_identities(
+        identities = await self._auth.delete_account_identities(
             deletion.user_id, keep_ids=deletion.kept_object_ids
         )
-        sessions = await self._auth.delete_user_sessions(
+        sessions = await self._auth.delete_account_sessions(
             deletion.user_id, keep_ids=deletion.kept_object_ids
         )
         return RemovedUserAccessDto(identities=identities, sessions=sessions)

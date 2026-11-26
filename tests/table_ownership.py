@@ -46,12 +46,7 @@ class ForeignKeyColumn:
         return f"{self.table}.{self.column} -> {self.referred_table}.{self.referred_column}"
 
 
-CROSS_OWNER_FOREIGN_KEY_ALLOWLIST: frozenset[ForeignKeyColumn] = frozenset(
-    {
-        ForeignKeyColumn("user_devices", "user_id", "users", "id"),
-        ForeignKeyColumn("user_sessions", "user_id", "users", "id"),
-    }
-)
+CROSS_OWNER_FOREIGN_KEY_ALLOWLIST: frozenset[ForeignKeyColumn] = frozenset()
 
 
 def _module_owner(module_name: str) -> str | None:

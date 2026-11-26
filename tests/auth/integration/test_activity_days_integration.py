@@ -49,7 +49,7 @@ from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
-from tests.integration_helpers import device_payload, get_user_id_by_email
+from tests.integration_helpers import create_authenticated_user
 
 pytestmark = pytest.mark.integration
 
@@ -397,29 +397,14 @@ def test_purge_job_deletes_rows_older_than_thirty_five_days(
 def test_api_refreshes_record_one_row_per_day(
     integration_client: TestClient, integration_settings: Any
 ) -> None:
-    if integration_settings.dev_otp_code is None:
-        pytest.skip("Needs DEV_OTP_CODE in the test environment")
-    email = f"activity-{uuid4().hex}@example.com"
-    login = integration_client.post(
-        "/v1/auth/login", json={"email": email, "device": device_payload()}
-    )
-    assert login.status_code == 202
-    verify = integration_client.post(
-        "/v1/auth/verify-email",
-        json={
-            "email": email,
-            "code": integration_settings.dev_otp_code,
-            "login_request_id": login.json()["login_request_id"],
-        },
-    )
-    assert verify.status_code == 200
-    token = verify.json()["refresh_token"]
+    user = create_authenticated_user(integration_client, integration_settings)
+    token = user.refresh_token
+    user_id = user.id
     day_before = activity_day(datetime.now(UTC))
     for _ in range(5):
         response = integration_client.post("/v1/auth/refresh", json={"refresh_token": token})
         assert response.status_code == 200
         token = response.json()["tokens"]["refresh_token"]
-    user_id = get_user_id_by_email(integration_client, email)
 
     async def rows() -> list[tuple[date, bool]]:
         from app.core.database import create_engine, create_session_maker

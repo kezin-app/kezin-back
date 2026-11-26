@@ -24,7 +24,7 @@ def test_cors_preflight_allows_configured_origin() -> None:
     app = _application(["http://localhost:3000"])
 
     response = TestClient(app).options(
-        "/v1/auth/login",
+        "/v1/auth/sms-code",
         headers={
             "Origin": "http://localhost:3000",
             "Access-Control-Request-Method": "POST",
@@ -40,7 +40,7 @@ def test_cors_is_not_enabled_without_configured_origins() -> None:
     app = _application([])
 
     response = TestClient(app).options(
-        "/v1/auth/login",
+        "/v1/auth/sms-code",
         headers={
             "Origin": "http://localhost:3000",
             "Access-Control-Request-Method": "POST",

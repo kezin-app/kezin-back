@@ -4,41 +4,6 @@ from uuid import UUID
 
 
 @dataclass(slots=True)
-class DeviceInfo:
-    """Device fields of the template login request (removed in story 9)."""
-
-    device_id: str
-    os: str
-    os_version: str
-    model: str
-    app_version: str
-    push_provider: str | None = None
-    push_token: str | None = None
-
-
-@dataclass(slots=True)
-class DeviceNotifications:
-    push_provider: str | None = None
-    push_token: str | None = None
-
-
-@dataclass(slots=True)
-class LoginRequest:
-    """A pending template e-mail OTP login with the device that will hold the session."""
-
-    id: str
-    user_id: UUID
-    client_device_id: str
-    platform: str
-    device_label: str | None
-    app_version: str | None
-    otp_hash: str
-    attempts_left: int
-    expires_at: datetime
-    consumed_at: datetime | None
-
-
-@dataclass(slots=True)
 class AuthSession:
     """A row of `auth_sessions` (auth.md §2.2); `id` is the access token claim `sid`."""
 

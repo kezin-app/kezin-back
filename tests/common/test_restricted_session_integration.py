@@ -1,6 +1,6 @@
 """Access validation and the restricted-session gate against the stack (story 2-2 matrix).
 
-Users are seeded through the template login, which issues sessions through `SessionService`.
+Users are seeded into the template users table and signed in through `SessionService`.
 Statuses the template users table cannot hold (suspension, deletion date, reason and case) come
 from an `AccountReader` double bound in place of the interim adapter.
 """
