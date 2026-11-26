@@ -113,6 +113,28 @@ def test_unreachable_redis_is_dependency_unavailable() -> None:
     asyncio.run(scenario())
 
 
+def test_forget_keeps_a_revocation_that_lands_after_the_refresh(
+    integration_settings: Any,
+) -> None:
+    async def scenario(redis: Redis, store: RedisAccessStateStore) -> None:
+        user_id, revoked_id, active_id = uuid4(), uuid4(), uuid4()
+        active = CachedSessionState(user_id, "app", datetime.now(UTC) + timedelta(days=1), False)
+        await store.cache_session(active_id, active)
+        # A revocation blocked behind the refresh writes its tombstone first; the refresh's
+        # post-commit forget then runs on both keys.
+        await store.mark_sessions_revoked([revoked_id])
+
+        await store.forget_sessions([revoked_id, active_id, uuid4()])
+        await store.cache_session(revoked_id, active)
+
+        revoked = await store.get(user_id, revoked_id, 1)
+        assert revoked.session_revoked is True
+        assert revoked.session is None
+        assert await redis.exists(session_state_key(active_id)) == 0
+
+    _run(integration_settings, scenario)
+
+
 def test_revocation_tombstone_blocks_a_later_read_through_write(integration_settings: Any) -> None:
     async def scenario(redis: Redis, store: RedisAccessStateStore) -> None:
         user_id, session_id = uuid4(), uuid4()

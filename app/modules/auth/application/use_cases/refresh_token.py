@@ -140,8 +140,9 @@ class RefreshTokenUseCase:
         """A rotated token presented again: revoke its session and commit the revocation.
 
         The previous token of a session that is revoked already is SESSION_REVOKED, not a
-        reuse. The tombstone is written after the commit, so a Redis failure cannot undo the
-        revocation; that failure is logged and the answer stays REFRESH_TOKEN_INVALID.
+        reuse. As in every revocation, the tombstone is written before the commit (fail
+        closed): a Redis failure rolls the revocation back and answers DEPENDENCY_UNAVAILABLE,
+        and the next presentation of the token is detected as a reuse again.
         """
         reused = await self._auth.get_session_by_previous_refresh_hash_for_update(token_hash)
         if reused is None:
@@ -158,8 +159,11 @@ class RefreshTokenUseCase:
             revoked_by_session_id=None,
             at=self._clock(),
         )
-        await self._unit_of_work.commit()
         try:
             await self._access_state.mark_sessions_revoked(revoked)
         except DependencyUnavailableError:
-            logger.error("refresh_reuse_tombstone_failed session_id=%s", reused.id, exc_info=True)
+            logger.error(
+                "refresh_reuse_revocation_rolled_back session_id=%s", reused.id, exc_info=True
+            )
+            raise
+        await self._unit_of_work.commit()

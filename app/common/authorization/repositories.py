@@ -45,5 +45,6 @@ class AccessStateStore(Protocol):
         ...
 
     async def forget_sessions(self, session_ids: Iterable[UUID]) -> None:
-        """Drop the cached state of still-active sessions (refresh rotation)."""
+        """Drop the cached state of still-active sessions (refresh rotation). A revocation
+        tombstone is never removed, so a revocation that commits after the refresh stays visible."""
         ...
