@@ -25,7 +25,7 @@ from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
-from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.database import get_db
 from app.core.integrations.providers import (
     build_geocoding_provider,
     build_push_provider,
@@ -210,7 +210,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
-        purge_expired_sessions_job(SqlAlchemyAuthRepository, SqlAlchemyUnitOfWork),
+        purge_expired_sessions_job(SqlAlchemyAuthRepository),
     )
 
 

@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.clock import Clock, utc_now
 from app.common.events.jobs import JobDefinition
-from app.modules.auth.application.dto import UnitOfWork
 from app.modules.auth.application.use_cases.purge_activity_days import PurgeActivityDaysUseCase
 from app.modules.auth.application.use_cases.purge_expired_sessions import (
     PurgeExpiredSessionsUseCase,
@@ -53,14 +52,11 @@ def purge_activity_days_job(
 
 
 def purge_expired_sessions_job(
-    repository_for: Callable[[AsyncSession], AuthRepository],
-    unit_of_work_for: Callable[[AsyncSession], UnitOfWork],
-    *,
-    clock: Clock = utc_now,
+    repository_for: Callable[[AsyncSession], AuthRepository], *, clock: Clock = utc_now
 ) -> JobDefinition:
     async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
         deleted = await PurgeExpiredSessionsUseCase(
-            repository_for(session), unit_of_work_for(session), clock=_run_clock(clock, args)
+            repository_for(session), clock=_run_clock(clock, args)
         ).execute()
         logger.info("auth_expired_sessions_purged deleted=%s", deleted)
 

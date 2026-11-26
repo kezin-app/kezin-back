@@ -17,7 +17,7 @@ from app.modules.auth.application.jobs import (
     purge_activity_days_job,
     purge_expired_sessions_job,
 )
-from tests.auth.fakes import InMemoryAuthRepository, UnitOfWorkSpy, auth_session
+from tests.auth.fakes import InMemoryAuthRepository, auth_session
 
 # 09:30 UTC is 14:30 in Almaty.
 NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
@@ -72,16 +72,13 @@ def test_session_purge_job_is_daily_at_three_in_almaty_and_logs_only_the_count(
         auth_session(user_id, revoked_at=NOW - timedelta(days=31)),
         auth_session(user_id, expires_at=NOW + timedelta(days=1)),
     )
-    unit_of_work = UnitOfWorkSpy()
     sessions_used: list[object] = []
 
     def repository_for(session: AsyncSession) -> InMemoryAuthRepository:
         sessions_used.append(session)
         return repository
 
-    job = purge_expired_sessions_job(
-        repository_for, lambda session: unit_of_work, clock=lambda: NOW
-    )
+    job = purge_expired_sessions_job(repository_for, clock=lambda: NOW)
     with caplog.at_level(logging.INFO, logger="app.modules.auth.application.jobs"):
         asyncio.run(job.handler(DB_SESSION, {}))
 
@@ -89,7 +86,6 @@ def test_session_purge_job_is_daily_at_three_in_almaty_and_logs_only_the_count(
     assert job.cron == PURGE_EXPIRED_SESSIONS_CRON == "0 22 * * *"
     assert sessions_used == [DB_SESSION]
     assert len(repository.sessions) == 1
-    assert unit_of_work.commits == 1
     assert [record.getMessage() for record in caplog.records] == [
         "auth_expired_sessions_purged deleted=1"
     ]
@@ -103,9 +99,7 @@ def test_a_periodic_session_purge_uses_its_tick_not_the_clock() -> None:
         auth_session(user_id, revoked_at=tick - timedelta(days=29)),
     )
     retry_clock = tick + timedelta(days=5)
-    job = purge_expired_sessions_job(
-        lambda session: repository, lambda session: UnitOfWorkSpy(), clock=lambda: retry_clock
-    )
+    job = purge_expired_sessions_job(lambda session: repository, clock=lambda: retry_clock)
 
     asyncio.run(job.handler(DB_SESSION, {"timestamp": int(tick.timestamp())}))
 

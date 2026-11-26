@@ -2,7 +2,7 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,16 +20,20 @@ NOW = datetime(2026, 11, 25, 22, 0, tzinfo=UTC)
 DB_SESSION = cast(AsyncSession, object())
 
 
-def _deleted(user_id: object) -> EventEnvelope:
+def _deleted(user_id: UUID, *, payload_user_id: object = None) -> EventEnvelope:
     return EventEnvelope(
         outbox_id=uuid4(),
         name="users.user.deleted",
         version=2,
         occurred_at=NOW,
         aggregate_type="user",
-        aggregate_id=uuid4(),
+        aggregate_id=user_id,
         aggregate_seq=1,
-        payload={"user_id": str(user_id), "deleted_at": NOW.isoformat(), "held_scopes": []},
+        payload={
+            "user_id": str(user_id if payload_user_id is None else payload_user_id),
+            "deleted_at": NOW.isoformat(),
+            "held_scopes": [],
+        },
     )
 
 
@@ -75,4 +79,14 @@ def test_a_malformed_payload_fails_the_delivery() -> None:
     subscriber = erase_deleted_user_subscriber(lambda session: InMemoryAuthRepository())
 
     with pytest.raises(ValueError):
-        asyncio.run(subscriber.handle(_deleted("not-a-uuid"), DB_SESSION))
+        asyncio.run(subscriber.handle(_deleted(uuid4(), payload_user_id="not-a-uuid"), DB_SESSION))
+
+
+def test_an_event_for_another_aggregate_erases_nothing() -> None:
+    user_id = uuid4()
+    repository = InMemoryAuthRepository(auth_session(user_id))
+    subscriber = erase_deleted_user_subscriber(lambda session: repository)
+
+    with pytest.raises(ValueError, match="aggregate_id"):
+        asyncio.run(subscriber.handle(_deleted(uuid4(), payload_user_id=user_id), DB_SESSION))
+    assert len(repository.sessions) == 1

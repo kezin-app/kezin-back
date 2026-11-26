@@ -31,7 +31,7 @@ class _EraseDeletedUserSubscriber(Subscriber):
         self._repository_for = repository_for
 
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
-        deletion = parse_user_deletion(event.payload)
+        deletion = parse_user_deletion(event.payload, aggregate_id=event.aggregate_id)
         removed = await RemoveDeletedUserAccessUseCase(self._repository_for(session)).execute(
             deletion
         )

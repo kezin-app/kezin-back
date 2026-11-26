@@ -33,7 +33,8 @@ def test_only_ids_held_for_module_auth_are_kept() -> None:
                     "object_ids": [str(other)],
                 },
             ],
-        }
+        },
+        aggregate_id=user_id,
     )
 
     assert deletion.user_id == user_id
@@ -43,10 +44,15 @@ def test_only_ids_held_for_module_auth_are_kept() -> None:
 def test_no_held_scopes_keeps_nothing() -> None:
     user_id = uuid4()
 
-    deletion = parse_user_deletion({"user_id": str(user_id), "held_scopes": []})
+    deletion = parse_user_deletion(
+        {"user_id": str(user_id), "held_scopes": []}, aggregate_id=user_id
+    )
 
     assert deletion.user_id == user_id
     assert deletion.kept_object_ids == frozenset()
+
+
+USER_ID = uuid4()
 
 
 @pytest.mark.parametrize(
@@ -54,12 +60,19 @@ def test_no_held_scopes_keeps_nothing() -> None:
     [
         {"held_scopes": []},
         {"user_id": "not-a-uuid", "held_scopes": []},
-        {"user_id": str(uuid4())},
-        {"user_id": str(uuid4()), "held_scopes": ["auth"]},
-        {"user_id": str(uuid4()), "held_scopes": [{"module": "auth", "object_ids": "x"}]},
-        {"user_id": str(uuid4()), "held_scopes": [{"module": "auth", "object_ids": [1]}]},
+        {"user_id": str(USER_ID)},
+        {"user_id": str(USER_ID), "held_scopes": ["auth"]},
+        {"user_id": str(USER_ID), "held_scopes": [{"module": "auth", "object_ids": "x"}]},
+        {"user_id": str(USER_ID), "held_scopes": [{"module": "auth", "object_ids": [1]}]},
+        {"user_id": str(USER_ID), "held_scopes": [{"object_ids": [str(uuid4())]}]},
+        {"user_id": str(USER_ID), "held_scopes": [{"module": None, "object_ids": []}]},
     ],
 )
 def test_a_malformed_payload_raises(payload: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
-        parse_user_deletion(payload)
+        parse_user_deletion(payload, aggregate_id=USER_ID)
+
+
+def test_a_user_id_that_is_not_the_aggregate_id_raises() -> None:
+    with pytest.raises(ValueError, match="aggregate_id"):
+        parse_user_deletion({"user_id": str(uuid4()), "held_scopes": []}, aggregate_id=uuid4())

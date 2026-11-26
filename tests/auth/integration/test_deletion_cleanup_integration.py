@@ -13,11 +13,11 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.events.envelope import EventEnvelope
 from app.common.integrations.sms import SmsMessage, SmsReceipt
-from app.core.database import SqlAlchemyUnitOfWork
 from app.core.dependencies import (
     build_event_registry,
     build_module_jobs,
@@ -473,10 +473,10 @@ def test_purge_deletes_every_ended_session_across_batches(
         async with integration_session_maker() as session:
             deleted = await PurgeExpiredSessionsUseCase(
                 SqlAlchemyAuthRepository(session),
-                SqlAlchemyUnitOfWork(session),
                 clock=lambda: now,
                 batch_size=2,
             ).execute()
+            await session.commit()
 
         assert deleted == 5
         async with integration_session_maker() as session:
@@ -484,6 +484,36 @@ def test_purge_deletes_every_ended_session_across_batches(
             assert [row.id for row in rows] == [active]
 
     asyncio.run(scenario())
+
+
+def test_purge_skips_a_session_another_transaction_holds(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    seed = Seeder(integration_session_maker)
+
+    async def scenario() -> None:
+        now = datetime.now(UTC)
+        user = await seed.user()
+        held = await seed.session(user, revoked_at=now - timedelta(days=40))
+        free = await seed.session(user, revoked_at=now - timedelta(days=40))
+
+        async with integration_session_maker() as holder:
+            await holder.execute(
+                select(AuthSessionModel.id).where(AuthSessionModel.id == held).with_for_update()
+            )
+            async with integration_session_maker() as session:
+                async with asyncio.timeout(5):
+                    deleted = await PurgeExpiredSessionsUseCase(
+                        SqlAlchemyAuthRepository(session), clock=lambda: now
+                    ).execute()
+                await session.commit()
+            await holder.rollback()
+
+        assert deleted == 1
+        async with integration_session_maker() as session:
+            remaining = (await session.scalars(select(AuthSessionModel.id))).all()
+        assert remaining == [held]
+        assert free not in remaining
 
 
 def test_worker_schedules_the_session_purge_daily_at_three_in_almaty(
