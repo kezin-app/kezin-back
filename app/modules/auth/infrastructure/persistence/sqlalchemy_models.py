@@ -132,6 +132,11 @@ class AuthSessionModel(Base):
         ),
         Index("ix_auth_sessions_expires", "expires_at"),
         Index(
+            "ix_auth_sessions_revoked",
+            "revoked_at",
+            postgresql_where=text("revoked_at IS NOT NULL"),
+        ),
+        Index(
             "ix_auth_sessions_previous_refresh_hash",
             "previous_refresh_token_hash",
             postgresql_where=text("previous_refresh_token_hash IS NOT NULL"),

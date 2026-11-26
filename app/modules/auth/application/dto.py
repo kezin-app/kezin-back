@@ -161,3 +161,21 @@ class PhoneLinkRequiredDto:
 
 
 PhoneVerificationResultDto = PhoneVerifiedDto | PhoneLinkRequiredDto
+
+
+@dataclass(frozen=True, slots=True)
+class UserDeletionDto:
+    """What auth reads from `users.user.deleted` v2 (`_events.md`; BRQ-02 S5.3, A9).
+
+    `kept_object_ids` are the ids that a held scope of module `auth` names: they stay until
+    their hold is released.
+    """
+
+    user_id: UUID
+    kept_object_ids: frozenset[UUID]
+
+
+@dataclass(frozen=True, slots=True)
+class RemovedUserAccessDto:
+    identities: int
+    sessions: int

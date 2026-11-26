@@ -1,8 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -317,6 +317,45 @@ class SqlAlchemyAuthRepository(AuthRepository):
             delete(UserActivityDayModel)
             .where(UserActivityDayModel.day < day)
             .returning(UserActivityDayModel.day)
+        )
+        return len(result.all())
+
+    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        statement = delete(AuthIdentityModel).where(AuthIdentityModel.user_id == user_id)
+        if keep_ids:
+            statement = statement.where(AuthIdentityModel.id.not_in(keep_ids))
+        result = await self._session.execute(
+            statement.returning(AuthIdentityModel.id).execution_options(synchronize_session=False)
+        )
+        return len(result.all())
+
+    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        statement = delete(AuthSessionModel).where(AuthSessionModel.user_id == user_id)
+        if keep_ids:
+            statement = statement.where(AuthSessionModel.id.not_in(keep_ids))
+        result = await self._session.execute(
+            statement.returning(AuthSessionModel.id).execution_options(synchronize_session=False)
+        )
+        return len(result.all())
+
+    async def delete_sessions_ended_before(self, cutoff: datetime, *, limit: int) -> int:
+        batch = (
+            select(AuthSessionModel.id)
+            .where(
+                or_(
+                    AuthSessionModel.expires_at < cutoff,
+                    AuthSessionModel.revoked_at < cutoff,
+                )
+            )
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+            .scalar_subquery()
+        )
+        result = await self._session.execute(
+            delete(AuthSessionModel)
+            .where(AuthSessionModel.id.in_(batch))
+            .returning(AuthSessionModel.id)
+            .execution_options(synchronize_session=False)
         )
         return len(result.all())
 

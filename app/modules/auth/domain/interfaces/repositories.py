@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
@@ -144,4 +144,18 @@ class AuthRepository(Protocol):
 
     async def delete_activity_days_before(self, day: date) -> int:
         """Delete the activity rows whose day is before `day`; return how many were deleted."""
+        ...
+
+    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        """Delete the user's identities except the ids in `keep_ids`; return how many."""
+        ...
+
+    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        """Delete the user's sessions (any kind and state) except the ids in `keep_ids`;
+        return how many."""
+        ...
+
+    async def delete_sessions_ended_before(self, cutoff: datetime, *, limit: int) -> int:
+        """Delete at most `limit` sessions whose `expires_at` or `revoked_at` is before `cutoff`,
+        skipping rows another transaction holds; return how many."""
         ...

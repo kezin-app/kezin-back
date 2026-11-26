@@ -25,7 +25,7 @@ from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.integrations.providers import (
     build_geocoding_provider,
     build_push_provider,
@@ -34,7 +34,8 @@ from app.core.integrations.providers import (
 from app.core.outbox.store import OutboxStore
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
-from app.modules.auth.application.jobs import purge_activity_days_job
+from app.modules.auth.application.jobs import purge_activity_days_job, purge_expired_sessions_job
+from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
 from app.modules.auth.domain.events import AUTH_EVENTS
 from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
@@ -61,6 +62,7 @@ from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyUserRepository,
@@ -193,16 +195,23 @@ def get_active_user_count_reader(
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
-MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {"auth": AUTH_EVENTS}
+MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
+    "auth": AUTH_EVENTS,
+    "users": USERS_EVENTS,
+}
 
 
 def build_subscribers() -> tuple[Subscriber, ...]:
-    return ()
+    """The modules' subscribers, built with their repositories."""
+    return (erase_deleted_user_subscriber(SqlAlchemyAuthRepository),)
 
 
 def build_module_jobs() -> tuple[JobDefinition, ...]:
     """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
-    return (purge_activity_days_job(SqlAlchemyAuthRepository),)
+    return (
+        purge_activity_days_job(SqlAlchemyAuthRepository),
+        purge_expired_sessions_job(SqlAlchemyAuthRepository, SqlAlchemyUnitOfWork),
+    )
 
 
 def build_event_registry(

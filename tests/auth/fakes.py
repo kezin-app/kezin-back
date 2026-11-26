@@ -1,6 +1,6 @@
 """In-memory doubles for auth application tests."""
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
@@ -87,6 +87,7 @@ class InMemoryAuthRepository:
         # (provider, subject) -> (user_id, email, verified_at)
         self.identities: dict[tuple[str, str], tuple[UUID, str | None, datetime]] = {}
         self.identity_change_locks: list[UUID] = []
+        self.purge_batches: list[int] = []
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -265,6 +266,36 @@ class InMemoryAuthRepository:
         for key in purged:
             del self.activity_days[key]
         return len(purged)
+
+    async def delete_user_identities(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        """Identities here have no ids, so `keep_ids` never matches one."""
+        removed = [key for key, value in self.identities.items() if value[0] == user_id]
+        for key in removed:
+            del self.identities[key]
+        self.phones.pop(user_id, None)
+        return len(removed)
+
+    async def delete_user_sessions(self, user_id: UUID, *, keep_ids: Set[UUID]) -> int:
+        removed = [
+            session.id
+            for session in self.sessions.values()
+            if session.user_id == user_id and session.id not in keep_ids
+        ]
+        for session_id in removed:
+            del self.sessions[session_id]
+        return len(removed)
+
+    async def delete_sessions_ended_before(self, cutoff: datetime, *, limit: int) -> int:
+        ended = [
+            session.id
+            for session in sorted(self.sessions.values(), key=lambda session: session.id)
+            if session.expires_at < cutoff
+            or (session.revoked_at is not None and session.revoked_at < cutoff)
+        ][:limit]
+        for session_id in ended:
+            del self.sessions[session_id]
+        self.purge_batches.append(len(ended))
+        return len(ended)
 
 
 class AccountReaderStub:
