@@ -105,4 +105,6 @@ tests/
   conftest.py
 ```
 
-Shared test helpers sit directly under `tests/`.
+Shared test helpers sit directly under `tests/`. Helpers shared by the tests of one module sit directly under `tests/<module>/`.
+
+Every folder from `tests/` down to a test file has an `__init__.py`, so pytest imports a test file by its full dotted name and two modules may each hold a file such as `test_schemas.py`. `make rules-check` fails on a missing one.

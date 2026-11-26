@@ -104,8 +104,27 @@ def _test_violations(relative: Path, tree: ast.Module) -> list[str]:
     return []
 
 
+def _test_package_violations(root: Path) -> list[str]:
+    """Every folder from `tests/` down to a test file is a package, so pytest imports each test
+    file by its full dotted name and two modules may hold test files of the same name."""
+    tests = root / "tests"
+    missing: set[Path] = set()
+    for path in _python_files(root, "tests"):
+        if not path.name.startswith("test_"):
+            continue
+        folder = path.parent
+        while folder != tests.parent:
+            if not (folder / "__init__.py").exists():
+                missing.add(folder.relative_to(root))
+            folder = folder.parent
+    return [
+        f"{folder}: a folder that holds tests has an __init__.py (project-structure.md)"
+        for folder in sorted(missing)
+    ]
+
+
 def check_repository(root: Path) -> list[str]:
-    violations = []
+    violations = _test_package_violations(root)
     for directory, check in (("app", _application_violations), ("tests", _test_violations)):
         for path in _python_files(root, directory):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
