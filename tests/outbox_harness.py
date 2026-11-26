@@ -175,11 +175,14 @@ class OutboxHarness:
         *,
         name: str = NOTE_CREATED,
         payload: Mapping[str, Any] | None = None,
+        version: int = 1,
         commit: bool = True,
     ) -> EventEnvelope:
         async with self.session_maker() as session:
             envelope = await OutboxStore(session, self.events).emit(
-                DomainEvent(name=name, aggregate_id=aggregate_id, payload=payload or {})
+                DomainEvent(
+                    name=name, aggregate_id=aggregate_id, payload=payload or {}, version=version
+                )
             )
             if commit:
                 await session.commit()

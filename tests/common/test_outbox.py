@@ -222,16 +222,23 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("auth.session.revoked"),
             EventDefinition("auth.phone.verified"),
             EventDefinition("auth.identity.linked"),
+            EventDefinition("users.user.deleted", 2),
         }
     )
-    assert build_subscriber_registry(events).by_name == {}
+    subscribers = build_subscriber_registry(events)
+    assert set(subscribers.by_name) == {"auth.erase_deleted_user"}
+    assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
+        "auth.erase_deleted_user"
+    ]
     assert build_job_registry().names == (
         "auth.purge_activity_days",
+        "auth.purge_expired_sessions",
         "platform.purge_idempotency_keys",
     )
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
         "auth.purge_activity_days",
+        "auth.purge_expired_sessions",
     ]
 
 
