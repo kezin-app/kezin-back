@@ -19,7 +19,7 @@ JWT_SECRET = "synthetic-unit-test-jwt-secret-of-32-bytes"
 JWT_ALGORITHM = "HS256"
 
 
-def token_service() -> JwtAccessTokenSigner:
+def access_token_signer() -> JwtAccessTokenSigner:
     return JwtAccessTokenSigner(
         secret=JWT_SECRET, algorithm=JWT_ALGORITHM, access_expire_minutes=15
     )

@@ -23,9 +23,9 @@ from tests.auth.fakes import (
     InMemoryAuthRepository,
     OutboxSpy,
     UnitOfWorkSpy,
+    access_token_signer,
     account,
     auth_session,
-    token_service,
 )
 
 # 09:30 UTC is 14:30 in Almaty.
@@ -43,7 +43,7 @@ def _session_service(
         repository_for=lambda session: repository,
         account_reader_for=lambda session: accounts,
         outbox_for=lambda session: OutboxSpy(),
-        tokens=token_service(),
+        tokens=access_token_signer(),
         refresh_tokens=REFRESH_TOKENS,
         access_state=AccessStateStoreSpy(),
         refresh_expire_days=30,
@@ -76,7 +76,7 @@ class Refresher:
             AccountReaderStub(self.account),
             ConsentReaderStub(),
             OutboxSpy(),
-            token_service(),
+            access_token_signer(),
             REFRESH_TOKENS,
             AccessStateStoreSpy(),
             self.unit_of_work,

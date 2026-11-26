@@ -13,16 +13,16 @@ from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import
 SECRET = "synthetic-test-secret-at-least-32-bytes"
 
 
-def _service(minutes: int = 15) -> JwtAccessTokenSigner:
+def _signer(minutes: int = 15) -> JwtAccessTokenSigner:
     return JwtAccessTokenSigner(secret=SECRET, algorithm="HS256", access_expire_minutes=minutes)
 
 
-def test_jwt_token_service_signs_exactly_the_contract_claims() -> None:
+def test_jwt_access_token_signer_signs_exactly_the_contract_claims() -> None:
     user_id = uuid4()
     session_id = uuid4()
-    service = _service()
+    signer = _signer()
 
-    signed = service.create_access_token(
+    signed = signer.create_access_token(
         AccessTokenPayload(
             user_id=user_id,
             session_id=session_id,
@@ -32,7 +32,7 @@ def test_jwt_token_service_signs_exactly_the_contract_claims() -> None:
             authorization_version=3,
         )
     )
-    payload = service.decode_access_token(signed.token)
+    payload = signer.decode_access_token(signed.token)
 
     assert payload == {
         "sub": str(user_id),
@@ -59,18 +59,18 @@ def test_jwt_token_service_signs_exactly_the_contract_claims() -> None:
         jwt.encode({"sub": "x", "iat": 1}, SECRET),
     ],
 )
-def test_jwt_token_service_rejects_invalid_tokens(token: str) -> None:
+def test_jwt_access_token_signer_rejects_invalid_tokens(token: str) -> None:
     with pytest.raises(InvalidTokenError):
-        _service().decode_access_token(token)
+        _signer().decode_access_token(token)
 
 
-def test_jwt_token_service_reports_an_expired_token() -> None:
+def test_jwt_access_token_signer_reports_an_expired_token() -> None:
     token = jwt.encode({"sub": "x", "iat": 1, "exp": 2}, SECRET)
 
     with pytest.raises(TokenExpiredError):
-        _service().decode_access_token(token)
+        _signer().decode_access_token(token)
 
 
-def test_jwt_token_service_refuses_a_lifetime_under_a_minute() -> None:
+def test_jwt_access_token_signer_refuses_a_lifetime_under_a_minute() -> None:
     with pytest.raises(ValueError, match="at least one minute"):
-        _service(0)
+        _signer(0)

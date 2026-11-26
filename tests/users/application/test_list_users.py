@@ -143,7 +143,7 @@ def make_user(role: UserRole) -> User:
     )
 
 
-def test_get_users_forwards_filters_for_super_admin() -> None:
+def test_list_users_forwards_filters_for_super_admin() -> None:
     async def scenario() -> None:
         actor = make_user(UserRole.SUPER_ADMIN)
         row = make_user(UserRole.ADMIN)
@@ -194,7 +194,7 @@ def test_get_users_forwards_filters_for_super_admin() -> None:
     asyncio.run(scenario())
 
 
-def test_get_users_admin_role_filter_cannot_escape_user_scope() -> None:
+def test_list_users_admin_role_filter_cannot_escape_user_scope() -> None:
     async def scenario() -> None:
         actor = make_user(UserRole.ADMIN)
         repository = UserRepositorySpy(actor, rows=[make_user(UserRole.ADMIN)])

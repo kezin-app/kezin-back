@@ -61,7 +61,7 @@ REFRESH_TOKENS = OpaqueRefreshTokenGenerator()
 KZ_PHONE = "+77011234567"
 
 
-class FailingTokenService(JwtAccessTokenSigner):
+class FailingAccessTokenSigner(JwtAccessTokenSigner):
     """Signing fails after the activity row was written, so the refresh rolls back."""
 
     def create_access_token(self, payload: AccessTokenPayload) -> SignedAccessToken:
@@ -299,7 +299,7 @@ def test_a_refresh_that_fails_after_the_insert_leaves_no_row(
         with pytest.raises(RuntimeError, match="synthetic signing failure"):
             await stack.refresh(
                 token,
-                tokens=FailingTokenService(
+                tokens=FailingAccessTokenSigner(
                     secret=stack.settings.jwt_secret_key,
                     algorithm=stack.settings.jwt_algorithm,
                     access_expire_minutes=15,

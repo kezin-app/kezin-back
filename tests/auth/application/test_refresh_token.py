@@ -27,9 +27,9 @@ from tests.auth.fakes import (
     InMemoryAuthRepository,
     OutboxSpy,
     UnitOfWorkSpy,
+    access_token_signer,
     account,
     auth_session,
-    token_service,
 )
 
 NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
@@ -67,7 +67,7 @@ class World:
             self.accounts,
             self.consents,
             self.outbox,
-            token_service(),
+            access_token_signer(),
             REFRESH_TOKENS,
             self.access_state,
             self.unit_of_work,

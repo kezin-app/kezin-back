@@ -31,9 +31,9 @@ from tests.auth.fakes import (
     JWT_SECRET,
     AccountReaderStub,
     InMemoryAuthRepository,
+    access_token_signer,
     account,
     auth_session,
-    token_service,
 )
 
 SERVICE_LOGGER = "app.modules.auth.public.access_token_service"
@@ -60,7 +60,7 @@ class World:
         self.accounts = AccountReaderStub(self.account)
         self.access_state = AccessStateStoreSpy()
         self.service = AuthAccessTokenService(
-            tokens=token_service(),
+            tokens=access_token_signer(),
             repository=self.repository,
             account_reader=self.accounts,
             access_state=self.access_state,
@@ -70,7 +70,7 @@ class World:
         self, *, scope: str = "full", version: int | None = None, role: str | None = None
     ) -> str:
         return (
-            token_service()
+            access_token_signer()
             .create_access_token(
                 AccessTokenPayload(
                     user_id=self.user_id,
