@@ -10,9 +10,6 @@ restricted-session agreement is still checked in tests/restricted_sessions.py.
 """
 
 EXCLUDED_OPERATIONS: tuple[tuple[str, str], ...] = (
-    ("POST", "/v1/auth/login"),
-    ("POST", "/v1/auth/verify-email"),
-    ("PATCH", "/v1/auth/device/notifications"),
     ("GET", "/v1/users"),
     ("GET", "/v1/users/me"),
     ("GET", "/v1/users/me/profile"),

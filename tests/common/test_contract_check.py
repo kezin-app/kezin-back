@@ -4,7 +4,12 @@ from typing import Any
 import pytest
 
 from app.main import create_app
-from tests.contract_schemas import WidgetWithoutName, contract_schema, served_schema
+from tests.contract_schemas import (
+    SYNTHETIC_TEMPLATE_SKIPS,
+    WidgetWithoutName,
+    contract_schema,
+    served_schema,
+)
 from tool.contracts import contract_check
 from tool.contracts.contract_check import (
     CheckReport,
@@ -84,6 +89,10 @@ def test_exclusion_list_only_shrinks_from_the_template_operations() -> None:
     assert SKIPPED_OPERATIONS == EXCLUDED_OPERATIONS + ROOT_OPERATIONS
 
 
+def test_every_auth_operation_is_compared_with_the_contract() -> None:
+    assert [path for _, path in EXCLUDED_OPERATIONS if not path.startswith("/v1/users")] == []
+
+
 def test_every_skipped_operation_matches_a_served_route() -> None:
     assert unused_skips(create_app().openapi(), SKIPPED_OPERATIONS) == []
 
@@ -156,7 +165,9 @@ def test_operations_lists_only_http_methods() -> None:
 
 
 def test_plan_compares_only_implemented_operations_present_in_the_contract() -> None:
-    plan = plan_comparison(contract_schema(), served_schema(with_template_routes=True))
+    plan = plan_comparison(
+        contract_schema(), served_schema(with_template_routes=True), SYNTHETIC_TEMPLATE_SKIPS
+    )
 
     assert _described(plan.compared) == ["GET /v1/widgets/{widget_id}"]
     assert _described(plan.skipped) == [
@@ -258,6 +269,7 @@ def test_check_without_compared_operations_passes_without_running_oasdiff(
     report = contract_check.check_contract(
         contract_schema(),
         served_schema(widget_model=None, with_template_routes=True),
+        SYNTHETIC_TEMPLATE_SKIPS,
     )
 
     assert report.passed

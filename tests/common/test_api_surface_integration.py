@@ -6,8 +6,9 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.auth.domain.rules.otp import OTP_ATTEMPTS
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, create_authenticated_user, device_payload
+from tests.integration_helpers import auth_headers, create_authenticated_user
 
 pytestmark = pytest.mark.integration
 
@@ -45,7 +46,7 @@ def test_versioned_route_serves_an_authenticated_request(
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("POST", "/auth/login"),
+        ("POST", "/auth/sms-code"),
         ("GET", "/users/me"),
         ("GET", "/v1"),
         ("GET", "/v1/nope"),
@@ -61,7 +62,7 @@ def test_path_outside_the_served_surface_returns_route_not_found(
     response = integration_client.request(
         method,
         path,
-        json={"email": "old-path@example.com", "device": device_payload()},
+        json={"phone": "+77010000000"},
     )
 
     body = assert_error_response(response, status=404, error_code="ROUTE_NOT_FOUND")
@@ -71,7 +72,7 @@ def test_path_outside_the_served_surface_returns_route_not_found(
 def test_wrong_method_on_a_versioned_route_returns_method_not_allowed(
     integration_client: TestClient,
 ) -> None:
-    response = integration_client.delete("/v1/auth/login")
+    response = integration_client.delete("/v1/auth/sms-code")
 
     assert_error_response(response, status=405, error_code="METHOD_NOT_ALLOWED")
 
@@ -131,32 +132,35 @@ def test_registered_module_code_keeps_its_status_and_typed_context(
     integration_client: TestClient,
     integration_settings: Any,
 ) -> None:
-    email = f"module-code-{uuid4().hex}@example.com"
-    login_response = integration_client.post(
-        "/v1/auth/login",
-        json={"email": email, "device": device_payload()},
+    if integration_settings.dev_otp_code in (None, "999999"):
+        pytest.skip("Needs DEV_OTP_CODE (not 999999) in the test environment")
+    requested = integration_client.post(
+        "/v1/auth/sms-code",
+        headers={"X-Client-Instance": f"synthetic-instance-{uuid4().hex[:16]}"},
+        json={"phone": f"+7701{uuid4().int % 10**7:07d}"},
     )
-    assert login_response.status_code == 202
+    assert requested.status_code == 202, requested.text
 
     response = integration_client.post(
-        "/v1/auth/verify-email",
+        "/v1/auth/sms-code/verify",
         headers={"Accept-Language": "en"},
         json={
-            "email": email,
+            "otp_request_id": requested.json()["otp_request_id"],
             "code": "999999",
-            "login_request_id": login_response.json()["login_request_id"],
+            "device": {"platform": "android", "device_label": "Pixel 9"},
         },
     )
 
-    body = assert_error_response(response, status=400, error_code="INVALID_OTP")
+    body = assert_error_response(response, status=400, error_code="OTP_CODE_INVALID")
     assert body == {
-        "message": "Invalid OTP",
+        "message": "Wrong code. Try again",
         "code": 400,
         "details": {
-            "type": "snackbar",
+            "type": "inline",
             "status_code": 400,
-            "error_code": "INVALID_OTP",
-            "attempts_left": integration_settings.otp_max_attempts - 1,
+            "error_code": "OTP_CODE_INVALID",
+            "attempts_left": OTP_ATTEMPTS - 1,
+            "field_errors": [{"field_name": "code", "message": "Wrong code. Try again"}],
         },
     }
 
@@ -181,14 +185,20 @@ def test_message_language_follows_accept_language_with_russian_fallback(
     assert body["message"] == message
 
 
-def test_success_message_falls_back_to_russian(integration_client: TestClient) -> None:
+def test_success_message_falls_back_to_russian(
+    integration_client: TestClient,
+    integration_settings: Any,
+) -> None:
+    user = create_authenticated_user(integration_client, integration_settings)
+
     response = integration_client.post(
-        "/v1/auth/login",
-        json={"email": f"locale-{uuid4().hex}@example.com", "device": device_payload()},
+        "/v1/auth/sign-out",
+        headers=auth_headers(user.access_token),
+        json={"scope": "this_device"},
     )
 
-    assert response.status_code == 202
-    assert response.json()["message"] == "OTP-код отправлен на email"
+    assert response.status_code == 200
+    assert response.json()["message"] == "Вы вышли из аккаунта"
 
 
 def test_request_body_above_the_limit_returns_payload_too_large(

@@ -16,8 +16,8 @@ from app.modules.auth.application.mappers.account_mapper import (
 from app.modules.auth.application.operations.record_activity_day_operation import (
     record_activity_day,
 )
-from app.modules.auth.application.operations.revoke_user_sessions_operation import (
-    revoke_user_sessions,
+from app.modules.auth.application.operations.revoke_account_sessions_operation import (
+    revoke_account_sessions,
 )
 from app.modules.auth.application.operations.sign_access_token_operation import sign_access_token
 from app.modules.auth.domain.enums import RevokeReason, SessionKind
@@ -149,7 +149,7 @@ class RefreshTokenUseCase:
         if reused.revoked_at is not None:
             raise SessionRevokedError()
         logger.warning("refresh_token_reused session_id=%s", reused.id)
-        revoked = await revoke_user_sessions(
+        revoked = await revoke_account_sessions(
             self._auth,
             self._outbox,
             user_id=reused.user_id,

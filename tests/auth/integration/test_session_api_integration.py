@@ -1,8 +1,8 @@
 """Refresh, sign-out and the sessions list against the stack (story 2-3 matrix).
 
-Users sign in through the template e-mail sign-in until story 9; the operations under test are
-the contract's `auth_refresh_token`, `auth_sign_out`, `auth_list_sessions` and
-`auth_revoke_session`.
+Users are seeded into the template users table and signed in through `SessionService`; the
+operations under test are the contract's `auth_refresh_token`, `auth_sign_out`,
+`auth_list_sessions` and `auth_revoke_session`.
 """
 
 import logging
@@ -27,8 +27,8 @@ from tests.error_contract import assert_error_response
 from tests.integration_helpers import (
     auth_headers,
     count_active_sessions,
-    device_payload,
-    get_user_id_by_email,
+    create_authenticated_user,
+    open_session,
     run_db_operation,
     set_user_role_and_status,
 )
@@ -58,37 +58,27 @@ class Device:
 
 class Account:
     def __init__(self, client: TestClient, settings: Any) -> None:
-        if settings.dev_otp_code is None:
-            pytest.skip("Session integration tests need DEV_OTP_CODE in the test environment")
         self.client = client
         self.settings = settings
-        self.email = f"sessions-{uuid4().hex}@example.com"
-        self.devices: list[Device] = []
-        self.sign_in()
-        self.user_id = get_user_id_by_email(client, self.email)
+        user = create_authenticated_user(
+            client, settings, email=f"sessions-{uuid4().hex}@example.com"
+        )
+        self.email = user.email
+        self.user_id = user.id
+        self.devices: list[Device] = [self._device(user.access_token, user.refresh_token)]
 
     def sign_in(self) -> Device:
-        login = self.client.post(
-            "/v1/auth/login", json={"email": self.email, "device": device_payload()}
-        )
-        assert login.status_code == 202
-        verify = self.client.post(
-            "/v1/auth/verify-email",
-            json={
-                "email": self.email,
-                "code": self.settings.dev_otp_code,
-                "login_request_id": login.json()["login_request_id"],
-            },
-        )
-        assert verify.status_code == 200
-        body = verify.json()
-        device = Device(
-            session_id=UUID(self._claims(body["access_token"])["sid"]),
-            access_token=body["access_token"],
-            refresh_token=body["refresh_token"],
-        )
+        issued = open_session(self.settings, self.user_id)
+        device = self._device(issued.access_token, issued.refresh_token)
         self.devices.append(device)
         return device
+
+    def _device(self, access_token: str, refresh_token: str) -> Device:
+        return Device(
+            session_id=UUID(self._claims(access_token)["sid"]),
+            access_token=access_token,
+            refresh_token=refresh_token,
+        )
 
     def set_status(self, status: UserStatus) -> None:
         set_user_role_and_status(self.client, self.email, role=UserRole.USER, status=status)

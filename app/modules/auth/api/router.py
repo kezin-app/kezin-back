@@ -1,31 +1,26 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, status
 from pydantic import BeforeValidator, StringConstraints
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import BaseListDep
 from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import (
-    CurrentSessionIdDep,
     CurrentUserIdDep,
     RestrictedSessionAllowed,
 )
-from app.core.config import get_settings
-from app.core.security import guest_rate_limit, limiter
+from app.core.security import guest_rate_limit
 from app.modules.auth.api.dependencies import (
     ConfirmAccountLinkUseCaseDep,
     ListSessionsUseCaseDep,
-    LoginUserUseCaseDep,
     RefreshTokenUseCaseDep,
     RequestPhoneVerificationCodeUseCaseDep,
     RequestSmsCodeUseCaseDep,
     RevokeSessionUseCaseDep,
     SignInWithProviderUseCaseDep,
     SignOutUseCaseDep,
-    UpdateDeviceNotificationsUseCaseDep,
-    VerifyEmailUseCaseDep,
     VerifyPhoneUseCaseDep,
     VerifySmsCodeUseCaseDep,
 )
@@ -47,18 +42,11 @@ from app.modules.auth.api.schemas import (
     AuthSmsCodeVerifyRequest,
     AuthTokensResponse,
     ClientPlatform,
-    DeviceNotificationsRequest,
-    DeviceNotificationsResponse,
-    LoginRequest,
-    LoginResponse,
-    VerifyRequest,
-    VerifyResponse,
     phone_verification_response,
     sign_in_response,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-_config = get_settings()
 
 
 # The contract's `ClientInstance` header: optional in the component, required by the code request
@@ -109,32 +97,6 @@ AcceptLanguageHeader = Annotated[
         description="Response language for system strings (en, kk, ru). Unsupported or missing → ru.",
     ),
 ]
-
-
-@router.post("/login", response_model=LoginResponse, status_code=status.HTTP_202_ACCEPTED)
-@limiter.limit(_config.rate_limit_login)
-async def auth_login(
-    request: Request,
-    body: LoginRequest,
-    use_case: LoginUserUseCaseDep,
-) -> LoginResponse:
-    result = await use_case.execute(body.email, body.device.to_domain())
-    return LoginResponse(
-        message=translate(result.message_code),
-        login_request_id=result.login_request_id,
-        otp_expires_in=result.otp_expires_in,
-    )
-
-
-@router.post("/verify-email", response_model=VerifyResponse)
-@limiter.limit(_config.rate_limit_verify)
-async def auth_verify(
-    request: Request,
-    body: VerifyRequest,
-    use_case: VerifyEmailUseCaseDep,
-) -> VerifyResponse:
-    result = await use_case.execute(body.email, body.code, body.login_request_id)
-    return VerifyResponse(access_token=result.access_token, refresh_token=result.refresh_token)
 
 
 @router.post(
@@ -349,14 +311,3 @@ async def auth_confirm_account_link(
         user_id, body.link_token, body.device.to_session_device(app_version)
     )
     return AuthTokensResponse.from_dto(result)
-
-
-@router.patch("/device/notifications", response_model=DeviceNotificationsResponse)
-async def auth_update_device_notifications(
-    body: DeviceNotificationsRequest,
-    user_id: CurrentUserIdDep,
-    session_id: CurrentSessionIdDep,
-    use_case: UpdateDeviceNotificationsUseCaseDep,
-) -> DeviceNotificationsResponse:
-    await use_case.execute(user_id, session_id, body.to_domain())
-    return DeviceNotificationsResponse()

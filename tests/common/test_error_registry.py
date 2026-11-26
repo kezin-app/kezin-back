@@ -26,15 +26,6 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 MODULES_DIR = BACKEND_ROOT / "app" / "modules"
 TRANSLATIONS_DIR = BACKEND_ROOT / "app" / "common" / "localization" / "translations"
 LEGACY_CODE_STATUS = {
-    "auth": {
-        "INVALID_CREDENTIALS": 400,
-        "INVALID_LOGIN_REQUEST": 400,
-        "INVALID_OTP": 400,
-        "LOGIN_REQUEST_ALREADY_USED": 410,
-        "OTP_EXPIRED": 410,
-        "OTP_RECIPIENT_REJECTED": 422,
-        "TOO_MANY_ATTEMPTS": 429,
-    },
     "users": {
         "INVALID_AVATAR_UPLOAD": 400,
         "INVALID_USER_STATUS_TRANSITION": 400,

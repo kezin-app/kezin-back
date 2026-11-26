@@ -6,7 +6,7 @@ from uuid import UUID
 from app.common.authorization.restriction import SessionScope
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.auth.domain.entities import AuthSession, DeviceInfo, DeviceNotifications
+from app.modules.auth.domain.entities import AuthSession
 
 SignOutScope = Literal["this_device", "all_devices"]
 
@@ -15,21 +15,6 @@ class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 
     async def rollback(self) -> None: ...
-
-
-@dataclass(slots=True)
-class LoginResultDto:
-    message_code: str
-    login_request_id: str
-    otp_expires_in: int
-
-
-@dataclass(slots=True)
-class TokenPairDto:
-    """Tokens of the template e-mail sign-in (removed in story 9)."""
-
-    access_token: str
-    refresh_token: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,15 +81,11 @@ class SessionsPageDto:
 
 __all__ = [
     "AccountRestrictionDto",
-    "DeviceInfo",
-    "DeviceNotifications",
-    "LoginResultDto",
     "RefreshResultDto",
     "SessionItemDto",
     "SessionTokensDto",
     "SessionsPageDto",
     "SignOutScope",
-    "TokenPairDto",
 ]
 
 

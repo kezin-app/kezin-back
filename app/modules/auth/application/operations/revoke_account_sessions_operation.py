@@ -7,7 +7,7 @@ from app.modules.auth.domain.events import session_revoked_event
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
 
 
-async def revoke_user_sessions(
+async def revoke_account_sessions(
     repository: AuthRepository,
     outbox: EventOutbox,
     *,

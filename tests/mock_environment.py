@@ -48,7 +48,8 @@ MOCK_ENVIRONMENT = {
     "GOOGLE_IOS_CLIENT_ID": "synthetic-ios.apps.googleusercontent.com",
     "GOOGLE_ANDROID_CLIENT_ID": "synthetic-android.apps.googleusercontent.com",
     "GOOGLE_WEB_CLIENT_ID": "synthetic-web.apps.googleusercontent.com",
-    # Template e-mail sign-in only (removed in story 2-9); the SMS code rules are constants.
+    # Settings of the retired template e-mail sign-in, still set by the deploy workflow; the SMS
+    # code rules are constants. DEV_OTP_CODE is the dev SMS code.
     "OTP_EXPIRE_SECONDS": "600",
     "OTP_MAX_ATTEMPTS": "5",
     "DEV_OTP_CODE": "000000",

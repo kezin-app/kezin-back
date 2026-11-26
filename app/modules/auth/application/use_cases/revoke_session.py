@@ -3,8 +3,8 @@ from uuid import UUID
 from app.common.authorization.repositories import AccessStateStore
 from app.common.clock import Clock, utc_now
 from app.common.events.outbox import EventOutbox
-from app.modules.auth.application.operations.revoke_user_sessions_operation import (
-    revoke_user_sessions,
+from app.modules.auth.application.operations.revoke_account_sessions_operation import (
+    revoke_account_sessions,
 )
 from app.modules.auth.domain.enums import RevokeReason, SessionKind
 from app.modules.auth.domain.exceptions import SessionNotFoundError
@@ -55,7 +55,7 @@ class RevokeSessionUseCase:
             else:
                 reason = RevokeReason.REVOKED_BY_USER.value
                 revoked_by_session_id = current_session_id
-            revoked = await revoke_user_sessions(
+            revoked = await revoke_account_sessions(
                 self._auth,
                 self._outbox,
                 user_id=user_id,

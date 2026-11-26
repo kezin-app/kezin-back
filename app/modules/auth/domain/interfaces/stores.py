@@ -3,7 +3,6 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.auth.domain.entities import LoginRequest
 from app.modules.auth.domain.rules.account_link import PendingAccountLink
 from app.modules.auth.domain.rules.otp import (
     OtpAttemptDecision,
@@ -76,30 +75,3 @@ class AccountLinkStore(Protocol):
         """Read and delete in one atomic step (GETDEL): single use; None when unknown, used or
         expired."""
         ...
-
-
-class LoginRequestStore(Protocol):
-    async def delete_pending_logins(self, user_id: UUID, client_device_id: str) -> None: ...
-
-    async def create_login_request(
-        self,
-        *,
-        request_id: str,
-        user_id: UUID,
-        client_device_id: str,
-        platform: str,
-        device_label: str | None,
-        app_version: str | None,
-        otp_hash: str,
-        attempts_left: int,
-        expires_at: datetime,
-        created_at: datetime,
-    ) -> None: ...
-
-    async def get_login_request(self, request_id: str) -> LoginRequest | None: ...
-
-    async def mark_login_consumed(self, request_id: str, consumed_at: datetime) -> None: ...
-
-    async def update_login_attempts(self, request_id: str, attempts_left: int) -> None: ...
-
-    async def delete_login_request(self, request_id: str) -> None: ...

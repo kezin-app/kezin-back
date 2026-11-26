@@ -98,7 +98,7 @@ Code used by only one use case stays in that use case's file.
 1. File and folder names are lowercase `snake_case`, with full words and no abbreviations: `repository`, not `repo`.
 2. Folders are plural when they hold many files of one kind (`use_cases/`, `operations/`, `mappers/`, `texts/`, `rules/`, `interfaces/`, `integrations/`). Layer folders keep their fixed names.
 3. A fixed file that holds many items is plural (`entities.py`, `enums.py`, `exceptions.py`, `events.py`, `schemas.py`, `repositories.py`, `stores.py`). A file that holds one item is singular and ends with its role (`redis_otp_store.py`, `account_mapper.py`).
-4. The file name is the main class or function in `snake_case`: `RedisOtpStore` lives in `redis_otp_store.py`, `revoke_user_sessions` lives in `revoke_user_sessions_operation.py`.
+4. The file name is the main class or function in `snake_case`: `RedisOtpStore` lives in `redis_otp_store.py`, `revoke_account_sessions` lives in `revoke_account_sessions_operation.py`.
 5. The module name is not repeated in file names: `public/session_service.py`, not `public/auth_session_service.py`.
 6. A file name never carries a state or a version: no `new_`, `old_`, `tmp_`, `_v2`, `_final`, `_copy`.
 7. A private file (used only inside its folder) starts with `_`. Avoid it when the code fits one of the roles above.
@@ -109,13 +109,13 @@ Code used by only one use case stays in that use case's file.
 | Role | File name | Class or function name | Example |
 |---|---|---|---|
 | Use case | `<verb>_<noun>.py` | `<Verb><Noun>UseCase` | `revoke_session.py`, `RevokeSessionUseCase` |
-| Operation | `<verb>_<noun>_operation.py` | function `<verb>_<noun>` | `revoke_user_sessions_operation.py`, `revoke_user_sessions` |
+| Operation | `<verb>_<noun>_operation.py` | function `<verb>_<noun>` | `revoke_account_sessions_operation.py`, `revoke_account_sessions` |
 | Mapper | `<target>_mapper.py` | functions that return `<Target>` | `access_claims_mapper.py`, `parse_access_token_claims` |
 | Text | `<channel>_<purpose>_text.py` | function `<channel>_<purpose>_text` | `sms_otp_text.py`, `sms_otp_text` |
 | Rule | `<topic>.py` | pure functions and constants | `otp.py` |
 | Repository interface | `repositories.py` | `<Name>Repository` | `AuthRepository` |
 | Store interface | `stores.py` | `<Name>Store` | `OtpStore` |
-| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Verifier / Provider / Client / Storage>` | `AccessTokenSigner`, `PasswordHasher` |
+| Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Verifier / Provider / Client / Storage>` | `AccessTokenSigner`, `OtpCodeHasher` |
 | ORM models | `sqlalchemy_models.py` | `<Name>Model` | `AuthSessionModel` |
 | Repository implementation | `sqlalchemy_repositories.py` | `SqlAlchemy<Name>Repository` | `SqlAlchemyAuthRepository` |
 | Store implementation | `redis_<name>_store.py` | `Redis<Name>Store` | `redis_otp_store.py`, `RedisOtpStore` |

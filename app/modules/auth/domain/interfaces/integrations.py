@@ -38,18 +38,6 @@ class RefreshTokenGenerator(Protocol):
     def hash(self, token: str) -> str: ...
 
 
-class PasswordHasher(Protocol):
-    def hash_otp(self, code: str) -> str: ...
-
-    def verify_otp(self, code: str, hashed: str) -> bool: ...
-
-
-class OtpCodeProvider(Protocol):
-    def generate_otp_code(self) -> str: ...
-
-    async def send_otp_code(self, *, email: str, code: str, expires_in_seconds: int) -> None: ...
-
-
 class OtpCodeHasher(Protocol):
     """HMAC-SHA-256 of a sign-in code under a server key (`AUTH_OTP_HMAC_KEY`, auth.md §2.5)."""
 

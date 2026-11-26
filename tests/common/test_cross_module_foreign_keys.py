@@ -71,6 +71,10 @@ def test_allowlist_only_shrinks_from_the_template_foreign_keys() -> None:
     assert CROSS_OWNER_FOREIGN_KEY_ALLOWLIST <= INITIAL_ALLOWLIST
 
 
+def test_allowlist_is_empty_once_the_template_auth_tables_are_dropped() -> None:
+    assert CROSS_OWNER_FOREIGN_KEY_ALLOWLIST == frozenset()
+
+
 def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
     from app.core.database import Base, load_model_metadata
 
@@ -82,8 +86,6 @@ def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
         "users": "users",
         "user_profiles": "users",
         "user_preferences": "users",
-        "user_devices": "auth",
-        "user_sessions": "auth",
         "auth_identities": "auth",
         "auth_sessions": "auth",
         "auth_user_activity_days": "auth",

@@ -4,8 +4,8 @@ from uuid import UUID
 from app.common.authorization.repositories import AccessStateStore
 from app.common.clock import Clock, utc_now
 from app.common.events.outbox import EventOutbox
-from app.modules.auth.application.operations.revoke_user_sessions_operation import (
-    revoke_user_sessions,
+from app.modules.auth.application.operations.revoke_account_sessions_operation import (
+    revoke_account_sessions,
 )
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
 
@@ -38,7 +38,7 @@ class RevokeAllSessionsUseCase:
         self, user_id: UUID, reason: Literal["account_status", "account_linked"]
     ) -> int:
         session_ids = await self._auth.lock_active_session_ids(user_id)
-        revoked = await revoke_user_sessions(
+        revoked = await revoke_account_sessions(
             self._auth,
             self._outbox,
             user_id=user_id,

@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from app.main import create_app
-from tests.contract_schemas import WidgetWithoutName, contract_schema, served_schema
+from tests.contract_schemas import (
+    SYNTHETIC_TEMPLATE_SKIPS,
+    WidgetWithoutName,
+    contract_schema,
+    served_schema,
+)
 from tool.contracts import contract_check
 from tool.contracts.contract_check import (
     OASDIFF_IMAGE,
@@ -49,7 +54,9 @@ def test_current_tree_passes_the_contract_check(oasdiff_image: str) -> None:
 
 
 def test_implemented_operation_equal_to_the_contract_passes(oasdiff_image: str) -> None:
-    report = check_contract(contract_schema(), served_schema(with_template_routes=True))
+    report = check_contract(
+        contract_schema(), served_schema(with_template_routes=True), SYNTHETIC_TEMPLATE_SKIPS
+    )
 
     assert report.breaking is not None
     assert report.passed, render_report(report)
@@ -80,13 +87,14 @@ def test_renamed_path_parameter_is_not_a_breaking_difference(oasdiff_image: str)
 
 def test_breaking_difference_in_an_excluded_operation_is_skipped(oasdiff_image: str) -> None:
     served = served_schema(with_template_routes=True)
+    compared_skips = (("GET", "/v1/users"), ("GET", "/health"), ("GET", "/health/ready"))
 
-    excluded = check_contract(contract_schema(), served)
-    compared = check_contract(
+    excluded = check_contract(
         contract_schema(),
         served,
-        skipped_operations=(("GET", "/v1/users"), ("GET", "/health"), ("GET", "/health/ready")),
+        skipped_operations=SYNTHETIC_TEMPLATE_SKIPS,
     )
+    compared = check_contract(contract_schema(), served, skipped_operations=compared_skips)
 
     assert excluded.passed, render_report(excluded)
     assert not compared.passed

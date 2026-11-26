@@ -30,7 +30,7 @@ from app.common.idempotency.store import IdempotencyStore
 from app.core.authentication import CurrentPrincipalDep
 from app.core.database import create_engine, create_session_maker, get_db
 from app.core.idempotency import idempotent
-from app.modules.auth.infrastructure.persistence.sqlalchemy_models import UserDeviceModel
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import AuthenticatedUser, auth_headers, create_authenticated_user
 
@@ -40,7 +40,7 @@ HANDLERS_LOGGER = "app.common.exceptions.handlers"
 DEPENDENCY_LOGGER = "app.common.idempotency.dependency"
 NOTE_SCOPE = "tests_create_note"
 OTHER_NOTE_SCOPE = "tests_create_other_note"
-NOTE_DEVICE_PREFIX = "idempotency-note-"
+NOTE_EMAIL_PREFIX = "idempotency-note-"
 GATE_TIMEOUT_SECONDS = 10
 SECRET_NOTE_TEXT = "synthetic-private-note-text"
 
@@ -72,7 +72,7 @@ def _note_router(probe: NoteUseCaseProbe) -> APIRouter:
 
     async def write_note(session: AsyncSession, principal: CurrentPrincipal) -> int:
         probe.executions += 1
-        session.add(_note_row(principal.user_id))
+        session.add(_note_row())
         await session.flush()
         return probe.executions
 
@@ -151,17 +151,16 @@ def _note_router(probe: NoteUseCaseProbe) -> APIRouter:
     return router
 
 
-def _note_row(user_id: UUID) -> UserDeviceModel:
-    now = datetime.now(UTC)
-    return UserDeviceModel(
-        user_id=user_id,
-        client_device_id=f"{NOTE_DEVICE_PREFIX}{uuid4().hex}",
-        os="test",
-        os_version="1",
-        model="note",
-        app_version="1",
-        last_seen_at=now,
-        created_at=now,
+def _note_row() -> UserModel:
+    """A scratch business row written in the request's transaction: a template users row."""
+    return UserModel(
+        id=uuid4(),
+        email=f"{NOTE_EMAIL_PREFIX}{uuid4().hex}@seed.invalid",
+        role="user",
+        status="active",
+        authorization_version=1,
+        is_verified=True,
+        created_at=datetime.now(UTC),
     )
 
 
@@ -243,8 +242,8 @@ def _note_count(settings: Any) -> int:
     async def query(session: AsyncSession) -> int:
         result = await session.execute(
             select(func.count())
-            .select_from(UserDeviceModel)
-            .where(UserDeviceModel.client_device_id.startswith(NOTE_DEVICE_PREFIX))
+            .select_from(UserModel)
+            .where(UserModel.email.startswith(NOTE_EMAIL_PREFIX))
         )
         return result.scalar_one()
 
@@ -779,7 +778,7 @@ def test_refused_claim_keeps_the_earlier_writes_of_the_session(note_api: NoteApi
         await store.complete(claim, stored)
         await session.commit()
 
-        session.add(_note_row(user.id))
+        session.add(_note_row())
         await session.flush()
         replayed = await store.begin(identity, "a" * 64)
         with pytest.raises(IdempotencyKeyReusedError):

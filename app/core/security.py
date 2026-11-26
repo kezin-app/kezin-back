@@ -9,8 +9,8 @@ from app.common.rate_limit.store import RedisRollingWindowCounter, RollingWindow
 from app.core.config import get_settings
 from app.core.redis import get_redis
 
-# Template in-memory IP limiter; only the template e-mail sign-in routes use it, and it goes
-# with them (story 2-9). Contract guest operations use `guest_rate_limit` below.
+# Template in-memory IP limiter; no route uses it since the template e-mail sign-in was retired
+# (story 2-9). Contract guest operations use `guest_rate_limit` below.
 limiter = Limiter(key_func=get_remote_address)
 
 

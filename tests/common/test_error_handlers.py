@@ -23,9 +23,9 @@ from app.common.pagination.exceptions import InvalidSortKeyError
 from app.core.error_registry import build_error_registry
 from app.core.middleware import register_middlewares
 from app.modules.auth.domain.exceptions import (
-    InvalidOtpError,
+    InvalidPhoneNumberError,
     InvalidTokenError,
-    OtpRecipientRejectedError,
+    OtpCodeInvalidError,
     SessionRevokedError,
     TokenExpiredError,
 )
@@ -45,9 +45,9 @@ class Payload(BaseModel):
 
 def _raising_routes() -> dict[str, Exception]:
     return {
-        "invalid-otp": InvalidOtpError(attempts_left=4),
+        "otp-code-invalid": OtpCodeInvalidError(attempts_left=2),
         "user-not-found": UserNotFoundError(),
-        "otp-recipient-rejected": OtpRecipientRejectedError(),
+        "invalid-phone-number": InvalidPhoneNumberError(),
         "invalid-avatar": InvalidAvatarUploadError("unsupported_content_type"),
         "invalid-sort-key": InvalidSortKeyError("password_hash", ["created_at"]),
         "unauthorized": UnauthorizedError(),
@@ -62,7 +62,7 @@ def _raising_routes() -> dict[str, Exception]:
         "reserved-status-code": ApplicationError("USER_NOT_FOUND", {"status_code": 200}),
         "reserved-error-code": ApplicationError("USER_NOT_FOUND", {"error_code": "EVENT_FULL"}),
         "rejected-details": ApplicationError("USER_NOT_FOUND", {"internal_reason": SECRET_TEXT}),
-        "rejected-value": ApplicationError("INVALID_OTP", {"attempts_left": -1}),
+        "rejected-value": ApplicationError("OTP_CODE_INVALID", {"attempts_left": -1}),
         "redis-failure": RedisConnectionError(SECRET_TEXT),
         "postgres-failure": OperationalError("SELECT 1", {}, Exception(SECRET_TEXT)),
         "unhandled": RuntimeError(SECRET_TEXT),
@@ -133,9 +133,9 @@ def _assert_nothing_internal_leaks(response_text: str) -> None:
 @pytest.mark.parametrize(
     ("route", "status", "error_code", "log_level"),
     [
-        ("invalid-otp", 400, "INVALID_OTP", logging.WARNING),
+        ("otp-code-invalid", 400, "OTP_CODE_INVALID", logging.WARNING),
         ("user-not-found", 404, "USER_NOT_FOUND", logging.WARNING),
-        ("otp-recipient-rejected", 422, "OTP_RECIPIENT_REJECTED", logging.WARNING),
+        ("invalid-phone-number", 422, "INVALID_PHONE_NUMBER", logging.WARNING),
         ("invalid-avatar", 400, "INVALID_AVATAR_UPLOAD", logging.WARNING),
         ("invalid-sort-key", 422, "INVALID_SORT_KEY", logging.INFO),
         ("unauthorized", 401, "INVALID_TOKEN", logging.WARNING),
@@ -167,43 +167,40 @@ def test_registered_application_error_uses_its_registered_status(
 
 def test_application_error_carries_typed_context(client: TestClient) -> None:
     body = assert_error_response(
-        client.get("/raise/invalid-otp", headers=ENGLISH),
+        client.get("/raise/otp-code-invalid", headers=ENGLISH),
         status=400,
-        error_code="INVALID_OTP",
+        error_code="OTP_CODE_INVALID",
     )
 
     assert body == {
-        "message": "Invalid OTP",
+        "message": "Wrong code. Try again",
         "code": 400,
         "details": {
-            "type": "snackbar",
+            "type": "inline",
             "status_code": 400,
-            "error_code": "INVALID_OTP",
-            "attempts_left": 4,
+            "error_code": "OTP_CODE_INVALID",
+            "attempts_left": 2,
+            "field_errors": [{"field_name": "code", "message": "Wrong code. Try again"}],
         },
     }
 
 
 def test_application_error_localizes_its_field_errors(client: TestClient) -> None:
     body = assert_error_response(
-        client.get("/raise/otp-recipient-rejected"),
+        client.get("/raise/invalid-phone-number"),
         status=422,
-        error_code="OTP_RECIPIENT_REJECTED",
+        error_code="INVALID_PHONE_NUMBER",
     )
 
+    message = "Введите номер в международном формате, например +77011234567"
     assert body == {
-        "message": "Не удалось доставить код. Попробуйте указать другую почту",
+        "message": message,
         "code": 422,
         "details": {
             "type": "inline",
             "status_code": 422,
-            "error_code": "OTP_RECIPIENT_REJECTED",
-            "field_errors": [
-                {
-                    "field_name": "email",
-                    "message": "Не удалось доставить код. Попробуйте указать другую почту",
-                }
-            ],
+            "error_code": "INVALID_PHONE_NUMBER",
+            "field_errors": [{"field_name": "phone", "message": message}],
         },
     }
 
@@ -252,7 +249,7 @@ def test_unregistered_code_returns_internal_error_and_logs_the_code(
     ("route", "error_code", "rejected_key"),
     [
         ("rejected-details", "USER_NOT_FOUND", "internal_reason"),
-        ("rejected-value", "INVALID_OTP", "attempts_left"),
+        ("rejected-value", "OTP_CODE_INVALID", "attempts_left"),
     ],
 )
 def test_details_the_closed_model_rejects_return_internal_error(

@@ -15,13 +15,8 @@ from tests.migration_helpers import alembic_config
 
 pytestmark = pytest.mark.integration
 
-TEMPLATE_TABLES = {
-    "users",
-    "user_profiles",
-    "user_preferences",
-    "user_devices",
-    "user_sessions",
-}
+TEMPLATE_TABLES = {"users", "user_profiles", "user_preferences"}
+RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
 AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
@@ -38,10 +33,19 @@ _KEY_CONSTRAINT_NAMES = """
     WHERE namespace.nspname = 'public'
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
-          'users', 'user_profiles', 'user_preferences', 'user_devices', 'user_sessions',
+          'users', 'user_profiles', 'user_preferences',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
           'auth_identities', 'auth_sessions', 'auth_user_activity_days'
       )
+"""
+_KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
+    SELECT key.conname
+    FROM pg_constraint AS key
+    JOIN pg_class AS relation ON relation.oid = key.conrelid
+    JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND key.contype = 'f'
+      AND relation.relname IN ('user_devices', 'user_sessions')
 """
 _PROCRASTINATE_ROUTINES_AND_TYPES = f"""
     SELECT procedure.proname
@@ -110,7 +114,29 @@ def test_upgrade_creates_postgis_and_the_template_tables_on_an_empty_database(
     assert _query(empty_database_url, _POSTGIS_EXTENSION) == ["postgis"]
     assert _query(empty_database_url, "SELECT postgis_version()")
     assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert RETIRED_TEMPLATE_AUTH_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, _APPLIED_REVISIONS) == [_head_revision()]
+
+
+def test_downgrading_the_template_auth_drop_recreates_its_tables(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+
+    command.downgrade(config, "0008_auth_sessions_revoked_index")
+
+    tables = set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert RETIRED_TEMPLATE_AUTH_TABLES <= tables
+    assert {
+        "fk_user_devices_user_id_users",
+        "fk_user_sessions_user_id_users",
+        "fk_user_sessions_user_device_id_user_devices",
+    } <= set(_query(empty_database_url, _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert RETIRED_TEMPLATE_AUTH_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_migrated_keys_follow_the_naming_convention(empty_database_url: str) -> None:
