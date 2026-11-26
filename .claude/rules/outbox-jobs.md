@@ -18,6 +18,7 @@
 ## Subscribing
 
 - A reaction is a `Subscriber` (`app/common/events/subscriber.py`) with a stable `name` (`<module>.<reaction>`), an `event_name` and an `event_version`, implementing `handle(event, session)`. It is returned by `build_subscribers()` in `app/core/dependencies.py` and nowhere else.
+- A module subscriber is declared in `app/modules/<module>/application/subscribers.py` as a factory that takes the repository factory and returns the `Subscriber`; its `handle` calls one use case. `build_subscribers()` builds it with the concrete repository, the same way `build_module_jobs()` builds the factories of `application/jobs.py`.
 - `handle` applies its effect on the given session and does not commit. The worker commits the effect and the `event_inbox` row together; a repeated delivery finds the inbox row and skips the effect. Never keep a second deduplication store.
 - Delivery is at-least-once and FIFO per (subscriber, aggregate). Do not track sequence numbers for ordering; a projection may store the last `aggregate_seq` for its own needs.
 - Renaming a subscriber re-delivers past events to it: the name is the inbox key and part of the delivery locks.

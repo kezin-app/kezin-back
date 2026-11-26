@@ -29,6 +29,7 @@ app/modules/<module>/
       <channel>_<purpose>_text.py
     dto.py                          # use case input and output
     jobs.py                         # background job factories
+    subscribers.py                  # event subscriber factories
 
   domain/                           # pure Python, no framework imports
     entities.py
@@ -80,7 +81,7 @@ app/modules/<module>/
 ## Where a piece of code goes
 
 1. It reads or writes HTTP: `api/`.
-2. A router or a job calls it directly: `application/use_cases/`.
+2. A router, a job or a subscriber calls it directly: `application/use_cases/`. The job is declared in `application/jobs.py`, the subscriber in `application/subscribers.py`.
 3. Two or more use cases call it, and it does I/O: `application/operations/`.
 4. It only converts data: `application/mappers/`.
 5. It decides something from data alone: `domain/rules/`.
