@@ -319,6 +319,25 @@ async def test_a_database_failure_after_the_code_is_consumed_rolls_back_and_spen
 
 
 @run_async
+async def test_a_cancelled_request_rolls_back_without_an_error_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    harness = Harness()
+    record = harness.otp.add()
+
+    async def cancelled(*_args: Any) -> UUID | None:
+        raise asyncio.CancelledError()
+
+    harness.repository.find_identity_user_id = cancelled  # type: ignore[method-assign]
+
+    with pytest.raises(asyncio.CancelledError):
+        await harness.verify(record)
+
+    assert harness.unit_of_work.rollbacks == 1
+    assert not any(r.levelname == "ERROR" for r in caplog.records)
+
+
+@run_async
 async def test_a_failing_rollback_still_raises_the_original_error_and_logs_it(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

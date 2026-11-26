@@ -261,3 +261,38 @@ async def test_a_stored_link_token_past_its_expiry_is_invalid_and_spent() -> Non
 
     assert harness.links.saved == {}
     assert harness.merge.closed == []
+
+
+@run_async
+async def test_a_failure_before_the_last_step_does_not_revoke_the_callers_sessions() -> None:
+    harness = Harness()
+    token = _link_ready(harness)
+
+    async def failing_issue(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("synthetic issue failure")
+
+    harness.sessions.issue_session = failing_issue  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError):
+        await harness.confirm().execute(harness.caller, token, DEVICE)
+
+    assert harness.sessions.revoked == []
+    assert (harness.unit_of_work.commits, harness.unit_of_work.rollbacks) == (0, 1)
+
+
+@run_async
+async def test_a_failed_event_before_the_last_step_does_not_revoke_the_callers_sessions() -> None:
+    harness = Harness()
+    token = _link_ready(harness)
+
+    async def failing_emit(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("synthetic outbox failure")
+
+    harness.outbox.emit = failing_emit  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError):
+        await harness.confirm().execute(harness.caller, token, DEVICE)
+
+    assert harness.sessions.issued == [(harness.owner, DEVICE)]
+    assert harness.sessions.revoked == []
+    assert (harness.unit_of_work.commits, harness.unit_of_work.rollbacks) == (0, 1)

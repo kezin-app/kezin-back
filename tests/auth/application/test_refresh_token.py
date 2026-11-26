@@ -266,7 +266,7 @@ class FailingAccessState(AccessStateStoreSpy):
         await super().forget_sessions(session_ids)
 
 
-def test_reuse_revocation_is_committed_even_when_the_tombstone_fails(
+def test_reuse_revocation_fails_closed_when_the_tombstone_cannot_be_written(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     access_state = FailingAccessState(fail="none")
@@ -276,14 +276,38 @@ def test_reuse_revocation_is_committed_even_when_the_tombstone_fails(
 
     with (
         caplog.at_level(logging.WARNING, logger=REFRESH_LOGGER),
-        pytest.raises(RefreshTokenInvalidError),
+        pytest.raises(DependencyUnavailableError),
     ):
         world.refresh(world.refresh_token)
 
+    assert any(
+        r.levelno == logging.ERROR and "refresh_reuse_revocation_rolled_back" in r.getMessage()
+        for r in caplog.records
+    )
+
+    # The revocation is rolled back with the request; only the first refresh committed.
+    assert world.unit_of_work.commits == 1
+    assert world.unit_of_work.rollbacks == 1
+    assert access_state.revoked_sessions == set()
+
+
+def test_a_reuse_after_a_failed_tombstone_is_detected_and_revoked_again() -> None:
+    access_state = FailingAccessState(fail="none")
+    world = World(access_state=access_state)
+    world.refresh(world.refresh_token)
+    access_state.fail = "mark"
+    with pytest.raises(DependencyUnavailableError):
+        world.refresh(world.refresh_token)
+    access_state.fail = "none"
+    world.row.revoked_at = None
+    world.row.revoke_reason = None
+
+    with pytest.raises(RefreshTokenInvalidError):
+        world.refresh(world.refresh_token)
+
     assert world.row.revoke_reason == "token_reuse"
-    assert [event.payload["reason"] for event in world.outbox.events] == ["token_reuse"]
+    assert access_state.revoked_sessions == {world.row.id}
     assert world.unit_of_work.commits == 2
-    assert any(r.name == REFRESH_LOGGER and r.levelno == logging.ERROR for r in caplog.records)
 
 
 def test_refresh_returns_the_new_pair_when_the_cache_cannot_be_cleared(

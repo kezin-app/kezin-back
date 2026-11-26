@@ -49,12 +49,16 @@ class ConfirmAccountLinkUseCase:
       Google identity, and A must have no identity of the same provider
       (ACCOUNT_LINK_NOT_ALLOWED);
     - the caller's Apple / Google identity moves to A, the provisional account is closed through
-      `AccountMergeService` (`AccountMergeNotAllowed` is ACCOUNT_LINK_NOT_ALLOWED), its sessions
-      are revoked (`account_linked`), a session for A is issued on this device (restricted for a
-      suspended or banned A) and `auth.identity.linked` is emitted.
+      `AccountMergeService` (`AccountMergeNotAllowed` is ACCOUNT_LINK_NOT_ALLOWED), a session for
+      A is issued on this device (restricted for a suspended or banned A),
+      `auth.identity.linked` is emitted, and last the provisional account's sessions are revoked
+      (`account_linked`).
 
     Any failure rolls the whole transaction back, so identities, accounts and sessions stay as
-    they were; an unexpected one logs an ERROR.
+    they were; an unexpected one logs an ERROR. The revocation writes its cache tombstones before
+    the commit (fail closed), so only a failure after that last step (a failed commit or a
+    cancelled request) leaves the caller's sessions answering SESSION_REVOKED until the cache
+    TTL ends.
     """
 
     def __init__(
@@ -144,7 +148,6 @@ class ConfirmAccountLinkUseCase:
         # Read again now that the merge holds both users rows: scope and restriction must be
         # those of A at the commit, not before the locks.
         summary = await self._target_account(link)
-        await self._sessions.revoke_all_sessions(self._session, link.from_user_id, "account_linked")
         signed_in = await sign_in_account(
             self._consents, self._sessions, self._session, summary=summary, device=device
         )
@@ -158,6 +161,7 @@ class ConfirmAccountLinkUseCase:
                     linked_at=linked_at,
                 )
             )
+        await self._sessions.revoke_all_sessions(self._session, link.from_user_id, "account_linked")
         return signed_in
 
     async def _target_account(self, link: PendingAccountLink) -> AccountSummary:

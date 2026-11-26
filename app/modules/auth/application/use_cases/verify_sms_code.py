@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from uuid import UUID
 
@@ -86,7 +87,7 @@ class VerifySmsCodeUseCase:
             result = await self._sign_in_or_register(record, device)
             await self._unit_of_work.commit()
         except BaseException as exc:
-            if not isinstance(exc, ApplicationError):
+            if not isinstance(exc, (ApplicationError, asyncio.CancelledError)):
                 # The code is spent already (auth.md §2.5); the client requests a new one.
                 logger.error(
                     "sms_code_consumed_sign_in_failed otp_request_id=%s phone=%s error=%s",

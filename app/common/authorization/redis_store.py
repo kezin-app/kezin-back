@@ -6,7 +6,7 @@ Keys:
 - `auth:session:{session_id}`: session state from `auth_sessions`, or a revocation tombstone
   written by every revocation; TTL `AUTH_ACCESS_STATE_CACHE_TTL_SECONDS`. A read-through write
   uses `SET NX`, so a request that read the row before a revocation never replaces the
-  tombstone.
+  tombstone, and the refresh's forget deletes only a state that is not a tombstone.
 - `auth:account:{user_id}:{version}`: `AccountSummary` read through `AccountReader` for that
   `authorization_version`; same TTL.
 """
@@ -47,6 +47,15 @@ if not current or tonumber(ARGV[1]) > tonumber(current) then
     return ARGV[1]
 end
 return current
+"""
+
+_FORGET_UNLESS_REVOKED = """
+for _, key in ipairs(KEYS) do
+    if redis.call('GET', key) ~= ARGV[1] then
+        redis.call('DEL', key)
+    end
+end
+return 0
 """
 
 
@@ -224,7 +233,12 @@ class RedisAccessStateStore(AccessStateStore):
         if not keys:
             return
         try:
-            await self._redis.delete(*keys)
+            await cast(
+                Awaitable[object],
+                self._redis.eval(
+                    _FORGET_UNLESS_REVOKED, len(keys), *keys, REVOKED_SESSION_TOMBSTONE
+                ),
+            )
         except RedisError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc
 

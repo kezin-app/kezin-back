@@ -51,8 +51,8 @@ class AccessStateStoreSpy:
     async def forget_sessions(self, session_ids: Iterable[UUID]) -> None:
         for session_id in session_ids:
             self.forgotten_sessions.append(session_id)
+            # Like the Redis store: a revocation tombstone is never forgotten.
             self.sessions.pop(session_id, None)
-            self.revoked_sessions.discard(session_id)
 
     def _raise_version(self, user_id: UUID, version: int) -> None:
         self.versions_by_user[user_id] = max(version, self.versions_by_user.get(user_id, 0))
