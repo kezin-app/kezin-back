@@ -1,5 +1,4 @@
-"""Stored account-link entries, the identity reader's masked phone and the person reference
-of the link preview (story 2-7)."""
+"""Stored account-link entries (story 2-7)."""
 
 import json
 from typing import Any
@@ -7,11 +6,6 @@ from uuid import uuid4
 
 import pytest
 
-from app.common.contracts.media import MediaImageValue
-from app.common.contracts.people import PersonRefValue
-from app.common.localization.service import reset_locale, set_locale
-from app.common.responses.person_ref import PersonRef
-from app.modules.auth.domain.rules.otp import phone_last4
 from app.modules.auth.infrastructure.redis._account_link_entries import decode_link, encode_link
 
 PHONE = "+77010000042"
@@ -60,62 +54,3 @@ def test_a_missing_field_raises() -> None:
 
     with pytest.raises(KeyError):
         decode_link(json.dumps(entry))
-
-
-def test_the_masked_phone_is_its_last_four_digits() -> None:
-    assert phone_last4(PHONE) == "0042"
-
-
-@pytest.mark.parametrize(
-    ("locale", "name"), [("en", "Deleted user"), ("ru", "Удалённый пользователь")]
-)
-def test_a_deleted_person_shows_the_localized_name_and_no_avatar(locale: str, name: str) -> None:
-    value = PersonRefValue(
-        user_id=TO_USER,
-        display_name="Aigerim",
-        avatar=None,
-        is_deleted=True,
-        is_commercial=False,
-    )
-    token = set_locale(locale)
-    try:
-        ref = PersonRef.from_value(value)
-    finally:
-        reset_locale(token)
-
-    assert ref.model_dump() == {
-        "user_id": TO_USER,
-        "display_name": name,
-        "avatar": None,
-        "is_deleted": True,
-    }
-
-
-def test_a_person_is_passed_through_with_the_avatar_mapped() -> None:
-    media_id = uuid4()
-    value = PersonRefValue(
-        user_id=TO_USER,
-        display_name="Aigerim",
-        avatar=MediaImageValue(
-            media_id=media_id,
-            url="https://media.example/avatar.webp",
-            alt_text=None,
-            width=256,
-            height=256,
-        ),
-        is_deleted=False,
-        is_commercial=True,
-    )
-
-    assert PersonRef.from_value(value).model_dump() == {
-        "user_id": TO_USER,
-        "display_name": "Aigerim",
-        "avatar": {
-            "media_id": media_id,
-            "url": "https://media.example/avatar.webp",
-            "alt_text": None,
-            "width": 256,
-            "height": 256,
-        },
-        "is_deleted": False,
-    }

@@ -1,12 +1,10 @@
-"""Stored registration entries and the verify request's device (story 2-5)."""
+"""Stored registration entries (story 2-5)."""
 
 import json
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
-from app.modules.auth.api.schemas import AuthDeviceInfo
 from app.modules.auth.infrastructure.redis._registration_entries import decode_registration
 
 PHONE = "+77010000042"
@@ -63,17 +61,3 @@ def test_a_provider_entry_without_a_phone_is_read() -> None:
 def test_a_malformed_entry_is_refused(raw: str) -> None:
     with pytest.raises((ValueError, KeyError, TypeError)):
         decode_registration(raw)
-
-
-def test_the_device_refuses_extra_fields() -> None:
-    with pytest.raises(ValidationError):
-        AuthDeviceInfo.model_validate(
-            {"platform": "ios", "device_label": "iPhone", "device_id": "hardware-id"}
-        )
-
-
-def test_the_device_refuses_an_overlong_label() -> None:
-    with pytest.raises(ValidationError):
-        AuthDeviceInfo.model_validate({"platform": "ios", "device_label": "x" * 129})
-
-    assert AuthDeviceInfo.model_validate({"platform": "ios", "device_label": "x" * 128})

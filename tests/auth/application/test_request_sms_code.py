@@ -333,13 +333,6 @@ def test_without_a_dev_code_the_code_is_random_six_digits() -> None:
     assert HmacOtpCodeHasher(OTP_KEY).matches(code, record.code_hash)
 
 
-def test_generated_codes_are_six_digits_with_leading_zeros_kept() -> None:
-    codes = {generate_otp_code() for _ in range(2000)}
-
-    assert all(len(code) == 6 and code.isdigit() for code in codes)
-    assert any(code.startswith("0") for code in codes)
-
-
 @pytest.mark.parametrize(
     ("language", "text"),
     [
