@@ -38,9 +38,8 @@ class UserModel(Base):
     """The account and profile of a person, app user or staff (users.md §2.1).
 
     `status`, `status_until`, `status_reason_code` and `status_case_id` are derived from
-    `user_account_holds` (AD-10). The model declares the contract `ck_users_app_profile`; the
-    database copy is created `NOT VALID` by the migration and also exempts rows created before
-    the revision ran, so writes to template rows without a profile keep working until story 11.
+    `user_account_holds` (AD-10). `ck_users_app_profile` is created `NOT VALID` by the
+    migration and validated in story 11; it still checks every insert and update.
     """
 
     __tablename__ = "users"

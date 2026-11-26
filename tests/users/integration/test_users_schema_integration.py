@@ -346,7 +346,7 @@ def test_the_downgrade_restores_the_template_schema_and_values(
     ]
 
 
-def test_rows_created_before_the_revision_stay_writable_without_a_profile(
+def test_the_app_profile_check_applies_to_updates_of_migrated_rows(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
@@ -354,27 +354,26 @@ def test_rows_created_before_the_revision_stay_writable_without_a_profile(
     template_user = _seed_template_user(empty_database_url, status="active")
     command.upgrade(config, "head")
 
+    with pytest.raises(IntegrityError, match="ck_users_app_profile"):
+        _query(
+            empty_database_url,
+            "UPDATE users SET status = 'banned' WHERE id = :id",
+            id=template_user,
+        )
     _query(
         empty_database_url,
-        "UPDATE users SET status = 'banned', authorization_version = authorization_version + 1, "
-        "updated_at = now() WHERE id = :id",
+        "UPDATE users SET date_of_birth = :birth, city_id = :city, display_name = 'Aliya' "
+        "WHERE id = :id",
         id=template_user,
+        birth=date(1995, 5, 17),
+        city=SEED_CITY_ID,
     )
     _query(
         empty_database_url,
-        "UPDATE users SET is_verified = false WHERE id = :id",
+        "UPDATE users SET status = 'banned' WHERE id = :id",
         id=template_user,
     )
 
     assert _query(
-        empty_database_url,
-        "SELECT status, is_verified, date_of_birth, city_id FROM users WHERE id = :id",
-        id=template_user,
-    ) == [("banned", False, None, None)]
-    with pytest.raises(IntegrityError, match="ck_users_app_profile"):
-        _query(
-            empty_database_url,
-            "INSERT INTO users (id, role, is_verified, created_at, updated_at, "
-            "effective_language) VALUES (:id, 'user', false, now(), now(), 'ru')",
-            id=uuid4(),
-        )
+        empty_database_url, "SELECT status FROM users WHERE id = :id", id=template_user
+    ) == [("banned",)]

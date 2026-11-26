@@ -3,9 +3,8 @@
 The users contract schema (users.md §2.1-§2.8, without `user_data_subject_requests`): `users`
 gains the account and profile columns, the contract role and status values and
 `ck_users_app_profile` (added `NOT VALID`, validated in story 11); seven tables are created.
-The database copy of `ck_users_app_profile` exempts rows created before the upgrade ran
-(`created_at` earlier than the upgrade time), so writes to migrated template rows without a
-profile keep working until story 11; every row created afterwards must carry the profile.
+`NOT VALID` still checks every later write, so a migrated role-`user` row without a profile
+cannot be updated until it gets one (no such rows exist; user decision 2026-11-26).
 The template `email`, `is_verified`, `user_profiles` and `user_preferences` stay until story 11.
 
 Template rows are migrated (users-design.md §Migrations): `blocked` becomes a `ban` hold,
@@ -105,8 +104,8 @@ def upgrade() -> None:
     _migrate_template_rows(now)
     _recompute_derived_status()
     op.execute(
-        f"ALTER TABLE users ADD CONSTRAINT ck_users_app_profile CHECK ({APP_PROFILE_CHECK} "
-        f"OR created_at < '{now.isoformat()}'::timestamptz) NOT VALID"
+        f"ALTER TABLE users ADD CONSTRAINT ck_users_app_profile CHECK ({APP_PROFILE_CHECK}) "
+        "NOT VALID"
     )
 
 
