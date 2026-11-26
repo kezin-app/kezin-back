@@ -15,6 +15,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyUserRepository,
 )
+from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
 
@@ -26,6 +27,7 @@ def test_user_repository_filters_paginates_and_sorts_with_real_database(
         now = datetime.now(UTC)
         records = [
             UserModel(
+                **app_profile_fields(),
                 id=uuid4(),
                 email="old-admin@example.com",
                 role=UserRole.ADMIN.value,
@@ -34,6 +36,7 @@ def test_user_repository_filters_paginates_and_sorts_with_real_database(
                 created_at=now - timedelta(days=3),
             ),
             UserModel(
+                **app_profile_fields(),
                 id=uuid4(),
                 email="new-user@example.com",
                 role=UserRole.USER.value,
@@ -42,10 +45,11 @@ def test_user_repository_filters_paginates_and_sorts_with_real_database(
                 created_at=now,
             ),
             UserModel(
+                **app_profile_fields(),
                 id=uuid4(),
                 email="middle-admin@example.com",
                 role=UserRole.ADMIN.value,
-                status=UserStatus.BLOCKED.value,
+                status=UserStatus.BANNED.value,
                 is_verified=False,
                 created_at=now - timedelta(days=1),
             ),
@@ -75,9 +79,7 @@ def test_user_repository_filters_paginates_and_sorts_with_real_database(
 
             first_page = await repository.list_users(offset=0, limit=2)
             admin_page = await repository.list_users(offset=0, limit=10, role=UserRole.ADMIN)
-            blocked_page = await repository.list_users(
-                offset=0, limit=10, status=UserStatus.BLOCKED
-            )
+            blocked_page = await repository.list_users(offset=0, limit=10, status=UserStatus.BANNED)
             verified_page = await repository.list_users(offset=0, limit=10, is_verified=True)
             unverified_count = await repository.count_users(is_verified=False)
             completed_profile_page = await repository.list_users(
@@ -156,8 +158,9 @@ def test_user_repository_persistence_respects_transaction_rollback(
 
         async with integration_session_maker() as session:
             repository = SqlAlchemyUserRepository(session)
-            created = await repository.get_or_create(email, datetime.now(UTC))
+            created = await repository.get_or_create(email, datetime.now(UTC), UserRole.ADMIN)
             assert created.email == email
+            assert created.role == UserRole.ADMIN
             await session.rollback()
 
         async with integration_session_maker() as session:

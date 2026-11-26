@@ -86,7 +86,7 @@ class Account:
     def ban(self) -> Device:
         """Ban the account and refresh the first device into its restricted session (the
         status change bumps `authorization_version`, so the old access token is stale)."""
-        self.set_status(UserStatus.BLOCKED)
+        self.set_status(UserStatus.BANNED)
         response = self.refresh(self.devices[0].refresh_token)
         assert response.status_code == 200
         assert response.json()["session_scope"] == "account_restricted"
@@ -202,7 +202,7 @@ def test_refresh_rotates_the_token_and_returns_the_contract_body(account: Accoun
 
 def test_refresh_follows_a_ban_and_a_restore(account: Account) -> None:
     device = account.devices[0]
-    account.set_status(UserStatus.BLOCKED)
+    account.set_status(UserStatus.BANNED)
 
     banned = account.refresh(device.refresh_token)
 
@@ -234,7 +234,7 @@ def test_refresh_follows_a_ban_and_a_restore(account: Account) -> None:
 
 
 def test_restriction_reason_is_localized(account: Account) -> None:
-    account.set_status(UserStatus.BLOCKED)
+    account.set_status(UserStatus.BANNED)
 
     response = account.refresh(account.devices[0].refresh_token, language="ru")
 

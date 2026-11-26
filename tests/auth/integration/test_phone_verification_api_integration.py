@@ -48,7 +48,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
 from tests.auth.provider_keys import LocalProvider, google_claims, sign
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import app_profile_fields, auth_headers, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -100,6 +100,7 @@ class Flow:
         async def command(session: Any) -> None:
             session.add(
                 UserModel(
+                    **app_profile_fields(),
                     id=user_id,
                     email=f"{user_id.hex}@seed.invalid",
                     role="user",
@@ -470,7 +471,7 @@ def test_confirm_signs_in_to_the_phone_account_and_leaves_one_account(
 
 
 def test_confirm_into_a_banned_account_gives_a_restricted_session(flow: Flow) -> None:
-    flow.seed_owner(status="blocked")
+    flow.seed_owner(status="banned")
     user = flow.google_account()
 
     response = flow.confirm(user, flow.link_token_for(user))

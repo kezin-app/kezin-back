@@ -49,7 +49,7 @@ from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
-from tests.integration_helpers import create_authenticated_user
+from tests.integration_helpers import app_profile_fields, create_authenticated_user
 
 pytestmark = pytest.mark.integration
 
@@ -93,6 +93,7 @@ class Stack:
         async with self.session_maker() as session:
             session.add(
                 UserModel(
+                    **app_profile_fields(),
                     id=user_id,
                     email=f"{user_id.hex}@seed.invalid",
                     role="user",

@@ -28,7 +28,7 @@ def test_protected_user_endpoints_require_authorization(integration_client: Test
         integration_client.get(f"/v1/users/{user_id}/profile"),
         integration_client.patch(f"/v1/users/{user_id}/role", json={"role": UserRole.ADMIN.value}),
         integration_client.patch(
-            f"/v1/users/{user_id}/status", json={"status": UserStatus.BLOCKED.value}
+            f"/v1/users/{user_id}/status", json={"status": UserStatus.BANNED.value}
         ),
     ]
 
@@ -564,7 +564,7 @@ def test_update_user_status_success_forbidden_not_found_and_validation(
     forbidden_response = integration_client.patch(
         f"/v1/users/{super_admin.id}/status",
         headers=auth_headers(admin.access_token),
-        json={"status": UserStatus.BLOCKED.value},
+        json={"status": UserStatus.BANNED.value},
     )
     assert_error_response(forbidden_response, status=403, error_code="FORBIDDEN")
 
@@ -578,17 +578,17 @@ def test_update_user_status_success_forbidden_not_found_and_validation(
     not_found_response = integration_client.patch(
         f"/v1/users/{uuid4()}/status",
         headers=auth_headers(super_admin.access_token),
-        json={"status": UserStatus.BLOCKED.value},
+        json={"status": UserStatus.BANNED.value},
     )
     assert_error_response(not_found_response, status=404, error_code="USER_NOT_FOUND")
 
     success_response = integration_client.patch(
         f"/v1/users/{target_user.id}/status",
         headers=auth_headers(admin.access_token),
-        json={"status": UserStatus.BLOCKED.value},
+        json={"status": UserStatus.BANNED.value},
     )
     assert success_response.status_code == 200
-    assert success_response.json()["status"] == UserStatus.BLOCKED.value
+    assert success_response.json()["status"] == UserStatus.BANNED.value
     assert (
         integration_client.get(
             "/v1/users/me", headers=auth_headers(target_user.access_token)

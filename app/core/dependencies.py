@@ -1,4 +1,6 @@
 from collections.abc import Iterable, Mapping
+from functools import cache
+from pathlib import Path
 
 from fastapi import Depends, Request
 from redis.asyncio import Redis
@@ -11,10 +13,23 @@ from app.common.authorization.repositories import (
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
+from app.common.contracts.attendance_stats import AttendanceStatsReader
+from app.common.contracts.automated_decisions import AutomatedDecisionReader
+from app.common.contracts.blocks import BlockReader
+from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.event_facts import EventReader
+from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
+from app.common.contracts.legal_documents import LegalDocumentVersionReader
+from app.common.contracts.media import MediaReader
+from app.common.contracts.open_matters import OpenMattersReader
+from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.text_screening import TextScreeningService
+from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.envelope import EventDefinition
 from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
@@ -63,6 +78,35 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
+    EmptyAttendanceStatsReader,
+)
+from app.modules.users.infrastructure.integrations.empty_automated_decision_reader import (
+    EmptyAutomatedDecisionReader,
+)
+from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
+from app.modules.users.infrastructure.integrations.empty_event_membership_reader import (
+    EmptyEventMembershipReader,
+)
+from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
+from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
+from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
+    EmptyOpenMattersReader,
+)
+from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_reader import (
+    EmptyOrganizerEventStatsReader,
+)
+from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
+    EmptyReliabilityReader,
+)
+from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
+from app.modules.users.infrastructure.integrations.seed_catalog_reader import SeedCatalogReader
+from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
+    StaticLegalDocumentVersionReader,
+)
+from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
+    WeekdayWorkingDayCalendarReader,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyUserRepository,
 )
@@ -117,6 +161,65 @@ def get_account_merge_service() -> AccountMergeService:
 
 def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
     return InterimPersonReader(session)
+
+
+# Ports users consumes from owners that are not built yet (users-design.md, interim owner
+# adapters). Each is bound to an `INTERIM (epic 3)` adapter in the users module that answers
+# truthfully for a module that does not exist; the owner's epic rebinds the port here.
+CATALOG_SEED_DIRECTORY = Path(__file__).resolve().parents[2] / "seed" / "catalogs"
+
+
+@cache
+def get_catalog_reader() -> CatalogReader:
+    return SeedCatalogReader(CATALOG_SEED_DIRECTORY)
+
+
+def get_legal_document_version_reader() -> LegalDocumentVersionReader:
+    return StaticLegalDocumentVersionReader()
+
+
+def get_text_screening_service() -> TextScreeningService:
+    return PassTextScreener()
+
+
+def get_open_matters_reader() -> OpenMattersReader:
+    return EmptyOpenMattersReader()
+
+
+def get_automated_decision_reader() -> AutomatedDecisionReader:
+    return EmptyAutomatedDecisionReader()
+
+
+def get_block_reader() -> BlockReader:
+    return EmptyBlockReader()
+
+
+def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
+    return EmptyOrganizerEventStatsReader()
+
+
+def get_event_reader() -> EventReader:
+    return EmptyEventReader()
+
+
+def get_event_membership_reader() -> EventMembershipReader:
+    return EmptyEventMembershipReader()
+
+
+def get_reliability_reader() -> ReliabilityReader:
+    return EmptyReliabilityReader()
+
+
+def get_attendance_stats_reader() -> AttendanceStatsReader:
+    return EmptyAttendanceStatsReader()
+
+
+def get_media_reader() -> MediaReader:
+    return EmptyMediaReader()
+
+
+def get_working_day_calendar_reader() -> WorkingDayCalendarReader:
+    return WeekdayWorkingDayCalendarReader()
 
 
 # Ports auth provides. `SessionService` writes on the caller's session; the `AccessTokenService`

@@ -361,7 +361,7 @@ def test_admin_status_change_invalidates_the_old_token_at_once(
     changed = integration_client.patch(
         f"/v1/users/{api.user_id}/status",
         headers=auth_headers(admin.access_token),
-        json={"status": "blocked"},
+        json={"status": "banned"},
     )
     assert changed.status_code == 200
 
@@ -379,7 +379,7 @@ def test_full_scope_token_of_a_user_banned_since_issue_is_rejected_before_the_us
 ) -> None:
     caplog.set_level(logging.WARNING)
     assert gate_api.claims()["scope"] == "full"
-    gate_api.set_status(UserStatus.BLOCKED)
+    gate_api.set_status(UserStatus.BANNED)
 
     response = gate_api.get(f"{TEST_PREFIX}/{route}", **{"Accept-Language": "en"})
 
@@ -403,7 +403,7 @@ def test_full_scope_token_of_a_user_banned_since_issue_is_rejected_before_the_us
 def test_banned_user_signs_in_to_a_restricted_session(
     integration_client: TestClient, integration_settings: Any
 ) -> None:
-    api = _gate_api(integration_client, integration_settings, status=UserStatus.BLOCKED)
+    api = _gate_api(integration_client, integration_settings, status=UserStatus.BANNED)
 
     assert api.claims()["scope"] == "account_restricted"
     assert_error_response(
@@ -504,7 +504,7 @@ def test_restricted_scope_of_a_reactivated_account_is_a_ban_naming_the_defect(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.WARNING, logger=GATE_LOGGER)
-    api = _gate_api(integration_client, integration_settings, status=UserStatus.BLOCKED)
+    api = _gate_api(integration_client, integration_settings, status=UserStatus.BANNED)
     api.set_status(UserStatus.ACTIVE)
 
     response = api.get(f"{TEST_PREFIX}/default")
@@ -683,7 +683,7 @@ def _post_note(gate_api: GateApi, resource: str) -> Any:
 def test_restricted_session_on_a_plain_idempotent_route_is_rejected_without_a_key(
     gate_api: GateApi,
 ) -> None:
-    gate_api.set_status(UserStatus.BLOCKED)
+    gate_api.set_status(UserStatus.BANNED)
 
     response = _post_note(gate_api, "notes")
 
@@ -693,7 +693,7 @@ def test_restricted_session_on_a_plain_idempotent_route_is_rejected_without_a_ke
 
 
 def test_restricted_session_on_an_opted_in_idempotent_route_proceeds(gate_api: GateApi) -> None:
-    gate_api.set_status(UserStatus.BLOCKED)
+    gate_api.set_status(UserStatus.BANNED)
 
     response = _post_note(gate_api, "allowed-notes")
 

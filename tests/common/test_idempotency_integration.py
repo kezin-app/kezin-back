@@ -32,7 +32,12 @@ from app.core.database import create_engine, create_session_maker, get_db
 from app.core.idempotency import idempotent
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import AuthenticatedUser, auth_headers, create_authenticated_user
+from tests.integration_helpers import (
+    AuthenticatedUser,
+    app_profile_fields,
+    auth_headers,
+    create_authenticated_user,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -154,6 +159,7 @@ def _note_router(probe: NoteUseCaseProbe) -> APIRouter:
 def _note_row() -> UserModel:
     """A scratch business row written in the request's transaction: a template users row."""
     return UserModel(
+        **app_profile_fields(),
         id=uuid4(),
         email=f"{NOTE_EMAIL_PREFIX}{uuid4().hex}@seed.invalid",
         role="user",

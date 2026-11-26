@@ -21,7 +21,7 @@ def _to_entity(model: UserModel) -> User:
     profile_uploaded = bool(getattr(model, "profile_completed_at", None))
     return User(
         id=model.id,
-        email=model.email,
+        email=model.email or "",
         role=UserRole(model.role),
         status=UserStatus(model.status),
         is_verified=model.is_verified,
@@ -144,18 +144,19 @@ class SqlAlchemyUserRepository(UserRepository):
         row = result.one_or_none()
         return _user_from_row(row) if row is not None else None
 
-    async def get_or_create(self, email: str, now: datetime) -> User:
+    async def get_or_create(self, email: str, now: datetime, role: UserRole) -> User:
         existing = await self.get_by_email(email)
         if existing is not None:
             return existing
         row = UserModel(
             id=uuid4(),
             email=email,
-            role=UserRole.USER.value,
+            role=role.value,
             status=UserStatus.ACTIVE.value,
             authorization_version=1,
             is_verified=False,
             created_at=now,
+            updated_at=now,
         )
         self._session.add(row)
         await self._session.flush()
@@ -237,6 +238,7 @@ class SqlAlchemyUserRepository(UserRepository):
             .values(
                 role=role.value,
                 authorization_version=UserModel.authorization_version + 1,
+                updated_at=func.now(),
             )
             .returning(UserModel)
         )
@@ -251,6 +253,7 @@ class SqlAlchemyUserRepository(UserRepository):
             .values(
                 status=status.value,
                 authorization_version=UserModel.authorization_version + 1,
+                updated_at=func.now(),
             )
             .returning(UserModel)
         )

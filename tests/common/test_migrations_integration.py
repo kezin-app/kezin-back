@@ -16,11 +16,21 @@ from tests.migration_helpers import alembic_config
 pytestmark = pytest.mark.integration
 
 TEMPLATE_TABLES = {"users", "user_profiles", "user_preferences"}
+USERS_TABLES = {
+    "user_account_holds",
+    "user_consent_records",
+    "user_acknowledgments",
+    "user_identity_flags",
+    "user_age_reviews",
+    "user_deletions",
+    "user_legal_holds",
+    "user_data_exports",
+}
 RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
 AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
-MODEL_TABLES = TEMPLATE_TABLES | PLATFORM_TABLES | AUTH_TABLES
+MODEL_TABLES = TEMPLATE_TABLES | USERS_TABLES | PLATFORM_TABLES | AUTH_TABLES
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
@@ -34,6 +44,9 @@ _KEY_CONSTRAINT_NAMES = """
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
           'users', 'user_profiles', 'user_preferences',
+          'user_account_holds', 'user_consent_records', 'user_acknowledgments',
+          'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
+          'user_data_exports',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
           'auth_identities', 'auth_sessions', 'auth_user_activity_days'
       )

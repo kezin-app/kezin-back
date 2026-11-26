@@ -356,12 +356,12 @@ def test_deletion_pending_account_is_refused_with_its_due_date() -> None:
     assert raised.value.details == {"deletion_due_on": due_on}
 
 
-def test_staff_role_without_template_routes_is_an_invalid_token_for_routes() -> None:
-    world = World(role="moderator")
+@pytest.mark.parametrize("role", ["moderator", "support"])
+def test_contract_staff_role_is_a_principal_role(role: str) -> None:
+    world = World(role=role)
 
-    with pytest.raises(InvalidTokenError):
-        world.authenticate(world.token())
-    assert world.validate(world.token()).role == "moderator"
+    assert world.authenticate(world.token()).role == UserRole(role)
+    assert world.validate(world.token()).role == role
 
 
 # --- signature, expiry and claims -----------------------------------------------------------

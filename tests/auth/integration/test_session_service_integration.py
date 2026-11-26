@@ -35,6 +35,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import 
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import InterimAccountReader
+from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
 
@@ -77,6 +78,7 @@ async def _seed_user(
     async with session_maker() as session:
         session.add(
             UserModel(
+                **app_profile_fields(),
                 id=user_id,
                 email=f"{user_id.hex}@seed.invalid",
                 role="user",
@@ -111,7 +113,7 @@ async def _events(session_maker: async_sessionmaker[AsyncSession], name: str) ->
 
 
 @pytest.mark.parametrize(
-    ("status", "scope"), [("active", "full"), ("blocked", "account_restricted")]
+    ("status", "scope"), [("active", "full"), ("banned", "account_restricted")]
 )
 def test_issue_session_writes_the_row_and_the_created_event_on_commit(
     integration_settings: Any,
