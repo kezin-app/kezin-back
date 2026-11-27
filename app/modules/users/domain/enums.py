@@ -6,7 +6,12 @@ from app.common.authorization.enums import UserStatus as UserStatus
 __all__ = [
     "AccountHoldKind",
     "AccountHoldSource",
+    "AgeReviewStatus",
+    "ConsentMethod",
+    "ConsentType",
     "HoldReleaseCause",
+    "IdentityFlagReason",
+    "InterfaceLanguage",
     "StatusChangeCause",
     "UserLanguage",
     "UserRole",
@@ -56,3 +61,36 @@ class StatusChangeCause(StrEnum):
     DELETION_REQUESTED = "deletion_requested"
     AGE_CHECK = "age_check"
     MERGE = "merge"
+
+
+class InterfaceLanguage(StrEnum):
+    SYSTEM = "system"
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+
+
+class ConsentType(StrEnum):
+    C1 = "c1"
+    C2 = "c2"
+    C5 = "c5"
+
+
+class ConsentMethod(StrEnum):
+    REGISTRATION = "registration"
+    SETTINGS = "settings"
+    PUSH_LINK = "push_link"
+    RE_CONSENT = "re_consent"
+    TEXT_CHANGED = "text_changed"
+    DELETION = "deletion"
+
+
+class IdentityFlagReason(StrEnum):
+    UNDER_AGE_REGISTRATION = "under_age_registration"
+    SUSPECTED_MINOR = "suspected_minor"
+
+
+class AgeReviewStatus(StrEnum):
+    OPEN = "open"
+    REFUSED = "refused"
+    ALLOWED = "allowed"

@@ -1,5 +1,5 @@
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -7,10 +7,16 @@ from app.common.authorization.repositories import AuthorizationIdentityRepositor
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
     AccountHold,
+    AgeReview,
+    ConsentRecord,
     DerivedAccountStatus,
     HoldRelease,
+    IdentityFlag,
     LockedAccount,
     NewAccountHold,
+    NewAppUser,
+    NewConsentRecord,
+    NewIdentityFlag,
     PhoneNumber,
     User,
     UserPreferences,
@@ -152,4 +158,48 @@ class AccountHoldRepository(Protocol):
         self, user_id: UUID, derived: DerivedAccountStatus, now: datetime
     ) -> int:
         """Writes the derived columns, bumps `authorization_version` and returns the new one."""
+        ...
+
+
+class RegistrationRepository(Protocol):
+    """The rows registration writes for a new account (users.md §2.1, §2.2)."""
+
+    async def insert_app_user(self, user: NewAppUser, now: datetime) -> UUID:
+        """Inserts a role-`user` row with `interface_language = system`; the status keeps its
+        column default. Returns the new id."""
+        ...
+
+    async def insert_consent_record(
+        self, user_id: UUID, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord:
+        """Appends a consent record recorded at `now`; records are never updated."""
+        ...
+
+
+class IdentityFlagRepository(Protocol):
+    """Identity flags and the age-review queue (users.md §2.4, §2.5)."""
+
+    async def get_active_flag(self, identity_hash: str, now: datetime) -> IdentityFlag | None:
+        """The flag of the hash whose `flagged_until` is after `now` and latest, or `None`."""
+        ...
+
+    async def insert_flag(self, flag: NewIdentityFlag, now: datetime) -> IdentityFlag: ...
+
+    async def insert_age_review(
+        self, flag: IdentityFlag, attempted_date_of_birth: date, now: datetime
+    ) -> AgeReview:
+        """Queues an `open` review of a retried registration under the flag."""
+        ...
+
+    async def has_open_age_review(self, flag_id: UUID, attempted_date_of_birth: date) -> bool:
+        """Whether the flag has an `open` review of that date of birth."""
+        ...
+
+    async def delete_age_reviews_decided_before(self, cutoff: datetime) -> int:
+        """Deletes the reviews decided before `cutoff`, with their dates; returns the count."""
+        ...
+
+    async def delete_unreviewed_flags_expired_by(self, now: datetime) -> int:
+        """Deletes the flags whose `flagged_until` is not after `now` and that no review
+        references, with their dates; returns the count."""
         ...

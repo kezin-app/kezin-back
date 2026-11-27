@@ -65,6 +65,7 @@ def create_engine(
     return create_async_engine(
         database_url_async,
         pool_pre_ping=True,
+        hide_parameters=True,
         connect_args={"timeout": connect_timeout},
         **pool_options,
     )

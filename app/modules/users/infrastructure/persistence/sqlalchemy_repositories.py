@@ -1,19 +1,28 @@
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting, model_sort_columns
 from app.modules.users.domain.entities import (
     AccountHold,
+    AgeReview,
+    ConsentRecord,
     DerivedAccountStatus,
+    DocumentVersion,
     HoldRelease,
+    IdentityFlag,
     LockedAccount,
     NewAccountHold,
+    NewAppUser,
+    NewConsentRecord,
+    NewIdentityFlag,
     PhoneNumber,
     User,
     UserPreferences,
@@ -22,15 +31,28 @@ from app.modules.users.domain.entities import (
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
+    AgeReviewStatus,
+    ConsentMethod,
+    ConsentType,
     HoldReleaseCause,
+    IdentityFlagReason,
+    InterfaceLanguage,
     UserLanguage,
     UserRole,
     UserStatus,
     UserTheme,
 )
-from app.modules.users.domain.interfaces.repositories import AccountHoldRepository, UserRepository
+from app.modules.users.domain.interfaces.repositories import (
+    AccountHoldRepository,
+    IdentityFlagRepository,
+    RegistrationRepository,
+    UserRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
+    UserAgeReviewModel,
+    UserConsentRecordModel,
+    UserIdentityFlagModel,
     UserModel,
     UserPreferencesModel,
     UserProfileModel,
@@ -541,3 +563,178 @@ class SqlAlchemyAccountHoldRepository(AccountHoldRepository):
             .returning(UserModel.authorization_version)
         )
         return int(result.scalar_one())
+
+
+def _documents_json(documents: Sequence[DocumentVersion]) -> list[dict[str, Any]]:
+    return [
+        {"document_type": document.document_type, "version": document.version}
+        for document in documents
+    ]
+
+
+def _consent_record_entity(model: UserConsentRecordModel) -> ConsentRecord:
+    return ConsentRecord(
+        id=model.id,
+        user_id=model.user_id,
+        consent_type=ConsentType(model.consent_type),
+        granted=model.granted,
+        documents=tuple(
+            DocumentVersion(
+                document_type=cast(LegalDocumentType, item["document_type"]),
+                version=str(item["version"]),
+            )
+            for item in model.documents
+        ),
+        method=ConsentMethod(model.method),
+        recorded_at=model.recorded_at,
+    )
+
+
+class SqlAlchemyRegistrationRepository(RegistrationRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def insert_app_user(self, user: NewAppUser, now: datetime) -> UUID:
+        user_id = uuid4()
+        await self._session.execute(
+            insert(UserModel).values(
+                id=user_id,
+                role=UserRole.USER.value,
+                display_name=user.display_name,
+                date_of_birth=user.date_of_birth,
+                city_id=user.city_id,
+                interest_ids=list(user.interest_ids),
+                interface_language=InterfaceLanguage.SYSTEM.value,
+                effective_language=user.effective_language,
+                is_verified=False,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        return user_id
+
+    async def insert_consent_record(
+        self, user_id: UUID, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord:
+        result = await self._session.execute(
+            insert(UserConsentRecordModel)
+            .values(
+                id=uuid4(),
+                user_id=user_id,
+                consent_type=record.consent_type.value,
+                granted=record.granted,
+                documents=_documents_json(record.documents),
+                method=record.method.value,
+                recorded_at=now,
+            )
+            .returning(UserConsentRecordModel)
+        )
+        return _consent_record_entity(result.scalar_one())
+
+
+def _identity_flag_entity(model: UserIdentityFlagModel) -> IdentityFlag:
+    return IdentityFlag(
+        id=model.id,
+        identity_hash=model.identity_hash,
+        reason=IdentityFlagReason(model.reason),
+        flagged_until=model.flagged_until,
+        first_date_of_birth=model.first_date_of_birth,
+        user_id=model.user_id,
+        created_at=model.created_at,
+    )
+
+
+def _age_review_entity(model: UserAgeReviewModel) -> AgeReview:
+    return AgeReview(
+        id=model.id,
+        flag_id=model.flag_id,
+        identity_hash=model.identity_hash,
+        attempted_date_of_birth=model.attempted_date_of_birth,
+        status=AgeReviewStatus(model.status),
+        created_at=model.created_at,
+    )
+
+
+class SqlAlchemyIdentityFlagRepository(IdentityFlagRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_active_flag(self, identity_hash: str, now: datetime) -> IdentityFlag | None:
+        result = await self._session.execute(
+            select(UserIdentityFlagModel)
+            .where(
+                UserIdentityFlagModel.identity_hash == identity_hash,
+                UserIdentityFlagModel.flagged_until > now,
+            )
+            .order_by(UserIdentityFlagModel.flagged_until.desc(), UserIdentityFlagModel.id)
+            .limit(1)
+        )
+        row = result.scalar_one_or_none()
+        return _identity_flag_entity(row) if row is not None else None
+
+    async def insert_flag(self, flag: NewIdentityFlag, now: datetime) -> IdentityFlag:
+        result = await self._session.execute(
+            insert(UserIdentityFlagModel)
+            .values(
+                id=uuid4(),
+                identity_hash=flag.identity_hash,
+                reason=flag.reason.value,
+                flagged_until=flag.flagged_until,
+                first_date_of_birth=flag.first_date_of_birth,
+                user_id=flag.user_id,
+                created_at=now,
+            )
+            .returning(UserIdentityFlagModel)
+        )
+        return _identity_flag_entity(result.scalar_one())
+
+    async def insert_age_review(
+        self, flag: IdentityFlag, attempted_date_of_birth: date, now: datetime
+    ) -> AgeReview:
+        result = await self._session.execute(
+            insert(UserAgeReviewModel)
+            .values(
+                id=uuid4(),
+                flag_id=flag.id,
+                identity_hash=flag.identity_hash,
+                attempted_date_of_birth=attempted_date_of_birth,
+                status=AgeReviewStatus.OPEN.value,
+                created_at=now,
+            )
+            .returning(UserAgeReviewModel)
+        )
+        return _age_review_entity(result.scalar_one())
+
+    async def has_open_age_review(self, flag_id: UUID, attempted_date_of_birth: date) -> bool:
+        result = await self._session.execute(
+            select(
+                exists().where(
+                    UserAgeReviewModel.flag_id == flag_id,
+                    UserAgeReviewModel.attempted_date_of_birth == attempted_date_of_birth,
+                    UserAgeReviewModel.status == AgeReviewStatus.OPEN.value,
+                )
+            )
+        )
+        return bool(result.scalar_one())
+
+    async def delete_age_reviews_decided_before(self, cutoff: datetime) -> int:
+        result = await self._session.execute(
+            delete(UserAgeReviewModel)
+            .where(
+                UserAgeReviewModel.decided_at.is_not(None),
+                UserAgeReviewModel.decided_at < cutoff,
+            )
+            .returning(UserAgeReviewModel.id)
+        )
+        return len(result.scalars().all())
+
+    async def delete_unreviewed_flags_expired_by(self, now: datetime) -> int:
+        result = await self._session.execute(
+            delete(UserIdentityFlagModel)
+            .where(
+                UserIdentityFlagModel.flagged_until <= now,
+                ~exists().where(UserAgeReviewModel.flag_id == UserIdentityFlagModel.id),
+            )
+            .returning(UserIdentityFlagModel.id)
+        )
+        return len(result.scalars().all())
