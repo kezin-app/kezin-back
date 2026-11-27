@@ -1,28 +1,41 @@
-"""INTERIM (epic 2): users `ConsentStatusReader` without consent records (auth-design.md,
-user decision 2026-11-25). The users epic replaces it with the reader over consent records."""
+"""users `ConsentStatusReader` over the consent records (`_ports.md`; users.md §2.2; BRQ-01 A22;
+BRQ-14 A3; BRQ-10 S2, R3, AC7).
+
+`has_pending_consents` applies the rule behind `pending_consents` (`pending_c1_document_types`)
+to the same inputs, so auth's `consent_required` agrees with `/v1/users/me`. The C5 reads use
+the latest C5 record and are made at send time; notifications keeps no copy.
+"""
 
 from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
 
-class InterimConsentStatusReader:
-    """INTERIM (epic 2): `ConsentStatusReader` without consent records.
+from app.common.contracts.legal_documents import LegalDocumentVersionReader
+from app.modules.users.domain.enums import ConsentType
+from app.modules.users.domain.rules.legal_document_versions import pending_c1_document_types
+from app.modules.users.domain.rules.registration_documents import C1_DOCUMENT_TYPES
+from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyConsentRepository,
+)
 
-    No consent records exist before the users epic, so `has_pending_consents` is always
-    `False`. The users epic replaces it with the reader over its consent records (C1-C5).
-    """
+
+class UsersConsentStatusReader:
+    def __init__(self, session: AsyncSession, legal_documents: LegalDocumentVersionReader) -> None:
+        self._consents = SqlAlchemyConsentRepository(session)
+        self._legal_documents = legal_documents
 
     async def has_pending_consents(self, user_id: UUID) -> bool:
-        return False
+        latest_c1 = (await self._consents.get_latest_consent_records(user_id)).get(ConsentType.C1)
+        baselines = await self._legal_documents.get_reconsent_baselines(C1_DOCUMENT_TYPES)
+        return bool(
+            pending_c1_document_types(None if latest_c1 is None else latest_c1.documents, baselines)
+        )
 
     async def get_marketing_consents(self, user_ids: Collection[UUID]) -> Mapping[UUID, bool]:
-        raise NotImplementedError(
-            "ConsentStatusReader.get_marketing_consents is not implemented by the interim "
-            "users adapter; it arrives with users story 6"
-        )
+        return await self._consents.get_marketing_consents(user_ids)
 
     async def list_marketing_consenting_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
-        raise NotImplementedError(
-            "ConsentStatusReader.list_marketing_consenting_user_ids is not implemented by the "
-            "interim users adapter; it arrives with users story 6"
-        )
+        if offset < 0 or limit < 1:
+            raise ValueError("offset must be >= 0 and limit >= 1")
+        return await self._consents.list_marketing_consenting_user_ids(offset, limit)

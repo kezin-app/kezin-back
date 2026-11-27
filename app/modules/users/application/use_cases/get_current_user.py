@@ -4,14 +4,12 @@ from uuid import UUID
 from app.common.clock import Clock, utc_now
 from app.common.contracts.identity import IdentityReader
 from app.common.contracts.legal_documents import (
-    LegalDocumentType,
     LegalDocumentVersion,
     LegalDocumentVersionReader,
 )
-from app.modules.users.application.dto import (
-    AcknowledgmentStateDto,
-    CurrentUserDto,
-    PendingConsentDto,
+from app.modules.users.application.dto import AcknowledgmentStateDto, CurrentUserDto
+from app.modules.users.application.operations.compute_pending_consents_operation import (
+    compute_pending_consents,
 )
 from app.modules.users.application.operations.sync_effective_language_operation import (
     sync_effective_language,
@@ -25,12 +23,6 @@ from app.modules.users.domain.rules.acknowledgments import (
     is_acknowledgment_current,
     required_document_types,
 )
-from app.modules.users.domain.rules.legal_document_versions import pending_c1_document_types
-from app.modules.users.domain.rules.registration_documents import C1_DOCUMENT_TYPES
-
-_BASELINE_DOCUMENT_TYPES: tuple[LegalDocumentType, ...] = tuple(
-    dict.fromkeys((*C1_DOCUMENT_TYPES, *ORGANIZER_DOCUMENT_TYPES))
-)
 
 
 class GetCurrentUserUseCase:
@@ -38,8 +30,8 @@ class GetCurrentUserUseCase:
 
     Allowed in a restricted session. Syncs the effective language first (D-11) and commits
     only when it wrote. The phone and the sign-in methods are the caller's own, read through
-    `IdentityReader`. `pending_consents` lists each C1 document whose re-consent baseline is
-    newer than the latest C1 record (users.md §2.2); each acknowledgment state is computed from
+    `IdentityReader`. `pending_consents` comes from `compute_pending_consents`, the computation
+    `/v1/users/me/consents` uses too (users.md §2.2); each acknowledgment state is computed from
     the latest row of its type against the current versions (users.md §2.3).
     """
 
@@ -73,14 +65,16 @@ class GetCurrentUserUseCase:
 
         phone_status = (await self._identities.get_phone_status([user_id]))[user_id]
         sign_in_methods = await self._identities.get_sign_in_methods(user_id)
-        baselines = await self._legal_documents.get_reconsent_baselines(_BASELINE_DOCUMENT_TYPES)
-        acknowledgments = await self._accounts.get_latest_acknowledgments(user_id)
         latest_c1 = await self._accounts.get_latest_consent_record(user_id, ConsentType.C1)
-        pending_types = pending_c1_document_types(
-            None if latest_c1 is None else latest_c1.documents, baselines
+        pending_consents = await compute_pending_consents(
+            self._legal_documents,
+            latest_c1_documents=None if latest_c1 is None else latest_c1.documents,
+            language=request_language,
         )
+        baselines = await self._legal_documents.get_reconsent_baselines(ORGANIZER_DOCUMENT_TYPES)
+        acknowledgments = await self._accounts.get_latest_acknowledgments(user_id)
         current_versions = await self._legal_documents.get_current_versions(
-            tuple(dict.fromkeys((*ORGANIZER_DOCUMENT_TYPES, *pending_types))), request_language
+            ORGANIZER_DOCUMENT_TYPES, request_language
         )
 
         return CurrentUserDto(
@@ -97,9 +91,7 @@ class GetCurrentUserUseCase:
             organizer_acknowledgment=_acknowledgment_state(
                 AcknowledgmentType.ORGANIZER, acknowledgments, baselines, current_versions
             ),
-            pending_consents=tuple(
-                _pending_consent(current_versions[document_type]) for document_type in pending_types
-            ),
+            pending_consents=pending_consents,
             is_commercial=account.is_commercial,
             created_at=account.created_at,
         )
@@ -129,14 +121,4 @@ def _acknowledgment_state(
             )
             for document_type in required_document_types(acknowledgment_type)
         ),
-    )
-
-
-def _pending_consent(version: LegalDocumentVersion) -> PendingConsentDto:
-    return PendingConsentDto(
-        consent_type=ConsentType.C1,
-        document=DocumentVersion(document_type=version.document_type, version=version.version),
-        title=version.title,
-        effective_at=version.effective_at,
-        document_id=version.document_id,
     )

@@ -167,6 +167,9 @@ class NewConsentRecord:
 
 @dataclass(frozen=True, slots=True)
 class ConsentRecord:
+    """A stored consent record; the latest row of a type is the consent's state (users.md
+    §2.2). `reset_notice_seen_at` is set only on a C5 `text_changed` row (BRQ-10 A8)."""
+
     id: UUID
     user_id: UUID
     consent_type: ConsentType
@@ -174,6 +177,7 @@ class ConsentRecord:
     documents: tuple[DocumentVersion, ...]
     method: ConsentMethod
     recorded_at: datetime
+    reset_notice_seen_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +259,15 @@ class Acknowledgment:
     type: AcknowledgmentType
     documents: tuple[DocumentVersion, ...]
     accepted_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewAcknowledgment:
+    """A risk acknowledgment to store once per (user, type, `documents_key`) (users.md §2.3)."""
+
+    type: AcknowledgmentType
+    documents: tuple[DocumentVersion, ...]
+    documents_key: str
 
 
 @dataclass(frozen=True, slots=True)

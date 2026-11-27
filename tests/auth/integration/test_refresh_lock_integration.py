@@ -29,9 +29,12 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSe
 from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAuthRepository,
 )
+from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
+    StaticLegalDocumentVersionReader,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import UsersAccountReader
-from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.consent_status_reader import UsersConsentStatusReader
 from tests.integration_helpers import app_profile_fields
 
 pytestmark = pytest.mark.integration
@@ -94,7 +97,7 @@ def test_refresh_blocked_by_a_concurrent_rotation_revokes_the_session_as_reuse(
                 use_case = RefreshTokenUseCase(
                     SqlAlchemyAuthRepository(second),
                     UsersAccountReader(second),
-                    InterimConsentStatusReader(),
+                    UsersConsentStatusReader(second, StaticLegalDocumentVersionReader()),
                     OutboxStore(second, events),
                     JwtAccessTokenSigner(
                         secret=integration_settings.jwt_secret_key,

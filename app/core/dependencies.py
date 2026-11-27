@@ -18,11 +18,18 @@ from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.consents import ConsentStatusReader
+from app.common.contracts.eligibility import (
+    OrganizerEligibilityReader,
+    ParticipantEligibilityReader,
+)
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
-from app.common.contracts.legal_documents import LegalDocumentVersionReader
+from app.common.contracts.legal_documents import (
+    LEGAL_DOCUMENTS_EVENTS,
+    LegalDocumentVersionReader,
+)
 from app.common.contracts.media import MediaReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
@@ -78,6 +85,7 @@ from app.modules.auth.public.registration_identity_service import (
 )
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.application.jobs import expire_identity_flags_job
+from app.modules.users.application.subscribers import reset_marketing_consents_subscriber
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
@@ -111,14 +119,19 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountHoldRepository,
+    SqlAlchemyConsentRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyPeopleRepository,
     SqlAlchemyUserRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
 from app.modules.users.public.account_reader import UsersAccountReader
-from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.consent_status_reader import UsersConsentStatusReader
 from app.modules.users.public.feed_preferences_reader import UsersFeedPreferencesReader
+from app.modules.users.public.organizer_eligibility_reader import UsersOrganizerEligibilityReader
+from app.modules.users.public.participant_eligibility_reader import (
+    UsersParticipantEligibilityReader,
+)
 from app.modules.users.public.person_reader import UsersPersonReader
 
 
@@ -151,9 +164,10 @@ def get_refresh_token_generator() -> RefreshTokenGenerator:
 
 # Cross-module ports (AD-3), Protocols in `app/common/contracts`. `AccountReader` and
 # `AccountMergeService` are the users implementations over account holds (AD-10) and
-# `PersonReader` the users reader over profiles; the `ConsentStatusReader` stays on the interim
-# users adapter until users story 6 replaces it. Readers are built per request over the request
-# session; writing ports take the caller's session as an argument.
+# `PersonReader` the users reader over profiles; `ConsentStatusReader` reads the consent records
+# and the eligibility readers the account, auth's phone state and the acknowledgments. Readers
+# are built per request over the request session; writing ports take the caller's session as an
+# argument.
 def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
     return UsersAccountReader(session)
 
@@ -161,10 +175,6 @@ def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader
 # Consumer: events (personalized feed, BRQ-03 S1.2, S2.3); `mode` is the settings' feed mode.
 def get_feed_preferences_reader(session: AsyncSession = Depends(get_db)) -> FeedPreferencesReader:
     return UsersFeedPreferencesReader(session)
-
-
-def get_consent_status_reader() -> ConsentStatusReader:
-    return InterimConsentStatusReader()
 
 
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
@@ -308,6 +318,36 @@ def get_identity_reader(session: AsyncSession = Depends(get_db)) -> IdentityRead
     return AuthIdentityReader(session, get_identifier_hasher())
 
 
+# Consumers: auth (`consent_required` on sign-in and refresh, BRQ-01 A22, BRQ-14 A3) and
+# notifications (C5 marketing gate at send time, BRQ-10 S2, R3, AC7). `has_pending_consents`
+# reads the re-consent baselines through `LegalDocumentVersionReader`.
+def get_consent_status_reader(
+    session: AsyncSession = Depends(get_db),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+) -> ConsentStatusReader:
+    return UsersConsentStatusReader(session, legal_documents)
+
+
+# Consumer: events (publish preconditions PHONE_VERIFICATION_REQUIRED and
+# ORGANIZER_ACKNOWLEDGMENT_REQUIRED; BRQ-04 R1, 4.3; BRQ-01 R6, S6).
+def get_organizer_eligibility_reader(
+    session: AsyncSession = Depends(get_db),
+    identities: IdentityReader = Depends(get_identity_reader),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+) -> OrganizerEligibilityReader:
+    return UsersOrganizerEligibilityReader(session, identities, legal_documents)
+
+
+# Consumer: participations (join preconditions, RISK_ACKNOWLEDGMENT_REQUIRED among them, age and
+# gender; BRQ-05 4.3, A2, R1; Q-GENDER).
+def get_participant_eligibility_reader(
+    session: AsyncSession = Depends(get_db),
+    identities: IdentityReader = Depends(get_identity_reader),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+) -> ParticipantEligibilityReader:
+    return UsersParticipantEligibilityReader(session, identities, legal_documents)
+
+
 # Counts only (BRQ-13 R14); consumer: analytics (regulator user counter, BRQ-13 S4 steps 1-2).
 def get_active_user_count_reader(
     session: AsyncSession = Depends(get_db),
@@ -318,15 +358,26 @@ def get_active_user_count_reader(
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
+# `legal_documents` is not built yet: its `document.took_effect` v1 is a consumed-event
+# placeholder declared in `app/common/contracts/legal_documents.py` (users story 3-6), so users
+# can subscribe; the legal_documents epic takes the declaration over.
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "users": USERS_EVENTS,
+    "legal_documents": LEGAL_DOCUMENTS_EVENTS,
 }
 
 
 def build_subscribers() -> tuple[Subscriber, ...]:
-    """The modules' subscribers, built with their repositories."""
-    return (erase_deleted_user_subscriber(SqlAlchemyAuthRepository),)
+    """The modules' subscribers, built with their repositories and, for a subscriber that
+    emits, the outbox."""
+    events = build_event_registry()
+    return (
+        erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
+        reset_marketing_consents_subscriber(
+            SqlAlchemyConsentRepository, lambda session: OutboxStore(session, events)
+        ),
+    )
 
 
 def build_module_jobs() -> tuple[JobDefinition, ...]:

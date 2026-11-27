@@ -33,12 +33,17 @@ from app.core.dependencies import (
     get_user_repository,
 )
 from app.modules.users.application.dto import ProfileSources
+from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
+    AcceptRiskAcknowledgmentUseCase,
+)
 from app.modules.users.application.use_cases.create_user_profile import CreateUserProfileUseCase
+from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
 from app.modules.users.application.use_cases.get_own_profile import GetOwnProfileUseCase
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.users.application.use_cases.list_users import ListUsersUseCase
+from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
 from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
 from app.modules.users.application.use_cases.set_commercial_status import (
@@ -52,6 +57,7 @@ from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountRepository,
+    SqlAlchemyConsentRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyRegistrationRepository,
 )
@@ -203,6 +209,37 @@ def get_public_profile_use_case(
     return GetPublicProfileUseCase(SqlAlchemyAccountRepository(session), blocks, sources)
 
 
+def get_consents_use_case(
+    session: AsyncSession = Depends(get_db),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+) -> GetConsentsUseCase:
+    return GetConsentsUseCase(
+        SqlAlchemyConsentRepository(session), legal_documents, SqlAlchemyUnitOfWork(session)
+    )
+
+
+def record_consent_use_case(
+    session: AsyncSession = Depends(get_db),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> RecordConsentUseCase:
+    return RecordConsentUseCase(
+        SqlAlchemyConsentRepository(session),
+        legal_documents,
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def accept_risk_acknowledgment_use_case(
+    session: AsyncSession = Depends(get_db),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+) -> AcceptRiskAcknowledgmentUseCase:
+    return AcceptRiskAcknowledgmentUseCase(
+        SqlAlchemyConsentRepository(session), legal_documents, SqlAlchemyUnitOfWork(session)
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
@@ -226,4 +263,9 @@ SetCommercialStatusUseCaseDep = Annotated[
 ]
 GetPublicProfileUseCaseDep = Annotated[
     GetPublicProfileUseCase, Depends(get_public_profile_use_case)
+]
+GetConsentsUseCaseDep = Annotated[GetConsentsUseCase, Depends(get_consents_use_case)]
+RecordConsentUseCaseDep = Annotated[RecordConsentUseCase, Depends(record_consent_use_case)]
+AcceptRiskAcknowledgmentUseCaseDep = Annotated[
+    AcceptRiskAcknowledgmentUseCase, Depends(accept_risk_acknowledgment_use_case)
 ]

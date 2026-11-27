@@ -4,9 +4,13 @@ from app.common.contracts.legal_documents import LegalDocumentType
 from app.modules.users.domain.entities import DocumentVersion
 from app.modules.users.domain.enums import AcknowledgmentType
 from app.modules.users.domain.rules.acknowledgments import (
+    acknowledgment_document_problem,
+    documents_key,
     is_acknowledgment_current,
+    ordered_acknowledgment_documents,
     required_document_types,
 )
+from app.modules.users.domain.rules.registration_documents import DocumentSetProblem
 
 PARTICIPANT = AcknowledgmentType.PARTICIPANT
 ORGANIZER = AcknowledgmentType.ORGANIZER
@@ -58,3 +62,31 @@ def test_a_version_older_than_its_baseline_is_not_current(
     documents = _documents(("terms_of_service", "1.9"), ("community_rules", "1.0"))
 
     assert is_acknowledgment_current(PARTICIPANT, documents, baselines) is is_current
+
+
+def test_a_new_acknowledgment_lists_exactly_the_required_documents() -> None:
+    participant = _documents(("terms_of_service", "1.0"), ("community_rules", "1.0"))
+
+    assert acknowledgment_document_problem(PARTICIPANT, participant) is None
+    assert acknowledgment_document_problem(ORGANIZER, participant) is DocumentSetProblem.MISSING
+    assert (
+        acknowledgment_document_problem(
+            PARTICIPANT, (*participant, *_documents(("organizer_terms", "1.0")))
+        )
+        is DocumentSetProblem.MALFORMED
+    )
+    assert (
+        acknowledgment_document_problem(
+            PARTICIPANT, (*participant, *_documents(("community_rules", "1.0")))
+        )
+        is DocumentSetProblem.MALFORMED
+    )
+
+
+def test_the_documents_key_is_the_sorted_type_version_list() -> None:
+    sent = _documents(("community_rules", "1.0"), ("terms_of_service", "1.1"))
+
+    assert documents_key(sent) == "community_rules:1.0,terms_of_service:1.1"
+    assert ordered_acknowledgment_documents(PARTICIPANT, sent) == _documents(
+        ("terms_of_service", "1.1"), ("community_rules", "1.0")
+    )

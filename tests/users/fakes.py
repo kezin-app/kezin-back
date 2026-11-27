@@ -4,13 +4,14 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.attendance_stats import ProfileAttendanceStats
 from app.common.contracts.automated_decisions import AutomatedDecisionInfo
 from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumentVersion
 from app.common.contracts.media import MediaImageValue
 from app.common.contracts.organizer_event_stats import OrganizerEventStats
 from app.common.contracts.reliability import OwnReliability
@@ -31,6 +32,8 @@ from app.modules.users.domain.entities import (
     HoldRelease,
     LockedAccount,
     NewAccountHold,
+    NewAcknowledgment,
+    NewConsentRecord,
     PhoneNumber,
     ProfileChange,
     SettingsChange,
@@ -42,6 +45,7 @@ from app.modules.users.domain.enums import (
     AccountHoldKind,
     AcknowledgmentType,
     CommercialSetBy,
+    ConsentMethod,
     ConsentType,
     FeedMode,
     Gender,
@@ -662,3 +666,165 @@ def make_profile_sources(
         organizer_stats=cast(Any, organizer_stats or OrganizerStatsFake()),
         attendance_stats=cast(Any, attendance_stats or AttendanceStatsFake()),
     )
+
+
+class ConsentRepositoryFake:
+    """In-memory `ConsentRepository`: append-only consent records and acknowledgments."""
+
+    def __init__(self, *records: ConsentRecord, active_user_ids: Collection[UUID] = ()) -> None:
+        self.records: list[ConsentRecord] = list(records)
+        self.acknowledgments: dict[tuple[UUID, AcknowledgmentType, str], Acknowledgment] = {}
+        self.acknowledgment_inserts = 0
+        self.seen: list[UUID] = []
+        self.active_user_ids = set(active_user_ids)
+
+    def latest(self, user_id: UUID, consent_type: ConsentType) -> ConsentRecord | None:
+        """The latest by `recorded_at`; of equal times the one appended last."""
+        latest: ConsentRecord | None = None
+        for record in self.records:
+            if (
+                record.user_id == user_id
+                and record.consent_type is consent_type
+                and (latest is None or record.recorded_at >= latest.recorded_at)
+            ):
+                latest = record
+        return latest
+
+    def of(self, user_id: UUID) -> list[ConsentRecord]:
+        return [record for record in self.records if record.user_id == user_id]
+
+    async def get_latest_consent_records(
+        self, user_id: UUID
+    ) -> Mapping[ConsentType, ConsentRecord]:
+        latest = {consent_type: self.latest(user_id, consent_type) for consent_type in ConsentType}
+        return {key: record for key, record in latest.items() if record is not None}
+
+    async def insert_consent_record(
+        self, user_id: UUID, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord:
+        stored = ConsentRecord(
+            id=uuid4(),
+            user_id=user_id,
+            consent_type=record.consent_type,
+            granted=record.granted,
+            documents=record.documents,
+            method=record.method,
+            recorded_at=now,
+        )
+        self.records.append(stored)
+        return stored
+
+    async def insert_consent_record_if_latest(
+        self, latest: ConsentRecord, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord | None:
+        current = self.latest(latest.user_id, latest.consent_type)
+        if current is None or current.id != latest.id:
+            return None
+        return await self.insert_consent_record(latest.user_id, record, now)
+
+    async def mark_reset_notice_seen(self, record_id: UUID, now: datetime) -> None:
+        self.seen.append(record_id)
+        self.records = [
+            replace(record, reset_notice_seen_at=now)
+            if record.id == record_id
+            and record.consent_type is ConsentType.C5
+            and record.method is ConsentMethod.TEXT_CHANGED
+            and record.reset_notice_seen_at is None
+            else record
+            for record in self.records
+        ]
+
+    def _granted_c5_user_ids(self) -> list[UUID]:
+        user_ids = sorted({record.user_id for record in self.records})
+        return [
+            user_id
+            for user_id in user_ids
+            if (latest := self.latest(user_id, ConsentType.C5)) is not None and latest.granted
+        ]
+
+    async def list_latest_granted_c5_records(
+        self, after_user_id: UUID | None, limit: int
+    ) -> Sequence[ConsentRecord]:
+        user_ids = [
+            user_id
+            for user_id in self._granted_c5_user_ids()
+            if after_user_id is None or user_id > after_user_id
+        ][:limit]
+        return [cast(ConsentRecord, self.latest(user_id, ConsentType.C5)) for user_id in user_ids]
+
+    async def get_marketing_consents(self, user_ids: Collection[UUID]) -> Mapping[UUID, bool]:
+        granted = set(self._granted_c5_user_ids())
+        return {user_id: user_id in granted for user_id in user_ids}
+
+    async def list_marketing_consenting_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
+        user_ids = [
+            user_id for user_id in self._granted_c5_user_ids() if user_id in self.active_user_ids
+        ]
+        return user_ids[offset : offset + limit]
+
+    async def get_latest_acknowledgments(
+        self, user_id: UUID
+    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
+        latest: dict[AcknowledgmentType, Acknowledgment] = {}
+        for (owner, _, _), acknowledgment in self.acknowledgments.items():
+            current = latest.get(acknowledgment.type)
+            if owner == user_id and (
+                current is None or acknowledgment.accepted_at >= current.accepted_at
+            ):
+                latest[acknowledgment.type] = acknowledgment
+        return latest
+
+    async def insert_or_get_acknowledgment(
+        self, user_id: UUID, acknowledgment: NewAcknowledgment, now: datetime
+    ) -> Acknowledgment:
+        key = (user_id, acknowledgment.type, acknowledgment.documents_key)
+        if key not in self.acknowledgments:
+            self.acknowledgment_inserts += 1
+            self.acknowledgments[key] = Acknowledgment(
+                type=acknowledgment.type, documents=acknowledgment.documents, accepted_at=now
+            )
+        return self.acknowledgments[key]
+
+
+class LegalDocumentsFake:
+    """`LegalDocumentVersionReader` with current versions per type (default `1.0`) and
+    re-consent baselines; a version is current only when it equals the current one."""
+
+    def __init__(
+        self,
+        current: Mapping[str, str] | None = None,
+        baselines: Mapping[str, str] | None = None,
+    ) -> None:
+        self._current = dict(current or {})
+        self._baselines = dict(baselines or {})
+
+    def version(self, document_type: str) -> str:
+        return self._current.get(document_type, "1.0")
+
+    async def get_current_version(
+        self, document_type: LegalDocumentType, language: str = "ru"
+    ) -> LegalDocumentVersion:
+        return (await self.get_current_versions([document_type], language))[document_type]
+
+    async def get_current_versions(
+        self, document_types: Collection[LegalDocumentType], language: str
+    ) -> Mapping[str, LegalDocumentVersion]:
+        return {
+            document_type: LegalDocumentVersion(
+                document_id=uuid5(NAMESPACE_URL, f"{document_type}:{self.version(document_type)}"),
+                document_type=document_type,
+                version=self.version(document_type),
+                effective_at=datetime(2026, 11, 1, tzinfo=UTC),
+                requires_reconsent=document_type in self._baselines,
+                title=f"{document_type} ({language})",
+            )
+            for document_type in document_types
+        }
+
+    async def get_reconsent_baselines(
+        self, document_types: Collection[LegalDocumentType]
+    ) -> Mapping[str, str]:
+        return {key: value for key, value in self._baselines.items() if key in document_types}
+
+    async def is_current(self, document_type: LegalDocumentType, version: str) -> bool:
+        return version == self.version(document_type)

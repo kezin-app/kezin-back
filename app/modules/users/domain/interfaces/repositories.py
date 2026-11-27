@@ -18,6 +18,7 @@ from app.modules.users.domain.entities import (
     IdentityFlag,
     LockedAccount,
     NewAccountHold,
+    NewAcknowledgment,
     NewAppUser,
     NewConsentRecord,
     NewIdentityFlag,
@@ -248,6 +249,67 @@ class AccountRepository(Protocol):
         self, user_id: UUID, change: CommercialChange, now: datetime
     ) -> None:
         """Writes `is_commercial`, `commercial_set_by`, `commercial_set_at` and `updated_at`."""
+        ...
+
+
+class ConsentRepository(Protocol):
+    """Consent records and risk acknowledgments (users.md §2.2, §2.3).
+
+    Consent records are append-only: the only update is `mark_reset_notice_seen`. The state of
+    a consent type is its latest row by `recorded_at` (then id).
+    """
+
+    async def get_latest_consent_records(
+        self, user_id: UUID
+    ) -> Mapping[ConsentType, ConsentRecord]:
+        """The latest record of each type; a type without a record is left out."""
+        ...
+
+    async def insert_consent_record(
+        self, user_id: UUID, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord:
+        """Appends a consent record recorded at `now`."""
+        ...
+
+    async def insert_consent_record_if_latest(
+        self, latest: ConsentRecord, record: NewConsentRecord, now: datetime
+    ) -> ConsentRecord | None:
+        """Appends `record` for the user of `latest` in one statement, only while `latest` is
+        still the newest row of its consent type for that user; `None` when a newer row exists
+        and nothing was written."""
+        ...
+
+    async def mark_reset_notice_seen(self, record_id: UUID, now: datetime) -> None:
+        """Sets `reset_notice_seen_at` of the record when it is a C5 `text_changed` row and the
+        column is still null; any other row is left untouched."""
+        ...
+
+    async def list_latest_granted_c5_records(
+        self, after_user_id: UUID | None, limit: int
+    ) -> Sequence[ConsentRecord]:
+        """The latest C5 record of each user whose latest C5 is granted, ordered by `user_id`,
+        starting after `after_user_id` (keyset paging); at most `limit` rows."""
+        ...
+
+    async def get_marketing_consents(self, user_ids: Collection[UUID]) -> Mapping[UUID, bool]:
+        """Every requested id: whether its latest C5 record is granted (unknown ids: `False`)."""
+        ...
+
+    async def list_marketing_consenting_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
+        """Active role-`user` accounts whose latest C5 is granted, ordered by id."""
+        ...
+
+    async def get_latest_acknowledgments(
+        self, user_id: UUID
+    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
+        """The latest row of each type by `accepted_at`; a type without a row is left out."""
+        ...
+
+    async def insert_or_get_acknowledgment(
+        self, user_id: UUID, acknowledgment: NewAcknowledgment, now: datetime
+    ) -> Acknowledgment:
+        """Inserts the acknowledgment, or returns the stored row with the same (user, type,
+        `documents_key`) without a second insert."""
         ...
 
 

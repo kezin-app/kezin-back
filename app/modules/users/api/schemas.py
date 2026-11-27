@@ -12,12 +12,16 @@ from app.common.pagination.schemas import BaseListRequest
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage
 from app.modules.users.application.dto import (
+    AcceptAcknowledgmentCommand,
     AcknowledgmentStateDto,
+    ConsentsDto,
+    ConsentStateDto,
     CurrentUserDto,
     OwnProfileDto,
     PendingConsentDto,
     ProfileStatsDto,
     PublicProfileDto,
+    RecordConsentCommand,
     RegisteredUserDto,
     RegisterUserCommand,
     ReliabilityDto,
@@ -26,8 +30,11 @@ from app.modules.users.application.dto import (
     UserDto,
     UserProfileDto,
 )
-from app.modules.users.domain.entities import AccountSettings, DocumentVersion
+from app.modules.users.domain.entities import AccountSettings, Acknowledgment, DocumentVersion
 from app.modules.users.domain.enums import (
+    AcknowledgmentType,
+    ConsentMethod,
+    ConsentType,
     FeedMode,
     Gender,
     InterfaceLanguage,
@@ -632,3 +639,134 @@ class UserCommercialRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_commercial: bool
+
+
+def _document_versions(documents: tuple[DocumentVersion, ...]) -> list[UserDocumentVersion]:
+    return [
+        UserDocumentVersion(document_type=document.document_type, version=document.version)
+        for document in documents
+    ]
+
+
+def _documents(documents: list[UserDocumentVersion]) -> tuple[DocumentVersion, ...]:
+    return tuple(
+        DocumentVersion(document_type=document.document_type, version=document.version)
+        for document in documents
+    )
+
+
+class UserConsentMethod(StrEnum):
+    """How the consent was given or withdrawn. push_link = "turn off" on a marketing push
+    (BRQ-10 S2 step 3); text_changed = C5 closed by the system after a material change of its
+    text (BRQ-10 A8). Trace BRQ-01 4.7, BRQ-14 AC6."""
+
+    REGISTRATION = "registration"
+    SETTINGS = "settings"
+    PUSH_LINK = "push_link"
+    RE_CONSENT = "re_consent"
+    TEXT_CHANGED = "text_changed"
+    DELETION = "deletion"
+
+
+class UserConsentState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    granted: bool
+    reset_due_to_text_change: bool = Field(
+        ...,
+        description=(
+            "C5 only: true when the consent was closed because its text changed materially and "
+            "the user has not yet seen the explanation; always false for C1 and C2. "
+            "Trace BRQ-10 A8."
+        ),
+    )
+    documents: list[UserDocumentVersion]
+    changed_at: datetime | None
+    method: UserConsentMethod | None
+
+    @classmethod
+    def from_dto(cls, dto: ConsentStateDto) -> UserConsentState:
+        return cls(
+            granted=dto.granted,
+            reset_due_to_text_change=dto.reset_due_to_text_change,
+            documents=_document_versions(dto.documents),
+            changed_at=dto.changed_at,
+            method=None if dto.method is None else UserConsentMethod(dto.method.value),
+        )
+
+
+class UserConsentsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    c1: UserConsentState
+    c2: UserConsentState
+    c5: UserConsentState
+    marketing_max_sends_per_7_days: Literal[2] = Field(
+        ..., description="Frequency shown in the C5 switch description. Trace BRQ-10 R3."
+    )
+    pending_consents: list[UserPendingConsent]
+
+    @classmethod
+    def from_dto(cls, dto: ConsentsDto) -> UserConsentsResponse:
+        return cls(
+            c1=UserConsentState.from_dto(dto.c1),
+            c2=UserConsentState.from_dto(dto.c2),
+            c5=UserConsentState.from_dto(dto.c5),
+            marketing_max_sends_per_7_days=cast(Literal[2], dto.marketing_max_sends_per_7_days),
+            pending_consents=[UserPendingConsent.from_dto(item) for item in dto.pending_consents],
+        )
+
+
+class UserConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consent_type: Literal["c1", "c2", "c5"]
+    granted: bool
+    method: Literal["settings", "push_link", "re_consent"] = Field(
+        ..., description="Where the change was made. Trace BRQ-02 R6, BRQ-10 S2 step 3."
+    )
+    documents: list[UserDocumentVersion] = Field(
+        ...,
+        max_length=10,
+        description="Versions shown on the consent screen; required when granting. Trace BRQ-02 R6.",
+    )
+
+    def to_command(self, *, language: str) -> RecordConsentCommand:
+        return RecordConsentCommand(
+            consent_type=ConsentType(self.consent_type),
+            granted=self.granted,
+            method=ConsentMethod(self.method),
+            documents=_documents(self.documents),
+            language=language,
+        )
+
+
+class UserAcknowledgmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["participant", "organizer"]
+    accepted: Literal[True] = Field(
+        ..., description="The required checkbox. Trace BRQ-01 S6.2, A21."
+    )
+    documents: list[UserDocumentVersion] = Field(..., min_length=1, max_length=5)
+
+    def to_command(self) -> AcceptAcknowledgmentCommand:
+        return AcceptAcknowledgmentCommand(
+            type=AcknowledgmentType(self.type), documents=_documents(self.documents)
+        )
+
+
+class UserAcknowledgmentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["participant", "organizer"]
+    accepted_at: datetime
+    documents: list[UserDocumentVersion]
+
+    @classmethod
+    def from_entity(cls, acknowledgment: Acknowledgment) -> UserAcknowledgmentResponse:
+        return cls(
+            type=acknowledgment.type.value,
+            accepted_at=acknowledgment.accepted_at,
+            documents=_document_versions(acknowledgment.documents),
+        )
