@@ -62,8 +62,6 @@
   "token_expired": "Срок действия токена истек",
   "under_minimum_age": "Kezin доступен с 18 лет",
   "user_not_found": "Пользователь не найден",
-  "user_preferences_already_exists": "Настройки пользователя уже существуют",
-  "user_preferences_not_found": "Настройки пользователя не найдены",
   "user_profile_already_exists": "Профиль пользователя уже существует",
   "user_profile_not_found": "Профиль пользователя не найден",
   "validation_failed": "Ошибка валидации",

@@ -2,11 +2,13 @@
 
 A small validator for the keywords the contract's response schemas use: `$ref`, `type` (also
 as a list), `enum`, `const`, `oneOf`, `required`, `properties`, `additionalProperties: false`,
-`items`, `maxLength`, `minLength` and the `uuid`, `date-time` (with an offset) and `date`
-formats, plus the annotations `description`, `title`, `default` and `example`. Any other keyword
-(`allOf`, `anyOf`, `pattern`, ...) raises, so a schema it cannot check never passes silently.
+`items`, `maxLength`, `minLength`, `pattern` (searched, as JSON Schema does) and the `uuid`,
+`date-time` (with an offset) and `date` formats, plus the annotations `description`, `title`,
+`default` and `example`. Any other keyword (`allOf`, `anyOf`, ...) raises, so a schema it cannot
+check never passes silently.
 """
 
+import re
 from collections.abc import Mapping
 from datetime import date, datetime
 from functools import cache
@@ -45,6 +47,7 @@ _SUPPORTED_KEYWORDS = frozenset(
         "items",
         "maxLength",
         "minLength",
+        "pattern",
         "format",
         "description",
         "title",
@@ -132,6 +135,8 @@ def _string_errors(value: str, schema: Mapping[str, Any], path: str) -> list[str
         errors.append(f"{path}: longer than {schema['maxLength']}")
     if "minLength" in schema and len(value) < schema["minLength"]:
         errors.append(f"{path}: shorter than {schema['minLength']}")
+    if "pattern" in schema and re.search(schema["pattern"], value) is None:
+        errors.append(f"{path}: {value!r} does not match {schema['pattern']!r}")
     parsers = {
         "uuid": UUID,
         "date-time": _date_time,

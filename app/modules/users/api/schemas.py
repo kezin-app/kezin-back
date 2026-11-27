@@ -3,19 +3,29 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import BaseListRequest
+from app.common.responses.person_ref import MediaImage
 from app.modules.users.application.dto import (
+    AcknowledgmentStateDto,
+    CurrentUserDto,
+    PendingConsentDto,
     RegisteredUserDto,
     RegisterUserCommand,
+    UpdateSettingsCommand,
     UserDto,
-    UserPreferencesDto,
     UserProfileDto,
 )
-from app.modules.users.domain.entities import DocumentVersion
-from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
+from app.modules.users.domain.entities import AccountSettings, DocumentVersion
+from app.modules.users.domain.enums import (
+    FeedMode,
+    InterfaceLanguage,
+    UserRole,
+    UserStatus,
+)
 
 _PHONE_NUMBER_PATTERN = r"^\+[1-9]\d{7,14}$"
 _DIAL_CODE_PATTERN = r"^\+[1-9]\d{0,3}$"
@@ -104,52 +114,6 @@ class UserProfileResponse(BaseModel):
             created_at=dto.created_at,
             updated_at=dto.updated_at,
             completed_at=dto.completed_at,
-        )
-
-
-class CreateUserPreferencesRequest(BaseModel):
-    language: UserLanguage = UserLanguage.EN
-    theme: UserTheme = UserTheme.SYSTEM
-    push_notifications_enabled: bool = True
-    email_notifications_enabled: bool = True
-    marketing_notifications_enabled: bool = False
-
-
-class UpdateUserPreferencesRequest(BaseModel):
-    language: UserLanguage | None = None
-    theme: UserTheme | None = None
-    push_notifications_enabled: bool | None = None
-    email_notifications_enabled: bool | None = None
-    marketing_notifications_enabled: bool | None = None
-
-    @model_validator(mode="after")
-    def ensure_any_field(self) -> UpdateUserPreferencesRequest:
-        if not self.model_fields_set:
-            raise ValueError("at_least_one_field_required")
-        return self
-
-
-class UserPreferencesResponse(BaseModel):
-    user_id: UUID
-    language: UserLanguage
-    theme: UserTheme
-    push_notifications_enabled: bool
-    email_notifications_enabled: bool
-    marketing_notifications_enabled: bool
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_dto(cls, dto: UserPreferencesDto) -> UserPreferencesResponse:
-        return cls(
-            user_id=dto.user_id,
-            language=dto.language,
-            theme=dto.theme,
-            push_notifications_enabled=dto.push_notifications_enabled,
-            email_notifications_enabled=dto.email_notifications_enabled,
-            marketing_notifications_enabled=dto.marketing_notifications_enabled,
-            created_at=dto.created_at,
-            updated_at=dto.updated_at,
         )
 
 
@@ -269,3 +233,162 @@ class UserRegistrationResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: RegisteredUserDto) -> UserRegistrationResponse:
         return cls(user_id=dto.user_id, tokens=UserSessionTokens.from_issued(dto.tokens))
+
+
+# Contract schemas of `users_get_current_user`, `users_get_settings` and `users_update_settings`
+# (users.yaml). The enums are inlined with the values of the contract components.
+
+InterfaceLanguageValue = Literal["system", "ru", "kk", "en"]
+LanguageValue = Literal["ru", "kk", "en"]
+FeedModeValue = Literal["personalized", "non_personalized"]
+AccountStatusValue = Literal["active", "suspended", "banned", "deletion_requested", "deleted"]
+SignInMethodValue = Literal["phone", "apple", "google"]
+
+
+class UserSettingsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    interface_language: InterfaceLanguageValue
+    effective_language: LanguageValue
+    feed_mode: FeedModeValue
+
+    @classmethod
+    def from_settings(cls, settings: AccountSettings) -> UserSettingsResponse:
+        return cls(
+            interface_language=settings.interface_language.value,
+            effective_language=settings.effective_language.value,
+            feed_mode=settings.feed_mode.value,
+        )
+
+
+class UserSettingsUpdateRequest(BaseModel):
+    """At least one property; a property is never null (users.yaml `minProperties: 1`)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    interface_language: InterfaceLanguageValue | SkipJsonSchema[None] = None
+    feed_mode: FeedModeValue | SkipJsonSchema[None] = None
+
+    @field_validator("interface_language", "feed_mode")
+    @classmethod
+    def _not_null(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("value must not be null")
+        return value
+
+    @model_validator(mode="after")
+    def ensure_any_field(self) -> UserSettingsUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        return self
+
+    def to_command(self, *, request_language: str) -> UpdateSettingsCommand:
+        return UpdateSettingsCommand(
+            interface_language=(
+                None
+                if self.interface_language is None
+                else InterfaceLanguage(self.interface_language)
+            ),
+            feed_mode=None if self.feed_mode is None else FeedMode(self.feed_mode),
+            request_language=request_language,
+        )
+
+
+class UserAcknowledgmentState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_current: bool = Field(
+        ...,
+        description=(
+            "False → show the acknowledgment before the join / publication. Trace BRQ-01 AC15."
+        ),
+    )
+    required_documents: list[UserDocumentVersion] = Field(
+        ..., description="Current versions the acknowledgment links to (S6.1–S6.2)."
+    )
+
+    @classmethod
+    def from_dto(cls, dto: AcknowledgmentStateDto) -> UserAcknowledgmentState:
+        return cls(
+            is_current=dto.is_current,
+            required_documents=[
+                UserDocumentVersion(document_type=document.document_type, version=document.version)
+                for document in dto.required_documents
+            ],
+        )
+
+
+class UserRiskAcknowledgments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    participant: UserAcknowledgmentState
+    organizer: UserAcknowledgmentState
+
+
+class UserPendingConsent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consent_type: Literal["c1", "c2", "c5"]
+    document: UserDocumentVersion
+    title: str = Field(..., description="Localized document title.")
+    effective_at: datetime
+    document_id: UUID = Field(
+        ..., description="Id for GET /v1/legal-documents/{document_id} (summary first)."
+    )
+
+    @classmethod
+    def from_dto(cls, dto: PendingConsentDto) -> UserPendingConsent:
+        return cls(
+            consent_type=dto.consent_type.value,
+            document=UserDocumentVersion(
+                document_type=dto.document.document_type, version=dto.document.version
+            ),
+            title=dto.title,
+            effective_at=dto.effective_at,
+            document_id=dto.document_id,
+        )
+
+
+class UserAccountResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    status: AccountStatusValue
+    display_name: str = Field(..., min_length=2, max_length=40)
+    avatar: MediaImage | None
+    phone: str | None = Field(
+        ...,
+        description="The user's own E.164 phone; null before phone verification. Owner only.",
+    )
+    phone_verified: bool = Field(
+        ..., description="Required before the first join or publication. Trace BRQ-01 R6."
+    )
+    sign_in_methods: list[SignInMethodValue]
+    settings: UserSettingsResponse
+    risk_acknowledgments: UserRiskAcknowledgments
+    pending_consents: list[UserPendingConsent] = Field(
+        ...,
+        description="Non-empty → show the re-consent screen. Trace BRQ-01 A22, BRQ-14 A3.",
+    )
+    is_commercial: bool
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: CurrentUserDto) -> UserAccountResponse:
+        return cls(
+            user_id=dto.user_id,
+            status=dto.status.value,
+            display_name=dto.display_name,
+            avatar=None,
+            phone=dto.phone,
+            phone_verified=dto.phone_verified,
+            sign_in_methods=list(dto.sign_in_methods),
+            settings=UserSettingsResponse.from_settings(dto.settings),
+            risk_acknowledgments=UserRiskAcknowledgments(
+                participant=UserAcknowledgmentState.from_dto(dto.participant_acknowledgment),
+                organizer=UserAcknowledgmentState.from_dto(dto.organizer_acknowledgment),
+            ),
+            pending_consents=[UserPendingConsent.from_dto(item) for item in dto.pending_consents],
+            is_commercial=dto.is_commercial,
+            created_at=dto.created_at,
+        )

@@ -3,23 +3,15 @@
 EXCLUDED_OPERATIONS is shrink-only: remove an entry in the story that replaces the template
 route with the contract's operation; never add one. ROOT_OPERATIONS are the operations served
 outside /v1 on purpose; the contract does not describe them.
-
-One excluded template route, GET /v1/users/me, is deliberately opted into restricted sessions
-because the contract marks the same method and path with x-allow-restricted-session; its
-restricted-session agreement is still checked in tests/restricted_sessions.py.
 """
 
 EXCLUDED_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("GET", "/v1/users"),
-    ("GET", "/v1/users/me"),
     ("GET", "/v1/users/me/profile"),
     ("POST", "/v1/users/me/profile"),
     ("PATCH", "/v1/users/me/profile"),
     ("PUT", "/v1/users/me/avatar"),
     ("DELETE", "/v1/users/me/avatar"),
-    ("GET", "/v1/users/me/preferences"),
-    ("POST", "/v1/users/me/preferences"),
-    ("PATCH", "/v1/users/me/preferences"),
     ("GET", "/v1/users/{user_id}"),
     ("GET", "/v1/users/{user_id}/profile"),
 )

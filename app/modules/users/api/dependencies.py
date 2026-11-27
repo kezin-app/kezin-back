@@ -4,7 +4,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.catalogs import CatalogReader
-from app.common.contracts.identity import RegistrationIdentityService
+from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.text_screening import TextScreeningService
@@ -13,35 +13,32 @@ from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_catalog_reader,
     get_event_outbox,
+    get_identity_reader,
     get_legal_document_version_reader,
     get_registration_identity_service,
     get_session_service,
     get_text_screening_service,
     get_user_repository,
 )
-from app.modules.users.application.use_cases.create_user_preferences import (
-    CreateUserPreferencesUseCase,
-)
 from app.modules.users.application.use_cases.create_user_profile import CreateUserProfileUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
 from app.modules.users.application.use_cases.get_current_user_profile import (
     GetCurrentUserProfileUseCase,
 )
+from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.users.application.use_cases.get_user_by_id import GetUserByIdUseCase
-from app.modules.users.application.use_cases.get_user_preferences import GetUserPreferencesUseCase
 from app.modules.users.application.use_cases.get_user_profile_by_id import GetUserProfileByIdUseCase
 from app.modules.users.application.use_cases.list_users import ListUsersUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
 from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
+from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
 from app.modules.users.application.use_cases.update_user_avatar import UpdateUserAvatarUseCase
-from app.modules.users.application.use_cases.update_user_preferences import (
-    UpdateUserPreferencesUseCase,
-)
 from app.modules.users.application.use_cases.update_user_profile import UpdateUserProfileUseCase
 from app.modules.users.domain.interfaces.integrations import AvatarStorage
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAccountRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyRegistrationRepository,
 )
@@ -68,9 +65,26 @@ def get_user_profile_by_id_use_case(
 
 
 def get_current_user_use_case(
-    repo: UserRepository = Depends(get_user_repository),
+    session: AsyncSession = Depends(get_db),
+    identities: IdentityReader = Depends(get_identity_reader),
+    legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
 ) -> GetCurrentUserUseCase:
-    return GetCurrentUserUseCase(repo)
+    return GetCurrentUserUseCase(
+        SqlAlchemyAccountRepository(session),
+        identities,
+        legal_documents,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_settings_use_case(session: AsyncSession = Depends(get_db)) -> GetSettingsUseCase:
+    return GetSettingsUseCase(SqlAlchemyAccountRepository(session), SqlAlchemyUnitOfWork(session))
+
+
+def update_settings_use_case(session: AsyncSession = Depends(get_db)) -> UpdateSettingsUseCase:
+    return UpdateSettingsUseCase(
+        SqlAlchemyAccountRepository(session), SqlAlchemyUnitOfWork(session)
+    )
 
 
 def get_current_user_profile_use_case(
@@ -107,26 +121,6 @@ def remove_user_avatar_use_case(
     storage: AvatarStorage = Depends(get_avatar_storage),
 ) -> RemoveUserAvatarUseCase:
     return RemoveUserAvatarUseCase(repo, storage, SqlAlchemyUnitOfWork(session))
-
-
-def get_user_preferences_use_case(
-    repo: UserRepository = Depends(get_user_repository),
-) -> GetUserPreferencesUseCase:
-    return GetUserPreferencesUseCase(repo)
-
-
-def create_user_preferences_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-) -> CreateUserPreferencesUseCase:
-    return CreateUserPreferencesUseCase(repo, SqlAlchemyUnitOfWork(session))
-
-
-def update_user_preferences_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-) -> UpdateUserPreferencesUseCase:
-    return UpdateUserPreferencesUseCase(repo, SqlAlchemyUnitOfWork(session))
 
 
 def register_user_use_case(
@@ -176,12 +170,5 @@ UpdateUserAvatarUseCaseDep = Annotated[
 RemoveUserAvatarUseCaseDep = Annotated[
     RemoveUserAvatarUseCase, Depends(remove_user_avatar_use_case)
 ]
-GetUserPreferencesUseCaseDep = Annotated[
-    GetUserPreferencesUseCase, Depends(get_user_preferences_use_case)
-]
-CreateUserPreferencesUseCaseDep = Annotated[
-    CreateUserPreferencesUseCase, Depends(create_user_preferences_use_case)
-]
-UpdateUserPreferencesUseCaseDep = Annotated[
-    UpdateUserPreferencesUseCase, Depends(update_user_preferences_use_case)
-]
+GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
+UpdateSettingsUseCaseDep = Annotated[UpdateSettingsUseCase, Depends(update_settings_use_case)]

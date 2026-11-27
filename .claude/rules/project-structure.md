@@ -62,6 +62,7 @@ app/common/
     catalogs.py  legal_documents.py  text_screening.py  open_matters.py
     automated_decisions.py  blocks.py  organizer_event_stats.py  event_facts.py
     event_membership.py  reliability.py  attendance_stats.py  working_days.py
+    feed_preferences.py
   authorization/
     entities.py  enums.py  exceptions.py  repositories.py
     redis_store.py  restricted_session.py  restriction.py

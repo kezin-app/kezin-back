@@ -6,11 +6,14 @@ from app.common.contracts.legal_documents import LegalDocumentType
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
+    AcknowledgmentType,
     AgeReviewStatus,
     ConsentMethod,
     ConsentType,
+    FeedMode,
     HoldReleaseCause,
     IdentityFlagReason,
+    InterfaceLanguage,
     StatusChangeCause,
     UserLanguage,
     UserRole,
@@ -210,3 +213,42 @@ class IdentityFlagExpiry:
 
     age_reviews_deleted: int
     flags_deleted: int
+
+
+@dataclass(frozen=True, slots=True)
+class AccountSettings:
+    """The language and feed settings of an account (users.md §2.1; BRQ-02 4.7, R11)."""
+
+    interface_language: InterfaceLanguage
+    effective_language: UserLanguage
+    feed_mode: FeedMode
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsChange:
+    """The settings columns to write; a `None` field keeps its stored value."""
+
+    interface_language: InterfaceLanguage | None = None
+    effective_language: UserLanguage | None = None
+    feed_mode: FeedMode | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AppAccount:
+    """The users row the current-account and settings operations read (users.md §2.1)."""
+
+    user_id: UUID
+    status: UserStatus
+    display_name: str | None
+    settings: AccountSettings
+    is_commercial: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Acknowledgment:
+    """A risk acknowledgment of one document set (users.md §2.3)."""
+
+    type: AcknowledgmentType
+    documents: tuple[DocumentVersion, ...]
+    accepted_at: datetime

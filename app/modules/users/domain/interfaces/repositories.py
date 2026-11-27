@@ -7,7 +7,9 @@ from app.common.authorization.repositories import AuthorizationIdentityRepositor
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
     AccountHold,
+    Acknowledgment,
     AgeReview,
+    AppAccount,
     ConsentRecord,
     DerivedAccountStatus,
     HoldRelease,
@@ -18,11 +20,19 @@ from app.modules.users.domain.entities import (
     NewConsentRecord,
     NewIdentityFlag,
     PhoneNumber,
+    SettingsChange,
     User,
     UserPreferences,
     UserProfile,
 )
-from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
+from app.modules.users.domain.enums import (
+    AcknowledgmentType,
+    ConsentType,
+    UserLanguage,
+    UserRole,
+    UserStatus,
+    UserTheme,
+)
 
 
 class UnitOfWork(Protocol):
@@ -202,4 +212,28 @@ class IdentityFlagRepository(Protocol):
     async def delete_unreviewed_flags_expired_by(self, now: datetime) -> int:
         """Deletes the flags whose `flagged_until` is not after `now` and that no review
         references, with their dates; returns the count."""
+        ...
+
+
+class AccountRepository(Protocol):
+    """The account row, its settings, its latest consent records and acknowledgments
+    (users.md §2.1–§2.3)."""
+
+    async def get_account(self, user_id: UUID) -> AppAccount | None: ...
+
+    async def get_latest_consent_record(
+        self, user_id: UUID, consent_type: ConsentType
+    ) -> ConsentRecord | None:
+        """The latest record of the type by `recorded_at`, or `None`."""
+        ...
+
+    async def get_latest_acknowledgments(
+        self, user_id: UUID
+    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
+        """The latest row of each type by `accepted_at`; a type without a row is left out."""
+        ...
+
+    async def update_settings(self, user_id: UUID, change: SettingsChange, now: datetime) -> None:
+        """Writes the non-`None` fields of `change` and `updated_at`; writes nothing when every
+        field is `None`."""
         ...

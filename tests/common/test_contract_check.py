@@ -42,15 +42,11 @@ INITIAL_EXCLUSIONS = {
     ("PATCH", "/v1/auth/device/notifications"),
     ("POST", "/v1/auth/logout"),
     ("GET", "/v1/users"),
-    ("GET", "/v1/users/me"),
     ("GET", "/v1/users/me/profile"),
     ("POST", "/v1/users/me/profile"),
     ("PATCH", "/v1/users/me/profile"),
     ("PUT", "/v1/users/me/avatar"),
     ("DELETE", "/v1/users/me/avatar"),
-    ("GET", "/v1/users/me/preferences"),
-    ("POST", "/v1/users/me/preferences"),
-    ("PATCH", "/v1/users/me/preferences"),
     ("GET", "/v1/users/{user_id}"),
     ("GET", "/v1/users/{user_id}/profile"),
 }
@@ -78,7 +74,7 @@ def _contracts_folder(root: Path) -> Path:
 
 
 def test_exclusion_list_only_shrinks_from_the_template_operations() -> None:
-    assert len(INITIAL_EXCLUSIONS) == 20
+    assert len(INITIAL_EXCLUSIONS) == 16
     assert set(EXCLUDED_OPERATIONS) <= INITIAL_EXCLUSIONS
     assert len(set(EXCLUDED_OPERATIONS)) == len(EXCLUDED_OPERATIONS)
     assert set(ROOT_OPERATIONS) == {("GET", "/health"), ("GET", "/health/ready")}

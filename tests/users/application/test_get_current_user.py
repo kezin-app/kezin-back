@@ -1,0 +1,246 @@
+import asyncio
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from app.common.contracts.identity import IdentityProvider, PhoneStatus
+from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumentVersion
+from app.modules.users.application.dto import AcknowledgmentStateDto, CurrentUserDto
+from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
+from app.modules.users.domain.entities import (
+    Acknowledgment,
+    ConsentRecord,
+    DocumentVersion,
+)
+from app.modules.users.domain.enums import (
+    AcknowledgmentType,
+    ConsentMethod,
+    ConsentType,
+    UserLanguage,
+    UserStatus,
+)
+from app.modules.users.domain.exceptions import AppAccountMissingError
+from tests.users.fakes import AccountRepositoryFake, UnitOfWorkSpy, make_app_account
+
+EFFECTIVE_AT = datetime(2026, 11, 1, tzinfo=UTC)
+PHONE = "+77010000001"
+
+
+class IdentityReaderStub:
+    def __init__(self, phone: str | None, methods: tuple[IdentityProvider, ...]) -> None:
+        self._phone = phone
+        self._methods = methods
+
+    async def get_sign_in_methods(self, user_id: UUID) -> tuple[IdentityProvider, ...]:
+        return self._methods
+
+    async def get_phone_status(self, user_ids: Sequence[UUID]) -> Mapping[UUID, PhoneStatus]:
+        return {
+            user_id: PhoneStatus(phone_verified=self._phone is not None, phone_e164=self._phone)
+            for user_id in user_ids
+        }
+
+
+class LegalDocumentsStub:
+    """Current versions per type (default `1.0`) and re-consent baselines."""
+
+    def __init__(
+        self,
+        current: Mapping[str, str] | None = None,
+        baselines: Mapping[str, str] | None = None,
+    ) -> None:
+        self._current = dict(current or {})
+        self._baselines = dict(baselines or {})
+        self.languages: list[str] = []
+
+    async def get_current_versions(
+        self, document_types: Collection[LegalDocumentType], language: str
+    ) -> Mapping[str, LegalDocumentVersion]:
+        self.languages.append(language)
+        return {
+            document_type: LegalDocumentVersion(
+                document_id=uuid4(),
+                document_type=document_type,
+                version=self._current.get(document_type, "1.0"),
+                effective_at=EFFECTIVE_AT,
+                requires_reconsent=document_type in self._baselines,
+                title=f"{document_type} ({language})",
+            )
+            for document_type in document_types
+        }
+
+    async def get_reconsent_baselines(
+        self, document_types: Collection[LegalDocumentType]
+    ) -> Mapping[str, str]:
+        return {key: value for key, value in self._baselines.items() if key in document_types}
+
+
+def _documents(*pairs: tuple[LegalDocumentType, str]) -> tuple[DocumentVersion, ...]:
+    return tuple(DocumentVersion(document_type=type_, version=version) for type_, version in pairs)
+
+
+def _c1_record(user_id: UUID, version: str, minutes: int = 0) -> ConsentRecord:
+    return ConsentRecord(
+        id=uuid4(),
+        user_id=user_id,
+        consent_type=ConsentType.C1,
+        granted=True,
+        documents=_documents(
+            ("terms_of_service", version),
+            ("privacy_policy", version),
+            ("personal_data_consent", version),
+        ),
+        method=ConsentMethod.REGISTRATION,
+        recorded_at=EFFECTIVE_AT + timedelta(minutes=minutes),
+    )
+
+
+def _run(
+    accounts: AccountRepositoryFake,
+    *,
+    identities: IdentityReaderStub | None = None,
+    legal_documents: LegalDocumentsStub | None = None,
+    unit_of_work: UnitOfWorkSpy | None = None,
+    request_language: str = "ru",
+) -> CurrentUserDto:
+    assert accounts.account is not None
+    use_case = GetCurrentUserUseCase(
+        accounts,
+        identities or IdentityReaderStub(PHONE, ("phone",)),
+        legal_documents or LegalDocumentsStub(),
+        unit_of_work or UnitOfWorkSpy(),
+    )
+    return asyncio.run(use_case.execute(accounts.account.user_id, request_language))
+
+
+def test_a_fresh_account_reads_its_phone_methods_and_unacknowledged_states() -> None:
+    account = make_app_account()
+    accounts = AccountRepositoryFake(account, c1_records=[_c1_record(account.user_id, "1.0")])
+    unit_of_work = UnitOfWorkSpy()
+
+    result = _run(accounts, unit_of_work=unit_of_work)
+
+    assert (result.user_id, result.status, result.display_name) == (
+        account.user_id,
+        UserStatus.ACTIVE,
+        "Synthetic Person",
+    )
+    assert (result.phone, result.phone_verified, result.sign_in_methods) == (
+        PHONE,
+        True,
+        ("phone",),
+    )
+    assert result.participant_acknowledgment == AcknowledgmentStateDto(
+        is_current=False,
+        required_documents=_documents(("terms_of_service", "1.0"), ("community_rules", "1.0")),
+    )
+    assert result.organizer_acknowledgment == AcknowledgmentStateDto(
+        is_current=False,
+        required_documents=_documents(
+            ("terms_of_service", "1.0"), ("community_rules", "1.0"), ("organizer_terms", "1.0")
+        ),
+    )
+    assert result.pending_consents == ()
+    assert (result.is_commercial, result.created_at) == (False, account.created_at)
+    assert unit_of_work.commits == 0
+
+
+def test_a_provider_account_has_no_phone() -> None:
+    accounts = AccountRepositoryFake(make_app_account())
+
+    result = _run(accounts, identities=IdentityReaderStub(None, ("google",)))
+
+    assert (result.phone, result.phone_verified, result.sign_in_methods) == (
+        None,
+        False,
+        ("google",),
+    )
+
+
+def test_the_language_is_synced_and_committed_before_the_read() -> None:
+    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.RU))
+    unit_of_work = UnitOfWorkSpy()
+    legal_documents = LegalDocumentsStub()
+
+    result = _run(
+        accounts, unit_of_work=unit_of_work, legal_documents=legal_documents, request_language="kk"
+    )
+
+    assert result.settings.effective_language is UserLanguage.KK
+    assert unit_of_work.commits == 1
+    assert legal_documents.languages == ["kk"]
+
+
+def test_acknowledgments_are_current_against_the_baselines() -> None:
+    account = make_app_account()
+    accepted_at = EFFECTIVE_AT
+    accounts = AccountRepositoryFake(
+        account,
+        acknowledgments={
+            AcknowledgmentType.PARTICIPANT: Acknowledgment(
+                type=AcknowledgmentType.PARTICIPANT,
+                documents=_documents(("terms_of_service", "1.1"), ("community_rules", "1.0")),
+                accepted_at=accepted_at,
+            ),
+            AcknowledgmentType.ORGANIZER: Acknowledgment(
+                type=AcknowledgmentType.ORGANIZER,
+                documents=_documents(
+                    ("terms_of_service", "1.0"),
+                    ("community_rules", "1.0"),
+                    ("organizer_terms", "1.0"),
+                ),
+                accepted_at=accepted_at,
+            ),
+        },
+    )
+    legal_documents = LegalDocumentsStub(
+        current={"terms_of_service": "1.1"}, baselines={"terms_of_service": "1.1"}
+    )
+
+    result = _run(accounts, legal_documents=legal_documents)
+
+    assert result.participant_acknowledgment.is_current is True
+    assert result.organizer_acknowledgment.is_current is False
+    assert result.organizer_acknowledgment.required_documents[0] == DocumentVersion(
+        document_type="terms_of_service", version="1.1"
+    )
+
+
+def test_pending_consents_use_the_latest_c1_record_and_the_localized_current_version() -> None:
+    account = make_app_account()
+    accounts = AccountRepositoryFake(
+        account,
+        c1_records=[_c1_record(account.user_id, "1.0"), _c1_record(account.user_id, "1.1", 5)],
+    )
+    legal_documents = LegalDocumentsStub(
+        current={"privacy_policy": "1.2", "terms_of_service": "1.1"},
+        baselines={"privacy_policy": "1.2", "terms_of_service": "1.1"},
+    )
+
+    result = _run(accounts, legal_documents=legal_documents, request_language="en")
+
+    assert [
+        (item.consent_type, item.document, item.title, item.effective_at)
+        for item in result.pending_consents
+    ] == [
+        (
+            ConsentType.C1,
+            DocumentVersion(document_type="privacy_policy", version="1.2"),
+            "privacy_policy (en)",
+            EFFECTIVE_AT,
+        )
+    ]
+
+
+@pytest.mark.parametrize("missing_row", [True, False])
+def test_an_account_without_an_app_profile_is_a_defect(missing_row: bool) -> None:
+    account = make_app_account(display_name=None)
+    accounts = AccountRepositoryFake(None if missing_row else account)
+    use_case = GetCurrentUserUseCase(
+        accounts, IdentityReaderStub(PHONE, ("phone",)), LegalDocumentsStub(), UnitOfWorkSpy()
+    )
+
+    with pytest.raises(AppAccountMissingError):
+        asyncio.run(use_case.execute(account.user_id, "ru"))
