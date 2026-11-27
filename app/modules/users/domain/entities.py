@@ -1,11 +1,16 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.legal_documents import LegalDocumentType
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
+    AgeReviewStatus,
+    ConsentMethod,
+    ConsentType,
     HoldReleaseCause,
+    IdentityFlagReason,
     StatusChangeCause,
     UserLanguage,
     UserRole,
@@ -123,3 +128,85 @@ class AccountStatusChange:
     cause: StatusChangeCause
     authorization_version: int
     at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentVersion:
+    """A legal document version shown with a consent (users.md §2.2 `documents`)."""
+
+    document_type: LegalDocumentType
+    version: str
+
+
+@dataclass(frozen=True, slots=True)
+class NewAppUser:
+    """The users row registration inserts (users.md §2.1); the status keeps its default."""
+
+    display_name: str
+    date_of_birth: date
+    city_id: UUID
+    interest_ids: tuple[UUID, ...]
+    effective_language: str
+
+
+@dataclass(frozen=True, slots=True)
+class NewConsentRecord:
+    """An append-only consent record (users.md §2.2)."""
+
+    consent_type: ConsentType
+    granted: bool
+    documents: tuple[DocumentVersion, ...]
+    method: ConsentMethod
+
+
+@dataclass(frozen=True, slots=True)
+class ConsentRecord:
+    id: UUID
+    user_id: UUID
+    consent_type: ConsentType
+    granted: bool
+    documents: tuple[DocumentVersion, ...]
+    method: ConsentMethod
+    recorded_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewIdentityFlag:
+    """A 30-day flag on an identity hash (users.md §2.4)."""
+
+    identity_hash: str
+    reason: IdentityFlagReason
+    flagged_until: datetime
+    first_date_of_birth: date | None
+    user_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityFlag:
+    id: UUID
+    identity_hash: str
+    reason: IdentityFlagReason
+    flagged_until: datetime
+    first_date_of_birth: date | None
+    user_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AgeReview:
+    """A retried registration with another date of birth, queued for a moderator (§2.5)."""
+
+    id: UUID
+    flag_id: UUID
+    identity_hash: str
+    attempted_date_of_birth: date
+    status: AgeReviewStatus
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityFlagExpiry:
+    """What `users.expire_identity_flags` deleted in one run."""
+
+    age_reviews_deleted: int
+    flags_deleted: int

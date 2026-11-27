@@ -22,7 +22,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from app.common.contracts.identity import RegistrationTokenInvalid
-from app.common.integrations.sms import SmsMessage, SmsReceipt
 from app.common.rate_limit.hashing import IdentifierHasher
 from app.core.dependencies import get_auth_repository, get_sms_provider
 from app.core.outbox.models import OutboxEventModel
@@ -48,6 +47,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserM
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import app_profile_fields, auth_headers, run_db_operation
+from tests.sms_sign_in import DiscardingSms
 
 pytestmark = pytest.mark.integration
 
@@ -55,11 +55,6 @@ WRONG_CODE = "999999"
 DEVICE = {"platform": "android", "device_label": "Pixel 9"}
 APP_VERSION = "1.4.0"
 LOGGERS = ("app.modules.auth", "app.common.exceptions")
-
-
-class _DiscardingSms:
-    async def send(self, message: SmsMessage) -> SmsReceipt:
-        return SmsReceipt(message_id="synthetic")
 
 
 class Flow:
@@ -153,7 +148,7 @@ class Flow:
 @pytest.fixture()
 def flow(integration_client: TestClient, integration_settings: Any) -> Generator[Flow]:
     application: Any = integration_client.app
-    application.dependency_overrides[get_sms_provider] = _DiscardingSms
+    application.dependency_overrides[get_sms_provider] = DiscardingSms
     yield Flow(integration_client, integration_settings)
     application.dependency_overrides.pop(get_sms_provider, None)
 

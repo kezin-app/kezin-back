@@ -76,6 +76,7 @@ from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.users.application.jobs import expire_identity_flags_job
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
@@ -109,6 +110,7 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountHoldRepository,
+    SqlAlchemyIdentityFlagRepository,
     SqlAlchemyUserRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
@@ -320,6 +322,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
+        expire_identity_flags_job(SqlAlchemyIdentityFlagRepository),
     )
 
 

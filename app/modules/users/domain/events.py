@@ -9,7 +9,7 @@ from typing import Final
 from uuid import UUID
 
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.users.domain.entities import AccountStatusChange
+from app.modules.users.domain.entities import AccountStatusChange, AgeReview, ConsentRecord
 
 USER_DELETED: Final = "users.user.deleted"
 USER_DELETED_VERSION: Final = 2
@@ -17,11 +17,20 @@ USER_STATUS_CHANGED: Final = "users.user.status_changed"
 USER_STATUS_CHANGED_VERSION: Final = 2
 USER_MERGED: Final = "users.user.merged"
 USER_MERGED_VERSION: Final = 1
+USER_REGISTERED: Final = "users.user.registered"
+USER_REGISTERED_VERSION: Final = 1
+CONSENT_CHANGED: Final = "users.consent.changed"
+CONSENT_CHANGED_VERSION: Final = 1
+AGE_REVIEW_QUEUED: Final = "users.age_review.queued"
+AGE_REVIEW_QUEUED_VERSION: Final = 1
 
 USERS_EVENTS: Final = (
     EventDefinition(USER_DELETED, USER_DELETED_VERSION),
     EventDefinition(USER_STATUS_CHANGED, USER_STATUS_CHANGED_VERSION),
     EventDefinition(USER_MERGED, USER_MERGED_VERSION),
+    EventDefinition(USER_REGISTERED, USER_REGISTERED_VERSION),
+    EventDefinition(CONSENT_CHANGED, CONSENT_CHANGED_VERSION),
+    EventDefinition(AGE_REVIEW_QUEUED, AGE_REVIEW_QUEUED_VERSION),
 )
 
 
@@ -57,4 +66,44 @@ def user_merged_event(
             "merged_into_user_id": merged_into_user_id,
             "merged_at": merged_at,
         },
+    )
+
+
+def user_registered_event(*, user_id: UUID, registered_at: datetime, platform: str) -> DomainEvent:
+    """`users.user.registered` v1: registration completed (informational)."""
+    return DomainEvent(
+        name=USER_REGISTERED,
+        version=USER_REGISTERED_VERSION,
+        aggregate_id=user_id,
+        payload={"user_id": user_id, "registered_at": registered_at, "platform": platform},
+    )
+
+
+def consent_changed_event(record: ConsentRecord) -> DomainEvent:
+    """`users.consent.changed` v1: a consent was granted, withdrawn or reset."""
+    return DomainEvent(
+        name=CONSENT_CHANGED,
+        version=CONSENT_CHANGED_VERSION,
+        aggregate_id=record.id,
+        payload={
+            "user_id": record.user_id,
+            "consent_type": record.consent_type.value,
+            "granted": record.granted,
+            "documents": [
+                {"document_type": document.document_type, "version": document.version}
+                for document in record.documents
+            ],
+            "method": record.method.value,
+            "at": record.recorded_at,
+        },
+    )
+
+
+def age_review_queued_event(review: AgeReview) -> DomainEvent:
+    """`users.age_review.queued` v1: a flagged identity retried with another date of birth."""
+    return DomainEvent(
+        name=AGE_REVIEW_QUEUED,
+        version=AGE_REVIEW_QUEUED_VERSION,
+        aggregate_id=review.id,
+        payload={"review_id": review.id, "created_at": review.created_at},
     )

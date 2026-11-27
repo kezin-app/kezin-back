@@ -1,12 +1,15 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, Query, UploadFile, status
+from pydantic import BeforeValidator, StringConstraints
 
 from app.common.authorization.entities import CurrentPrincipal
+from app.common.localization.service import get_locale
 from app.common.pagination.schemas import PaginatedResponse, SortingMethod, build_base_list_request
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
+from app.core.security import guest_rate_limit
 from app.modules.users.api.dependencies import (
     CreateUserPreferencesUseCaseDep,
     CreateUserProfileUseCaseDep,
@@ -16,6 +19,7 @@ from app.modules.users.api.dependencies import (
     GetUserPreferencesUseCaseDep,
     GetUserProfileByIdUseCaseDep,
     ListUsersUseCaseDep,
+    RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
     UpdateUserAvatarUseCaseDep,
     UpdateUserPreferencesUseCaseDep,
@@ -29,6 +33,8 @@ from app.modules.users.api.schemas import (
     UserListRequest,
     UserPreferencesResponse,
     UserProfileResponse,
+    UserRegistrationRequest,
+    UserRegistrationResponse,
     UserResponse,
 )
 from app.modules.users.domain.entities import PhoneNumber
@@ -37,6 +43,49 @@ from app.modules.users.domain.enums import UserRole, UserStatus
 router = APIRouter(prefix="/users", tags=["users"])
 
 ADMIN_ONLY_DESCRIPTION = "Only users with admin or super_admin roles can use this endpoint."
+
+
+def _blank_is_missing(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+# Contract headers of `users_register_user`. `Accept-Language` is read by the locale middleware;
+# `X-App-Version` is stored as the session's `app_version`; `X-Client-Platform` and
+# `X-Client-Instance` are declared as in the contract (the guest limit reads the instance from
+# the request itself).
+AcceptLanguageHeader = Annotated[
+    str | None,
+    Header(
+        alias="Accept-Language",
+        description="Response language for system strings (en, kk, ru). Unsupported or missing → ru.",
+    ),
+]
+ClientPlatformHeader = Annotated[
+    Literal["ios", "android", "web"] | None,
+    Header(
+        alias="X-Client-Platform",
+        description="Client platform, used for the version gate and per-platform config.",
+    ),
+]
+AppVersionHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-App-Version",
+        pattern=r"^\d+\.\d+\.\d+$",
+        description="Installed app version (semver). Trace BRQ-01 S9, R15.",
+    ),
+]
+ClientInstanceHeader = Annotated[
+    Annotated[str, StringConstraints(min_length=16, max_length=64)] | None,
+    BeforeValidator(_blank_is_missing),
+    Header(
+        alias="X-Client-Instance",
+        description=(
+            "Random value generated per app install, used only as a rate-limit key for guests "
+            "and the OTP per-device limit; never stored with any user data or analytics."
+        ),
+    ),
+]
 
 
 def get_user_list_request(
@@ -73,6 +122,27 @@ AdminPrincipalDep = Annotated[
     CurrentPrincipal,
     Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
 ]
+
+
+@router.post(
+    "/registration",
+    operation_id="users_register_user",
+    response_model=UserRegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create the account after sign-in found no account (registration, S5).",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def users_register_user(
+    body: UserRegistrationRequest,
+    use_case: RegisterUserUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserRegistrationResponse:
+    """Guest-callable (`security: []`); redeems the registration token of the sign-in."""
+    result = await use_case.execute(body.to_command(app_version=app_version, language=get_locale()))
+    return UserRegistrationResponse.from_dto(result)
 
 
 @router.get(

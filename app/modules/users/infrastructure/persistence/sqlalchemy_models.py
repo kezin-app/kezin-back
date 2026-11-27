@@ -259,7 +259,7 @@ class UserIdentityFlagModel(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     identity_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    reason: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(String(22), nullable=False)
     flagged_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     first_date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
     user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

@@ -43,6 +43,10 @@ from app.modules.auth.application.jobs import (
     PURGE_EXPIRED_SESSIONS_CRON,
     PURGE_EXPIRED_SESSIONS_JOB_NAME,
 )
+from app.modules.users.application.jobs import (
+    EXPIRE_IDENTITY_FLAGS_CRON,
+    EXPIRE_IDENTITY_FLAGS_JOB_NAME,
+)
 from app.worker import heartbeat_is_fresh
 from tests.outbox_harness import (
     CREATE_EFFECTS_TABLE,
@@ -869,6 +873,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         PURGE_IDEMPOTENCY_KEYS_JOB_NAME: PURGE_IDEMPOTENCY_KEYS_CRON,
         PURGE_ACTIVITY_DAYS_JOB_NAME: PURGE_ACTIVITY_DAYS_CRON,
         PURGE_EXPIRED_SESSIONS_JOB_NAME: PURGE_EXPIRED_SESSIONS_CRON,
+        EXPIRE_IDENTITY_FLAGS_JOB_NAME: EXPIRE_IDENTITY_FLAGS_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

@@ -1,9 +1,16 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.users.domain.entities import PhoneNumber, User, UserPreferences, UserProfile
+from app.modules.users.domain.entities import (
+    DocumentVersion,
+    PhoneNumber,
+    User,
+    UserPreferences,
+    UserProfile,
+)
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
 
 
@@ -82,3 +89,24 @@ class UserPreferencesDto:
             created_at=preferences.created_at,
             updated_at=preferences.updated_at,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RegisterUserCommand:
+    """`users_register_user` input; `language` is the request's resolved language."""
+
+    registration_token: str
+    c5_granted: bool
+    documents: tuple[DocumentVersion, ...]
+    date_of_birth: date
+    display_name: str
+    interest_ids: tuple[UUID, ...]
+    city_id: UUID
+    device: SessionDevice
+    language: str
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredUserDto:
+    user_id: UUID
+    tokens: IssuedTokens

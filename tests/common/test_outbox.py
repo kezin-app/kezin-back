@@ -225,6 +225,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.user.deleted", 2),
             EventDefinition("users.user.status_changed", 2),
             EventDefinition("users.user.merged"),
+            EventDefinition("users.user.registered"),
+            EventDefinition("users.consent.changed"),
+            EventDefinition("users.age_review.queued"),
         }
     )
     subscribers = build_subscriber_registry(events)
@@ -236,11 +239,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "platform.purge_idempotency_keys",
+        "users.expire_identity_flags",
     )
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "users.expire_identity_flags",
     ]
 
 

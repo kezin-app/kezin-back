@@ -1,10 +1,20 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.common.contracts.legal_documents import LegalDocumentType
+from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import BaseListRequest
-from app.modules.users.application.dto import UserDto, UserPreferencesDto, UserProfileDto
+from app.modules.users.application.dto import (
+    RegisteredUserDto,
+    RegisterUserCommand,
+    UserDto,
+    UserPreferencesDto,
+    UserProfileDto,
+)
+from app.modules.users.domain.entities import DocumentVersion
 from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
 
 _PHONE_NUMBER_PATTERN = r"^\+[1-9]\d{7,14}$"
@@ -141,3 +151,121 @@ class UserPreferencesResponse(BaseModel):
             created_at=dto.created_at,
             updated_at=dto.updated_at,
         )
+
+
+# Contract schemas of `users_register_user` (users.yaml). Class names match the contract
+# component names; the platform and document type enums are inlined (same values as the
+# `ClientPlatform` and `LegalDocumentType` components).
+
+SESSION_APP_VERSION_MAX_LENGTH = 32
+
+
+class UserDocumentVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_type: LegalDocumentType
+    version: str = Field(..., pattern=r"^\d+\.\d+$")
+
+
+class UserRegistrationConsents(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    c1_granted: Literal[True] = Field(
+        ..., description="Mandatory registration consent C1. Trace BRQ-01 S5.2, A13, R9, AC9."
+    )
+    c5_granted: bool = Field(
+        ..., description="Optional marketing consent C5, unticked by default. Trace BRQ-01 R9."
+    )
+    documents: list[UserDocumentVersion] = Field(..., min_length=1, max_length=10)
+
+
+class UserRegistrationDevice(BaseModel):
+    """For the sessions list only; no install or hardware identifier (D-11)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    platform: Literal["ios", "android", "web"]
+    device_label: str | None = Field(..., max_length=128)
+
+    def to_session_device(self, app_version: str | None) -> SessionDevice:
+        """`app_version` is the `X-App-Version` header; a value longer than the session column
+        (32) is not stored rather than refused, as on the auth sign-in operations."""
+        if app_version is not None and len(app_version) > SESSION_APP_VERSION_MAX_LENGTH:
+            app_version = None
+        return SessionDevice(
+            platform=self.platform, device_label=self.device_label, app_version=app_version
+        )
+
+
+class UserRegistrationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    registration_token: str = Field(..., min_length=32, max_length=128)
+    consents: UserRegistrationConsents
+    date_of_birth: date = Field(
+        ..., description="Private, never shown publicly. Trace BRQ-01 R10, 4.7."
+    )
+    display_name: str = Field(
+        ...,
+        description="Trimmed before the length check. Trace BRQ-01 R11.",
+        json_schema_extra={"minLength": 2, "maxLength": 40},
+    )
+    interest_ids: list[UUID] = Field(..., max_length=50, json_schema_extra={"uniqueItems": True})
+    city_id: UUID
+    device: UserRegistrationDevice
+
+    @field_validator("interest_ids")
+    @classmethod
+    def _unique_interest_ids(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("interest_ids must be unique")
+        return value
+
+    def to_command(self, *, app_version: str | None, language: str) -> RegisterUserCommand:
+        return RegisterUserCommand(
+            registration_token=self.registration_token,
+            c5_granted=self.consents.c5_granted,
+            documents=tuple(
+                DocumentVersion(document_type=document.document_type, version=document.version)
+                for document in self.consents.documents
+            ),
+            date_of_birth=self.date_of_birth,
+            display_name=self.display_name,
+            interest_ids=tuple(self.interest_ids),
+            city_id=self.city_id,
+            device=self.device.to_session_device(app_version),
+            language=language,
+        )
+
+
+class UserSessionTokens(BaseModel):
+    """Issued through the auth SessionService port; same shape as auth tokens."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    access_token: str
+    refresh_token: str
+    token_type: Literal["bearer"]
+    access_expires_at: datetime
+    refresh_expires_at: datetime
+
+    @classmethod
+    def from_issued(cls, tokens: IssuedTokens) -> UserSessionTokens:
+        return cls(
+            access_token=tokens.access_token,
+            refresh_token=tokens.refresh_token,
+            token_type="bearer",
+            access_expires_at=tokens.access_expires_at,
+            refresh_expires_at=tokens.refresh_expires_at,
+        )
+
+
+class UserRegistrationResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    tokens: UserSessionTokens
+
+    @classmethod
+    def from_dto(cls, dto: RegisteredUserDto) -> UserRegistrationResponse:
+        return cls(user_id=dto.user_id, tokens=UserSessionTokens.from_issued(dto.tokens))
