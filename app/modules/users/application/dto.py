@@ -2,16 +2,23 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.identity import IdentityProvider
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.users.domain.entities import (
+    AccountSettings,
     DocumentVersion,
     PhoneNumber,
     User,
-    UserPreferences,
     UserProfile,
 )
-from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
+from app.modules.users.domain.enums import (
+    ConsentType,
+    FeedMode,
+    InterfaceLanguage,
+    UserRole,
+    UserStatus,
+)
 
 
 @dataclass(slots=True)
@@ -66,31 +73,6 @@ class UserProfileDto:
         )
 
 
-@dataclass(slots=True)
-class UserPreferencesDto:
-    user_id: UUID
-    language: UserLanguage
-    theme: UserTheme
-    push_notifications_enabled: bool
-    email_notifications_enabled: bool
-    marketing_notifications_enabled: bool
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_entity(cls, preferences: UserPreferences) -> UserPreferencesDto:
-        return cls(
-            user_id=preferences.user_id,
-            language=preferences.language,
-            theme=preferences.theme,
-            push_notifications_enabled=preferences.push_notifications_enabled,
-            email_notifications_enabled=preferences.email_notifications_enabled,
-            marketing_notifications_enabled=preferences.marketing_notifications_enabled,
-            created_at=preferences.created_at,
-            updated_at=preferences.updated_at,
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class RegisterUserCommand:
     """`users_register_user` input; `language` is the request's resolved language."""
@@ -110,3 +92,50 @@ class RegisterUserCommand:
 class RegisteredUserDto:
     user_id: UUID
     tokens: IssuedTokens
+
+
+@dataclass(frozen=True, slots=True)
+class AcknowledgmentStateDto:
+    """Whether the acknowledgment of a type is current, and the versions it links to."""
+
+    is_current: bool
+    required_documents: tuple[DocumentVersion, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PendingConsentDto:
+    """A consent document the user must accept again (users.md §2.2)."""
+
+    consent_type: ConsentType
+    document: DocumentVersion
+    title: str
+    effective_at: datetime
+    document_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentUserDto:
+    """`users_get_current_user` output; `avatar` is always null until the media epic."""
+
+    user_id: UUID
+    status: UserStatus
+    display_name: str
+    phone: str | None
+    phone_verified: bool
+    sign_in_methods: tuple[IdentityProvider, ...]
+    settings: AccountSettings
+    participant_acknowledgment: AcknowledgmentStateDto
+    organizer_acknowledgment: AcknowledgmentStateDto
+    pending_consents: tuple[PendingConsentDto, ...]
+    is_commercial: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateSettingsCommand:
+    """`users_update_settings` input; a `None` field is not in the request.
+    `request_language` is the request's resolved language."""
+
+    interface_language: InterfaceLanguage | None
+    feed_mode: FeedMode | None
+    request_language: str

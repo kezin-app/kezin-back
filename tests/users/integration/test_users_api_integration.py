@@ -28,22 +28,6 @@ def test_protected_user_endpoints_require_authorization(integration_client: Test
         assert_error_response(response, status=401, error_code="INVALID_TOKEN")
 
 
-def test_users_me_requires_auth_and_returns_current_user(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    user = create_authenticated_user(integration_client, integration_settings)
-    response = integration_client.get("/v1/users/me", headers=auth_headers(user.access_token))
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["id"] == str(user.id)
-    assert body["email"] == user.email
-    assert body["role"] == UserRole.USER.value
-    assert body["status"] == UserStatus.ACTIVE.value
-    assert body["is_user_data_uploaded"] is False
-
-
 def test_users_me_profile_requires_auth_and_returns_profile(
     integration_client: TestClient,
     integration_settings: Any,
@@ -115,7 +99,7 @@ def test_users_me_profile_rejects_invalid_phone_number_format(
     assert update_body["details"]["field_errors"][0]["field_name"] == "phone_number.number"
 
 
-def test_profile_preferences_and_delete_request_flow(
+def test_profile_and_avatar_flow(
     integration_client: TestClient,
     integration_settings: Any,
 ) -> None:
@@ -136,12 +120,6 @@ def test_profile_preferences_and_delete_request_flow(
     assert profile_body["phone_number"]["dial_code"] == "+7"
     assert profile_body["phone_number"]["number"] == "7001234567"
     assert profile_body["completed_at"] is not None
-
-    current_user_response = integration_client.get(
-        "/v1/users/me", headers=auth_headers(user.access_token)
-    )
-    assert current_user_response.status_code == 200
-    assert current_user_response.json()["is_user_data_uploaded"] is True
 
     duplicate_profile_response = integration_client.post(
         "/v1/users/me/profile",
@@ -181,31 +159,6 @@ def test_profile_preferences_and_delete_request_flow(
     )
     assert remove_avatar_response.status_code == 200
     assert remove_avatar_response.json()["avatar_url"] is None
-
-    preferences_response = integration_client.post(
-        "/v1/users/me/preferences",
-        headers=auth_headers(user.access_token),
-        json={"language": "en", "theme": "system"},
-    )
-    assert preferences_response.status_code == 201
-    assert preferences_response.json()["language"] == "en"
-
-    updated_preferences_response = integration_client.patch(
-        "/v1/users/me/preferences",
-        headers=auth_headers(user.access_token),
-        json={"language": "ru", "push_notifications_enabled": False},
-    )
-    assert updated_preferences_response.status_code == 200
-    updated_preferences = updated_preferences_response.json()
-    assert updated_preferences["language"] == "ru"
-    assert updated_preferences["push_notifications_enabled"] is False
-
-    get_preferences_response = integration_client.get(
-        "/v1/users/me/preferences",
-        headers=auth_headers(user.access_token),
-    )
-    assert get_preferences_response.status_code == 200
-    assert get_preferences_response.json()["language"] == "ru"
 
 
 def test_users_list_enforces_permissions_and_pagination_validation(

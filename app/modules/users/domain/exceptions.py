@@ -23,16 +23,6 @@ class UserProfileNotFoundError(ApplicationError):
         super().__init__("USER_PROFILE_NOT_FOUND")
 
 
-class UserPreferencesAlreadyExistsError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("USER_PREFERENCES_ALREADY_EXISTS")
-
-
-class UserPreferencesNotFoundError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("USER_PREFERENCES_NOT_FOUND")
-
-
 class InvalidAvatarUploadError(ApplicationError):
     def __init__(self, reason: str) -> None:
         self.reason = reason
@@ -147,3 +137,8 @@ class IdentityAlreadyRegisteredError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("IDENTITY_ALREADY_REGISTERED")
+
+
+class AppAccountMissingError(Exception):
+    """A signed-in principal whose users row is missing or has no display name (a staff row
+    cannot hold an app session): a defect, answered 500 `INTERNAL_ERROR`, not a contract case."""

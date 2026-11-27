@@ -5,10 +5,12 @@ from app.common.authorization.enums import UserStatus as UserStatus
 
 __all__ = [
     "AccountHoldKind",
+    "AcknowledgmentType",
     "AccountHoldSource",
     "AgeReviewStatus",
     "ConsentMethod",
     "ConsentType",
+    "FeedMode",
     "HoldReleaseCause",
     "IdentityFlagReason",
     "InterfaceLanguage",
@@ -68,6 +70,16 @@ class InterfaceLanguage(StrEnum):
     RU = "ru"
     KK = "kk"
     EN = "en"
+
+
+class FeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class AcknowledgmentType(StrEnum):
+    PARTICIPANT = "participant"
+    ORGANIZER = "organizer"
 
 
 class ConsentType(StrEnum):

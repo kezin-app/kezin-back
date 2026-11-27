@@ -40,7 +40,7 @@ def test_versioned_route_serves_an_authenticated_request(
     response = integration_client.get("/v1/users/me", headers=auth_headers(user.access_token))
 
     assert response.status_code == 200
-    assert response.json()["id"] == str(user.id)
+    assert response.json()["user_id"] == str(user.id)
 
 
 @pytest.mark.parametrize(

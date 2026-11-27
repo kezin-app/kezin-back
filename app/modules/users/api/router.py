@@ -11,31 +11,30 @@ from app.common.pagination.schemas import PaginatedResponse, SortingMethod, buil
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
 from app.core.security import guest_rate_limit
 from app.modules.users.api.dependencies import (
-    CreateUserPreferencesUseCaseDep,
     CreateUserProfileUseCaseDep,
     GetCurrentUserProfileUseCaseDep,
     GetCurrentUserUseCaseDep,
+    GetSettingsUseCaseDep,
     GetUserByIdUseCaseDep,
-    GetUserPreferencesUseCaseDep,
     GetUserProfileByIdUseCaseDep,
     ListUsersUseCaseDep,
     RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
+    UpdateSettingsUseCaseDep,
     UpdateUserAvatarUseCaseDep,
-    UpdateUserPreferencesUseCaseDep,
     UpdateUserProfileUseCaseDep,
 )
 from app.modules.users.api.schemas import (
-    CreateUserPreferencesRequest,
     CreateUserProfileRequest,
-    UpdateUserPreferencesRequest,
     UpdateUserProfileRequest,
+    UserAccountResponse,
     UserListRequest,
-    UserPreferencesResponse,
     UserProfileResponse,
     UserRegistrationRequest,
     UserRegistrationResponse,
     UserResponse,
+    UserSettingsResponse,
+    UserSettingsUpdateRequest,
 )
 from app.modules.users.domain.entities import PhoneNumber
 from app.modules.users.domain.enums import UserRole, UserStatus
@@ -163,12 +162,55 @@ async def users_list(
     )
 
 
-@router.get("/me", response_model=UserResponse)
-async def users_me(
+@router.get(
+    "/me",
+    operation_id="users_get_current_user",
+    response_model=UserAccountResponse,
+    summary="The signed-in user's account state.",
+)
+async def users_get_current_user(
     user_id: RestrictedSessionUserIdDep,
     use_case: GetCurrentUserUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(user_id))
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserAccountResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    return UserAccountResponse.from_dto(await use_case.execute(user_id, get_locale()))
+
+
+@router.get(
+    "/me/settings",
+    operation_id="users_get_settings",
+    response_model=UserSettingsResponse,
+    summary="Interface language and feed mode.",
+)
+async def users_get_settings(
+    user_id: CurrentUserIdDep,
+    use_case: GetSettingsUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserSettingsResponse:
+    return UserSettingsResponse.from_settings(await use_case.execute(user_id, get_locale()))
+
+
+@router.patch(
+    "/me/settings",
+    operation_id="users_update_settings",
+    response_model=UserSettingsResponse,
+    summary="Change interface language or feed mode.",
+)
+async def users_update_settings(
+    user_id: CurrentUserIdDep,
+    body: UserSettingsUpdateRequest,
+    use_case: UpdateSettingsUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserSettingsResponse:
+    settings = await use_case.execute(user_id, body.to_command(request_language=get_locale()))
+    return UserSettingsResponse.from_settings(settings)
 
 
 @router.get("/me/profile", response_model=UserProfileResponse)
@@ -245,50 +287,6 @@ async def users_remove_avatar(
     use_case: RemoveUserAvatarUseCaseDep,
 ) -> UserProfileResponse:
     return UserProfileResponse.from_dto(await use_case.execute(user_id))
-
-
-@router.get("/me/preferences", response_model=UserPreferencesResponse)
-async def users_get_preferences(
-    user_id: CurrentUserIdDep,
-    use_case: GetUserPreferencesUseCaseDep,
-) -> UserPreferencesResponse:
-    return UserPreferencesResponse.from_dto(await use_case.execute(user_id))
-
-
-@router.post(
-    "/me/preferences", response_model=UserPreferencesResponse, status_code=status.HTTP_201_CREATED
-)
-async def users_create_preferences(
-    user_id: CurrentUserIdDep,
-    body: CreateUserPreferencesRequest,
-    use_case: CreateUserPreferencesUseCaseDep,
-) -> UserPreferencesResponse:
-    result = await use_case.execute(
-        user_id,
-        language=body.language,
-        theme=body.theme,
-        push_notifications_enabled=body.push_notifications_enabled,
-        email_notifications_enabled=body.email_notifications_enabled,
-        marketing_notifications_enabled=body.marketing_notifications_enabled,
-    )
-    return UserPreferencesResponse.from_dto(result)
-
-
-@router.patch("/me/preferences", response_model=UserPreferencesResponse)
-async def users_update_preferences(
-    user_id: CurrentUserIdDep,
-    body: UpdateUserPreferencesRequest,
-    use_case: UpdateUserPreferencesUseCaseDep,
-) -> UserPreferencesResponse:
-    result = await use_case.execute(
-        user_id,
-        language=body.language,
-        theme=body.theme,
-        push_notifications_enabled=body.push_notifications_enabled,
-        email_notifications_enabled=body.email_notifications_enabled,
-        marketing_notifications_enabled=body.marketing_notifications_enabled,
-    )
-    return UserPreferencesResponse.from_dto(result)
 
 
 @router.get(

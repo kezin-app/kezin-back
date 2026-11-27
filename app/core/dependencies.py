@@ -20,6 +20,7 @@ from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.media import MediaReader
@@ -116,6 +117,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
 from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
+from app.modules.users.public.feed_preferences_reader import UsersFeedPreferencesReader
 from app.modules.users.public.person_reader import InterimPersonReader
 
 
@@ -153,6 +155,11 @@ def get_refresh_token_generator() -> RefreshTokenGenerator:
 # ports take the caller's session as an argument.
 def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
     return UsersAccountReader(session)
+
+
+# Consumer: events (personalized feed, BRQ-03 S1.2, S2.3); `mode` is the settings' feed mode.
+def get_feed_preferences_reader(session: AsyncSession = Depends(get_db)) -> FeedPreferencesReader:
+    return UsersFeedPreferencesReader(session)
 
 
 def get_consent_status_reader() -> ConsentStatusReader:

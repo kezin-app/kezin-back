@@ -62,8 +62,6 @@
   "token_expired": "Токен мерзімі аяқталды",
   "under_minimum_age": "Kezin 18 жастан асқандарға арналған",
   "user_not_found": "Пайдаланушы табылмады",
-  "user_preferences_already_exists": "Пайдаланушы баптаулары бұрын жасалған",
-  "user_preferences_not_found": "Пайдаланушы баптаулары табылмады",
   "user_profile_already_exists": "Пайдаланушы профилі бұрын жасалған",
   "user_profile_not_found": "Пайдаланушы профилі табылмады",
   "validation_failed": "Валидация қатесі",

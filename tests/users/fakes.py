@@ -12,17 +12,26 @@ from app.common.events.envelope import DomainEvent
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
     AccountHold,
+    AccountSettings,
+    Acknowledgment,
+    AppAccount,
+    ConsentRecord,
     DerivedAccountStatus,
     HoldRelease,
     LockedAccount,
     NewAccountHold,
     PhoneNumber,
+    SettingsChange,
     User,
     UserPreferences,
     UserProfile,
 )
 from app.modules.users.domain.enums import (
     AccountHoldKind,
+    AcknowledgmentType,
+    ConsentType,
+    FeedMode,
+    InterfaceLanguage,
     UserLanguage,
     UserRole,
     UserStatus,
@@ -398,3 +407,76 @@ class AccountHoldRepositoryFake:
         self.accounts[user_id] = replace(account, derived=derived, authorization_version=version)
         self.derived_writes.append((user_id, derived))
         return version
+
+
+class AccountRepositoryFake:
+    """In-memory `AccountRepository`: one account, its C1 records and acknowledgments."""
+
+    def __init__(
+        self,
+        account: AppAccount | None,
+        *,
+        c1_records: Sequence[ConsentRecord] = (),
+        acknowledgments: Mapping[AcknowledgmentType, Acknowledgment] | None = None,
+    ) -> None:
+        self.account = account
+        self.c1_records = list(c1_records)
+        self.acknowledgments = dict(acknowledgments or {})
+        self.setting_writes: list[SettingsChange] = []
+
+    async def get_account(self, user_id: UUID) -> AppAccount | None:
+        if self.account is None or self.account.user_id != user_id:
+            return None
+        return self.account
+
+    async def get_latest_consent_record(
+        self, user_id: UUID, consent_type: ConsentType
+    ) -> ConsentRecord | None:
+        records = [
+            record
+            for record in self.c1_records
+            if record.user_id == user_id and record.consent_type is consent_type
+        ]
+        return max(records, key=lambda record: record.recorded_at, default=None)
+
+    async def get_latest_acknowledgments(
+        self, user_id: UUID
+    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
+        return dict(self.acknowledgments)
+
+    async def update_settings(self, user_id: UUID, change: SettingsChange, now: datetime) -> None:
+        if change == SettingsChange():
+            return
+        self.setting_writes.append(change)
+        assert self.account is not None
+        settings = self.account.settings
+        self.account = replace(
+            self.account,
+            settings=AccountSettings(
+                interface_language=change.interface_language or settings.interface_language,
+                effective_language=change.effective_language or settings.effective_language,
+                feed_mode=change.feed_mode or settings.feed_mode,
+            ),
+        )
+
+
+def make_app_account(
+    *,
+    status: UserStatus = UserStatus.ACTIVE,
+    display_name: str | None = "Synthetic Person",
+    interface_language: InterfaceLanguage = InterfaceLanguage.SYSTEM,
+    effective_language: UserLanguage = UserLanguage.RU,
+    feed_mode: FeedMode = FeedMode.PERSONALIZED,
+) -> AppAccount:
+    return AppAccount(
+        user_id=uuid4(),
+        status=status,
+        display_name=display_name,
+        settings=AccountSettings(
+            interface_language=interface_language,
+            effective_language=effective_language,
+            feed_mode=feed_mode,
+        ),
+        is_commercial=False,
+        created_at=datetime(2026, 11, 20, 8, 0, tzinfo=UTC),
+    )

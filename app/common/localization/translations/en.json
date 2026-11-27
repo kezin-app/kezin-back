@@ -62,8 +62,6 @@
   "token_expired": "Token expired",
   "under_minimum_age": "Kezin is for people aged 18 and over",
   "user_not_found": "User not found",
-  "user_preferences_already_exists": "User preferences already exist",
-  "user_preferences_not_found": "User preferences not found",
   "user_profile_already_exists": "User profile already exists",
   "user_profile_not_found": "User profile not found",
   "validation_failed": "Validation failed",

@@ -12,7 +12,10 @@ from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting, model_sort_columns
 from app.modules.users.domain.entities import (
     AccountHold,
+    AccountSettings,
+    Acknowledgment,
     AgeReview,
+    AppAccount,
     ConsentRecord,
     DerivedAccountStatus,
     DocumentVersion,
@@ -24,6 +27,7 @@ from app.modules.users.domain.entities import (
     NewConsentRecord,
     NewIdentityFlag,
     PhoneNumber,
+    SettingsChange,
     User,
     UserPreferences,
     UserProfile,
@@ -31,9 +35,11 @@ from app.modules.users.domain.entities import (
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
+    AcknowledgmentType,
     AgeReviewStatus,
     ConsentMethod,
     ConsentType,
+    FeedMode,
     HoldReleaseCause,
     IdentityFlagReason,
     InterfaceLanguage,
@@ -44,12 +50,14 @@ from app.modules.users.domain.enums import (
 )
 from app.modules.users.domain.interfaces.repositories import (
     AccountHoldRepository,
+    AccountRepository,
     IdentityFlagRepository,
     RegistrationRepository,
     UserRepository,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
+    UserAcknowledgmentModel,
     UserAgeReviewModel,
     UserConsentRecordModel,
     UserIdentityFlagModel,
@@ -572,19 +580,23 @@ def _documents_json(documents: Sequence[DocumentVersion]) -> list[dict[str, Any]
     ]
 
 
+def _documents_entity(documents: Sequence[Mapping[str, Any]]) -> tuple[DocumentVersion, ...]:
+    return tuple(
+        DocumentVersion(
+            document_type=cast(LegalDocumentType, item["document_type"]),
+            version=str(item["version"]),
+        )
+        for item in documents
+    )
+
+
 def _consent_record_entity(model: UserConsentRecordModel) -> ConsentRecord:
     return ConsentRecord(
         id=model.id,
         user_id=model.user_id,
         consent_type=ConsentType(model.consent_type),
         granted=model.granted,
-        documents=tuple(
-            DocumentVersion(
-                document_type=cast(LegalDocumentType, item["document_type"]),
-                version=str(item["version"]),
-            )
-            for item in model.documents
-        ),
+        documents=_documents_entity(model.documents),
         method=ConsentMethod(model.method),
         recorded_at=model.recorded_at,
     )
@@ -630,6 +642,80 @@ class SqlAlchemyRegistrationRepository(RegistrationRepository):
             .returning(UserConsentRecordModel)
         )
         return _consent_record_entity(result.scalar_one())
+
+
+def _app_account_entity(model: UserModel) -> AppAccount:
+    return AppAccount(
+        user_id=model.id,
+        status=UserStatus(model.status),
+        display_name=model.display_name,
+        settings=AccountSettings(
+            interface_language=InterfaceLanguage(model.interface_language),
+            effective_language=UserLanguage(model.effective_language),
+            feed_mode=FeedMode(model.feed_mode),
+        ),
+        is_commercial=model.is_commercial,
+        created_at=model.created_at,
+    )
+
+
+class SqlAlchemyAccountRepository(AccountRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_account(self, user_id: UUID) -> AppAccount | None:
+        model = await self._session.get(UserModel, user_id)
+        return None if model is None else _app_account_entity(model)
+
+    async def get_latest_consent_record(
+        self, user_id: UUID, consent_type: ConsentType
+    ) -> ConsentRecord | None:
+        result = await self._session.execute(
+            select(UserConsentRecordModel)
+            .where(
+                UserConsentRecordModel.user_id == user_id,
+                UserConsentRecordModel.consent_type == consent_type.value,
+            )
+            .order_by(UserConsentRecordModel.recorded_at.desc(), UserConsentRecordModel.id.desc())
+            .limit(1)
+        )
+        model = result.scalar_one_or_none()
+        return None if model is None else _consent_record_entity(model)
+
+    async def get_latest_acknowledgments(
+        self, user_id: UUID
+    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
+        result = await self._session.execute(
+            select(UserAcknowledgmentModel)
+            .where(UserAcknowledgmentModel.user_id == user_id)
+            .order_by(UserAcknowledgmentModel.accepted_at.desc(), UserAcknowledgmentModel.id.desc())
+        )
+        latest: dict[AcknowledgmentType, Acknowledgment] = {}
+        for model in result.scalars():
+            acknowledgment_type = AcknowledgmentType(model.type)
+            if acknowledgment_type not in latest:
+                latest[acknowledgment_type] = Acknowledgment(
+                    type=acknowledgment_type,
+                    documents=_documents_entity(model.documents),
+                    accepted_at=model.accepted_at,
+                )
+        return latest
+
+    async def update_settings(self, user_id: UUID, change: SettingsChange, now: datetime) -> None:
+        values: dict[str, Any] = {
+            column: value.value
+            for column, value in (
+                ("interface_language", change.interface_language),
+                ("effective_language", change.effective_language),
+                ("feed_mode", change.feed_mode),
+            )
+            if value is not None
+        }
+        if not values:
+            return
+        await self._session.execute(
+            update(UserModel).where(UserModel.id == user_id).values(**values, updated_at=now)
+        )
 
 
 def _identity_flag_entity(model: UserIdentityFlagModel) -> IdentityFlag:
