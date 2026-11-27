@@ -25,6 +25,7 @@ from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting, model_sort_columns
 from app.modules.users.domain.entities import (
+    AccountDeletion,
     AccountHold,
     AccountSettings,
     Acknowledgment,
@@ -38,6 +39,7 @@ from app.modules.users.domain.entities import (
     HoldRelease,
     IdentityFlag,
     LockedAccount,
+    NewAccountDeletion,
     NewAccountHold,
     NewAcknowledgment,
     NewAppUser,
@@ -59,6 +61,9 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DeletionReason,
+    DeletionSource,
+    DeletionStatus,
     FeedMode,
     Gender,
     HoldReleaseCause,
@@ -71,6 +76,7 @@ from app.modules.users.domain.enums import (
     UserTheme,
 )
 from app.modules.users.domain.interfaces.repositories import (
+    AccountDeletionRepository,
     AccountHoldRepository,
     AccountRepository,
     ConsentRepository,
@@ -84,6 +90,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAcknowledgmentModel,
     UserAgeReviewModel,
     UserConsentRecordModel,
+    UserDeletionModel,
     UserIdentityFlagModel,
     UserModel,
     UserPreferencesModel,
@@ -569,6 +576,59 @@ class SqlAlchemyAccountHoldRepository(AccountHoldRepository):
             .returning(UserModel.authorization_version)
         )
         return int(result.scalar_one())
+
+
+def _deletion_entity(model: UserDeletionModel) -> AccountDeletion:
+    return AccountDeletion(
+        id=model.id,
+        user_id=model.user_id,
+        source=DeletionSource(model.source),
+        reason=DeletionReason(model.reason),
+        requested_at=model.requested_at,
+        verified_at=model.verified_at,
+        sign_in_blocked_at=model.sign_in_blocked_at,
+        due_on=model.due_on,
+        status=DeletionStatus(model.status),
+    )
+
+
+class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def insert_deletion(
+        self, user_id: UUID, deletion: NewAccountDeletion
+    ) -> AccountDeletion | None:
+        result = await self._session.execute(
+            insert(UserDeletionModel)
+            .values(
+                id=uuid4(),
+                user_id=user_id,
+                source=deletion.source.value,
+                reason=deletion.reason.value,
+                requested_at=deletion.requested_at,
+                verified_at=deletion.requested_at,
+                sign_in_blocked_at=deletion.requested_at,
+                due_on=deletion.due_on,
+                status=DeletionStatus.SIGN_IN_BLOCKED.value,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[UserDeletionModel.user_id],
+                index_where=UserDeletionModel.status != DeletionStatus.COMPLETED.value,
+            )
+            .returning(UserDeletionModel)
+        )
+        row = result.scalar_one_or_none()
+        return _deletion_entity(row) if row is not None else None
+
+    async def set_deletion_dates(
+        self, user_id: UUID, *, requested_at: datetime, due_on: date, now: datetime
+    ) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(deletion_requested_at=requested_at, deletion_due_on=due_on, updated_at=now)
+        )
 
 
 def _documents_json(documents: Sequence[DocumentVersion]) -> list[dict[str, Any]]:

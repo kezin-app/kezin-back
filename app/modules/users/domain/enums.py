@@ -11,6 +11,10 @@ __all__ = [
     "CommercialSetBy",
     "ConsentMethod",
     "ConsentType",
+    "DeletionEventReason",
+    "DeletionReason",
+    "DeletionSource",
+    "DeletionStatus",
     "FeedMode",
     "Gender",
     "HoldReleaseCause",
@@ -128,3 +132,36 @@ class SpokenLanguage(StrEnum):
 class CommercialSetBy(StrEnum):
     USER = "user"
     MODERATOR = "moderator"
+
+
+class DeletionSource(StrEnum):
+    """Who started the deletion (users.md §2.6 `source`)."""
+
+    USER = "user"
+    STAFF = "staff"
+
+
+class DeletionReason(StrEnum):
+    """users.md §2.6 `reason`."""
+
+    USER_REQUEST = "user_request"
+    CONSENT_WITHDRAWN = "consent_withdrawn"
+    DATA_SUBJECT_REQUEST = "data_subject_request"
+    UNDER_AGE = "under_age"
+
+
+class DeletionStatus(StrEnum):
+    """The deletion request's state (users.md §2.6, §3)."""
+
+    REQUESTED = "requested"
+    SIGN_IN_BLOCKED = "sign_in_blocked"
+    COMPLETED = "completed"
+    PARTIALLY_HELD = "partially_held"
+
+
+class DeletionEventReason(StrEnum):
+    """`reason` of `users.user.deletion_requested` v1 (`_events.md`)."""
+
+    USER = "user"
+    STAFF = "staff"
+    UNDER_AGE = "under_age"

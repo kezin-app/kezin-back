@@ -11,6 +11,7 @@
   "consent_required": "Жалғастыру үшін шарттарды қабылдаңыз",
   "consent_withdrawal_requires_deletion": "Бұл келісімді қайтарып алу үшін аккаунтты жойыңыз",
   "deleted_user": "Жойылған пайдаланушы",
+  "deletion_already_requested": "Аккаунтты жою туралы өтініш бұрын жіберілген",
   "dependency_unavailable": "Қажетті қызмет уақытша қолжетімсіз",
   "display_name_not_allowed": "Бұл есім Қауымдастық ережелеріне сәйкес келмейді",
   "document_version_not_current": "Құжаттар жаңартылды. Ағымдағы нұсқасымен танысыңыз",

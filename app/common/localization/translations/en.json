@@ -11,6 +11,7 @@
   "consent_required": "Accept the terms to continue",
   "consent_withdrawal_requires_deletion": "To withdraw this consent, delete your account",
   "deleted_user": "Deleted user",
+  "deletion_already_requested": "Account deletion has already been requested",
   "dependency_unavailable": "A required service is temporarily unavailable",
   "display_name_not_allowed": "This name is not allowed by the Community Rules",
   "document_version_not_current": "The documents have been updated. Review the current version",

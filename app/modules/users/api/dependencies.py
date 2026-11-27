@@ -3,10 +3,13 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.authorization.repositories import AccessStateStore
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
+from app.common.contracts.event_facts import EventReader
+from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.media import MediaReader
@@ -14,14 +17,18 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.text_screening import TextScreeningService
+from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_access_state_store,
     get_attendance_stats_reader,
     get_automated_decision_reader,
     get_block_reader,
     get_catalog_reader,
+    get_event_membership_reader,
     get_event_outbox,
+    get_event_reader,
     get_identity_reader,
     get_legal_document_version_reader,
     get_media_reader,
@@ -31,6 +38,7 @@ from app.core.dependencies import (
     get_session_service,
     get_text_screening_service,
     get_user_repository,
+    get_working_day_calendar_reader,
 )
 from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
@@ -43,9 +51,15 @@ from app.modules.users.application.use_cases.get_own_profile import GetOwnProfil
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.users.application.use_cases.list_users import ListUsersUseCase
+from app.modules.users.application.use_cases.preview_account_deletion import (
+    PreviewAccountDeletionUseCase,
+)
 from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
 from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
+from app.modules.users.application.use_cases.request_account_deletion import (
+    RequestAccountDeletionUseCase,
+)
 from app.modules.users.application.use_cases.set_commercial_status import (
     SetCommercialStatusUseCase,
 )
@@ -56,6 +70,8 @@ from app.modules.users.domain.interfaces.integrations import AvatarStorage
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAccountDeletionRepository,
+    SqlAlchemyAccountHoldRepository,
     SqlAlchemyAccountRepository,
     SqlAlchemyConsentRepository,
     SqlAlchemyIdentityFlagRepository,
@@ -240,6 +256,33 @@ def accept_risk_acknowledgment_use_case(
     )
 
 
+def preview_account_deletion_use_case(
+    events: EventReader = Depends(get_event_reader),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+) -> PreviewAccountDeletionUseCase:
+    return PreviewAccountDeletionUseCase(events, memberships)
+
+
+def request_account_deletion_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    sessions: SessionService = Depends(get_session_service),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> RequestAccountDeletionUseCase:
+    return RequestAccountDeletionUseCase(
+        SqlAlchemyAccountHoldRepository(session),
+        SqlAlchemyAccountDeletionRepository(session),
+        SqlAlchemyConsentRepository(session),
+        working_days,
+        outbox,
+        sessions,
+        access_state,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
@@ -268,4 +311,10 @@ GetConsentsUseCaseDep = Annotated[GetConsentsUseCase, Depends(get_consents_use_c
 RecordConsentUseCaseDep = Annotated[RecordConsentUseCase, Depends(record_consent_use_case)]
 AcceptRiskAcknowledgmentUseCaseDep = Annotated[
     AcceptRiskAcknowledgmentUseCase, Depends(accept_risk_acknowledgment_use_case)
+]
+PreviewAccountDeletionUseCaseDep = Annotated[
+    PreviewAccountDeletionUseCase, Depends(preview_account_deletion_use_case)
+]
+RequestAccountDeletionUseCaseDep = Annotated[
+    RequestAccountDeletionUseCase, Depends(request_account_deletion_use_case)
 ]

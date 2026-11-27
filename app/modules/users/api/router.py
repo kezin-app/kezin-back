@@ -19,9 +19,11 @@ from app.modules.users.api.dependencies import (
     GetPublicProfileUseCaseDep,
     GetSettingsUseCaseDep,
     ListUsersUseCaseDep,
+    PreviewAccountDeletionUseCaseDep,
     RecordConsentUseCaseDep,
     RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
+    RequestAccountDeletionUseCaseDep,
     SetCommercialStatusUseCaseDep,
     UpdateOwnProfileUseCaseDep,
     UpdateSettingsUseCaseDep,
@@ -35,6 +37,9 @@ from app.modules.users.api.schemas import (
     UserCommercialRequest,
     UserConsentRequest,
     UserConsentsResponse,
+    UserDeletionPreviewResponse,
+    UserDeletionRequest,
+    UserDeletionResponse,
     UserListRequest,
     UserOwnProfileResponse,
     UserProfileResponse,
@@ -275,6 +280,42 @@ async def users_accept_risk_acknowledgment(
     return UserAcknowledgmentResponse.from_entity(
         await use_case.execute(user_id, body.to_command())
     )
+
+
+@router.get(
+    "/me/deletion-preview",
+    operation_id="users_preview_account_deletion",
+    response_model=UserDeletionPreviewResponse,
+    summary='Consequences shown before "Delete account" is confirmed.',
+)
+async def users_preview_account_deletion(
+    user_id: RestrictedSessionUserIdDep,
+    use_case: PreviewAccountDeletionUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserDeletionPreviewResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    return UserDeletionPreviewResponse.from_entity(await use_case.execute(user_id))
+
+
+@router.post(
+    "/me/deletion",
+    operation_id="users_request_account_deletion",
+    response_model=UserDeletionResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Confirm account deletion (also C1 withdrawal).",
+)
+async def users_request_account_deletion(
+    user_id: RestrictedSessionUserIdDep,
+    body: UserDeletionRequest,
+    use_case: RequestAccountDeletionUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserDeletionResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    return UserDeletionResponse.from_dto(await use_case.execute(user_id, body.to_command()))
 
 
 @router.get(

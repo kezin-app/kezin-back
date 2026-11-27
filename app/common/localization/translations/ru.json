@@ -11,6 +11,7 @@
   "consent_required": "Примите условия, чтобы продолжить",
   "consent_withdrawal_requires_deletion": "Чтобы отозвать это согласие, удалите аккаунт",
   "deleted_user": "Удалённый пользователь",
+  "deletion_already_requested": "Удаление аккаунта уже запрошено",
   "dependency_unavailable": "Необходимый сервис временно недоступен",
   "display_name_not_allowed": "Это имя нарушает Правила сообщества",
   "document_version_not_current": "Документы обновились. Ознакомьтесь с текущей версией",

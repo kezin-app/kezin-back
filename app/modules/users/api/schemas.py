@@ -13,6 +13,7 @@ from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage
 from app.modules.users.application.dto import (
     AcceptAcknowledgmentCommand,
+    AccountDeletionDto,
     AcknowledgmentStateDto,
     ConsentsDto,
     ConsentStateDto,
@@ -25,16 +26,23 @@ from app.modules.users.application.dto import (
     RegisteredUserDto,
     RegisterUserCommand,
     ReliabilityDto,
+    RequestAccountDeletionCommand,
     UpdateProfileCommand,
     UpdateSettingsCommand,
     UserDto,
     UserProfileDto,
 )
-from app.modules.users.domain.entities import AccountSettings, Acknowledgment, DocumentVersion
+from app.modules.users.domain.entities import (
+    AccountSettings,
+    Acknowledgment,
+    DeletionPreview,
+    DocumentVersion,
+)
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
     ConsentMethod,
     ConsentType,
+    DeletionReason,
     FeedMode,
     Gender,
     InterfaceLanguage,
@@ -769,4 +777,67 @@ class UserAcknowledgmentResponse(BaseModel):
             type=acknowledgment.type.value,
             accepted_at=acknowledgment.accepted_at,
             documents=_document_versions(acknowledgment.documents),
+        )
+
+
+class UserDeletionPreviewResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    future_organized_events: int = Field(
+        ..., ge=0, description="Future events that will be cancelled. Trace BRQ-02 S5.1."
+    )
+    notified_participants: int = Field(
+        ..., ge=0, description="Participants of those events who will be notified."
+    )
+    active_joins: int = Field(..., ge=0)
+    waitlist_entries: int = Field(..., ge=0)
+    erasure_working_days: Literal[15] = Field(..., description="Trace BRQ-02 R7.")
+
+    @classmethod
+    def from_entity(cls, preview: DeletionPreview) -> UserDeletionPreviewResponse:
+        return cls(
+            future_organized_events=preview.future_organized_events,
+            notified_participants=preview.notified_participants,
+            active_joins=preview.active_joins,
+            waitlist_entries=preview.waitlist_entries,
+            erasure_working_days=cast(Literal[15], preview.erasure_working_days),
+        )
+
+
+class UserDeletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed: Literal[True]
+    reason: Literal["user_request", "consent_withdrawn"] = Field(
+        ..., description="consent_withdrawn records the C1 withdrawal. Trace BRQ-02 A7."
+    )
+
+    @field_validator("confirmed", mode="before")
+    @classmethod
+    def _strictly_true(cls, value: object) -> object:
+        """Only the JSON boolean `true`: `1`, `1.0` and `"true"` are not a confirmation."""
+        if value is not True:
+            raise ValueError("confirmed must be true")
+        return value
+
+    def to_command(self) -> RequestAccountDeletionCommand:
+        return RequestAccountDeletionCommand(reason=DeletionReason(self.reason))
+
+
+class UserDeletionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: AccountStatusValue
+    requested_at: datetime
+    deletion_due_on: date = Field(
+        ...,
+        description="Requested + 15 working days (Kazakhstan calendar). Trace BRQ-02 R7.",
+    )
+
+    @classmethod
+    def from_dto(cls, dto: AccountDeletionDto) -> UserDeletionResponse:
+        return cls(
+            status=dto.status.value,
+            requested_at=dto.requested_at,
+            deletion_due_on=dto.deletion_due_on,
         )
