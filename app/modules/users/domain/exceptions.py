@@ -55,6 +55,50 @@ class ConsentRequiredError(ApplicationError):
         super().__init__("CONSENT_REQUIRED")
 
 
+class ConsentRequestInvalidError(ApplicationError):
+    """A consent change the schema cannot express as invalid: a method that does not fit the
+    consent type and direction, or a document outside the consent's set or listed twice."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, *, field_name: str) -> None:
+        super().__init__(
+            "VALIDATION_FAILED",
+            {"field_errors": [{"field_name": field_name, "message": "invalid_value"}]},
+            log_context={"field": field_name},
+        )
+
+
+class ConsentWithdrawalRequiresDeletionError(ApplicationError):
+    """C1 cannot be withdrawn on its own: withdrawing it is account deletion (BRQ-02 A7)."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("CONSENT_WITHDRAWAL_REQUIRES_DELETION")
+
+
+class AcknowledgmentRequestInvalidError(ApplicationError):
+    """An acknowledgment that lists a document outside its required set or a document twice."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "VALIDATION_FAILED",
+            {"field_errors": [{"field_name": "documents", "message": "invalid_value"}]},
+        )
+
+
+class AcknowledgmentDocumentsIncompleteError(ApplicationError):
+    """A risk acknowledgment without one of its required documents (BRQ-01 S6.1-S6.2)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ACKNOWLEDGMENT_DOCUMENTS_INCOMPLETE")
+
+
 class DocumentVersionNotCurrentError(ApplicationError):
     """The client showed a document version that is not in effect (BRQ-14 S2.3)."""
 

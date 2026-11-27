@@ -1,6 +1,8 @@
 ERROR_STATUS: dict[str, int] = {
+    "ACKNOWLEDGMENT_DOCUMENTS_INCOMPLETE": 422,
     "COMMERCIAL_SET_BY_MODERATOR": 409,
     "CONSENT_REQUIRED": 422,
+    "CONSENT_WITHDRAWAL_REQUIRES_DELETION": 409,
     "DISPLAY_NAME_NOT_ALLOWED": 422,
     "DOCUMENT_VERSION_NOT_CURRENT": 409,
     "IDENTITY_ALREADY_REGISTERED": 409,
@@ -9,6 +11,9 @@ ERROR_STATUS: dict[str, int] = {
     "PROFILE_NOT_AVAILABLE": 404,
     "REGISTRATION_BLOCKED": 403,
     "REGISTRATION_TOKEN_INVALID": 410,
+    # Registered by users (owner); returned by participations, which reads the participant
+    # acknowledgment through `ParticipantEligibilityReader`.
+    "RISK_ACKNOWLEDGMENT_REQUIRED": 403,
     "UNDER_MINIMUM_AGE": 403,
     "USER_DELETED": 410,
     "USER_NOT_FOUND": 404,

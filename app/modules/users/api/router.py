@@ -11,12 +11,15 @@ from app.common.pagination.schemas import PaginatedResponse, SortingMethod, buil
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep, require_roles
 from app.core.security import guest_rate_limit
 from app.modules.users.api.dependencies import (
+    AcceptRiskAcknowledgmentUseCaseDep,
     CreateUserProfileUseCaseDep,
+    GetConsentsUseCaseDep,
     GetCurrentUserUseCaseDep,
     GetOwnProfileUseCaseDep,
     GetPublicProfileUseCaseDep,
     GetSettingsUseCaseDep,
     ListUsersUseCaseDep,
+    RecordConsentUseCaseDep,
     RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
     SetCommercialStatusUseCaseDep,
@@ -27,7 +30,11 @@ from app.modules.users.api.dependencies import (
 from app.modules.users.api.schemas import (
     CreateUserProfileRequest,
     UserAccountResponse,
+    UserAcknowledgmentRequest,
+    UserAcknowledgmentResponse,
     UserCommercialRequest,
+    UserConsentRequest,
+    UserConsentsResponse,
     UserListRequest,
     UserOwnProfileResponse,
     UserProfileResponse,
@@ -214,6 +221,60 @@ async def users_update_settings(
 ) -> UserSettingsResponse:
     settings = await use_case.execute(user_id, body.to_command(request_language=get_locale()))
     return UserSettingsResponse.from_settings(settings)
+
+
+@router.get(
+    "/me/consents",
+    operation_id="users_get_consents",
+    response_model=UserConsentsResponse,
+    summary="Current consents and pending re-consents.",
+)
+async def users_get_consents(
+    user_id: CurrentUserIdDep,
+    use_case: GetConsentsUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserConsentsResponse:
+    return UserConsentsResponse.from_dto(await use_case.execute(user_id, get_locale()))
+
+
+@router.post(
+    "/me/consents",
+    operation_id="users_record_consent",
+    response_model=UserConsentsResponse,
+    summary="Grant or withdraw a consent, or accept a new document version.",
+)
+async def users_record_consent(
+    user_id: CurrentUserIdDep,
+    body: UserConsentRequest,
+    use_case: RecordConsentUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserConsentsResponse:
+    result = await use_case.execute(user_id, body.to_command(language=get_locale()))
+    return UserConsentsResponse.from_dto(result)
+
+
+@router.post(
+    "/me/acknowledgments",
+    operation_id="users_accept_risk_acknowledgment",
+    response_model=UserAcknowledgmentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Accept the risk acknowledgment before the first join or first publication.",
+)
+async def users_accept_risk_acknowledgment(
+    user_id: CurrentUserIdDep,
+    body: UserAcknowledgmentRequest,
+    use_case: AcceptRiskAcknowledgmentUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserAcknowledgmentResponse:
+    return UserAcknowledgmentResponse.from_entity(
+        await use_case.execute(user_id, body.to_command())
+    )
 
 
 @router.get(

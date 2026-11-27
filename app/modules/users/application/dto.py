@@ -17,7 +17,9 @@ from app.modules.users.domain.entities import (
     UserProfile,
 )
 from app.modules.users.domain.enums import (
+    AcknowledgmentType,
     CommercialSetBy,
+    ConsentMethod,
     ConsentType,
     FeedMode,
     Gender,
@@ -118,6 +120,56 @@ class PendingConsentDto:
     title: str
     effective_at: datetime
     document_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class ConsentStateDto:
+    """The state of one consent type: its latest record, or `granted = False` without one."""
+
+    granted: bool
+    documents: tuple[DocumentVersion, ...]
+    changed_at: datetime | None
+    method: ConsentMethod | None
+    reset_due_to_text_change: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ConsentsDto:
+    """`users_get_consents` / `users_record_consent` output (users.yaml)."""
+
+    c1: ConsentStateDto
+    c2: ConsentStateDto
+    c5: ConsentStateDto
+    marketing_max_sends_per_7_days: int
+    pending_consents: tuple[PendingConsentDto, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RecordConsentCommand:
+    """`users_record_consent` input; `language` is the request's resolved language."""
+
+    consent_type: ConsentType
+    granted: bool
+    method: ConsentMethod
+    documents: tuple[DocumentVersion, ...]
+    language: str
+
+
+@dataclass(frozen=True, slots=True)
+class AcceptAcknowledgmentCommand:
+    """`users_accept_risk_acknowledgment` input (`accepted` is `true` by the schema)."""
+
+    type: AcknowledgmentType
+    documents: tuple[DocumentVersion, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentTookEffect:
+    """The fields of `legal_documents.document.took_effect` v1 users reads (users.md §6.2)."""
+
+    document_type: str
+    version: str
+    requires_reconsent: bool
 
 
 @dataclass(frozen=True, slots=True)

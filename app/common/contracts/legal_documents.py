@@ -2,13 +2,25 @@
 
 Until the legal_documents epic, users binds it to an interim adapter (every first version is
 `1.0`).
+
+`legal_documents.document.took_effect` v1 (`_events.md`) is declared here as a consumed-event
+placeholder so that users can subscribe to it (users story 3-6 decision, 2026-11-27); nothing
+emits it yet. The legal_documents epic takes the declaration over into its own module.
 """
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Final, Literal, Protocol
 from uuid import UUID
+
+from app.common.events.envelope import EventDefinition
+
+DOCUMENT_TOOK_EFFECT: Final = "legal_documents.document.took_effect"
+DOCUMENT_TOOK_EFFECT_VERSION: Final = 1
+LEGAL_DOCUMENTS_EVENTS: Final = (
+    EventDefinition(DOCUMENT_TOOK_EFFECT, DOCUMENT_TOOK_EFFECT_VERSION),
+)
 
 LegalDocumentType = Literal[
     "terms_of_service",

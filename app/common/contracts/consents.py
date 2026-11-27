@@ -1,6 +1,6 @@
 """Consent status port. Owner: users. Consumers: auth (`consent_required`), notifications (C5).
 
-Until the users epic, users implements it with an interim adapter.
+C5 is owned by users; notifications keeps no consent copy and reads it at send time.
 """
 
 from collections.abc import Collection, Mapping, Sequence

@@ -229,13 +229,21 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.consent.changed"),
             EventDefinition("users.age_review.queued"),
             EventDefinition("users.user.commercial_changed"),
+            # Consumed-event placeholder until the legal_documents epic (users story 3-6).
+            EventDefinition("legal_documents.document.took_effect"),
         }
     )
     subscribers = build_subscriber_registry(events)
-    assert set(subscribers.by_name) == {"auth.erase_deleted_user"}
+    assert set(subscribers.by_name) == {
+        "auth.erase_deleted_user",
+        "users.reset_marketing_consents",
+    }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user"
     ]
+    assert [
+        item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
+    ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
