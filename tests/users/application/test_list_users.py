@@ -76,16 +76,6 @@ class UserRepositorySpy:
     ) -> UserProfile:
         raise NotImplementedError
 
-    async def update_profile(
-        self,
-        *,
-        user_id: UUID,
-        full_name: str | None,
-        phone_number: PhoneNumber | None,
-        now: datetime,
-    ) -> UserProfile | None:
-        raise NotImplementedError
-
     async def update_avatar(
         self,
         *,

@@ -141,4 +141,33 @@ class IdentityAlreadyRegisteredError(ApplicationError):
 
 class AppAccountMissingError(Exception):
     """A signed-in principal whose users row is missing or has no display name (a staff row
-    cannot hold an app session): a defect, answered 500 `INTERNAL_ERROR`, not a contract case."""
+    cannot hold an app session), or a visible app profile without its name or city
+    (`ck_users_app_profile`): a defect, answered 500 `INTERNAL_ERROR`, not a contract case."""
+
+
+class UserDeletedError(ApplicationError):
+    """The account is deleted or its deletion is pending: "Deleted user", no data (BRQ-02 A2)."""
+
+    presentation = ErrorPresentation.FULL_SCREEN
+
+    def __init__(self) -> None:
+        super().__init__("USER_DELETED")
+
+
+class ProfileNotAvailableError(ApplicationError):
+    """An unknown id, a staff or banned account, or an owner who blocked the viewer (BRQ-02
+    A1, AC2). The answer never says which."""
+
+    presentation = ErrorPresentation.FULL_SCREEN
+
+    def __init__(self) -> None:
+        super().__init__("PROFILE_NOT_AVAILABLE")
+
+
+class CommercialSetByModeratorError(ApplicationError):
+    """The user tried to clear a Commercial badge a moderator set (Decision Q-USERS-3)."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("COMMERCIAL_SET_BY_MODERATOR")

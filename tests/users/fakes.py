@@ -8,19 +8,31 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.attendance_stats import ProfileAttendanceStats
+from app.common.contracts.automated_decisions import AutomatedDecisionInfo
+from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.media import MediaImageValue
+from app.common.contracts.organizer_event_stats import OrganizerEventStats
+from app.common.contracts.reliability import OwnReliability
+from app.common.contracts.text_screening import ScreeningResult, ScreeningVerdict
 from app.common.events.envelope import DomainEvent
+from app.common.exceptions.base import DependencyUnavailableError
 from app.common.pagination.schemas import SortingMethod
+from app.modules.users.application.dto import ProfileSources
 from app.modules.users.domain.entities import (
     AccountHold,
     AccountSettings,
     Acknowledgment,
     AppAccount,
+    AppProfile,
+    CommercialChange,
     ConsentRecord,
     DerivedAccountStatus,
     HoldRelease,
     LockedAccount,
     NewAccountHold,
     PhoneNumber,
+    ProfileChange,
     SettingsChange,
     User,
     UserPreferences,
@@ -29,9 +41,12 @@ from app.modules.users.domain.entities import (
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AcknowledgmentType,
+    CommercialSetBy,
     ConsentType,
     FeedMode,
+    Gender,
     InterfaceLanguage,
+    SpokenLanguage,
     UserLanguage,
     UserRole,
     UserStatus,
@@ -160,16 +175,6 @@ class UserRepositorySpy:
         )
         self.profiles[user_id] = profile
         return profile
-
-    async def update_profile(
-        self,
-        *,
-        user_id: UUID,
-        full_name: str | None,
-        phone_number: PhoneNumber | None,
-        now: datetime,
-    ) -> UserProfile | None:
-        raise NotImplementedError
 
     async def update_avatar(
         self,
@@ -479,4 +484,181 @@ def make_app_account(
         ),
         is_commercial=False,
         created_at=datetime(2026, 11, 20, 8, 0, tzinfo=UTC),
+    )
+
+
+class ProfileRepositoryFake:
+    """In-memory profile part of `AccountRepository`: one table of app profiles."""
+
+    def __init__(self, *profiles: AppProfile) -> None:
+        self.profiles = {profile.user_id: profile for profile in profiles}
+        self.locked: list[UUID] = []
+        self.profile_writes: list[ProfileChange] = []
+        self.commercial_writes: list[CommercialChange] = []
+
+    async def get_profile(self, user_id: UUID) -> AppProfile | None:
+        return self.profiles.get(user_id)
+
+    async def lock_profile(self, user_id: UUID) -> AppProfile | None:
+        self.locked.append(user_id)
+        return self.profiles.get(user_id)
+
+    async def update_profile(self, user_id: UUID, change: ProfileChange, now: datetime) -> None:
+        self.profile_writes.append(change)
+
+    async def update_commercial(
+        self, user_id: UUID, change: CommercialChange, now: datetime
+    ) -> None:
+        self.commercial_writes.append(change)
+
+
+SYNTHETIC_CITY_ID = UUID("2a28dc09-fb56-53ec-ad97-5bca5d84256a")
+
+
+def make_app_profile(
+    *,
+    role: UserRole = UserRole.USER,
+    status: UserStatus = UserStatus.ACTIVE,
+    display_name: str | None = "Synthetic Person",
+    interest_ids: tuple[UUID, ...] = (),
+    is_commercial: bool = False,
+    commercial_set_by: CommercialSetBy | None = None,
+    gender: Gender | None = None,
+    avatar_media_id: UUID | None = None,
+    created_at: datetime = datetime(2026, 1, 10, 8, 0, tzinfo=UTC),
+) -> AppProfile:
+    return AppProfile(
+        user_id=uuid4(),
+        role=role,
+        status=status,
+        display_name=display_name,
+        gender=gender,
+        city_id=SYNTHETIC_CITY_ID,
+        interest_ids=interest_ids,
+        spoken_languages=(SpokenLanguage.RU, SpokenLanguage.EN),
+        avatar_media_id=avatar_media_id,
+        cover_media_id=None,
+        is_commercial=is_commercial,
+        commercial_set_by=commercial_set_by,
+        created_at=created_at,
+    )
+
+
+class CatalogReaderFake:
+    """Knows the synthetic city and the given active interests; names follow the language."""
+
+    def __init__(self, *interest_ids: UUID, inactive: Collection[UUID] = ()) -> None:
+        self.interest_ids = set(interest_ids)
+        self.inactive = set(inactive)
+
+    async def get_cities(self, ids: Sequence[UUID], language: str) -> dict[UUID, CatalogItemValue]:
+        return {
+            city_id: CatalogItemValue(
+                id=city_id, name=f"Almaty-{language}", slug="almaty", is_active=True
+            )
+            for city_id in ids
+            if city_id == SYNTHETIC_CITY_ID
+        }
+
+    async def get_categories(
+        self, ids: Sequence[UUID], language: str
+    ) -> dict[UUID, CatalogItemValue]:
+        return {
+            item_id: CatalogItemValue(
+                id=item_id,
+                name=f"interest-{language}",
+                slug=str(item_id),
+                is_active=item_id not in self.inactive,
+            )
+            for item_id in ids
+            if item_id in self.interest_ids
+        }
+
+
+class PassScreening:
+    async def screen(self, texts: Sequence[Any]) -> ScreeningResult:
+        return ScreeningResult(verdict=ScreeningVerdict.PASS, matches=(), rule_code="P19")
+
+
+class MediaReaderFake:
+    def __init__(self, *images: MediaImageValue) -> None:
+        self.images = {image.media_id: image for image in images}
+
+    async def get_images(self, media_ids: Collection[UUID]) -> dict[UUID, MediaImageValue]:
+        return {
+            media_id: self.images[media_id] for media_id in media_ids if media_id in self.images
+        }
+
+    async def get_restricted_images(
+        self, media_ids: Collection[UUID], ttl_seconds: int = 300
+    ) -> dict[UUID, MediaImageValue]:
+        raise AssertionError("not used by users profiles")
+
+
+class OrganizerStatsFake:
+    def __init__(self, stats: OrganizerEventStats | None = None, *, failing: bool = False) -> None:
+        self.stats = stats or OrganizerEventStats(0, 0, 0, 0)
+        self.failing = failing
+
+    async def get_stats(self, user_ids: Sequence[UUID]) -> dict[UUID, OrganizerEventStats]:
+        if self.failing:
+            raise DependencyUnavailableError("events")
+        return {user_id: self.stats for user_id in user_ids}
+
+
+class AttendanceStatsFake:
+    def __init__(self, stats: ProfileAttendanceStats | None = None) -> None:
+        self.stats = stats or ProfileAttendanceStats(0, 0, 0, 0, None)
+
+    async def get_profile_stats(
+        self, user_ids: Sequence[UUID]
+    ) -> dict[UUID, ProfileAttendanceStats]:
+        return {user_id: self.stats for user_id in user_ids}
+
+
+class ReliabilityReaderFake:
+    def __init__(self, own: OwnReliability | None = None) -> None:
+        self.own = own or OwnReliability(
+            reliability_percent=None, counted_confirmations=0, attended=0, restriction=None
+        )
+
+    async def get_own_reliability(self, user_id: UUID) -> OwnReliability:
+        return self.own
+
+    async def get_restriction(self, restriction_id: UUID) -> Any:
+        raise AssertionError("not used by users profiles")
+
+
+class AutomatedDecisionReaderFake:
+    def __init__(self, decision: AutomatedDecisionInfo | None = None) -> None:
+        self.decision = decision
+        self.calls: list[tuple[UUID, str, str]] = []
+
+    async def get_active_decision(
+        self, user_id: UUID, decision_type: str, language: str
+    ) -> AutomatedDecisionInfo | None:
+        self.calls.append((user_id, decision_type, language))
+        return self.decision
+
+
+class BlockReaderFake:
+    def __init__(self, *pairs: tuple[UUID, UUID]) -> None:
+        self.pairs = set(pairs)
+
+    async def has_blocked(self, blocker_id: UUID, blocked_id: UUID) -> bool:
+        return (blocker_id, blocked_id) in self.pairs
+
+
+def make_profile_sources(
+    *,
+    catalogs: CatalogReaderFake | None = None,
+    media: MediaReaderFake | None = None,
+    organizer_stats: OrganizerStatsFake | None = None,
+    attendance_stats: AttendanceStatsFake | None = None,
+) -> ProfileSources:
+    return ProfileSources(
+        catalogs=cast(Any, catalogs or CatalogReaderFake()),
+        media=cast(Any, media or MediaReaderFake()),
+        organizer_stats=cast(Any, organizer_stats or OrganizerStatsFake()),
+        attendance_stats=cast(Any, attendance_stats or AttendanceStatsFake()),
     )

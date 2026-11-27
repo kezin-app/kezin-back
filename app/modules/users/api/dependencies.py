@@ -3,37 +3,50 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.attendance_stats import AttendanceStatsReader
+from app.common.contracts.automated_decisions import AutomatedDecisionReader
+from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
+from app.common.contracts.media import MediaReader
+from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.text_screening import TextScreeningService
 from app.common.events.outbox import EventOutbox
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_attendance_stats_reader,
+    get_automated_decision_reader,
+    get_block_reader,
     get_catalog_reader,
     get_event_outbox,
     get_identity_reader,
     get_legal_document_version_reader,
+    get_media_reader,
+    get_organizer_event_stats_reader,
     get_registration_identity_service,
+    get_reliability_reader,
     get_session_service,
     get_text_screening_service,
     get_user_repository,
 )
+from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.create_user_profile import CreateUserProfileUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
-from app.modules.users.application.use_cases.get_current_user_profile import (
-    GetCurrentUserProfileUseCase,
-)
+from app.modules.users.application.use_cases.get_own_profile import GetOwnProfileUseCase
+from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
-from app.modules.users.application.use_cases.get_user_by_id import GetUserByIdUseCase
-from app.modules.users.application.use_cases.get_user_profile_by_id import GetUserProfileByIdUseCase
 from app.modules.users.application.use_cases.list_users import ListUsersUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
 from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
+from app.modules.users.application.use_cases.set_commercial_status import (
+    SetCommercialStatusUseCase,
+)
+from app.modules.users.application.use_cases.update_own_profile import UpdateOwnProfileUseCase
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
 from app.modules.users.application.use_cases.update_user_avatar import UpdateUserAvatarUseCase
-from app.modules.users.application.use_cases.update_user_profile import UpdateUserProfileUseCase
 from app.modules.users.domain.interfaces.integrations import AvatarStorage
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
@@ -50,18 +63,6 @@ def get_avatar_storage() -> AvatarStorage:
 
 def list_users_use_case(repo: UserRepository = Depends(get_user_repository)) -> ListUsersUseCase:
     return ListUsersUseCase(repo)
-
-
-def get_user_by_id_use_case(
-    repo: UserRepository = Depends(get_user_repository),
-) -> GetUserByIdUseCase:
-    return GetUserByIdUseCase(repo)
-
-
-def get_user_profile_by_id_use_case(
-    repo: UserRepository = Depends(get_user_repository),
-) -> GetUserProfileByIdUseCase:
-    return GetUserProfileByIdUseCase(repo)
 
 
 def get_current_user_use_case(
@@ -87,24 +88,11 @@ def update_settings_use_case(session: AsyncSession = Depends(get_db)) -> UpdateS
     )
 
 
-def get_current_user_profile_use_case(
-    repo: UserRepository = Depends(get_user_repository),
-) -> GetCurrentUserProfileUseCase:
-    return GetCurrentUserProfileUseCase(repo)
-
-
 def create_user_profile_use_case(
     session: AsyncSession = Depends(get_db),
     repo: UserRepository = Depends(get_user_repository),
 ) -> CreateUserProfileUseCase:
     return CreateUserProfileUseCase(repo, SqlAlchemyUnitOfWork(session))
-
-
-def update_user_profile_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-) -> UpdateUserProfileUseCase:
-    return UpdateUserProfileUseCase(repo, SqlAlchemyUnitOfWork(session))
 
 
 def update_user_avatar_use_case(
@@ -146,23 +134,80 @@ def register_user_use_case(
     )
 
 
+def get_profile_sources(
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    organizer_stats: OrganizerEventStatsReader = Depends(get_organizer_event_stats_reader),
+    attendance_stats: AttendanceStatsReader = Depends(get_attendance_stats_reader),
+) -> ProfileSources:
+    return ProfileSources(
+        catalogs=catalogs,
+        media=media,
+        organizer_stats=organizer_stats,
+        attendance_stats=attendance_stats,
+    )
+
+
+def get_own_profile_use_case(
+    session: AsyncSession = Depends(get_db),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> GetOwnProfileUseCase:
+    return GetOwnProfileUseCase(
+        SqlAlchemyAccountRepository(session), sources, reliabilities, decisions
+    )
+
+
+def update_own_profile_use_case(
+    session: AsyncSession = Depends(get_db),
+    screening: TextScreeningService = Depends(get_text_screening_service),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> UpdateOwnProfileUseCase:
+    return UpdateOwnProfileUseCase(
+        SqlAlchemyAccountRepository(session),
+        screening,
+        catalogs,
+        sources,
+        reliabilities,
+        decisions,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def set_commercial_status_use_case(
+    session: AsyncSession = Depends(get_db),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> SetCommercialStatusUseCase:
+    return SetCommercialStatusUseCase(
+        SqlAlchemyAccountRepository(session),
+        sources,
+        reliabilities,
+        decisions,
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_public_profile_use_case(
+    session: AsyncSession = Depends(get_db),
+    blocks: BlockReader = Depends(get_block_reader),
+    sources: ProfileSources = Depends(get_profile_sources),
+) -> GetPublicProfileUseCase:
+    return GetPublicProfileUseCase(SqlAlchemyAccountRepository(session), blocks, sources)
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
-GetUserByIdUseCaseDep = Annotated[GetUserByIdUseCase, Depends(get_user_by_id_use_case)]
-GetUserProfileByIdUseCaseDep = Annotated[
-    GetUserProfileByIdUseCase,
-    Depends(get_user_profile_by_id_use_case),
-]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
-GetCurrentUserProfileUseCaseDep = Annotated[
-    GetCurrentUserProfileUseCase,
-    Depends(get_current_user_profile_use_case),
-]
 CreateUserProfileUseCaseDep = Annotated[
     CreateUserProfileUseCase, Depends(create_user_profile_use_case)
-]
-UpdateUserProfileUseCaseDep = Annotated[
-    UpdateUserProfileUseCase, Depends(update_user_profile_use_case)
 ]
 UpdateUserAvatarUseCaseDep = Annotated[
     UpdateUserAvatarUseCase, Depends(update_user_avatar_use_case)
@@ -172,3 +217,13 @@ RemoveUserAvatarUseCaseDep = Annotated[
 ]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
 UpdateSettingsUseCaseDep = Annotated[UpdateSettingsUseCase, Depends(update_settings_use_case)]
+GetOwnProfileUseCaseDep = Annotated[GetOwnProfileUseCase, Depends(get_own_profile_use_case)]
+UpdateOwnProfileUseCaseDep = Annotated[
+    UpdateOwnProfileUseCase, Depends(update_own_profile_use_case)
+]
+SetCommercialStatusUseCaseDep = Annotated[
+    SetCommercialStatusUseCase, Depends(set_commercial_status_use_case)
+]
+GetPublicProfileUseCaseDep = Annotated[
+    GetPublicProfileUseCase, Depends(get_public_profile_use_case)
+]

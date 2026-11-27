@@ -1,7 +1,5 @@
 """Person reference port. Owner: users. Consumers: events, participations, attendances,
 invitations, chats, blocks, reports, audits, incidents, auth (account A preview, BRQ-01 A12).
-
-Until the users epic, users implements it with an interim adapter.
 """
 
 from collections.abc import Collection, Mapping, Sequence

@@ -9,7 +9,12 @@ from typing import Final
 from uuid import UUID
 
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.users.domain.entities import AccountStatusChange, AgeReview, ConsentRecord
+from app.modules.users.domain.entities import (
+    AccountStatusChange,
+    AgeReview,
+    CommercialChange,
+    ConsentRecord,
+)
 
 USER_DELETED: Final = "users.user.deleted"
 USER_DELETED_VERSION: Final = 2
@@ -23,6 +28,8 @@ CONSENT_CHANGED: Final = "users.consent.changed"
 CONSENT_CHANGED_VERSION: Final = 1
 AGE_REVIEW_QUEUED: Final = "users.age_review.queued"
 AGE_REVIEW_QUEUED_VERSION: Final = 1
+USER_COMMERCIAL_CHANGED: Final = "users.user.commercial_changed"
+USER_COMMERCIAL_CHANGED_VERSION: Final = 1
 
 USERS_EVENTS: Final = (
     EventDefinition(USER_DELETED, USER_DELETED_VERSION),
@@ -31,6 +38,7 @@ USERS_EVENTS: Final = (
     EventDefinition(USER_REGISTERED, USER_REGISTERED_VERSION),
     EventDefinition(CONSENT_CHANGED, CONSENT_CHANGED_VERSION),
     EventDefinition(AGE_REVIEW_QUEUED, AGE_REVIEW_QUEUED_VERSION),
+    EventDefinition(USER_COMMERCIAL_CHANGED, USER_COMMERCIAL_CHANGED_VERSION),
 )
 
 
@@ -106,4 +114,20 @@ def age_review_queued_event(review: AgeReview) -> DomainEvent:
         version=AGE_REVIEW_QUEUED_VERSION,
         aggregate_id=review.id,
         payload={"review_id": review.id, "created_at": review.created_at},
+    )
+
+
+def user_commercial_changed_event(user_id: UUID, change: CommercialChange) -> DomainEvent:
+    """`users.user.commercial_changed` v1: the Commercial badge was set or cleared
+    (informational; events reads the badge live through `PersonReader`)."""
+    return DomainEvent(
+        name=USER_COMMERCIAL_CHANGED,
+        version=USER_COMMERCIAL_CHANGED_VERSION,
+        aggregate_id=user_id,
+        payload={
+            "user_id": user_id,
+            "is_commercial": change.is_commercial,
+            "set_by": change.set_by.value,
+            "at": change.set_at,
+        },
     )

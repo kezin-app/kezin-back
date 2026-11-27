@@ -16,6 +16,8 @@ from app.modules.users.domain.entities import (
     Acknowledgment,
     AgeReview,
     AppAccount,
+    AppProfile,
+    CommercialChange,
     ConsentRecord,
     DerivedAccountStatus,
     DocumentVersion,
@@ -26,7 +28,9 @@ from app.modules.users.domain.entities import (
     NewAppUser,
     NewConsentRecord,
     NewIdentityFlag,
+    Person,
     PhoneNumber,
+    ProfileChange,
     SettingsChange,
     User,
     UserPreferences,
@@ -37,12 +41,15 @@ from app.modules.users.domain.enums import (
     AccountHoldSource,
     AcknowledgmentType,
     AgeReviewStatus,
+    CommercialSetBy,
     ConsentMethod,
     ConsentType,
     FeedMode,
+    Gender,
     HoldReleaseCause,
     IdentityFlagReason,
     InterfaceLanguage,
+    SpokenLanguage,
     UserLanguage,
     UserRole,
     UserStatus,
@@ -52,6 +59,7 @@ from app.modules.users.domain.interfaces.repositories import (
     AccountHoldRepository,
     AccountRepository,
     IdentityFlagRepository,
+    PeopleRepository,
     RegistrationRepository,
     UserRepository,
 )
@@ -323,32 +331,6 @@ class SqlAlchemyUserRepository(UserRepository):
             completed_at=now,
         )
         self._session.add(row)
-        await self._session.flush()
-        return _profile_entity(row)
-
-    async def update_profile(
-        self,
-        *,
-        user_id: UUID,
-        full_name: str | None,
-        phone_number: PhoneNumber | None,
-        now: datetime,
-    ) -> UserProfile | None:
-        result = await self._session.execute(
-            select(UserProfileModel).where(UserProfileModel.user_id == user_id)
-        )
-        row = result.scalar_one_or_none()
-        if row is None:
-            return None
-        if full_name is not None:
-            row.full_name = full_name
-        if phone_number is not None:
-            row.country_code = phone_number.country_code
-            row.dial_code = phone_number.dial_code
-            row.phone_number = phone_number.number
-        row.updated_at = now
-        if row.completed_at is None:
-            row.completed_at = now
         await self._session.flush()
         return _profile_entity(row)
 
@@ -659,6 +641,41 @@ def _app_account_entity(model: UserModel) -> AppAccount:
     )
 
 
+def _app_profile_entity(model: UserModel) -> AppProfile:
+    return AppProfile(
+        user_id=model.id,
+        role=UserRole(model.role),
+        status=UserStatus(model.status),
+        display_name=model.display_name,
+        gender=None if model.gender is None else Gender(model.gender),
+        city_id=model.city_id,
+        interest_ids=tuple(model.interest_ids),
+        spoken_languages=tuple(SpokenLanguage(value) for value in model.spoken_languages),
+        avatar_media_id=model.avatar_media_id,
+        cover_media_id=model.cover_media_id,
+        is_commercial=model.is_commercial,
+        commercial_set_by=(
+            None if model.commercial_set_by is None else CommercialSetBy(model.commercial_set_by)
+        ),
+        created_at=model.created_at,
+    )
+
+
+def _profile_values(change: ProfileChange) -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    if change.display_name is not None:
+        values["display_name"] = change.display_name
+    if change.interest_ids is not None:
+        values["interest_ids"] = list(change.interest_ids)
+    if change.spoken_languages is not None:
+        values["spoken_languages"] = [language.value for language in change.spoken_languages]
+    if change.city_id is not None:
+        values["city_id"] = change.city_id
+    if change.is_gender_set:
+        values["gender"] = None if change.gender is None else change.gender.value
+    return values
+
+
 class SqlAlchemyAccountRepository(AccountRepository):
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -716,6 +733,108 @@ class SqlAlchemyAccountRepository(AccountRepository):
         await self._session.execute(
             update(UserModel).where(UserModel.id == user_id).values(**values, updated_at=now)
         )
+
+    async def get_profile(self, user_id: UUID) -> AppProfile | None:
+        result = await self._session.execute(select(UserModel).where(UserModel.id == user_id))
+        model = result.scalar_one_or_none()
+        return None if model is None else _app_profile_entity(model)
+
+    async def lock_profile(self, user_id: UUID) -> AppProfile | None:
+        result = await self._session.execute(
+            select(UserModel)
+            .where(UserModel.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        model = result.scalar_one_or_none()
+        return None if model is None else _app_profile_entity(model)
+
+    async def update_profile(self, user_id: UUID, change: ProfileChange, now: datetime) -> None:
+        values = _profile_values(change)
+        if not values:
+            return
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(**values, updated_at=now)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def update_commercial(
+        self, user_id: UUID, change: CommercialChange, now: datetime
+    ) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(
+                is_commercial=change.is_commercial,
+                commercial_set_by=change.set_by.value,
+                commercial_set_at=change.set_at,
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+
+_PERSON_COLUMNS = (
+    UserModel.id,
+    UserModel.display_name,
+    UserModel.avatar_media_id,
+    UserModel.status,
+    UserModel.is_commercial,
+)
+
+
+def _person_entity(row: Any) -> Person:
+    return Person(
+        user_id=row.id,
+        display_name=row.display_name,
+        avatar_media_id=row.avatar_media_id,
+        status=UserStatus(row.status),
+        is_commercial=row.is_commercial,
+    )
+
+
+def _escape_like(query: str) -> str:
+    return query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class SqlAlchemyPeopleRepository(PeopleRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_people(self, user_ids: Collection[UUID]) -> Sequence[Person]:
+        if not user_ids:
+            return []
+        rows = await self._session.execute(
+            select(*_PERSON_COLUMNS).where(UserModel.id.in_(set(user_ids)))
+        )
+        return [_person_entity(row) for row in rows]
+
+    async def search_people(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[Person], int]:
+        if offset < 0 or limit < 1:
+            raise ValueError("offset must be >= 0 and limit >= 1")
+        query = query.strip()
+        if not query:
+            return [], 0
+        conditions = (
+            UserModel.role == UserRole.USER.value,
+            UserModel.status == UserStatus.ACTIVE.value,
+            UserModel.display_name.ilike(f"%{_escape_like(query)}%", escape="\\"),
+        )
+        total = await self._session.scalar(
+            select(func.count()).select_from(UserModel).where(*conditions)
+        )
+        rows = await self._session.execute(
+            select(*_PERSON_COLUMNS)
+            .where(*conditions)
+            .order_by(func.similarity(UserModel.display_name, query).desc(), UserModel.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        return [_person_entity(row) for row in rows], int(total or 0)
 
 
 def _identity_flag_entity(model: UserIdentityFlagModel) -> IdentityFlag:

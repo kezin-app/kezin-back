@@ -16,14 +16,13 @@ from app.common.contracts.identity import (
 )
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.sessions import SessionService
-from app.common.contracts.text_screening import (
-    ScreenedText,
-    ScreeningVerdict,
-    TextScreeningService,
-)
+from app.common.contracts.text_screening import TextScreeningService
 from app.common.events.outbox import EventOutbox
 from app.common.exceptions.base import ApplicationError
 from app.modules.users.application.dto import RegisteredUserDto, RegisterUserCommand
+from app.modules.users.application.operations.validate_profile_fields_operation import (
+    validate_profile_fields,
+)
 from app.modules.users.domain.entities import (
     DocumentVersion,
     IdentityFlag,
@@ -38,9 +37,7 @@ from app.modules.users.domain.events import (
     user_registered_event,
 )
 from app.modules.users.domain.exceptions import (
-    CatalogItemInvalidError,
     ConsentRequiredError,
-    DisplayNameNotAllowedError,
     DocumentVersionNotCurrentError,
     IdentityAlreadyRegisteredError,
     InvalidDisplayNameError,
@@ -55,7 +52,6 @@ from app.modules.users.domain.interfaces.repositories import (
     UnitOfWork,
 )
 from app.modules.users.domain.rules.age import IDENTITY_FLAG_DURATION, is_of_minimum_age
-from app.modules.users.domain.rules.display_name import normalize_display_name
 from app.modules.users.domain.rules.registration_documents import (
     DocumentSetProblem,
     RegistrationDocuments,
@@ -64,8 +60,6 @@ from app.modules.users.domain.rules.registration_documents import (
 )
 
 logger = logging.getLogger(__name__)
-
-_DISPLAY_NAME_FIELD = "display_name"
 
 
 class RegisterUserUseCase:
@@ -120,8 +114,16 @@ class RegisterUserUseCase:
 
     async def execute(self, command: RegisterUserCommand) -> RegisteredUserDto:
         documents = await self._consent_documents(command)
-        display_name = await self._display_name(command.display_name)
-        await self._require_catalog_items(command)
+        display_name = await validate_profile_fields(
+            self._screening,
+            self._catalogs,
+            display_name=command.display_name,
+            city_id=command.city_id,
+            interest_ids=command.interest_ids,
+            language=command.language,
+        )
+        if display_name is None:
+            raise InvalidDisplayNameError()
 
         identity = await self._redeem_token(command.registration_token)
         now = self._clock()
@@ -145,31 +147,6 @@ class RegisterUserUseCase:
             if not await self._legal_documents.is_current(document.document_type, document.version):
                 return False
         return True
-
-    async def _display_name(self, raw: str) -> str:
-        name = normalize_display_name(raw)
-        if name is None:
-            raise InvalidDisplayNameError()
-        result = await self._screening.screen([ScreenedText(field=_DISPLAY_NAME_FIELD, text=name)])
-        if result.verdict is not ScreeningVerdict.PASS:
-            raise DisplayNameNotAllowedError(rule_reference=result.rule_code)
-        return name
-
-    async def _require_catalog_items(self, command: RegisterUserCommand) -> None:
-        cities = await self._catalogs.get_cities([command.city_id], command.language)
-        city = cities.get(command.city_id)
-        if city is None or not city.is_active:
-            raise CatalogItemInvalidError(field_name="city_id")
-        if not command.interest_ids:
-            return
-        categories = await self._catalogs.get_categories(
-            list(command.interest_ids), command.language
-        )
-        if any(
-            (category := categories.get(interest_id)) is None or not category.is_active
-            for interest_id in command.interest_ids
-        ):
-            raise CatalogItemInvalidError(field_name="interest_ids")
 
     async def _redeem_token(self, token: str) -> PendingIdentity:
         try:

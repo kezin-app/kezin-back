@@ -44,7 +44,7 @@ app/core/
 ```
 
 - `app/core/dependencies.py` binds every cross-module port to its implementation.
-- `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds. Until users stories 5 and 6, `PersonReader` and `ConsentStatusReader` are bound to interim adapters in the `users` module whose docstrings start with `INTERIM (epic 2):`.
+- `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds, and `PersonReader` to the users reader over profiles (avatars through `MediaReader`). Until users story 6, `ConsentStatusReader` is bound to an interim adapter in the `users` module whose docstring starts with `INTERIM (epic 2):`.
 - The ports users consumes from owners that are not built yet (catalogs, legal_documents, reports, events, participations, attendances, blocks, media, app_configs) are bound to interim adapters in `app/modules/users/infrastructure/integrations/`. Their docstrings start with `INTERIM (epic 3):` and name the owner; each answers truthfully for a module that does not exist and reads no other module's tables; the methods users never calls raise `NotImplementedError` naming the owner's epic. The owner's epic rebinds the port and deletes the adapter. `CatalogReader`'s adapter is the only code that reads `seed/catalogs`.
 
 ## `app/common`: building blocks that modules import
@@ -73,7 +73,7 @@ app/common/
     translations/
       en.json  ru.json  kk.json
   responses/
-    error_response.py  success_response.py  person_ref.py
+    error_response.py  success_response.py  person_ref.py  catalog_item.py
   pagination/
     exceptions.py  schemas.py  sqlalchemy.py  utils.py
   idempotency/
