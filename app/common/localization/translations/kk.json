@@ -21,7 +21,6 @@
   "invalid_string": "Мәтін мәні жарамсыз",
   "invalid_token": "Токен жарамсыз",
   "invalid_url": "URL жарамсыз",
-  "invalid_user_status_transition": "Пайдаланушы статусын өзгерту жарамсыз",
   "invalid_uuid": "Идентификатор жарамсыз",
   "invalid_value": "Жарамсыз мән",
   "link_token_invalid": "Растау уақыты өтіп кетті. Телефон нөмірін қайта растаңыз",

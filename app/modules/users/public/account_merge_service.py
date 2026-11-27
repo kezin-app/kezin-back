@@ -1,38 +1,45 @@
-"""INTERIM (epic 2): users `AccountMergeService` over the template `users` table (auth-design.md,
-user decision 2026-11-25). The users epic replaces it with the service that adds the hold
-`merge` and emits `users.user.merged` (Q-E2-3)."""
+"""users `AccountMergeService` (`_ports.md`; BRQ-01 A12, AC8; AD-10)."""
 
 from collections.abc import Callable
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts.account_merge import AccountMergeNotAllowed
-from app.modules.users.domain.enums import UserStatus
-from app.modules.users.domain.interfaces.repositories import UserRepository
+from app.common.authorization.repositories import AccessStateStore
+from app.common.contracts.sessions import SessionService
+from app.common.events.outbox import EventOutbox
+from app.modules.users.application.use_cases.close_provisional_account import (
+    CloseProvisionalAccountUseCase,
+)
+from app.modules.users.domain.interfaces.repositories import AccountHoldRepository
 
 
-class InterimAccountMergeService:
-    """INTERIM (epic 2): `AccountMergeService` over the template `users` table.
+class UsersAccountMergeService:
+    """Writing port: runs `CloseProvisionalAccountUseCase` on the caller's session and never
+    commits. Adds the `merge` hold and emits `users.user.merged` and `users.user.status_changed`;
+    raises `AccountMergeNotAllowed`."""
 
-    Writing port: works in the caller's session and never commits. Locks both users rows in
-    ascending id order (`_ports.md` lock order), refuses with `AccountMergeNotAllowed` when the
-    ids are equal, a row is missing or the provisional account is not `active`, then sets the
-    provisional user's status to `deleted` and bumps its `authorization_version`. It emits no
-    `users.user.merged`: the users epic replaces it with the service that adds the hold `merge`
-    and emits the events (Q-E2-3).
-    """
-
-    def __init__(self, repository_for: Callable[[AsyncSession], UserRepository]) -> None:
-        self._repository_for = repository_for
+    def __init__(
+        self,
+        *,
+        holds_for: Callable[[AsyncSession], AccountHoldRepository],
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+        sessions: SessionService,
+        access_state: AccessStateStore,
+    ) -> None:
+        self._holds_for = holds_for
+        self._outbox_for = outbox_for
+        self._sessions = sessions
+        self._access_state = access_state
 
     async def close_provisional_account(
         self, session: AsyncSession, user_id: UUID, merged_into_user_id: UUID
     ) -> None:
-        if user_id == merged_into_user_id:
-            raise AccountMergeNotAllowed()
-        repository = self._repository_for(session)
-        statuses = await repository.lock_statuses([user_id, merged_into_user_id])
-        if merged_into_user_id not in statuses or statuses.get(user_id) != UserStatus.ACTIVE:
-            raise AccountMergeNotAllowed()
-        await repository.update_status(user_id, UserStatus.DELETED)
+        use_case = CloseProvisionalAccountUseCase(
+            self._holds_for(session),
+            self._outbox_for(session),
+            self._sessions,
+            self._access_state,
+            session,
+        )
+        await use_case.execute(user_id, merged_into_user_id)

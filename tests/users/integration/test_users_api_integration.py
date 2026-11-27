@@ -1,19 +1,15 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 
-from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSessionModel
 from app.modules.users.domain.enums import UserRole, UserStatus
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import (
     auth_headers,
-    count_active_sessions,
     create_authenticated_user,
-    run_db_operation,
 )
 
 pytestmark = pytest.mark.integration
@@ -26,10 +22,6 @@ def test_protected_user_endpoints_require_authorization(integration_client: Test
         integration_client.get("/v1/users/me"),
         integration_client.get(f"/v1/users/{user_id}"),
         integration_client.get(f"/v1/users/{user_id}/profile"),
-        integration_client.patch(f"/v1/users/{user_id}/role", json={"role": UserRole.ADMIN.value}),
-        integration_client.patch(
-            f"/v1/users/{user_id}/status", json={"status": UserStatus.BANNED.value}
-        ),
     ]
 
     for response in responses:
@@ -214,13 +206,6 @@ def test_profile_preferences_and_delete_request_flow(
     )
     assert get_preferences_response.status_code == 200
     assert get_preferences_response.json()["language"] == "ru"
-
-    delete_request_response = integration_client.post(
-        "/v1/users/me/delete-request",
-        headers=auth_headers(user.access_token),
-    )
-    assert delete_request_response.status_code == 200
-    assert delete_request_response.json()["status"] == UserStatus.DELETION_REQUESTED.value
 
 
 def test_users_list_enforces_permissions_and_pagination_validation(
@@ -485,157 +470,38 @@ def test_users_get_profile_by_id_success_not_found_and_forbidden_boundaries(
     assert missing_profile_body["message"] == "Профиль пользователя не найден"
 
 
-def test_update_user_role_success_forbidden_not_found_and_validation(
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("PATCH", "/v1/users/{user_id}/status", {"status": "banned"}),
+        ("PATCH", "/v1/users/{user_id}/role", {"role": "admin"}),
+        ("POST", "/v1/users/{user_id}/approve-deletion-request", None),
+        ("POST", "/v1/users/me/delete-request", None),
+    ],
+)
+def test_template_routes_that_wrote_status_or_role_are_gone(
     integration_client: TestClient,
     integration_settings: Any,
+    method: str,
+    path: str,
+    body: dict[str, str] | None,
 ) -> None:
     super_admin = create_authenticated_user(
-        integration_client,
-        integration_settings,
-        role=UserRole.SUPER_ADMIN,
+        integration_client, integration_settings, role=UserRole.SUPER_ADMIN
     )
-    admin = create_authenticated_user(integration_client, integration_settings, role=UserRole.ADMIN)
-    target_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
+    target = create_authenticated_user(integration_client, integration_settings)
+
+    response = integration_client.request(
+        method,
+        path.format(user_id=target.id),
+        headers=auth_headers(super_admin.access_token),
+        json=body,
     )
+
+    assert_error_response(response, status=404, error_code="ROUTE_NOT_FOUND")
     assert (
-        integration_client.get(
-            "/v1/users/me", headers=auth_headers(target_user.access_token)
-        ).status_code
-        == 200
+        integration_client.get("/v1/users/me", headers=auth_headers(target.access_token)).json()[
+            "status"
+        ]
+        == UserStatus.ACTIVE.value
     )
-
-    forbidden_response = integration_client.patch(
-        f"/v1/users/{target_user.id}/role",
-        headers=auth_headers(admin.access_token),
-        json={"role": UserRole.ADMIN.value},
-    )
-    assert_error_response(forbidden_response, status=403, error_code="FORBIDDEN")
-
-    validation_response = integration_client.patch(
-        f"/v1/users/{target_user.id}/role",
-        headers=auth_headers(super_admin.access_token),
-        json={"role": "owner"},
-    )
-    assert_error_response(validation_response, status=422, error_code="VALIDATION_FAILED")
-
-    not_found_response = integration_client.patch(
-        f"/v1/users/{uuid4()}/role",
-        headers=auth_headers(super_admin.access_token),
-        json={"role": UserRole.ADMIN.value},
-    )
-    assert_error_response(not_found_response, status=404, error_code="USER_NOT_FOUND")
-
-    success_response = integration_client.patch(
-        f"/v1/users/{target_user.id}/role",
-        headers=auth_headers(super_admin.access_token),
-        json={"role": UserRole.ADMIN.value},
-    )
-    assert success_response.status_code == 200
-    assert success_response.json()["role"] == UserRole.ADMIN.value
-
-    stale_token_response = integration_client.get(
-        "/v1/users/me",
-        headers=auth_headers(target_user.access_token),
-    )
-    assert_error_response(stale_token_response, status=401, error_code="INVALID_TOKEN")
-
-
-def test_update_user_status_success_forbidden_not_found_and_validation(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    super_admin = create_authenticated_user(
-        integration_client,
-        integration_settings,
-        role=UserRole.SUPER_ADMIN,
-    )
-    admin = create_authenticated_user(integration_client, integration_settings, role=UserRole.ADMIN)
-    target_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
-    )
-    assert (
-        integration_client.get(
-            "/v1/users/me", headers=auth_headers(target_user.access_token)
-        ).status_code
-        == 200
-    )
-
-    forbidden_response = integration_client.patch(
-        f"/v1/users/{super_admin.id}/status",
-        headers=auth_headers(admin.access_token),
-        json={"status": UserStatus.BANNED.value},
-    )
-    assert_error_response(forbidden_response, status=403, error_code="FORBIDDEN")
-
-    validation_response = integration_client.patch(
-        f"/v1/users/{target_user.id}/status",
-        headers=auth_headers(super_admin.access_token),
-        json={"status": "paused"},
-    )
-    assert_error_response(validation_response, status=422, error_code="VALIDATION_FAILED")
-
-    not_found_response = integration_client.patch(
-        f"/v1/users/{uuid4()}/status",
-        headers=auth_headers(super_admin.access_token),
-        json={"status": UserStatus.BANNED.value},
-    )
-    assert_error_response(not_found_response, status=404, error_code="USER_NOT_FOUND")
-
-    success_response = integration_client.patch(
-        f"/v1/users/{target_user.id}/status",
-        headers=auth_headers(admin.access_token),
-        json={"status": UserStatus.BANNED.value},
-    )
-    assert success_response.status_code == 200
-    assert success_response.json()["status"] == UserStatus.BANNED.value
-    assert (
-        integration_client.get(
-            "/v1/users/me", headers=auth_headers(target_user.access_token)
-        ).status_code
-        == 401
-    )
-
-
-def test_admin_approve_deletion_request_soft_deletes_user(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    admin = create_authenticated_user(integration_client, integration_settings, role=UserRole.ADMIN)
-    target_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
-    )
-
-    invalid_approval_response = integration_client.post(
-        f"/v1/users/{target_user.id}/approve-deletion-request",
-        headers=auth_headers(admin.access_token),
-    )
-    assert_error_response(
-        invalid_approval_response, status=400, error_code="INVALID_USER_STATUS_TRANSITION"
-    )
-
-    request_response = integration_client.post(
-        "/v1/users/me/delete-request",
-        headers=auth_headers(target_user.access_token),
-    )
-    assert request_response.status_code == 200
-    assert request_response.json()["status"] == UserStatus.DELETION_REQUESTED.value
-
-    approval_response = integration_client.post(
-        f"/v1/users/{target_user.id}/approve-deletion-request",
-        headers=auth_headers(admin.access_token),
-    )
-    assert approval_response.status_code == 200
-    assert approval_response.json()["status"] == UserStatus.DELETED.value
-    assert count_active_sessions(integration_client, target_user.id) == 0
-    assert _session_revoke_reasons(target_user.id) == ["account_status"]
-
-
-def _session_revoke_reasons(user_id: UUID) -> list[str | None]:
-    async def query(session) -> list[str | None]:
-        result = await session.execute(
-            select(AuthSessionModel.revoke_reason).where(AuthSessionModel.user_id == user_id)
-        )
-        return list(result.scalars().all())
-
-    return run_db_operation(query)

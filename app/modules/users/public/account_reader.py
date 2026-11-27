@@ -1,31 +1,53 @@
-"""INTERIM (epic 2): users `AccountReader` over the template `users` table (auth-design.md,
-user decision 2026-11-25). The users epic replaces it with the reader over account holds."""
+"""users `AccountReader` over the `users` table (`_ports.md`; AD-10; BRQ-01 A19).
+
+The status is the stored derived column: an expired suspension stays `suspended` until reports
+releases its hold (AD-17).
+"""
 
 from collections.abc import Collection, Mapping, Sequence
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts.accounts import AccountSummary, NotificationProfile, StaffRole
-from app.modules.users.application.mappers.account_summary_mapper import (
-    account_summary_from_template,
+from app.common.contracts.accounts import (
+    AccountSummary,
+    NotificationProfile,
+    StaffRole,
 )
+from app.modules.users.domain.enums import UserRole, UserStatus
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.public._interim import not_in_interim
 
-_SUMMARY_COLUMNS = (UserModel.id, UserModel.role, UserModel.status, UserModel.authorization_version)
+Language = Literal["ru", "kk", "en"]
+
+_SUMMARY_COLUMNS = (
+    UserModel.id,
+    UserModel.role,
+    UserModel.status,
+    UserModel.status_until,
+    UserModel.status_reason_code,
+    UserModel.status_case_id,
+    UserModel.deletion_due_on,
+    UserModel.authorization_version,
+)
+_NON_PERSONALIZED_FEED = "non_personalized"
 
 
-class InterimAccountReader:
-    """INTERIM (epic 2): `AccountReader` over the template `users` table.
+def _summary(row: Row) -> AccountSummary:
+    return AccountSummary(
+        user_id=row.id,
+        role=UserRole(row.role).value,
+        status=UserStatus(row.status).value,
+        status_until=row.status_until,
+        status_reason_code=row.status_reason_code,
+        status_case_id=row.status_case_id,
+        deletion_due_on=row.deletion_due_on,
+        authorization_version=row.authorization_version,
+    )
 
-    Implements `get_account_summary` and `get_account_summaries` only. The users epic replaces
-    it with the reader that derives the status from account holds (AD-10) and fills
-    `status_until`, `status_reason_code`, `status_case_id` and `deletion_due_on`.
-    """
 
+class UsersAccountReader:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
@@ -40,28 +62,77 @@ class InterimAccountReader:
         rows = await self._session.execute(
             select(*_SUMMARY_COLUMNS).where(UserModel.id.in_(set(user_ids)))
         )
-        return {
-            row.id: account_summary_from_template(
-                row.id, row.role, row.status, row.authorization_version
-            )
-            for row in rows
-        }
+        return {row.id: _summary(row) for row in rows}
 
-    async def get_languages(
-        self, user_ids: Collection[UUID]
-    ) -> Mapping[UUID, Literal["ru", "kk", "en"]]:
-        not_in_interim("AccountReader.get_languages")
+    async def get_languages(self, user_ids: Collection[UUID]) -> Mapping[UUID, Language]:
+        if not user_ids:
+            return {}
+        rows = await self._session.execute(
+            select(UserModel.id, UserModel.effective_language).where(
+                UserModel.id.in_(set(user_ids))
+            )
+        )
+        return {row.id: cast(Language, row.effective_language) for row in rows}
 
     async def get_notification_profiles(
         self, user_ids: Sequence[UUID]
     ) -> Mapping[UUID, NotificationProfile]:
-        not_in_interim("AccountReader.get_notification_profiles")
+        if not user_ids:
+            return {}
+        rows = await self._session.execute(
+            select(
+                UserModel.id,
+                UserModel.status,
+                UserModel.effective_language,
+                UserModel.city_id,
+                UserModel.interest_ids,
+                UserModel.feed_mode,
+            ).where(UserModel.id.in_(set(user_ids)))
+        )
+        return {
+            row.id: NotificationProfile(
+                user_id=row.id,
+                status=UserStatus(row.status).value,
+                language=cast(Language, row.effective_language),
+                city_id=row.city_id,
+                category_ids=tuple(row.interest_ids),
+                non_personalized_feed=row.feed_mode == _NON_PERSONALIZED_FEED,
+            )
+            for row in rows
+        }
 
     async def list_active_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
-        not_in_interim("AccountReader.list_active_user_ids")
+        rows = await self._session.execute(
+            select(UserModel.id)
+            .where(
+                UserModel.role == UserRole.USER.value,
+                UserModel.status == UserStatus.ACTIVE.value,
+            )
+            .order_by(UserModel.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(rows.scalars())
 
     async def list_staff_user_ids(self, roles: Collection[StaffRole]) -> Sequence[UUID]:
-        not_in_interim("AccountReader.list_staff_user_ids")
+        if not roles:
+            return []
+        rows = await self._session.execute(
+            select(UserModel.id)
+            .where(
+                UserModel.role.in_(set(roles)),
+                UserModel.status == UserStatus.ACTIVE.value,
+            )
+            .order_by(UserModel.id)
+        )
+        return list(rows.scalars())
 
     async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
-        not_in_interim("AccountReader.filter_erased")
+        if not user_ids:
+            return frozenset()
+        rows = await self._session.execute(
+            select(UserModel.id).where(
+                UserModel.id.in_(set(user_ids)), UserModel.status == UserStatus.DELETED.value
+            )
+        )
+        return frozenset(rows.scalars())

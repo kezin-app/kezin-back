@@ -30,11 +30,6 @@ class UserPreferencesNotFoundError(ApplicationError):
         super().__init__("USER_PREFERENCES_NOT_FOUND")
 
 
-class InvalidUserStatusTransitionError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("INVALID_USER_STATUS_TRANSITION")
-
-
 class InvalidAvatarUploadError(ApplicationError):
     def __init__(self, reason: str) -> None:
         self.reason = reason

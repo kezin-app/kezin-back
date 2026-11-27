@@ -21,7 +21,6 @@
   "invalid_string": "Invalid text value",
   "invalid_token": "Invalid token",
   "invalid_url": "Invalid URL",
-  "invalid_user_status_transition": "Invalid user status transition",
   "invalid_uuid": "Invalid identifier",
   "invalid_value": "Invalid value",
   "link_token_invalid": "The link confirmation has expired. Verify the phone number again",

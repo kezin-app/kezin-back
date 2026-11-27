@@ -20,7 +20,6 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
 LEGACY_TEMPLATE_CODES: frozenset[str] = frozenset(
     {
         "INVALID_AVATAR_UPLOAD",
-        "INVALID_USER_STATUS_TRANSITION",
         "USER_PREFERENCES_ALREADY_EXISTS",
         "USER_PREFERENCES_NOT_FOUND",
         "USER_PROFILE_ALREADY_EXISTS",

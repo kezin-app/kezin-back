@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
+from app.common.after_commit import discard_after_commit, run_after_commit
+
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -31,13 +33,22 @@ class UnitOfWork(Protocol):
 
 
 class SqlAlchemyUnitOfWork:
+    """Commits the request's session, then runs its after-commit callbacks
+    (`app/common/after_commit.py`); a rollback or a failed commit drops them."""
+
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def commit(self) -> None:
-        await self._session.commit()
+        try:
+            await self._session.commit()
+        except BaseException:
+            discard_after_commit(self._session)
+            raise
+        await run_after_commit(self._session)
 
     async def rollback(self) -> None:
+        discard_after_commit(self._session)
         await self._session.rollback()
 
 

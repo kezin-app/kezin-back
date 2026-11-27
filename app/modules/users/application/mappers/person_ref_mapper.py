@@ -5,7 +5,6 @@ from uuid import UUID
 
 from app.common.contracts.accounts import AccountStatus
 from app.common.contracts.people import PersonRefValue
-from app.modules.users.application.mappers.account_summary_mapper import STATUS_FROM_TEMPLATE
 
 _DELETED_STATUSES: frozenset[AccountStatus] = frozenset({"deletion_requested", "deleted"})
 
@@ -19,6 +18,6 @@ def person_ref_from_template(user_id: UUID, status: str, full_name: str | None) 
         user_id=user_id,
         display_name=full_name or "",
         avatar=None,
-        is_deleted=STATUS_FROM_TEMPLATE[status] in _DELETED_STATUSES,
+        is_deleted=status in _DELETED_STATUSES,
         is_commercial=False,
     )

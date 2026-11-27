@@ -45,14 +45,6 @@ class UserResponse(BaseModel):
         )
 
 
-class UpdateUserRoleRequest(BaseModel):
-    role: UserRole
-
-
-class UpdateUserStatusRequest(BaseModel):
-    status: UserStatus
-
-
 class PhoneNumberRequest(BaseModel):
     country_code: str | None = Field(None, pattern=_COUNTRY_CODE_PATTERN)
     dial_code: str = Field(..., pattern=_DIAL_CODE_PATTERN)
