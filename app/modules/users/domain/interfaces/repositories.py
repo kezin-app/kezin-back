@@ -6,6 +6,7 @@ from uuid import UUID
 from app.common.authorization.repositories import AuthorizationIdentityRepository
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
+    AccountDeletion,
     AccountHold,
     Acknowledgment,
     AgeReview,
@@ -17,6 +18,7 @@ from app.modules.users.domain.entities import (
     HoldRelease,
     IdentityFlag,
     LockedAccount,
+    NewAccountDeletion,
     NewAccountHold,
     NewAcknowledgment,
     NewAppUser,
@@ -164,6 +166,25 @@ class AccountHoldRepository(Protocol):
         self, user_id: UUID, derived: DerivedAccountStatus, now: datetime
     ) -> int:
         """Writes the derived columns, bumps `authorization_version` and returns the new one."""
+        ...
+
+
+class AccountDeletionRepository(Protocol):
+    """Deletion requests and the two deletion dates of `users` (users.md §2.1, §2.6)."""
+
+    async def insert_deletion(
+        self, user_id: UUID, deletion: NewAccountDeletion
+    ) -> AccountDeletion | None:
+        """Inserts the request in `sign_in_blocked` with `verified_at` and `sign_in_blocked_at`
+        equal to `requested_at`; `None` when the user already has a request that is not
+        `completed` (the unique open deletion per user), and nothing is written."""
+        ...
+
+    async def set_deletion_dates(
+        self, user_id: UUID, *, requested_at: datetime, due_on: date, now: datetime
+    ) -> None:
+        """Writes `deletion_requested_at`, `deletion_due_on` and `updated_at`; never a derived
+        status column."""
         ...
 
 

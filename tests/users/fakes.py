@@ -2,7 +2,7 @@
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
@@ -21,6 +21,7 @@ from app.common.exceptions.base import DependencyUnavailableError
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.application.dto import ProfileSources
 from app.modules.users.domain.entities import (
+    AccountDeletion,
     AccountHold,
     AccountSettings,
     Acknowledgment,
@@ -31,6 +32,7 @@ from app.modules.users.domain.entities import (
     DerivedAccountStatus,
     HoldRelease,
     LockedAccount,
+    NewAccountDeletion,
     NewAccountHold,
     NewAcknowledgment,
     NewConsentRecord,
@@ -47,6 +49,7 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DeletionStatus,
     FeedMode,
     Gender,
     InterfaceLanguage,
@@ -666,6 +669,41 @@ def make_profile_sources(
         organizer_stats=cast(Any, organizer_stats or OrganizerStatsFake()),
         attendance_stats=cast(Any, attendance_stats or AttendanceStatsFake()),
     )
+
+
+class AccountDeletionRepositoryFake:
+    """In-memory `AccountDeletionRepository`: one open deletion per user."""
+
+    def __init__(self) -> None:
+        self.deletions: list[AccountDeletion] = []
+        self.dates: dict[UUID, tuple[datetime, date]] = {}
+
+    async def insert_deletion(
+        self, user_id: UUID, deletion: NewAccountDeletion
+    ) -> AccountDeletion | None:
+        if any(
+            existing.user_id == user_id and existing.status is not DeletionStatus.COMPLETED
+            for existing in self.deletions
+        ):
+            return None
+        stored = AccountDeletion(
+            id=uuid4(),
+            user_id=user_id,
+            source=deletion.source,
+            reason=deletion.reason,
+            requested_at=deletion.requested_at,
+            verified_at=deletion.requested_at,
+            sign_in_blocked_at=deletion.requested_at,
+            due_on=deletion.due_on,
+            status=DeletionStatus.SIGN_IN_BLOCKED,
+        )
+        self.deletions.append(stored)
+        return stored
+
+    async def set_deletion_dates(
+        self, user_id: UUID, *, requested_at: datetime, due_on: date, now: datetime
+    ) -> None:
+        self.dates[user_id] = (requested_at, due_on)
 
 
 class ConsentRepositoryFake:

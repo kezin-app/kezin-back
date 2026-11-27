@@ -215,3 +215,18 @@ class CommercialSetByModeratorError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("COMMERCIAL_SET_BY_MODERATOR")
+
+
+class DeletionAlreadyRequestedError(ApplicationError):
+    """The account is already waiting for deletion or is deleted; a deletion is never repeated
+    or undone (BRQ-02 R7; Decision Q-USERS-5)."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("DELETION_ALREADY_REQUESTED")
+
+
+class AccountDeletionHoldNotAppliedError(Exception):
+    """The deletion hold did not make the account `deletion_requested` although the locked row
+    was not in deletion: a defect, answered 500 `INTERNAL_ERROR`, not a contract case."""

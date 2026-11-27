@@ -47,13 +47,15 @@ from tool.contracts.contract_check import load_contract, path_template
 BLOCKED_UNTIL = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
 CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")
 # Served routes whose contract operation (same method and path) carries
-# x-allow-restricted-session: true: the three auth session operations (story 2-3) and
-# `users_get_current_user` (story 3-4).
+# x-allow-restricted-session: true: the three auth session operations (story 2-3),
+# `users_get_current_user` (story 3-4) and the two account deletion operations (story 3-7).
 OPTED_IN_ROUTES = {
     ("post", "/v1/auth/sign-out"),
     ("get", "/v1/auth/sessions"),
     ("delete", "/v1/auth/sessions/{session_id}"),
     ("get", "/v1/users/me"),
+    ("get", "/v1/users/me/deletion-preview"),
+    ("post", "/v1/users/me/deletion"),
 }
 
 

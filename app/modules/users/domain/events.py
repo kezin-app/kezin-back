@@ -14,6 +14,7 @@ from app.modules.users.domain.entities import (
     AgeReview,
     CommercialChange,
     ConsentRecord,
+    DeletionRequested,
 )
 
 USER_DELETED: Final = "users.user.deleted"
@@ -30,6 +31,8 @@ AGE_REVIEW_QUEUED: Final = "users.age_review.queued"
 AGE_REVIEW_QUEUED_VERSION: Final = 1
 USER_COMMERCIAL_CHANGED: Final = "users.user.commercial_changed"
 USER_COMMERCIAL_CHANGED_VERSION: Final = 1
+USER_DELETION_REQUESTED: Final = "users.user.deletion_requested"
+USER_DELETION_REQUESTED_VERSION: Final = 1
 
 USERS_EVENTS: Final = (
     EventDefinition(USER_DELETED, USER_DELETED_VERSION),
@@ -39,6 +42,7 @@ USERS_EVENTS: Final = (
     EventDefinition(CONSENT_CHANGED, CONSENT_CHANGED_VERSION),
     EventDefinition(AGE_REVIEW_QUEUED, AGE_REVIEW_QUEUED_VERSION),
     EventDefinition(USER_COMMERCIAL_CHANGED, USER_COMMERCIAL_CHANGED_VERSION),
+    EventDefinition(USER_DELETION_REQUESTED, USER_DELETION_REQUESTED_VERSION),
 )
 
 
@@ -129,5 +133,21 @@ def user_commercial_changed_event(user_id: UUID, change: CommercialChange) -> Do
             "is_commercial": change.is_commercial,
             "set_by": change.set_by.value,
             "at": change.set_at,
+        },
+    )
+
+
+def user_deletion_requested_event(deletion: DeletionRequested) -> DomainEvent:
+    """`users.user.deletion_requested` v1: the deletion was confirmed and sign-in is blocked
+    (BRQ-02 S5.1, AC8)."""
+    return DomainEvent(
+        name=USER_DELETION_REQUESTED,
+        version=USER_DELETION_REQUESTED_VERSION,
+        aggregate_id=deletion.user_id,
+        payload={
+            "user_id": deletion.user_id,
+            "requested_at": deletion.requested_at,
+            "scheduled_for": deletion.scheduled_for,
+            "reason": deletion.reason.value,
         },
     )

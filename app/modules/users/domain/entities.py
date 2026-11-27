@@ -11,6 +11,10 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DeletionEventReason,
+    DeletionReason,
+    DeletionSource,
+    DeletionStatus,
     FeedMode,
     Gender,
     HoldReleaseCause,
@@ -323,3 +327,50 @@ class Person:
     avatar_media_id: UUID | None
     status: UserStatus
     is_commercial: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NewAccountDeletion:
+    """A deletion request to insert with sign-in already blocked (users.md §2.6): `verified_at`
+    and `sign_in_blocked_at` equal `requested_at`, and the status is `sign_in_blocked`."""
+
+    source: DeletionSource
+    reason: DeletionReason
+    requested_at: datetime
+    due_on: date
+
+
+@dataclass(frozen=True, slots=True)
+class AccountDeletion:
+    """A stored deletion request (users.md §2.6); its id is the `source_ref` of the hold."""
+
+    id: UUID
+    user_id: UUID
+    source: DeletionSource
+    reason: DeletionReason
+    requested_at: datetime
+    verified_at: datetime | None
+    sign_in_blocked_at: datetime | None
+    due_on: date
+    status: DeletionStatus
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionRequested:
+    """The facts of `users.user.deletion_requested` v1 (`_events.md`)."""
+
+    user_id: UUID
+    requested_at: datetime
+    scheduled_for: date
+    reason: DeletionEventReason
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionPreview:
+    """What a deletion will remove, shown before the user confirms (BRQ-02 S5.1)."""
+
+    future_organized_events: int
+    notified_participants: int
+    active_joins: int
+    waitlist_entries: int
+    erasure_working_days: int

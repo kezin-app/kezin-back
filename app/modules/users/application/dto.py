@@ -21,6 +21,7 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DeletionReason,
     FeedMode,
     Gender,
     InterfaceLanguage,
@@ -295,3 +296,20 @@ class UpdateProfileCommand:
     is_gender_set: bool
     gender: Gender | None
     language: str
+
+
+@dataclass(frozen=True, slots=True)
+class RequestAccountDeletionCommand:
+    """`users_request_account_deletion` input (`confirmed` is `true` by the schema); `reason`
+    is `user_request` or `consent_withdrawn`."""
+
+    reason: DeletionReason
+
+
+@dataclass(frozen=True, slots=True)
+class AccountDeletionDto:
+    """`users_request_account_deletion` output (users.yaml `UserDeletionResponse`)."""
+
+    status: UserStatus
+    requested_at: datetime
+    deletion_due_on: date

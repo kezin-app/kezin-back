@@ -229,6 +229,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.consent.changed"),
             EventDefinition("users.age_review.queued"),
             EventDefinition("users.user.commercial_changed"),
+            EventDefinition("users.user.deletion_requested"),
             # Consumed-event placeholder until the legal_documents epic (users story 3-6).
             EventDefinition("legal_documents.document.took_effect"),
         }
