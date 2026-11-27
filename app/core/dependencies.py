@@ -112,13 +112,14 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountHoldRepository,
     SqlAlchemyIdentityFlagRepository,
+    SqlAlchemyPeopleRepository,
     SqlAlchemyUserRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
 from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import InterimConsentStatusReader
 from app.modules.users.public.feed_preferences_reader import UsersFeedPreferencesReader
-from app.modules.users.public.person_reader import InterimPersonReader
+from app.modules.users.public.person_reader import UsersPersonReader
 
 
 def get_auth_repository(session: AsyncSession = Depends(get_db)) -> AuthRepository:
@@ -149,10 +150,10 @@ def get_refresh_token_generator() -> RefreshTokenGenerator:
 
 
 # Cross-module ports (AD-3), Protocols in `app/common/contracts`. `AccountReader` and
-# `AccountMergeService` are the users implementations over account holds (AD-10); the
-# `ConsentStatusReader` and `PersonReader` stay on the interim users adapters until users
-# stories 6 and 5 replace them. Readers are built per request over the request session; writing
-# ports take the caller's session as an argument.
+# `AccountMergeService` are the users implementations over account holds (AD-10) and
+# `PersonReader` the users reader over profiles; the `ConsentStatusReader` stays on the interim
+# users adapter until users story 6 replaces it. Readers are built per request over the request
+# session; writing ports take the caller's session as an argument.
 def get_account_reader(session: AsyncSession = Depends(get_db)) -> AccountReader:
     return UsersAccountReader(session)
 
@@ -164,10 +165,6 @@ def get_feed_preferences_reader(session: AsyncSession = Depends(get_db)) -> Feed
 
 def get_consent_status_reader() -> ConsentStatusReader:
     return InterimConsentStatusReader()
-
-
-def get_person_reader(session: AsyncSession = Depends(get_db)) -> PersonReader:
-    return InterimPersonReader(session)
 
 
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
@@ -223,6 +220,14 @@ def get_attendance_stats_reader() -> AttendanceStatsReader:
 
 def get_media_reader() -> MediaReader:
     return EmptyMediaReader()
+
+
+# The users `PersonReader` resolves the avatars of its person references through `MediaReader`.
+def get_person_reader(
+    session: AsyncSession = Depends(get_db),
+    media: MediaReader = Depends(get_media_reader),
+) -> PersonReader:
+    return UsersPersonReader(SqlAlchemyPeopleRepository(session), media)
 
 
 def get_working_day_calendar_reader() -> WorkingDayCalendarReader:

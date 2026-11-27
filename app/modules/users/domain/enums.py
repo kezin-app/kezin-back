@@ -8,12 +8,15 @@ __all__ = [
     "AcknowledgmentType",
     "AccountHoldSource",
     "AgeReviewStatus",
+    "CommercialSetBy",
     "ConsentMethod",
     "ConsentType",
     "FeedMode",
+    "Gender",
     "HoldReleaseCause",
     "IdentityFlagReason",
     "InterfaceLanguage",
+    "SpokenLanguage",
     "StatusChangeCause",
     "UserLanguage",
     "UserRole",
@@ -106,3 +109,22 @@ class AgeReviewStatus(StrEnum):
     OPEN = "open"
     REFUSED = "refused"
     ALLOWED = "allowed"
+
+
+class Gender(StrEnum):
+    """Private and self-declared (users.md §2.1; Decision Q-GENDER)."""
+
+    FEMALE = "female"
+    MALE = "male"
+
+
+class SpokenLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+    OTHER = "other"
+
+
+class CommercialSetBy(StrEnum):
+    USER = "user"
+    MODERATOR = "moderator"

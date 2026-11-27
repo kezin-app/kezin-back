@@ -8,12 +8,15 @@ from app.modules.users.domain.enums import (
     AccountHoldSource,
     AcknowledgmentType,
     AgeReviewStatus,
+    CommercialSetBy,
     ConsentMethod,
     ConsentType,
     FeedMode,
+    Gender,
     HoldReleaseCause,
     IdentityFlagReason,
     InterfaceLanguage,
+    SpokenLanguage,
     StatusChangeCause,
     UserLanguage,
     UserRole,
@@ -252,3 +255,58 @@ class Acknowledgment:
     type: AcknowledgmentType
     documents: tuple[DocumentVersion, ...]
     accepted_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AppProfile:
+    """The profile columns of a users row (users.md §2.1; BRQ-02 4.7).
+
+    `display_name` and `city_id` are `None` only for a staff row or after erasure.
+    """
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    display_name: str | None
+    gender: Gender | None
+    city_id: UUID | None
+    interest_ids: tuple[UUID, ...]
+    spoken_languages: tuple[SpokenLanguage, ...]
+    avatar_media_id: UUID | None
+    cover_media_id: UUID | None
+    is_commercial: bool
+    commercial_set_by: CommercialSetBy | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileChange:
+    """The profile columns to write; a `None` field keeps its stored value. `gender` is
+    nullable, so it is written only when `is_gender_set`."""
+
+    display_name: str | None = None
+    interest_ids: tuple[UUID, ...] | None = None
+    spoken_languages: tuple[SpokenLanguage, ...] | None = None
+    city_id: UUID | None = None
+    is_gender_set: bool = False
+    gender: Gender | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CommercialChange:
+    """The Commercial badge as it is written (users.md §2.1; BRQ-02 S7, R9)."""
+
+    is_commercial: bool
+    set_by: CommercialSetBy
+    set_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Person:
+    """The columns of a users row behind a person reference (`_ports.md` `PersonReader`)."""
+
+    user_id: UUID
+    display_name: str | None
+    avatar_media_id: UUID | None
+    status: UserStatus
+    is_commercial: bool

@@ -7,13 +7,9 @@ outside /v1 on purpose; the contract does not describe them.
 
 EXCLUDED_OPERATIONS: tuple[tuple[str, str], ...] = (
     ("GET", "/v1/users"),
-    ("GET", "/v1/users/me/profile"),
     ("POST", "/v1/users/me/profile"),
-    ("PATCH", "/v1/users/me/profile"),
     ("PUT", "/v1/users/me/avatar"),
     ("DELETE", "/v1/users/me/avatar"),
-    ("GET", "/v1/users/{user_id}"),
-    ("GET", "/v1/users/{user_id}/profile"),
 )
 
 ROOT_OPERATIONS: tuple[tuple[str, str], ...] = (

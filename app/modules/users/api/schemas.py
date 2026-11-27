@@ -1,5 +1,6 @@
 from datetime import date, datetime
-from typing import Literal
+from enum import StrEnum
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -8,13 +9,19 @@ from pydantic.json_schema import SkipJsonSchema
 from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import BaseListRequest
+from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage
 from app.modules.users.application.dto import (
     AcknowledgmentStateDto,
     CurrentUserDto,
+    OwnProfileDto,
     PendingConsentDto,
+    ProfileStatsDto,
+    PublicProfileDto,
     RegisteredUserDto,
     RegisterUserCommand,
+    ReliabilityDto,
+    UpdateProfileCommand,
     UpdateSettingsCommand,
     UserDto,
     UserProfileDto,
@@ -22,7 +29,9 @@ from app.modules.users.application.dto import (
 from app.modules.users.domain.entities import AccountSettings, DocumentVersion
 from app.modules.users.domain.enums import (
     FeedMode,
+    Gender,
     InterfaceLanguage,
+    SpokenLanguage,
     UserRole,
     UserStatus,
 )
@@ -74,17 +83,6 @@ class PhoneNumberRequest(BaseModel):
 class CreateUserProfileRequest(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255)
     phone_number: PhoneNumberRequest | None = None
-
-
-class UpdateUserProfileRequest(BaseModel):
-    full_name: str | None = Field(None, min_length=1, max_length=255)
-    phone_number: PhoneNumberRequest | None = None
-
-    @model_validator(mode="after")
-    def ensure_any_field(self) -> UpdateUserProfileRequest:
-        if not self.model_fields_set:
-            raise ValueError("at_least_one_field_required")
-        return self
 
 
 class UserProfileResponse(BaseModel):
@@ -392,3 +390,245 @@ class UserAccountResponse(BaseModel):
             is_commercial=dto.is_commercial,
             created_at=dto.created_at,
         )
+
+
+# Contract schemas of `users_get_own_profile`, `users_update_own_profile`,
+# `users_set_commercial_status` and `users_get_public_profile` (users.yaml). The enums are inlined
+# with the values of the `SpokenLanguage` and `UserGender` components.
+
+SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
+
+
+class UserGender(StrEnum):
+    """Private, self-declared; used only for gender-restricted events. Decision Q-GENDER."""
+
+    FEMALE = "female"
+    MALE = "male"
+
+
+CommercialSetByValue = Literal["user", "moderator"]
+INTEREST_IDS_MAX_ITEMS = 50
+AppealStatusValue = Literal["under_review", "upheld", "rejected"]
+
+
+class UserReputation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    events_held: int = Field(..., ge=1, description="Recorded events held, lifetime.")
+    attendance_rate_percent: int | None = Field(
+        ..., ge=0, le=100, description="Null below 3 recorded events. Trace BRQ-02 R3."
+    )
+    cancellations_90d: int = Field(..., ge=0)
+    force_majeure_cancellations_90d: int = Field(..., ge=0)
+
+
+class UserProfileStats(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    events_created: int = Field(..., ge=0)
+    events_attended: int = Field(..., ge=0)
+    reputation: UserReputation | None = Field(
+        ..., description="Null when the person holds no recorded event. Trace BRQ-02 S1.2."
+    )
+
+    @classmethod
+    def from_dto(cls, dto: ProfileStatsDto) -> UserProfileStats:
+        reputation = dto.reputation
+        return cls(
+            events_created=dto.events_created,
+            events_attended=dto.events_attended,
+            reputation=(
+                None
+                if reputation is None
+                else UserReputation(
+                    events_held=reputation.events_held,
+                    attendance_rate_percent=reputation.attendance_rate_percent,
+                    cancellations_90d=reputation.cancellations_90d,
+                    force_majeure_cancellations_90d=reputation.force_majeure_cancellations_90d,
+                )
+            ),
+        )
+
+
+class UserCommercialState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_commercial: bool
+    set_by: CommercialSetByValue | None
+
+
+class UserReliabilityRestriction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    since: datetime
+    reason: str = Field(..., description="Localized reason with metric and threshold.")
+    decision_id: UUID
+    appeal_status: AppealStatusValue | None
+
+
+class UserReliability(BaseModel):
+    """Owner only; never shown to anyone else. Trace BRQ-02 S3, R1, R4."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    percent: int | None = Field(..., ge=0, le=100)
+    confirmations_counted: int = Field(..., ge=0, le=10)
+    restriction: UserReliabilityRestriction | None
+
+    @classmethod
+    def from_dto(cls, dto: ReliabilityDto) -> UserReliability:
+        restriction = dto.restriction
+        return cls(
+            percent=dto.percent,
+            confirmations_counted=dto.confirmations_counted,
+            restriction=(
+                None
+                if restriction is None
+                else UserReliabilityRestriction(
+                    since=restriction.since,
+                    reason=restriction.reason,
+                    decision_id=restriction.decision_id,
+                    appeal_status=cast(AppealStatusValue | None, restriction.appeal_status),
+                )
+            ),
+        )
+
+
+class UserPublicProfileResponse(BaseModel):
+    """Never carries phone, date of birth, age, e-mail, location, gender or reliability.
+    Trace BRQ-02 R1, AC1."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str = Field(..., min_length=2, max_length=40)
+    avatar: MediaImage | None
+    cover: MediaImage | None
+    interests: list[CatalogItem]
+    spoken_languages: list[SpokenLanguageValue]
+    city: CatalogItem
+    months_on_platform: int = Field(..., ge=0)
+    is_commercial: bool = Field(..., description='Show "Commercial". Trace BRQ-02 S1.2, R9.')
+    stats: UserProfileStats
+
+    @classmethod
+    def from_dto(cls, dto: PublicProfileDto) -> UserPublicProfileResponse:
+        return cls(
+            user_id=dto.user_id,
+            display_name=dto.display_name,
+            avatar=None if dto.avatar is None else MediaImage.from_value(dto.avatar),
+            cover=None if dto.cover is None else MediaImage.from_value(dto.cover),
+            interests=[CatalogItem.from_value(item) for item in dto.interests],
+            spoken_languages=[language.value for language in dto.spoken_languages],
+            city=CatalogItem.from_value(dto.city),
+            months_on_platform=dto.months_on_platform,
+            is_commercial=dto.is_commercial,
+            stats=UserProfileStats.from_dto(dto.stats),
+        )
+
+
+class UserOwnProfileResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str = Field(..., min_length=2, max_length=40)
+    avatar: MediaImage | None
+    cover: MediaImage | None = Field(
+        ..., description="Null → default mountain cover. Trace BRQ-02 A15, A16, AC12."
+    )
+    interests: list[CatalogItem]
+    spoken_languages: list[SpokenLanguageValue]
+    city: CatalogItem
+    months_on_platform: int = Field(..., ge=0)
+    commercial: UserCommercialState
+    gender: UserGender | None
+    stats: UserProfileStats
+    reliability: UserReliability
+
+    @classmethod
+    def from_dto(cls, dto: OwnProfileDto) -> UserOwnProfileResponse:
+        public = UserPublicProfileResponse.from_dto(dto.public)
+        return cls(
+            user_id=public.user_id,
+            display_name=public.display_name,
+            avatar=public.avatar,
+            cover=public.cover,
+            interests=public.interests,
+            spoken_languages=public.spoken_languages,
+            city=public.city,
+            months_on_platform=public.months_on_platform,
+            commercial=UserCommercialState(
+                is_commercial=public.is_commercial,
+                set_by=None if dto.commercial_set_by is None else dto.commercial_set_by.value,
+            ),
+            gender=None if dto.gender is None else UserGender(dto.gender.value),
+            stats=public.stats,
+            reliability=UserReliability.from_dto(dto.reliability),
+        )
+
+
+class UserProfileUpdateRequest(BaseModel):
+    """At least one property (users.yaml `minProperties: 1`). Only `gender` may be null; the
+    display name is trimmed before its 2-40 check (INVALID_DISPLAY_NAME)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    display_name: str | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"minLength": 2, "maxLength": 40}
+    )
+    interest_ids: list[UUID] | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"maxItems": INTEREST_IDS_MAX_ITEMS, "uniqueItems": True}
+    )
+    spoken_languages: list[SpokenLanguageValue] | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"uniqueItems": True}
+    )
+    city_id: UUID | SkipJsonSchema[None] = None
+    gender: UserGender | None = None
+
+    @field_validator("display_name", "interest_ids", "spoken_languages", "city_id")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("value must not be null")
+        return value
+
+    @field_validator("interest_ids", "spoken_languages")
+    @classmethod
+    def _unique_items(cls, value: list[Any]) -> list[Any]:
+        if len(set(value)) != len(value):
+            raise ValueError("items must be unique")
+        return value
+
+    @field_validator("interest_ids")
+    @classmethod
+    def _at_most_fifty_interests(cls, value: list[UUID]) -> list[UUID]:
+        if len(value) > INTEREST_IDS_MAX_ITEMS:
+            raise ValueError("too many items")
+        return value
+
+    @model_validator(mode="after")
+    def ensure_any_field(self) -> UserProfileUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        return self
+
+    def to_command(self, *, language: str) -> UpdateProfileCommand:
+        return UpdateProfileCommand(
+            display_name=self.display_name,
+            interest_ids=None if self.interest_ids is None else tuple(self.interest_ids),
+            spoken_languages=(
+                None
+                if self.spoken_languages is None
+                else tuple(SpokenLanguage(value) for value in self.spoken_languages)
+            ),
+            city_id=self.city_id,
+            is_gender_set="gender" in self.model_fields_set,
+            gender=None if self.gender is None else Gender(self.gender),
+            language=language,
+        )
+
+
+class UserCommercialRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_commercial: bool

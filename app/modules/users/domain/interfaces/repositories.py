@@ -10,6 +10,8 @@ from app.modules.users.domain.entities import (
     Acknowledgment,
     AgeReview,
     AppAccount,
+    AppProfile,
+    CommercialChange,
     ConsentRecord,
     DerivedAccountStatus,
     HoldRelease,
@@ -19,7 +21,9 @@ from app.modules.users.domain.entities import (
     NewAppUser,
     NewConsentRecord,
     NewIdentityFlag,
+    Person,
     PhoneNumber,
+    ProfileChange,
     SettingsChange,
     User,
     UserPreferences,
@@ -90,15 +94,6 @@ class UserRepository(AuthorizationIdentityRepository, Protocol):
         phone_number: PhoneNumber | None,
         now: datetime,
     ) -> UserProfile: ...
-
-    async def update_profile(
-        self,
-        *,
-        user_id: UUID,
-        full_name: str | None,
-        phone_number: PhoneNumber | None,
-        now: datetime,
-    ) -> UserProfile | None: ...
 
     async def update_avatar(
         self,
@@ -216,8 +211,8 @@ class IdentityFlagRepository(Protocol):
 
 
 class AccountRepository(Protocol):
-    """The account row, its settings, its latest consent records and acknowledgments
-    (users.md §2.1–§2.3)."""
+    """The account row, its settings and profile, its latest consent records and
+    acknowledgments (users.md §2.1–§2.3)."""
 
     async def get_account(self, user_id: UUID) -> AppAccount | None: ...
 
@@ -236,4 +231,38 @@ class AccountRepository(Protocol):
     async def update_settings(self, user_id: UUID, change: SettingsChange, now: datetime) -> None:
         """Writes the non-`None` fields of `change` and `updated_at`; writes nothing when every
         field is `None`."""
+        ...
+
+    async def get_profile(self, user_id: UUID) -> AppProfile | None: ...
+
+    async def lock_profile(self, user_id: UUID) -> AppProfile | None:
+        """The profile read under `FOR UPDATE`, or `None` for an unknown id."""
+        ...
+
+    async def update_profile(self, user_id: UUID, change: ProfileChange, now: datetime) -> None:
+        """Writes the set fields of `change` and `updated_at`; writes nothing when no field is
+        set. Avatar and cover are never written here."""
+        ...
+
+    async def update_commercial(
+        self, user_id: UUID, change: CommercialChange, now: datetime
+    ) -> None:
+        """Writes `is_commercial`, `commercial_set_by`, `commercial_set_at` and `updated_at`."""
+        ...
+
+
+class PeopleRepository(Protocol):
+    """The users rows behind person references (`_ports.md` `PersonReader`)."""
+
+    async def get_people(self, user_ids: Collection[UUID]) -> Sequence[Person]:
+        """The rows of the known ids; unknown ids are left out."""
+        ...
+
+    async def search_people(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[Person], int]:
+        """Active role-`user` rows whose display name contains the trimmed `query`
+        (case-insensitive, `%` and `_` matched literally), ordered by trigram similarity, then id;
+        with the total count of matches. An empty query gives `([], 0)`; a negative `offset` or a
+        `limit` below 1 raises `ValueError`."""
         ...

@@ -21,46 +21,13 @@ def test_protected_user_endpoints_require_authorization(integration_client: Test
         integration_client.get("/v1/users"),
         integration_client.get("/v1/users/me"),
         integration_client.get(f"/v1/users/{user_id}"),
-        integration_client.get(f"/v1/users/{user_id}/profile"),
+        integration_client.get("/v1/users/me/profile"),
+        integration_client.patch("/v1/users/me/profile", json={"display_name": "Aigerim"}),
+        integration_client.put("/v1/users/me/commercial", json={"is_commercial": True}),
     ]
 
     for response in responses:
         assert_error_response(response, status=401, error_code="INVALID_TOKEN")
-
-
-def test_users_me_profile_requires_auth_and_returns_profile(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    user = create_authenticated_user(integration_client, integration_settings)
-
-    missing_response = integration_client.get(
-        "/v1/users/me/profile",
-        headers=auth_headers(user.access_token),
-    )
-    assert_error_response(missing_response, status=404, error_code="USER_PROFILE_NOT_FOUND")
-
-    created_response = integration_client.post(
-        "/v1/users/me/profile",
-        headers=auth_headers(user.access_token),
-        json={
-            "full_name": "John Smith",
-            "phone_number": {"country_code": "KZ", "dial_code": "+7", "number": "7001234567"},
-        },
-    )
-    assert created_response.status_code == 201
-
-    profile_response = integration_client.get(
-        "/v1/users/me/profile",
-        headers=auth_headers(user.access_token),
-    )
-    assert profile_response.status_code == 200
-    profile_body = profile_response.json()
-    assert profile_body["full_name"] == "John Smith"
-    assert profile_body["phone_number"]["country_code"] == "KZ"
-    assert profile_body["phone_number"]["dial_code"] == "+7"
-    assert profile_body["phone_number"]["number"] == "7001234567"
-    assert profile_body["completed_at"] is not None
 
 
 def test_users_me_profile_rejects_invalid_phone_number_format(
@@ -89,14 +56,6 @@ def test_users_me_profile_rejects_invalid_phone_number_format(
         },
     )
     assert valid_profile_response.status_code == 201
-
-    update_response = integration_client.patch(
-        "/v1/users/me/profile",
-        headers=auth_headers(user.access_token),
-        json={"phone_number": {"country_code": "KZ", "dial_code": "+7", "number": "77012345"}},
-    )
-    update_body = assert_error_response(update_response, status=422, error_code="VALIDATION_FAILED")
-    assert update_body["details"]["field_errors"][0]["field_name"] == "phone_number.number"
 
 
 def test_profile_and_avatar_flow(
@@ -129,21 +88,6 @@ def test_profile_and_avatar_flow(
     assert_error_response(
         duplicate_profile_response, status=409, error_code="USER_PROFILE_ALREADY_EXISTS"
     )
-
-    updated_profile_response = integration_client.patch(
-        "/v1/users/me/profile",
-        headers=auth_headers(user.access_token),
-        json={
-            "full_name": "John Updated",
-            "phone_number": {"country_code": "KG", "dial_code": "+996", "number": "7001234567"},
-        },
-    )
-    assert updated_profile_response.status_code == 200
-    updated_profile_body = updated_profile_response.json()
-    assert updated_profile_body["full_name"] == "John Updated"
-    assert updated_profile_body["phone_number"]["country_code"] == "KG"
-    assert updated_profile_body["phone_number"]["dial_code"] == "+996"
-    assert updated_profile_body["phone_number"]["number"] == "7001234567"
 
     avatar_response = integration_client.put(
         "/v1/users/me/avatar",
@@ -318,111 +262,6 @@ def test_users_list_enforces_permissions_and_pagination_validation(
     assert invalid_sort_body["message"] == "Недопустимое поле сортировки"
 
 
-def test_users_get_by_id_success_not_found_and_forbidden_boundaries(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    super_admin = create_authenticated_user(
-        integration_client,
-        integration_settings,
-        role=UserRole.SUPER_ADMIN,
-    )
-    admin = create_authenticated_user(integration_client, integration_settings, role=UserRole.ADMIN)
-    target_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
-    )
-    success_response = integration_client.get(
-        f"/v1/users/{target_user.id}",
-        headers=auth_headers(admin.access_token),
-    )
-    assert success_response.status_code == 200
-    assert success_response.json()["id"] == str(target_user.id)
-
-    forbidden_response = integration_client.get(
-        f"/v1/users/{super_admin.id}",
-        headers=auth_headers(admin.access_token),
-    )
-    assert_error_response(forbidden_response, status=403, error_code="FORBIDDEN")
-
-    not_found_response = integration_client.get(
-        f"/v1/users/{uuid4()}",
-        headers=auth_headers(super_admin.access_token),
-    )
-    assert_error_response(not_found_response, status=404, error_code="USER_NOT_FOUND")
-
-    invalid_uuid_response = integration_client.get(
-        "/v1/users/not-a-uuid",
-        headers=auth_headers(super_admin.access_token),
-    )
-    assert_error_response(invalid_uuid_response, status=422, error_code="VALIDATION_FAILED")
-
-
-def test_users_get_profile_by_id_success_not_found_and_forbidden_boundaries(
-    integration_client: TestClient,
-    integration_settings: Any,
-) -> None:
-    super_admin = create_authenticated_user(
-        integration_client,
-        integration_settings,
-        role=UserRole.SUPER_ADMIN,
-    )
-    admin = create_authenticated_user(integration_client, integration_settings, role=UserRole.ADMIN)
-    target_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
-    )
-    regular_user = create_authenticated_user(
-        integration_client, integration_settings, role=UserRole.USER
-    )
-
-    created_response = integration_client.post(
-        "/v1/users/me/profile",
-        headers=auth_headers(target_user.access_token),
-        json={
-            "full_name": "Managed User",
-            "phone_number": {"country_code": "KZ", "dial_code": "+7", "number": "7001234567"},
-        },
-    )
-    assert created_response.status_code == 201
-
-    success_response = integration_client.get(
-        f"/v1/users/{target_user.id}/profile",
-        headers=auth_headers(admin.access_token),
-    )
-    assert success_response.status_code == 200
-    assert success_response.json()["user_id"] == str(target_user.id)
-    assert success_response.json()["full_name"] == "Managed User"
-
-    regular_user_response = integration_client.get(
-        f"/v1/users/{target_user.id}/profile",
-        headers=auth_headers(regular_user.access_token),
-    )
-    assert_error_response(regular_user_response, status=403, error_code="FORBIDDEN")
-
-    forbidden_response = integration_client.get(
-        f"/v1/users/{super_admin.id}/profile",
-        headers=auth_headers(admin.access_token),
-    )
-    assert_error_response(forbidden_response, status=403, error_code="FORBIDDEN")
-
-    missing_user_response = integration_client.get(
-        f"/v1/users/{uuid4()}/profile",
-        headers=auth_headers(super_admin.access_token),
-    )
-    missing_user_body = assert_error_response(
-        missing_user_response, status=404, error_code="USER_NOT_FOUND"
-    )
-    assert missing_user_body["message"] == "Пользователь не найден"
-
-    missing_profile_response = integration_client.get(
-        f"/v1/users/{admin.id}/profile",
-        headers=auth_headers(super_admin.access_token),
-    )
-    missing_profile_body = assert_error_response(
-        missing_profile_response, status=404, error_code="USER_PROFILE_NOT_FOUND"
-    )
-    assert missing_profile_body["message"] == "Профиль пользователя не найден"
-
-
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
@@ -430,6 +269,7 @@ def test_users_get_profile_by_id_success_not_found_and_forbidden_boundaries(
         ("PATCH", "/v1/users/{user_id}/role", {"role": "admin"}),
         ("POST", "/v1/users/{user_id}/approve-deletion-request", None),
         ("POST", "/v1/users/me/delete-request", None),
+        ("GET", "/v1/users/{user_id}/profile", None),
     ],
 )
 def test_template_routes_that_wrote_status_or_role_are_gone(

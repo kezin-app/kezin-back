@@ -2,10 +2,10 @@
 
 A small validator for the keywords the contract's response schemas use: `$ref`, `type` (also
 as a list), `enum`, `const`, `oneOf`, `required`, `properties`, `additionalProperties: false`,
-`items`, `maxLength`, `minLength`, `pattern` (searched, as JSON Schema does) and the `uuid`,
-`date-time` (with an offset) and `date` formats, plus the annotations `description`, `title`,
-`default` and `example`. Any other keyword (`allOf`, `anyOf`, ...) raises, so a schema it cannot
-check never passes silently.
+`items`, `maxLength`, `minLength`, `minimum`, `maximum`, `pattern` (searched, as JSON Schema
+does) and the `uuid`, `date-time` (with an offset) and `date` formats, plus the annotations
+`description`, `title`, `default` and `example`. Any other keyword (`allOf`, `anyOf`, ...)
+raises, so a schema it cannot check never passes silently.
 """
 
 import re
@@ -47,6 +47,8 @@ _SUPPORTED_KEYWORDS = frozenset(
         "items",
         "maxLength",
         "minLength",
+        "minimum",
+        "maximum",
         "pattern",
         "format",
         "description",
@@ -111,6 +113,11 @@ def _errors(value: Any, schema: Mapping[str, Any], path: str) -> list[str]:
         errors.append(f"{path}: {value!r} not in {schema['enum']}")
     if isinstance(value, str):
         errors.extend(_string_errors(value, schema, path))
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errors.append(f"{path}: {value!r} is below {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errors.append(f"{path}: {value!r} is above {schema['maximum']}")
     if isinstance(value, list) and "items" in schema:
         for index, item in enumerate(value):
             errors.extend(_errors(item, schema["items"], f"{path}[{index}]"))

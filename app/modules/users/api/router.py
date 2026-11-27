@@ -12,24 +12,27 @@ from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep
 from app.core.security import guest_rate_limit
 from app.modules.users.api.dependencies import (
     CreateUserProfileUseCaseDep,
-    GetCurrentUserProfileUseCaseDep,
     GetCurrentUserUseCaseDep,
+    GetOwnProfileUseCaseDep,
+    GetPublicProfileUseCaseDep,
     GetSettingsUseCaseDep,
-    GetUserByIdUseCaseDep,
-    GetUserProfileByIdUseCaseDep,
     ListUsersUseCaseDep,
     RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
+    SetCommercialStatusUseCaseDep,
+    UpdateOwnProfileUseCaseDep,
     UpdateSettingsUseCaseDep,
     UpdateUserAvatarUseCaseDep,
-    UpdateUserProfileUseCaseDep,
 )
 from app.modules.users.api.schemas import (
     CreateUserProfileRequest,
-    UpdateUserProfileRequest,
     UserAccountResponse,
+    UserCommercialRequest,
     UserListRequest,
+    UserOwnProfileResponse,
     UserProfileResponse,
+    UserProfileUpdateRequest,
+    UserPublicProfileResponse,
     UserRegistrationRequest,
     UserRegistrationResponse,
     UserResponse,
@@ -213,12 +216,20 @@ async def users_update_settings(
     return UserSettingsResponse.from_settings(settings)
 
 
-@router.get("/me/profile", response_model=UserProfileResponse)
-async def users_me_profile(
+@router.get(
+    "/me/profile",
+    operation_id="users_get_own_profile",
+    response_model=UserOwnProfileResponse,
+    summary="The user's own profile with stats and own reliability.",
+)
+async def users_get_own_profile(
     user_id: CurrentUserIdDep,
-    use_case: GetCurrentUserProfileUseCaseDep,
-) -> UserProfileResponse:
-    return UserProfileResponse.from_dto(await use_case.execute(user_id))
+    use_case: GetOwnProfileUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    return UserOwnProfileResponse.from_dto(await use_case.execute(user_id, get_locale()))
 
 
 @router.post("/me/profile", response_model=UserProfileResponse, status_code=status.HTTP_201_CREATED)
@@ -243,26 +254,40 @@ async def users_create_profile(
     return UserProfileResponse.from_dto(result)
 
 
-@router.patch("/me/profile", response_model=UserProfileResponse)
-async def users_update_profile(
+@router.patch(
+    "/me/profile",
+    operation_id="users_update_own_profile",
+    response_model=UserOwnProfileResponse,
+    summary="Edit name, interests, languages, city and gender.",
+)
+async def users_update_own_profile(
     user_id: CurrentUserIdDep,
-    body: UpdateUserProfileRequest,
-    use_case: UpdateUserProfileUseCaseDep,
-) -> UserProfileResponse:
-    result = await use_case.execute(
-        user_id,
-        full_name=body.full_name if "full_name" in body.model_fields_set else None,
-        phone_number=(
-            None
-            if body.phone_number is None
-            else PhoneNumber(
-                country_code=body.phone_number.country_code,
-                dial_code=body.phone_number.dial_code,
-                number=body.phone_number.number,
-            )
-        ),
-    )
-    return UserProfileResponse.from_dto(result)
+    body: UserProfileUpdateRequest,
+    use_case: UpdateOwnProfileUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    result = await use_case.execute(user_id, body.to_command(language=get_locale()))
+    return UserOwnProfileResponse.from_dto(result)
+
+
+@router.put(
+    "/me/commercial",
+    operation_id="users_set_commercial_status",
+    response_model=UserOwnProfileResponse,
+    summary='Turn "I organize commercially" on or off.',
+)
+async def users_set_commercial_status(
+    user_id: CurrentUserIdDep,
+    body: UserCommercialRequest,
+    use_case: SetCommercialStatusUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    result = await use_case.execute(user_id, body.is_commercial, get_locale())
+    return UserOwnProfileResponse.from_dto(result)
 
 
 @router.put("/me/avatar", response_model=UserProfileResponse)
@@ -291,27 +316,17 @@ async def users_remove_avatar(
 
 @router.get(
     "/{user_id}",
-    response_model=UserResponse,
-    summary="Admin only: get user by id",
-    description=ADMIN_ONLY_DESCRIPTION,
+    operation_id="users_get_public_profile",
+    response_model=UserPublicProfileResponse,
+    summary="Another person's public profile (signed-in users only).",
 )
-async def users_get(
-    principal: AdminPrincipalDep,
+async def users_get_public_profile(
+    viewer_id: CurrentUserIdDep,
     user_id: UUID,
-    use_case: GetUserByIdUseCaseDep,
-) -> UserResponse:
-    return UserResponse.from_dto(await use_case.execute(principal.role, user_id))
-
-
-@router.get(
-    "/{user_id}/profile",
-    response_model=UserProfileResponse,
-    summary="Admin only: get user profile by id",
-    description=ADMIN_ONLY_DESCRIPTION,
-)
-async def users_get_profile(
-    principal: AdminPrincipalDep,
-    user_id: UUID,
-    use_case: GetUserProfileByIdUseCaseDep,
-) -> UserProfileResponse:
-    return UserProfileResponse.from_dto(await use_case.execute(principal.role, user_id))
+    use_case: GetPublicProfileUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserPublicProfileResponse:
+    result = await use_case.execute(viewer_id, user_id, get_locale())
+    return UserPublicProfileResponse.from_dto(result)

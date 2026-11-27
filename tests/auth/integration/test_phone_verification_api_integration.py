@@ -3,9 +3,8 @@ A12, R5, R6, AC8).
 
 The provisional account signs in with Google through `POST /v1/auth/google`, with tokens signed
 by locally generated keys (`get_google_jwks` overridden); codes come from the dev OTP and the SMS
-provider is the only other fake. Account A is seeded into the template `users` and
-`user_profiles` tables with a phone identity, as the interim users adapters read them
-(auth-design.md).
+provider is the only other fake. Account A is seeded into `users` with a phone identity; the
+link preview reads its `display_name` through the users `PersonReader`.
 """
 
 import asyncio
@@ -22,7 +21,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.common.contracts.identity import PhoneStatus
 from app.common.integrations.sms import SmsMessage, SmsReceipt
@@ -41,10 +40,7 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
 )
 from app.modules.auth.infrastructure.redis._account_link_entries import link_key
 from app.modules.auth.public.identity_reader import AuthIdentityReader
-from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
-    UserModel,
-    UserProfileModel,
-)
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.auth.provider_keys import LocalProvider, google_claims, sign
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
@@ -98,9 +94,12 @@ class Flow:
         now = datetime.now(UTC)
 
         async def command(session: Any) -> None:
+            profile = app_profile_fields()
+            if name is not None:
+                profile["display_name"] = name
             session.add(
                 UserModel(
-                    **app_profile_fields(),
+                    **profile,
                     id=user_id,
                     email=f"{user_id.hex}@seed.invalid",
                     role="user",
@@ -111,12 +110,6 @@ class Flow:
                 )
             )
             await session.flush()
-            if name is not None:
-                session.add(
-                    UserProfileModel(
-                        user_id=user_id, full_name=name, created_at=now, updated_at=now
-                    )
-                )
             for provider, subject in identities:
                 session.add(
                     AuthIdentityModel(
@@ -407,6 +400,24 @@ def test_an_owned_phone_needs_confirmation_and_shows_only_the_person_reference(
     assert _phone_owners(flow.phone) == [owner]
     assert _identities(user.user_id) == {(user.user_id, "google", user.subject)}
     _assert_nothing_secret_logged(caplog, flow.code, flow.phone, token)
+
+
+def test_the_link_preview_reads_the_users_display_name(flow: Flow) -> None:
+    owner = flow.seed_owner()
+
+    async def rename(session: Any) -> None:
+        await session.execute(
+            update(UserModel).where(UserModel.id == owner).values(display_name="Aigerim Renamed")
+        )
+        await session.commit()
+
+    run_db_operation(rename)
+    user = flow.google_account()
+
+    response = flow.verify(user, flow.code_for(user))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["existing_account"]["display_name"] == "Aigerim Renamed"
 
 
 def test_confirm_signs_in_to_the_phone_account_and_leaves_one_account(
