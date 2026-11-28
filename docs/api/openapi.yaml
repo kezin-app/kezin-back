@@ -1129,7 +1129,11 @@ paths:
       summary: The signed-in staff member and session.
       description: 'Role, name, e-mail and idle expiry of the current staff session, used by the Web Admin
 
-        shell to gate screens by role (BRQ-13 R11) and warn before the 30-minute idle expiry (A16).
+        shell to gate screens by role (BRQ-13 R11). The session expires after 30 idle minutes
+
+        without an advance warning; `idle_expires_at` is informational (A16; user decision
+
+        2026-11-27, Q8).
 
         Roles: super_admin, admin, moderator, support.
 
@@ -1149,97 +1153,6 @@ paths:
                 $ref: '#/components/schemas/AuthStaffMeResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /v1/admin/auth/mfa/enrollment:
-    post:
-      operationId: admin_auth_start_mfa_enrollment
-      tags:
-      - admin_auth
-      summary: Start TOTP enrollment for a staff account without MFA.
-      description: 'Allowed only with an MFA token whose account has no confirmed TOTP yet. Returns the
-
-        otpauth URI and secret once; the secret is stored encrypted and confirmed by the first
-
-        valid code at `/v1/admin/auth/mfa/verify` (BRQ-13 R11).
-
-        Roles: super_admin, admin, moderator, support.
-
-        Errors: MFA_TOKEN_INVALID (401), MFA_ALREADY_ENROLLED (409).
-
-        Trace: BRQ-13 R11, §4.3.'
-      security: []
-      parameters:
-      - $ref: '#/components/parameters/AcceptLanguage'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AuthStaffMfaEnrollmentRequest'
-      responses:
-        '200':
-          description: Enrollment secret.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthStaffMfaEnrollmentResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-  /v1/admin/auth/mfa/verify:
-    post:
-      operationId: admin_auth_verify_mfa
-      tags:
-      - admin_auth
-      summary: Staff sign-in, step 2 — TOTP code.
-      description: 'Verifies the 6-digit TOTP (±1 step) with the MFA token and opens a staff session.
-        The access
-
-        token is returned in the body and kept in memory by the Web Admin; the refresh token is set
-
-        only as the httpOnly cookie `kezin_staff_refresh` (`Set-Cookie`, Decision D-8, DECISIONS.md)
-
-        and never appears in the body. A wrong code counts toward the 5-failure lock (15 minutes). The
-        session expires after 30 minutes
-
-        without activity (`idle_expires_at`, BRQ-13 A16). Sign-in of the emergency admin account
-
-        emits `auth.staff.signed_in` with `is_emergency = true` so the founder is notified (A17).
-
-        Roles: super_admin, admin, moderator, support.
-
-        Errors: MFA_TOKEN_INVALID (401), MFA_CODE_INVALID (400), STAFF_ACCOUNT_LOCKED (403).
-
-        Trace: BRQ-13 A16, A17, R11.'
-      security: []
-      parameters:
-      - $ref: '#/components/parameters/AcceptLanguage'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AuthStaffMfaVerifyRequest'
-      responses:
-        '200':
-          description: Staff session opened; the refresh token is in the Set-Cookie header.
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/StaffRefreshSetCookie'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthStaffSessionResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
   /v1/admin/auth/password-setup:
     post:
       operationId: admin_auth_set_up_password
@@ -1249,10 +1162,15 @@ paths:
       description: 'A staff account is created by an Admin (BRQ-13 §4.3; the create operation belongs
         to the
 
-        admin users contract) and receives a one-time setup token. This sets the password
+        admin users contract) and receives a one-time setup token; a super admin can re-issue one
 
-        (12 characters to 72 bytes, Decision D-10, DECISIONS.md); MFA enrollment follows at the first
-        sign-in.
+        for a staff member who forgot the password (`admin_users_reissue_staff_setup_link`,
+
+        Decision D-33, DECISIONS.md). This sets the password (12 characters to 72 bytes,
+
+        Decision D-10, DECISIONS.md), clears the failure count and the lock, and voids the token;
+
+        the member then signs in with e-mail and password (no MFA, Decision D-32).
 
         Roles: the invited staff member (no session yet).
 
@@ -1327,17 +1245,27 @@ paths:
       operationId: admin_auth_sign_in
       tags:
       - admin_auth
-      summary: Staff sign-in, step 1 — email and password.
+      summary: Staff sign-in with e-mail and password.
       description: 'Unauthenticated by necessity (the only /v1/admin operations without StaffBearer are
-        this
+        this,
 
-        and the MFA / password-setup steps). On correct credentials returns a short-lived MFA
+        the password setup and the refresh). Staff sign in with e-mail and password only; there is
 
-        token; the TOTP step follows (MFA mandatory for all staff, BRQ-13 R11). Five failed
+        no MFA step (BRQ-13 R11, §4.3; Decision D-32, DECISIONS.md). On correct credentials it
 
-        sign-ins (password or TOTP) lock the account for 15 minutes; `details.blocked_until`
+        opens a staff session directly: the access token is returned in the body and kept in memory
 
-        carries the end (A16). Wrong email and wrong password give the same error.
+        by the Web Admin; the refresh token is set only as the httpOnly cookie `kezin_staff_refresh`
+
+        (`Set-Cookie`, Decision D-8, DECISIONS.md) and never appears in the body. Five failed
+
+        sign-ins lock the account for 15 minutes; `details.blocked_until` carries the end (A16).
+
+        Wrong e-mail and wrong password give the same error. The session expires after 30 minutes
+
+        without activity (`idle_expires_at`, A16). Sign-in of the emergency admin account emits
+
+        `auth.staff.signed_in` with `is_emergency = true` so the founder is notified (A17).
 
         Roles: super_admin, admin, moderator, support.
 
@@ -1345,7 +1273,7 @@ paths:
 
         STAFF_ACCOUNT_DISABLED (403), ACCOUNT_SUSPENDED (403), RATE_LIMITED (429).
 
-        Trace: BRQ-13 A16, R11, §4.3.'
+        Trace: BRQ-13 A16, A17, R11, §4.3.'
       security: []
       parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
@@ -1357,11 +1285,14 @@ paths:
               $ref: '#/components/schemas/AuthStaffSignInRequest'
       responses:
         '200':
-          description: Password accepted; TOTP step required.
+          description: Staff session opened; the refresh token is in the Set-Cookie header.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/StaffRefreshSetCookie'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthStaffSignInResponse'
+                $ref: '#/components/schemas/AuthStaffSessionResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2348,6 +2279,93 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/admin/notifications/push-tokens/current:
+    put:
+      operationId: admin_notifications_register_staff_push_token
+      tags:
+      - admin_notifications
+      summary: Register this browser's web-push token for the signed-in staff member.
+      description: 'Upserts the FCM web-push registration token of the staff member''s desktop browser,
+        bound to
+
+        the current staff session (`sid` of the StaffBearer token). The Web Admin calls it after
+
+        sign-in once the browser permission is granted, and again when FCM rotates the token; the
+
+        permission is never asked before sign-in. A token already registered to another staff
+
+        member is moved to the caller (one browser profile, one owner). Push language comes from
+
+        `Accept-Language`. Only the 80 % deadline alert (`case_deadline_80`) is pushed (A2); the
+
+        push carries the alert title, `object_type` and `object_id` only, never personal data
+
+        beyond what the alert list shows (R7). The token outlives an idle-expired session so the
+
+        alert still reaches the browser; it is deleted on sign-out, on any other session
+
+        revocation, when the account is disabled, when FCM reports it unregistered and after 30
+
+        days without a new registration (Decision D-35, DECISIONS.md).
+
+        Roles: super_admin, admin, moderator, support.
+
+        Errors: PUSH_TOKEN_INVALID (422).
+
+        Trace: BRQ-13 A2, AC3, R7, R11.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminStaffPushTokenRequest'
+      responses:
+        '200':
+          description: Token stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStaffPushTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      operationId: admin_notifications_delete_staff_push_token
+      tags:
+      - admin_notifications
+      summary: Remove this browser's web-push token.
+      description: 'Removes the web-push token bound to the current staff session. The Web Admin calls
+        it
+
+        before `admin_auth_sign_out`; the server also removes it on session revocation
+
+        (`auth.session.revoked`, except reason `idle_timeout`) and account disabling, so this is a
+
+        best-effort cleanup. Idempotent.
+
+        Roles: super_admin, admin, moderator, support.
+
+        Errors: none beyond 401.
+
+        Trace: BRQ-13 A2, R11.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Token removed (or there was none).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /v1/admin/notifications/staff-alerts:
     get:
       operationId: admin_notifications_list_staff_alerts
@@ -2865,9 +2883,13 @@ paths:
 
         `lift_automated_decision` (`automated_decision_id`).
 
-        `rule_code` and `reason` are mandatory for every type (S2 step 2, AC6); durations are
+        `rule_code` and `reason` are mandatory for every restrictive type (S2 step 2, AC6) and
 
-        required where applicable. A case is required unless `authority_order_ref` is given
+        optional (null) for `approve_event` and `restore`, which restrict nobody (user decision
+
+        2026-11-27, Q6; Decision D-34, DECISIONS.md); `lift_automated_decision` still needs both.
+
+        Durations are required where applicable. A case is required unless `authority_order_ref` is given
 
         (A8: removal within the order''s deadline). The effect reaches the owner modules through
 
@@ -3087,9 +3109,15 @@ paths:
       summary: Search cases (reports by and against a user, cases on a target).
       description: 'Used by the staff profile ("reports by and against", S3 step 2), by the case detail
 
-        ("prior cases of both parties", S1 step 3) and to find a case by number. Bad-faith
+        ("prior cases of both parties", S1 step 3), to find a case by number, and to open a case
 
-        reports are filtered with `is_bad_faith` (BRQ-11 R4).
+        group as the list of its member cases with `case_group_id` (BRQ-13 A3: duplicate reports
+
+        on one target are one case group and every reporter still gets a reply; S9 invitation
+
+        files; Decision D-36, DECISIONS.md). Bad-faith reports are filtered with `is_bad_faith`
+
+        (BRQ-11 R4).
 
         Sort keys: `created_at` (default), `due_at`.
 
@@ -3097,7 +3125,7 @@ paths:
 
         Errors: INVALID_SORT_KEY (422), FORBIDDEN (403).
 
-        Trace: BRQ-13 S1 step 3, S3 step 2; BRQ-11 R4.'
+        Trace: BRQ-13 S1 step 3, S3 step 2, A3, S9 step 2; BRQ-11 R4.'
       security:
       - StaffBearer: []
       parameters:
@@ -3150,6 +3178,14 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: case_group_id
+        in: query
+        required: false
+        description: Member cases of one case group (A3 target group or S9 invitation file), as given
+          by `AdminReportQueueItem.case_group_id`. Trace BRQ-13 A3, S9 step 2.
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Cases.
@@ -3633,6 +3669,12 @@ paths:
 
         triage deadlines, the 80 % alert flag and the overdue flag (A2, AC1, AC2).
 
+        `case_group` and `invitation_file` items carry `case_group_id`; the Web Admin opens a group
+
+        as the list of its member cases through `admin_reports_list_cases?case_group_id=…` (A3;
+
+        Decision D-36, DECISIONS.md).
+
         The Web Admin sends `sort_key=legal_due_at&sorting_method=asc`, so overdue items come
 
         first (S1 step 2).
@@ -3955,7 +3997,7 @@ paths:
       tags:
       - admin_users
       summary: List staff accounts.
-      description: 'Staff rows (role ≠ user) with role, MFA state and last sign-in (BRQ-13 4.7 staffAccount).
+      description: 'Staff rows (role ≠ user) with role, account state and last sign-in (BRQ-13 4.7 staffAccount).
 
         Sort keys: `created_at` (default), `role`, `last_sign_in_at`.
 
@@ -3994,9 +4036,11 @@ paths:
 
         `StaffCredentialService.create_credentials(user_id, email, is_emergency)`; the setup link
 
-        (72 h) is returned once and never stored in clear. The new member sets a password and
+        (72 h) is returned once and never stored in clear. The new member sets a password and then
 
-        enrols TOTP at the first sign-in (MFA mandatory, R11). `is_emergency` marks the emergency
+        signs in with e-mail and password; there is no MFA (R11, Decision D-32, DECISIONS.md).
+
+        `is_emergency` marks the emergency
 
         admin account of A17 (role super_admin only).
 
@@ -4082,7 +4126,7 @@ paths:
       tags:
       - admin_users
       summary: Re-enable a disabled staff account.
-      description: 'Allows sign-in again; MFA stays as enrolled.
+      description: 'Allows sign-in again with the current password.
 
         Roles: super_admin.
 
@@ -4107,48 +4151,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminStaffAccount'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
-  /v1/admin/staff-accounts/{user_id}/mfa-reset:
-    post:
-      operationId: admin_users_reset_staff_mfa
-      tags:
-      - admin_users
-      summary: Reset MFA of a staff account and issue a new setup link.
-      description: 'Calls auth `StaffCredentialService.reset_mfa`; sessions are revoked and the member
-        enrols
-
-        TOTP again from the new link.
-
-        Roles: super_admin.
-
-        Errors: ADMIN_STAFF_NOT_FOUND (404), FORBIDDEN (403).
-
-        Trace: BRQ-13 R11, A16, R6.'
-      security:
-      - StaffBearer: []
-      parameters:
-      - $ref: '#/components/parameters/AcceptLanguage'
-      - $ref: '#/components/parameters/AdminUserIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AdminReasonRequest'
-      responses:
-        '200':
-          description: New setup link.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminStaffSetupLinkResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4235,6 +4237,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminStaffSessionRevocationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/admin/staff-accounts/{user_id}/setup-link:
+    post:
+      operationId: admin_users_reissue_staff_setup_link
+      tags:
+      - admin_users
+      summary: Issue a new password setup link to a staff member.
+      description: 'For a staff member who forgot the password, or whose first setup link expired (BRQ-13
+
+        §4.3 "staff account created by Admin", R11; Decision D-33, DECISIONS.md). Calls auth
+
+        `StaffCredentialService.reissue_setup_link`: the current password stops working at once,
+
+        earlier setup links are voided, the failure count and the 15-minute lock are cleared, and
+
+        every session of the member is revoked; the account shows as `invited` until the new
+
+        password is set through `admin_auth_set_up_password`. The link (72 h, Decision D-10) is
+
+        returned once and only its hash is stored; the super admin hands it over. A disabled
+
+        account stays disabled. The reason is written to the action log (R6).
+
+        Roles: super_admin.
+
+        Errors: ADMIN_STAFF_NOT_FOUND (404), FORBIDDEN (403).
+
+        Trace: BRQ-13 §4.3, R11, A16, R6.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/AdminUserIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: New setup link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStaffSetupLinkResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -14088,12 +14143,21 @@ components:
           format: uuid
           description: Media id for avatar, cover_photo and photo targets.
         rule_code:
-          $ref: '#/components/schemas/AdminReportRuleCode'
+          oneOf:
+          - $ref: '#/components/schemas/AdminReportRuleCode'
+          - type: 'null'
+          description: Required for every type except `approve_event` and `restore`, where it may be null
+            (Decision D-34, DECISIONS.md); missing where required → ADMIN_REPORT_RULE_REQUIRED. Trace
+            BRQ-13 S2 step 2, AC6.
         reason:
-          type: string
+          type:
+          - string
+          - 'null'
           minLength: 1
           maxLength: 2000
-          description: The facts relied on, shown to the subject in N11 (BRQ-11 R3).
+          description: The facts relied on, shown to the subject in N11 (BRQ-11 R3). Required for every
+            type except `approve_event` and `restore`, where it may be null (Decision D-34); missing where
+            required → ADMIN_REPORT_RULE_REQUIRED.
         severity:
           oneOf:
           - $ref: '#/components/schemas/AdminReportSeverity'
@@ -14243,10 +14307,16 @@ components:
           - $ref: '#/components/schemas/PersonRef'
           - type: 'null'
         rule_code:
-          $ref: '#/components/schemas/AdminReportRuleCode'
+          oneOf:
+          - $ref: '#/components/schemas/AdminReportRuleCode'
+          - type: 'null'
+          description: Null only for approve_event and restore without a rule (Decision D-34, DECISIONS.md).
         reason:
-          type: string
+          type:
+          - string
+          - 'null'
           maxLength: 2000
+          description: Null only for approve_event and restore without a reason (Decision D-34).
         severity:
           oneOf:
           - $ref: '#/components/schemas/AdminReportSeverity'
@@ -14581,6 +14651,7 @@ components:
       required:
       - case_id
       - case_number
+      - case_group_id
       - kind
       - status
       - outcome
@@ -14600,6 +14671,12 @@ components:
           format: uuid
         case_number:
           type: string
+        case_group_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The case group the case belongs to (A3, S9), or null. Trace BRQ-13 A3.
         kind:
           $ref: '#/components/schemas/AdminReportCaseKind'
         status:
@@ -15223,7 +15300,7 @@ components:
       required:
       - item_kind
       - case_id
-      - group_id
+      - case_group_id
       - case_number
       - case_kind
       - title
@@ -15243,12 +15320,14 @@ components:
           - 'null'
           format: uuid
           description: Set for item_kind case.
-        group_id:
+        case_group_id:
           type:
           - string
           - 'null'
           format: uuid
-          description: Set for case_group and invitation_file.
+          description: 'Set for case_group and invitation_file items: the `report_case_group` id, used
+            as the `case_group_id` filter of `admin_reports_list_cases` and as `group_id` of the invitation-file
+            operations. Trace BRQ-13 A3, S9 step 1.'
         case_number:
           type:
           - string
@@ -15700,11 +15779,10 @@ components:
       - email
       - role
       - is_emergency
-      - mfa_enabled
       - account_state
       - last_sign_in_at
       - created_at
-      description: Trace BRQ-13 4.7 staffAccount (id, role, mfaEnabled, lastLoginAt).
+      description: Trace BRQ-13 4.7 staffAccount (id, role, lastLoginAt; no MFA state since BRQ-13 1.6).
       properties:
         user_id:
           type: string
@@ -15720,8 +15798,6 @@ components:
         role:
           $ref: '#/components/schemas/StaffRole'
         is_emergency:
-          type: boolean
-        mfa_enabled:
           type: boolean
         account_state:
           type: string
@@ -15866,6 +15942,31 @@ components:
       - deletion_due_soon
       - staff_account_locked
       - age_review_queued
+    AdminStaffPushTokenRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 4096
+          description: FCM web-push registration token of this browser (Firebase JS SDK `getToken`). Trace
+            BRQ-13 A2.
+    AdminStaffPushTokenResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - language
+      - updated_at
+      description: The token itself is never returned. Trace BRQ-13 A2.
+      properties:
+        language:
+          $ref: '#/components/schemas/Language'
+        updated_at:
+          type: string
+          format: date-time
     AdminStaffRef:
       type: object
       additionalProperties: false
@@ -17214,43 +17315,6 @@ components:
         idle_expires_at:
           type: string
           format: date-time
-    AuthStaffMfaEnrollmentRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - mfa_token
-      properties:
-        mfa_token:
-          type: string
-          minLength: 32
-          maxLength: 128
-    AuthStaffMfaEnrollmentResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - otpauth_uri
-      - secret
-      properties:
-        otpauth_uri:
-          type: string
-          description: otpauth://totp URI for the authenticator app.
-        secret:
-          type: string
-          description: Base32 secret for manual entry; returned only once.
-    AuthStaffMfaVerifyRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - mfa_token
-      - code
-      properties:
-        mfa_token:
-          type: string
-          minLength: 32
-          maxLength: 128
-        code:
-          type: string
-          pattern: ^\d{6}$
     AuthStaffPasswordSetupRequest:
       type: object
       additionalProperties: false
@@ -17311,25 +17375,6 @@ components:
           minLength: 1
           maxLength: 72
           description: At most 72 bytes UTF-8 (bcrypt input limit); longer input is refused with VALIDATION_FAILED.
-    AuthStaffSignInResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - mfa_token
-      - mfa_token_expires_at
-      - mfa_enrollment_required
-      properties:
-        mfa_token:
-          type: string
-          minLength: 32
-          maxLength: 128
-          description: Single use, valid 5 minutes (Decision D-10, DECISIONS.md).
-        mfa_token_expires_at:
-          type: string
-          format: date-time
-        mfa_enrollment_required:
-          type: boolean
-          description: True on the first sign-in, before a TOTP is confirmed. Trace BRQ-13 R11.
     AuthTokens:
       type: object
       additionalProperties: false
@@ -24532,8 +24577,8 @@ components:
       name: kezin_staff_refresh
       in: cookie
       required: true
-      description: Staff refresh token, set by `admin_auth_verify_mfa` / `admin_auth_refresh_token` as
-        an httpOnly, Secure, SameSite=Strict cookie scoped to `/v1/admin/auth` (Decision D-8, DECISIONS.md).
+      description: Staff refresh token, set by `admin_auth_sign_in` / `admin_auth_refresh_token` as an
+        httpOnly, Secure, SameSite=Strict cookie scoped to `/v1/admin/auth` (Decision D-8, DECISIONS.md).
         Trace BRQ-13 A16, R11.
       schema:
         type: string
@@ -24617,7 +24662,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access token of a staff account (role super_admin, admin, moderator or support), issued
-        after password + TOTP sign-in. Trace BRQ-13 R11, A16.
+        after e-mail + password sign-in (no MFA, Decision D-32). Trace BRQ-13 R11, A16.
     UserBearer:
       type: http
       scheme: bearer
