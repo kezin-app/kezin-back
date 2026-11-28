@@ -24,7 +24,6 @@
   "idempotency_key_reused": "Бұл сұрау кілті басқа деректермен бұрын қолданылған",
   "identity_already_registered": "Бұл кіру үшін аккаунт бар. Қайта кіріңіз",
   "internal_error": "Бірдеңе дұрыс болмады. Кейінірек қайталап көріңіз",
-  "invalid_avatar_upload": "Аватар жүктеу жарамсыз",
   "invalid_boolean": "Логикалық мән жарамсыз",
   "invalid_display_name": "Есім 2-ден 40 таңбаға дейін болуы керек",
   "invalid_format": "Пішімі жарамсыз",
@@ -72,8 +71,6 @@
   "under_minimum_age": "Kezin 18 жастан асқандарға арналған",
   "user_deleted": "Жойылған пайдаланушы",
   "user_not_found": "Пайдаланушы табылмады",
-  "user_profile_already_exists": "Пайдаланушы профилі бұрын жасалған",
-  "user_profile_not_found": "Пайдаланушы профилі табылмады",
   "validation_failed": "Валидация қатесі",
   "value_too_large": "Мән тым үлкен",
   "value_too_small": "Мән тым кіші"

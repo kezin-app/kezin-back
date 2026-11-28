@@ -5,7 +5,7 @@ import pytest
 from app.modules.users.application.dto import UpdateSettingsCommand
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
 from app.modules.users.domain.entities import AccountSettings, SettingsChange
-from app.modules.users.domain.enums import FeedMode, InterfaceLanguage, UserLanguage
+from app.modules.users.domain.enums import FeedMode, InterfaceLanguage, Language
 from tests.users.fakes import AccountRepositoryFake, UnitOfWorkSpy, make_app_account
 
 SYSTEM = InterfaceLanguage.SYSTEM
@@ -33,7 +33,7 @@ def _update(
 
 
 def test_a_manual_language_becomes_the_effective_language() -> None:
-    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.RU))
+    accounts = AccountRepositoryFake(make_app_account(effective_language=Language.RU))
     unit_of_work = UnitOfWorkSpy()
 
     settings = _update(
@@ -42,29 +42,27 @@ def test_a_manual_language_becomes_the_effective_language() -> None:
 
     assert (settings.interface_language, settings.effective_language) == (
         InterfaceLanguage.EN,
-        UserLanguage.EN,
+        Language.EN,
     )
     assert accounts.setting_writes == [
         SettingsChange(interface_language=InterfaceLanguage.EN),
-        SettingsChange(effective_language=UserLanguage.EN),
+        SettingsChange(effective_language=Language.EN),
     ]
     assert unit_of_work.commits == 1
 
 
 def test_back_to_system_takes_the_request_language() -> None:
     accounts = AccountRepositoryFake(
-        make_app_account(
-            interface_language=InterfaceLanguage.EN, effective_language=UserLanguage.EN
-        )
+        make_app_account(interface_language=InterfaceLanguage.EN, effective_language=Language.EN)
     )
 
     settings = _update(accounts, UnitOfWorkSpy(), interface_language=SYSTEM, request_language="kk")
 
-    assert (settings.interface_language, settings.effective_language) == (SYSTEM, UserLanguage.KK)
+    assert (settings.interface_language, settings.effective_language) == (SYSTEM, Language.KK)
 
 
 def test_feed_mode_alone_keeps_the_languages() -> None:
-    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.KK))
+    accounts = AccountRepositoryFake(make_app_account(effective_language=Language.KK))
 
     settings = _update(
         accounts, UnitOfWorkSpy(), feed_mode=FeedMode.NON_PERSONALIZED, request_language="kk"
@@ -75,7 +73,7 @@ def test_feed_mode_alone_keeps_the_languages() -> None:
 
 
 def test_values_equal_to_the_stored_ones_write_and_commit_nothing() -> None:
-    account = make_app_account(effective_language=UserLanguage.RU)
+    account = make_app_account(effective_language=Language.RU)
     accounts = AccountRepositoryFake(account)
     unit_of_work = UnitOfWorkSpy()
 

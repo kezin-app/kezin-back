@@ -1,11 +1,15 @@
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
 import jwt
 import pytest
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from app.common.authorization.entities import CurrentPrincipal
+from app.common.authorization.enums import UserRole
+from app.core.authentication import require_roles
 from app.modules.auth.domain.rules.otp import OTP_ATTEMPTS
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user
@@ -121,9 +125,27 @@ def test_role_check_failure_returns_forbidden(
     integration_client: TestClient,
     integration_settings: Any,
 ) -> None:
-    user = create_authenticated_user(integration_client, integration_settings)
+    application = integration_client.app
+    assert isinstance(application, FastAPI)
+    router = APIRouter(prefix="/api-surface-tests")
 
-    response = integration_client.get("/v1/users", headers=auth_headers(user.access_token))
+    @router.get("/admin-only")
+    async def admin_only(
+        principal: Annotated[
+            CurrentPrincipal, Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN))
+        ],
+    ) -> dict[str, str]:
+        return {"user_id": str(principal.user_id)}
+
+    routes_before = list(application.router.routes)
+    application.include_router(router, prefix="/v1")
+    try:
+        user = create_authenticated_user(integration_client, integration_settings)
+        response = integration_client.get(
+            "/v1/api-surface-tests/admin-only", headers=auth_headers(user.access_token)
+        )
+    finally:
+        application.router.routes[:] = routes_before
 
     assert_error_response(response, status=403, error_code="FORBIDDEN")
 

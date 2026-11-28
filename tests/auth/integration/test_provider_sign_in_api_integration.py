@@ -131,11 +131,9 @@ class Providers:
                 UserModel(
                     **app_profile_fields(),
                     id=user_id,
-                    email=f"{user_id.hex}@seed.invalid",
                     role="user",
                     status=status,
                     authorization_version=1,
-                    is_verified=True,
                     created_at=datetime.now(UTC),
                 )
             )

@@ -29,7 +29,7 @@ from app.modules.auth.domain.exceptions import (
     SessionRevokedError,
     TokenExpiredError,
 )
-from app.modules.users.domain.exceptions import InvalidAvatarUploadError, UserNotFoundError
+from app.modules.users.domain.exceptions import UserNotFoundError
 from tests.error_contract import assert_error_body, assert_error_response
 
 HANDLERS_LOGGER = "app.common.exceptions.handlers"
@@ -48,7 +48,6 @@ def _raising_routes() -> dict[str, Exception]:
         "otp-code-invalid": OtpCodeInvalidError(attempts_left=2),
         "user-not-found": UserNotFoundError(),
         "invalid-phone-number": InvalidPhoneNumberError(),
-        "invalid-avatar": InvalidAvatarUploadError("unsupported_content_type"),
         "invalid-sort-key": InvalidSortKeyError("password_hash", ["created_at"]),
         "unauthorized": UnauthorizedError(),
         "invalid-token": InvalidTokenError(),
@@ -136,7 +135,6 @@ def _assert_nothing_internal_leaks(response_text: str) -> None:
         ("otp-code-invalid", 400, "OTP_CODE_INVALID", logging.WARNING),
         ("user-not-found", 404, "USER_NOT_FOUND", logging.WARNING),
         ("invalid-phone-number", 422, "INVALID_PHONE_NUMBER", logging.WARNING),
-        ("invalid-avatar", 400, "INVALID_AVATAR_UPLOAD", logging.WARNING),
         ("invalid-sort-key", 422, "INVALID_SORT_KEY", logging.INFO),
         ("unauthorized", 401, "INVALID_TOKEN", logging.WARNING),
         ("invalid-token", 401, "INVALID_TOKEN", logging.WARNING),
@@ -209,7 +207,6 @@ def test_application_error_localizes_its_field_errors(client: TestClient) -> Non
     ("route", "logged_context"),
     [
         ("invalid-sort-key", ["password_hash", "created_at"]),
-        ("invalid-avatar", ["unsupported_content_type"]),
         ("dependency-unavailable", ["'dependency': 'redis'"]),
         ("invalid-dependency-state", ["'dependency': 'redis'", "invalid_state"]),
     ],

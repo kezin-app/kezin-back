@@ -24,7 +24,6 @@
   "idempotency_key_reused": "Этот ключ запроса уже использован с другими данными",
   "identity_already_registered": "Аккаунт для этого входа уже существует. Войдите снова",
   "internal_error": "Что-то пошло не так. Попробуйте позже",
-  "invalid_avatar_upload": "Недопустимая загрузка аватара",
   "invalid_boolean": "Недопустимое логическое значение",
   "invalid_display_name": "Имя должно содержать от 2 до 40 символов",
   "invalid_format": "Недопустимый формат",
@@ -72,8 +71,6 @@
   "under_minimum_age": "Kezin доступен с 18 лет",
   "user_deleted": "Удалённый пользователь",
   "user_not_found": "Пользователь не найден",
-  "user_profile_already_exists": "Профиль пользователя уже существует",
-  "user_profile_not_found": "Профиль пользователя не найден",
   "validation_failed": "Ошибка валидации",
   "value_too_large": "Значение слишком большое",
   "value_too_small": "Значение слишком маленькое"

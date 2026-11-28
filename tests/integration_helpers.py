@@ -44,7 +44,6 @@ def app_profile_fields() -> dict[str, Any]:
 @dataclass(frozen=True)
 class AuthenticatedUser:
     id: UUID
-    email: str
     access_token: str
     refresh_token: str
 
@@ -57,11 +56,9 @@ async def seed_active_user(session_maker: Any) -> UUID:
             UserModel(
                 **app_profile_fields(),
                 id=user_id,
-                email=f"{user_id.hex}@seed.invalid",
                 role="user",
                 status="active",
                 authorization_version=1,
-                is_verified=True,
                 created_at=datetime.now(UTC),
             )
         )
@@ -146,10 +143,9 @@ def create_authenticated_user(
     *,
     role: UserRole = UserRole.USER,
     status: UserStatus = UserStatus.ACTIVE,
-    email: str | None = None,
 ) -> AuthenticatedUser:
-    """Seed a template users row and open an app session for it through `SessionService`."""
-    resolved_email = email or f"integration-{uuid4().hex}@example.com"
+    """Seed a users row (a complete app profile for role `user`) and open a session for it
+    through `SessionService`."""
     user_id = uuid4()
 
     async def command(session) -> IssuedTokens:
@@ -157,11 +153,9 @@ def create_authenticated_user(
             UserModel(
                 **app_profile_fields(),
                 id=user_id,
-                email=resolved_email,
                 role=role.value,
                 status=status.value,
                 authorization_version=1,
-                is_verified=True,
                 created_at=datetime.now(UTC),
             )
         )
@@ -173,7 +167,6 @@ def create_authenticated_user(
     issued = _run_db_operation(command)
     return AuthenticatedUser(
         id=user_id,
-        email=resolved_email,
         access_token=issued.access_token,
         refresh_token=issued.refresh_token,
     )
@@ -181,7 +174,7 @@ def create_authenticated_user(
 
 def set_user_role_and_status(
     _client: TestClient,
-    email: str,
+    user_id: UUID,
     *,
     role: UserRole,
     status: UserStatus,
@@ -189,7 +182,7 @@ def set_user_role_and_status(
     async def command(session) -> None:
         await session.execute(
             update(UserModel)
-            .where(UserModel.email == email)
+            .where(UserModel.id == user_id)
             .values(
                 role=role.value,
                 status=status.value,

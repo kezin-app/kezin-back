@@ -71,7 +71,7 @@ def _contracts_folder(root: Path) -> Path:
 
 def test_exclusion_list_only_shrinks_from_the_template_operations() -> None:
     assert len(INITIAL_EXCLUSIONS) == 12
-    assert set(EXCLUDED_OPERATIONS) <= INITIAL_EXCLUSIONS
+    assert EXCLUDED_OPERATIONS == ()
     assert len(set(EXCLUDED_OPERATIONS)) == len(EXCLUDED_OPERATIONS)
     assert set(ROOT_OPERATIONS) == {("GET", "/health"), ("GET", "/health/ready")}
     assert SKIPPED_OPERATIONS == EXCLUDED_OPERATIONS + ROOT_OPERATIONS
@@ -108,7 +108,7 @@ def test_new_operation_next_to_an_excluded_one_is_not_skipped() -> None:
     served["paths"]["/v1/auth/login"]["delete"] = {"responses": {"204": {"description": "ok"}}}
     served["paths"]["/v1/users/extra"] = {"get": {"responses": {"200": {"description": "ok"}}}}
 
-    plan = plan_comparison(contract_schema(), served)
+    plan = plan_comparison(contract_schema(), served, SYNTHETIC_TEMPLATE_SKIPS)
 
     assert _described(plan.unplanned) == ["DELETE /v1/auth/login", "GET /v1/users/extra"]
 

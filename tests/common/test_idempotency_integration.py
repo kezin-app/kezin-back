@@ -45,7 +45,7 @@ HANDLERS_LOGGER = "app.common.exceptions.handlers"
 DEPENDENCY_LOGGER = "app.common.idempotency.dependency"
 NOTE_SCOPE = "tests_create_note"
 OTHER_NOTE_SCOPE = "tests_create_other_note"
-NOTE_EMAIL_PREFIX = "idempotency-note-"
+NOTE_DISPLAY_NAME = "idempotency-note"
 GATE_TIMEOUT_SECONDS = 10
 SECRET_NOTE_TEXT = "synthetic-private-note-text"
 
@@ -157,15 +157,14 @@ def _note_router(probe: NoteUseCaseProbe) -> APIRouter:
 
 
 def _note_row() -> UserModel:
-    """A scratch business row written in the request's transaction: a template users row."""
+    """A scratch business row written in the request's transaction: a complete users row,
+    marked by its display name."""
     return UserModel(
-        **app_profile_fields(),
+        **{**app_profile_fields(), "display_name": NOTE_DISPLAY_NAME},
         id=uuid4(),
-        email=f"{NOTE_EMAIL_PREFIX}{uuid4().hex}@seed.invalid",
         role="user",
         status="active",
         authorization_version=1,
-        is_verified=True,
         created_at=datetime.now(UTC),
     )
 
@@ -249,7 +248,7 @@ def _note_count(settings: Any) -> int:
         result = await session.execute(
             select(func.count())
             .select_from(UserModel)
-            .where(UserModel.email.startswith(NOTE_EMAIL_PREFIX))
+            .where(UserModel.display_name == NOTE_DISPLAY_NAME)
         )
         return result.scalar_one()
 

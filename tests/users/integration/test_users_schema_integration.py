@@ -15,12 +15,14 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
     WeekdayWorkingDayCalendarReader,
 )
 from tests.integration_helpers import SEED_CITY_ID
-from tests.migration_helpers import alembic_config
+from tests.migration_helpers import BEFORE_USERS_RETIREMENT, alembic_config
 
 pytestmark = pytest.mark.integration
 
 BEFORE_USERS_SCHEMA = "0009_drop_template_auth_tables"
 USERS_SCHEMA = "0010_users_schema"
+BEFORE_RETIREMENT = BEFORE_USERS_RETIREMENT
+RETIREMENT = "0013_users_template_retirement"
 USERS_TABLES = {
     "user_account_holds",
     "user_consent_records",
@@ -168,13 +170,14 @@ def test_an_empty_database_gets_the_full_users_schema_without_drift(
 
     tables = {row[0] for row in _query(empty_database_url, "SELECT tablename FROM pg_tables")}
     indexes = {row[0] for row in _query(empty_database_url, "SELECT indexname FROM pg_indexes")}
-    assert USERS_TABLES | {"users", "user_profiles", "user_preferences"} <= tables
+    assert USERS_TABLES | {"users"} <= tables
+    assert {"user_profiles", "user_preferences"}.isdisjoint(tables)
     assert USERS_INDEXES <= indexes
     assert _query(empty_database_url, "SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'")
     assert _query(
         empty_database_url,
         "SELECT convalidated FROM pg_constraint WHERE conname = 'ck_users_app_profile'",
-    ) == [(False,)]
+    ) == [(True,)]
     _autocommit(empty_database_url, "CREATE EXTENSION postgis_topology")
     command.check(config)
 
@@ -269,9 +272,9 @@ def test_the_app_profile_check_holds_for_new_role_user_rows_only(
 ) -> None:
     command.upgrade(alembic_config(empty_database_url), "head")
     insert = (
-        "INSERT INTO users (id, role, status, authorization_version, is_verified, created_at, "
+        "INSERT INTO users (id, role, status, authorization_version, created_at, "
         "updated_at, effective_language, display_name, date_of_birth, city_id) VALUES "
-        "(:id, :role, 'active', 1, false, now(), now(), 'ru', :name, :birth, :city)"
+        "(:id, :role, 'active', 1, now(), now(), 'ru', :name, :birth, :city)"
     )
     staff_id, profile_id = uuid4(), uuid4()
 
@@ -292,9 +295,11 @@ def test_the_app_profile_check_holds_for_new_role_user_rows_only(
             empty_database_url, insert, id=uuid4(), role="user", name=None, birth=None, city=None
         )
 
-    assert _query(empty_database_url, "SELECT email FROM users WHERE id = :id", id=staff_id) == [
-        (None,)
-    ]
+    assert _query(
+        empty_database_url,
+        "SELECT count(*) FROM users WHERE id = ANY(:ids)",
+        ids=[staff_id, profile_id],
+    ) == [(2,)]
 
 
 def test_contract_enum_values_are_checked(empty_database_url: str) -> None:
@@ -313,21 +318,21 @@ def _seed_contract_staff(database_url: str) -> UUID:
     staff_id = uuid4()
     _query(
         database_url,
-        "INSERT INTO users (id, role, is_verified, created_at, updated_at, effective_language) "
-        "VALUES (:id, 'moderator', false, now(), now(), 'ru')",
+        "INSERT INTO users (id, role, created_at, updated_at, effective_language) "
+        "VALUES (:id, 'moderator', now(), now(), 'ru')",
         id=staff_id,
     )
     return staff_id
 
 
-def test_the_downgrade_restores_the_template_schema_and_values(
+def test_the_users_schema_downgrade_restores_the_template_schema_and_values(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
     command.upgrade(config, BEFORE_USERS_SCHEMA)
     blocked = _seed_template_user(empty_database_url, status="blocked")
-    command.upgrade(config, "head")
-    moderator = _seed_contract_staff(empty_database_url)
+    command.upgrade(config, BEFORE_RETIREMENT)
+    moderator = _seed_template_staff(empty_database_url)
 
     command.downgrade(config, BEFORE_USERS_SCHEMA)
 
@@ -340,11 +345,206 @@ def test_the_downgrade_restores_the_template_schema_and_values(
         empty_database_url, "SELECT role, email FROM users WHERE id = :id", id=moderator
     ) == [("user", f"user-{moderator}@users.invalid")]
 
-    command.upgrade(config, "head")
+    command.upgrade(config, BEFORE_RETIREMENT)
 
     assert _query(empty_database_url, "SELECT status FROM users WHERE id = :id", id=blocked) == [
         ("banned",)
     ]
+
+
+def _seed_template_staff(database_url: str, role: str = "moderator") -> UUID:
+    """A staff row at revision 0012 (the template columns still exist)."""
+    staff_id = uuid4()
+    _query(
+        database_url,
+        "INSERT INTO users (id, role, is_verified, created_at, updated_at, effective_language) "
+        "VALUES (:id, :role, false, now(), now(), 'ru')",
+        id=staff_id,
+        role=role,
+    )
+    return staff_id
+
+
+def _seed_complete_app_user(database_url: str) -> UUID:
+    """A registered role-`user` row at revision 0012 with a complete profile."""
+    user_id = uuid4()
+    _query(
+        database_url,
+        "INSERT INTO users (id, email, role, status, authorization_version, is_verified, "
+        "created_at, updated_at, effective_language, display_name, date_of_birth, city_id, "
+        "gender, interest_ids, spoken_languages) VALUES (:id, NULL, 'user', 'active', 2, false, "
+        "now(), now(), 'ru', 'Aliya', :birth, :city, 'female', ARRAY[:interest]::uuid[], "
+        "ARRAY['ru']::varchar[])",
+        id=user_id,
+        birth=date(1995, 5, 17),
+        city=SEED_CITY_ID,
+        interest=uuid4(),
+    )
+    return user_id
+
+
+def _seed_auth_rows(database_url: str, user_id: UUID) -> None:
+    """A live session and a phone identity of the account (revision 0012)."""
+    _query(
+        database_url,
+        "INSERT INTO auth_sessions (id, user_id, kind, platform, scope, refresh_token_hash, "
+        "last_active_at, expires_at) VALUES (:id, :user, 'app', 'ios', 'full', :hash, now(), "
+        "now() + interval '1 day')",
+        id=uuid4(),
+        user=user_id,
+        hash=uuid4().hex + uuid4().hex,
+    )
+    _query(
+        database_url,
+        "INSERT INTO auth_identities (id, user_id, provider, subject, verified_at) "
+        "VALUES (:id, :user, 'phone', :subject, now())",
+        id=uuid4(),
+        user=user_id,
+        subject=uuid4().hex,
+    )
+
+
+_ACCOUNT_COLUMNS = (
+    "SELECT status, display_name, date_of_birth, city_id, gender, interest_ids, "
+    "spoken_languages, authorization_version, deleted_at FROM users WHERE id = :id"
+)
+
+
+def test_the_retirement_tombstones_template_rows_and_leaves_the_rest(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, BEFORE_USERS_SCHEMA)
+    template = _seed_template_user(empty_database_url, status="active", full_name="Template")
+    banned = _seed_template_user(empty_database_url, status="blocked")
+    pending = _seed_template_user(
+        empty_database_url, status="deletion_requested", full_name="Pending"
+    )
+    erased = _seed_template_user(empty_database_url, status="deleted")
+    command.upgrade(config, BEFORE_RETIREMENT)
+    registered = _seed_complete_app_user(empty_database_url)
+    staff = _seed_template_staff(empty_database_url, role="admin")
+    tombstoned = (template, banned, pending)
+    for user_id in (*tombstoned, registered):
+        _seed_auth_rows(empty_database_url, user_id)
+    before = {
+        user_id: _query(empty_database_url, _ACCOUNT_COLUMNS, id=user_id)
+        for user_id in (registered, staff, erased)
+    }
+    versions = {
+        user_id: _query(
+            empty_database_url,
+            "SELECT authorization_version FROM users WHERE id = :id",
+            id=user_id,
+        )[0][0]
+        for user_id in tombstoned
+    }
+    assert _query(
+        empty_database_url,
+        "SELECT count(*) FROM user_deletions WHERE user_id = :id AND status <> 'completed'",
+        id=pending,
+    ) == [(1,)]
+
+    command.upgrade(config, RETIREMENT)
+
+    for user_id in (registered, staff, erased):
+        assert _query(empty_database_url, _ACCOUNT_COLUMNS, id=user_id) == before[user_id]
+    for user_id in tombstoned:
+        row = _query(
+            empty_database_url,
+            "SELECT status, status_until, status_reason_code, status_case_id, display_name, "
+            "date_of_birth, gender, city_id, interest_ids, spoken_languages, "
+            "authorization_version, deleted_at IS NOT NULL, deletion_requested_at, "
+            "deletion_due_on FROM users WHERE id = :id",
+            id=user_id,
+        )[0]
+        assert row == (
+            "deleted",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            [],
+            [],
+            versions[user_id] + 1,
+            True,
+            None,
+            None,
+        )
+        assert _query(
+            empty_database_url,
+            "SELECT count(*) FROM auth_sessions WHERE user_id = :id AND revoked_at IS NULL",
+            id=user_id,
+        ) == [(0,)]
+        assert _query(
+            empty_database_url,
+            "SELECT count(*) FROM auth_sessions WHERE user_id = :id AND revoke_reason = "
+            "'account_status'",
+            id=user_id,
+        ) == [(1,)]
+        assert _query(
+            empty_database_url,
+            "SELECT count(*) FROM auth_identities WHERE user_id = :id",
+            id=user_id,
+        ) == [(0,)]
+        assert _query(
+            empty_database_url,
+            "SELECT count(*) FROM user_deletions WHERE user_id = :id AND status <> 'completed'",
+            id=user_id,
+        ) == [(0,)]
+    assert _query(
+        empty_database_url,
+        "SELECT status, completed_at IS NOT NULL FROM user_deletions WHERE user_id = :id",
+        id=pending,
+    ) == [("completed", True)]
+    assert _query(
+        empty_database_url,
+        "SELECT count(*) FROM auth_sessions WHERE user_id = :id AND revoked_at IS NULL",
+        id=registered,
+    ) == [(1,)]
+    assert _query(
+        empty_database_url,
+        "SELECT count(*) FROM auth_identities WHERE user_id = :id",
+        id=registered,
+    ) == [(1,)]
+    assert _query(
+        empty_database_url,
+        "SELECT convalidated FROM pg_constraint WHERE conname = 'ck_users_app_profile'",
+    ) == [(True,)]
+
+
+def test_the_retirement_drops_the_template_columns_and_tables(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, BEFORE_RETIREMENT)
+
+    command.upgrade(config, RETIREMENT)
+
+    tables = {row[0] for row in _query(empty_database_url, "SELECT tablename FROM pg_tables")}
+    columns = {
+        row[0]
+        for row in _query(
+            empty_database_url,
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'",
+        )
+    }
+    assert {"user_profiles", "user_preferences"}.isdisjoint(tables)
+    assert {"email", "is_verified"}.isdisjoint(columns)
+    assert {"display_name", "deleted_at", "authorization_version"} <= columns
+    _autocommit(empty_database_url, "CREATE EXTENSION postgis_topology")
+    command.check(config)
+
+
+def test_the_retirement_cannot_be_downgraded(empty_database_url: str) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, RETIREMENT)
+
+    with pytest.raises(RuntimeError, match="cannot be downgraded"):
+        command.downgrade(config, BEFORE_RETIREMENT)
 
 
 def test_the_app_profile_check_applies_to_updates_of_migrated_rows(
@@ -353,7 +553,7 @@ def test_the_app_profile_check_applies_to_updates_of_migrated_rows(
     config = alembic_config(empty_database_url)
     command.upgrade(config, BEFORE_USERS_SCHEMA)
     template_user = _seed_template_user(empty_database_url, status="active")
-    command.upgrade(config, "head")
+    command.upgrade(config, BEFORE_RETIREMENT)
 
     with pytest.raises(IntegrityError, match="ck_users_app_profile"):
         _query(

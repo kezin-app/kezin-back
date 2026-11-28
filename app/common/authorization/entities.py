@@ -1,20 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
 from uuid import UUID
 
-from app.common.authorization.enums import UserRole, UserStatus
+from app.common.authorization.enums import UserRole
 from app.common.authorization.restriction import SessionRestriction, SessionScope
 from app.common.contracts.accounts import AccountSummary
-
-
-class AuthorizationIdentity(Protocol):
-    id: UUID
-    email: str
-    role: UserRole
-    status: UserStatus
-    is_verified: bool
-    authorization_version: int
 
 
 @dataclass(frozen=True, slots=True)

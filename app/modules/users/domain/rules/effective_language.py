@@ -4,17 +4,17 @@ With `interface_language = system` the effective language is the request's resol
 (`ru`, `kk` or `en`; anything else is `ru`). A manual choice is the effective language itself.
 """
 
-from app.modules.users.domain.enums import InterfaceLanguage, UserLanguage
+from app.modules.users.domain.enums import InterfaceLanguage, Language
 
-FALLBACK_LANGUAGE = UserLanguage.RU
+FALLBACK_LANGUAGE = Language.RU
 
 
 def effective_language_for(
     interface_language: InterfaceLanguage, request_language: str
-) -> UserLanguage:
+) -> Language:
     if interface_language is not InterfaceLanguage.SYSTEM:
-        return UserLanguage(interface_language.value)
+        return Language(interface_language.value)
     try:
-        return UserLanguage(request_language)
+        return Language(request_language)
     except ValueError:
         return FALLBACK_LANGUAGE

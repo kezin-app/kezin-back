@@ -54,11 +54,9 @@ async def _user(session: AsyncSession) -> UUID:
         UserModel(
             **app_profile_fields(),
             id=user_id,
-            email=f"{user_id.hex}@seed.invalid",
             role="user",
             status="active",
             authorization_version=1,
-            is_verified=True,
             created_at=NOW,
         )
     )

@@ -5,7 +5,7 @@ from app.modules.users.application.operations.sync_effective_language_operation 
     sync_effective_language,
 )
 from app.modules.users.domain.entities import AccountSettings, SettingsChange
-from app.modules.users.domain.enums import InterfaceLanguage, UserLanguage
+from app.modules.users.domain.enums import InterfaceLanguage, Language
 from tests.users.fakes import AccountRepositoryFake, make_app_account
 
 NOW = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)
@@ -25,16 +25,16 @@ def _sync(accounts: AccountRepositoryFake, request_language: str) -> AccountSett
 
 
 def test_system_writes_the_request_language_when_it_differs() -> None:
-    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.RU))
+    accounts = AccountRepositoryFake(make_app_account(effective_language=Language.RU))
 
     settings = _sync(accounts, "kk")
 
-    assert settings.effective_language is UserLanguage.KK
-    assert accounts.setting_writes == [SettingsChange(effective_language=UserLanguage.KK)]
+    assert settings.effective_language is Language.KK
+    assert accounts.setting_writes == [SettingsChange(effective_language=Language.KK)]
 
 
 def test_an_unchanged_language_writes_nothing_and_returns_the_same_settings() -> None:
-    account = make_app_account(effective_language=UserLanguage.KK)
+    account = make_app_account(effective_language=Language.KK)
     accounts = AccountRepositoryFake(account)
 
     settings = _sync(accounts, "kk")
@@ -44,14 +44,14 @@ def test_an_unchanged_language_writes_nothing_and_returns_the_same_settings() ->
 
 
 def test_an_unsupported_request_language_is_russian() -> None:
-    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.EN))
+    accounts = AccountRepositoryFake(make_app_account(effective_language=Language.EN))
 
-    assert _sync(accounts, "de").effective_language is UserLanguage.RU
+    assert _sync(accounts, "de").effective_language is Language.RU
 
 
 def test_a_manual_choice_keeps_its_language() -> None:
     account = make_app_account(
-        interface_language=InterfaceLanguage.EN, effective_language=UserLanguage.EN
+        interface_language=InterfaceLanguage.EN, effective_language=Language.EN
     )
     accounts = AccountRepositoryFake(account)
 

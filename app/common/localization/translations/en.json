@@ -24,7 +24,6 @@
   "idempotency_key_reused": "This request key was already used with different data",
   "identity_already_registered": "An account for this sign-in already exists. Sign in again",
   "internal_error": "Something went wrong. Try again later",
-  "invalid_avatar_upload": "Invalid avatar upload",
   "invalid_boolean": "Invalid boolean value",
   "invalid_display_name": "The name must be 2 to 40 characters",
   "invalid_format": "Invalid format",
@@ -72,8 +71,6 @@
   "under_minimum_age": "Kezin is for people aged 18 and over",
   "user_deleted": "Deleted user",
   "user_not_found": "User not found",
-  "user_profile_already_exists": "User profile already exists",
-  "user_profile_not_found": "User profile not found",
   "validation_failed": "Validation failed",
   "value_too_large": "Value is too large",
   "value_too_small": "Value is too small"

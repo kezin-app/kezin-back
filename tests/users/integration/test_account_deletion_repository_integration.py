@@ -58,11 +58,9 @@ async def _seed_request(
             UserModel(
                 **app_profile_fields(),
                 id=user_id,
-                email=f"erasure-{uuid4().hex}@example.com",
                 role="user",
                 status="deletion_requested",
                 authorization_version=2,
-                is_verified=True,
                 created_at=now,
             )
         )

@@ -1,8 +1,6 @@
 from contextlib import AsyncExitStack, asynccontextmanager
-from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
-from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
 from app.common.exceptions.handlers import register_exception_handlers
@@ -71,9 +69,6 @@ def create_app() -> FastAPI:
         error_boundary=error_boundary,
     )
     application.include_router(health_router)
-    uploads_dir = Path("uploads")
-    uploads_dir.mkdir(parents=True, exist_ok=True)
-    application.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
     api_router = APIRouter(prefix=API_PREFIX)
     api_router.include_router(auth_router)
     api_router.include_router(users_router)

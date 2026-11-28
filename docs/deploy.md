@@ -137,14 +137,12 @@ Configure these encrypted repository secrets:
 SMTP_USERNAME
 SMTP_PASSWORD
 SMTP_SENDER_EMAIL
-SUPER_ADMIN_EMAIL
 ```
 
 Every tag deployment applies them to the target EC2 `.env`, enables
-`OTP_EMAIL_ENABLED=true`, restarts the exact approved image, and idempotently
-creates or promotes `SUPER_ADMIN_EMAIL` to the `super_admin` role. CORS origins
-remain target-specific repository secrets. Local startup does not require
-`SUPER_ADMIN_EMAIL`.
+`OTP_EMAIL_ENABLED=true` and restarts the exact approved image. Deploy creates no
+staff account: staff accounts arrive with the Web Admin epics. CORS origins
+remain target-specific repository secrets.
 
 ## 6. Domain and HTTPS
 

@@ -11,11 +11,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from migrations.third_party import PROCRASTINATE_OBJECT_PREFIX, PROCRASTINATE_TABLES
-from tests.migration_helpers import alembic_config
+from tests.migration_helpers import BEFORE_USERS_RETIREMENT, alembic_config
 
 pytestmark = pytest.mark.integration
 
-TEMPLATE_TABLES = {"users", "user_profiles", "user_preferences"}
+TEMPLATE_TABLES = {"users"}
+RETIRED_TEMPLATE_USERS_TABLES = {"user_profiles", "user_preferences"}
 USERS_TABLES = {
     "user_account_holds",
     "user_consent_records",
@@ -43,7 +44,7 @@ _KEY_CONSTRAINT_NAMES = """
     WHERE namespace.nspname = 'public'
       AND key.contype IN ('p', 'f')
       AND relation.relname IN (
-          'users', 'user_profiles', 'user_preferences',
+          'users',
           'user_account_holds', 'user_consent_records', 'user_acknowledgments',
           'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
           'user_data_exports',
@@ -128,6 +129,7 @@ def test_upgrade_creates_postgis_and_the_template_tables_on_an_empty_database(
     assert _query(empty_database_url, "SELECT postgis_version()")
     assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
     assert RETIRED_TEMPLATE_AUTH_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert RETIRED_TEMPLATE_USERS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, _APPLIED_REVISIONS) == [_head_revision()]
 
 
@@ -135,7 +137,7 @@ def test_downgrading_the_template_auth_drop_recreates_its_tables(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
-    command.upgrade(config, "head")
+    command.upgrade(config, BEFORE_USERS_RETIREMENT)
 
     command.downgrade(config, "0008_auth_sessions_revoked_index")
 
@@ -182,11 +184,13 @@ def test_downgrade_to_base_removes_the_template_tables_and_allows_a_new_upgrade(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
-    command.upgrade(config, "head")
+    command.upgrade(config, BEFORE_USERS_RETIREMENT)
 
     command.downgrade(config, "base")
 
-    assert MIGRATED_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert (MIGRATED_TABLES | RETIRED_TEMPLATE_USERS_TABLES).isdisjoint(
+        _query(empty_database_url, _PUBLIC_TABLES)
+    )
     assert _query(empty_database_url, _PROCRASTINATE_ROUTINES_AND_TYPES) == []
     assert _query(empty_database_url, _APPLIED_REVISIONS) == []
 
