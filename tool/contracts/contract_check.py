@@ -37,6 +37,7 @@ from tool.contracts.sync_contract import (
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / CONTRACT_FILE_NAME
 CONTRACTS_DIR_VARIABLE = "CONTRACTS_DIR"
+CI_VARIABLE = "CI"
 OASDIFF_TIMEOUT_SECONDS = 120
 OASDIFF_IMAGE = "tufin/oasdiff:v1.39.0"
 HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
@@ -258,7 +259,15 @@ def verify_contract_copy(contracts_dir: Path | None, copy_dir: Path | None = Non
     copy_dir = copy_dir or CONTRACT_PATH.parent
     try:
         expected = build_contract_copy(contracts_dir)
-    except ContractsFolderUnreachableError:
+    except ContractsFolderUnreachableError as exc:
+        if not os.environ.get(CI_VARIABLE):
+            raise ContractToolError(
+                f"the contracts folder {contracts_dir or '(not set)'} is not reachable, so the "
+                f"contract copy cannot be verified. Set {CONTRACTS_DIR_VARIABLE} to the "
+                "contracts folder of the Kezin docs repository "
+                f"(for example make contract-check {CONTRACTS_DIR_VARIABLE}=<path>). "
+                "Only CI, where the contracts live in another repository, skips this check."
+            ) from exc
         return (
             f"Contract copy freshness not verified: the contracts folder "
             f"{contracts_dir or '(not set)'} is not reachable."

@@ -18,7 +18,11 @@ STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGR
 STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
 STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT) S3_ENDPOINT_URL=http://127.0.0.1:$(S3_HOST_PORT) S3_PUBLIC_ENDPOINT_URL="$${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:$(S3_HOST_PORT)}"
 MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-CONTRACTS_DIR ?= $(lastword $(sort $(wildcard $(MAKEFILE_DIR)../_bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts)))
+CONTRACTS_GLOB = _bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts
+# In a git worktree the Kezin docs repository is next to the main backend checkout, not next to the worktree.
+GIT_COMMON_DIR := $(shell git -C $(MAKEFILE_DIR) rev-parse --git-common-dir 2>/dev/null)
+MAIN_CHECKOUT_DIR := $(if $(GIT_COMMON_DIR),$(patsubst %/.git,%,$(abspath $(if $(filter /%,$(GIT_COMMON_DIR)),,$(MAKEFILE_DIR))$(GIT_COMMON_DIR)))/)
+CONTRACTS_DIR ?= $(lastword $(sort $(or $(wildcard $(MAKEFILE_DIR)../$(CONTRACTS_GLOB)),$(and $(MAIN_CHECKOUT_DIR),$(wildcard $(MAIN_CHECKOUT_DIR)../$(CONTRACTS_GLOB))))))
 CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
 RUN_HOST ?= 127.0.0.1
 RUN_PORT ?= 18001

@@ -103,6 +103,9 @@ jobs:
       - name: Run unit tests
         run: make PYTHON=python test-unit
 
+      - name: Compare served operations with the committed contract copy
+        run: make PYTHON=python contract-check
+
   runtime:
     name: Runtime Tests
     runs-on: ubuntu-latest

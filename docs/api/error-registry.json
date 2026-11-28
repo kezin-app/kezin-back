@@ -651,18 +651,6 @@
     "status": 405,
     "owner": "common"
   },
-  "MFA_ALREADY_ENROLLED": {
-    "status": 409,
-    "owner": "auth"
-  },
-  "MFA_CODE_INVALID": {
-    "status": 400,
-    "owner": "auth"
-  },
-  "MFA_TOKEN_INVALID": {
-    "status": 401,
-    "owner": "auth"
-  },
   "NOTIFICATION_NOT_FOUND": {
     "status": 404,
     "owner": "notifications"

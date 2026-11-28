@@ -69,6 +69,12 @@ def _contracts_folder(root: Path) -> Path:
     return contracts_dir
 
 
+@pytest.fixture(autouse=True)
+def _run_as_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An unreachable contracts folder only passes in CI; tests of the other branch unset it.
+    monkeypatch.setenv("CI", "true")
+
+
 def test_exclusion_list_only_shrinks_from_the_template_operations() -> None:
     assert len(INITIAL_EXCLUSIONS) == 12
     assert EXCLUDED_OPERATIONS == ()
@@ -471,14 +477,40 @@ def test_missing_copied_file_counts_as_stale(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("contracts_dir", [None, Path("/synthetic/missing/contracts")])
-def test_unreachable_contracts_folder_is_reported_and_does_not_fail(
+def test_unreachable_contracts_folder_is_reported_and_does_not_fail_in_ci(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     contracts_dir: Path | None,
 ) -> None:
+    monkeypatch.setenv("CI", "true")
+
     message = verify_contract_copy(contracts_dir, tmp_path)
 
     assert message.startswith("Contract copy freshness not verified")
     assert "not reachable" in message
+
+
+@pytest.mark.parametrize("contracts_dir", [None, Path("/synthetic/missing/contracts")])
+def test_unreachable_contracts_folder_outside_ci_asks_for_contracts_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    contracts_dir: Path | None,
+) -> None:
+    monkeypatch.delenv("CI", raising=False)
+
+    with pytest.raises(ContractToolError, match="Set CONTRACTS_DIR"):
+        verify_contract_copy(contracts_dir, tmp_path)
+
+
+def test_main_check_returns_2_outside_ci_when_the_contracts_folder_is_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("CONTRACTS_DIR", raising=False)
+
+    assert contract_check.main(["check"]) == 2
+    assert "Set CONTRACTS_DIR" in capsys.readouterr().err
 
 
 def test_invalid_contracts_folder_source_is_a_tool_error(tmp_path: Path) -> None:
