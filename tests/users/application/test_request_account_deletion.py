@@ -332,6 +332,29 @@ def test_an_open_deletion_request_is_refused_before_any_hold() -> None:
     assert (harness.unit_of_work.commits, harness.unit_of_work.rollbacks) == (0, 1)
 
 
+def test_a_c1_withdrawal_against_an_open_deletion_is_refused_before_any_consent_write() -> None:
+    harness = Harness()
+    asyncio.run(
+        harness.deletions.insert_deletion(
+            harness.user_id,
+            NewAccountDeletion(
+                source=DeletionSource.STAFF,
+                reason=DeletionReason.DATA_SUBJECT_REQUEST,
+                requested_at=NOW - timedelta(days=1),
+                due_on=DUE_ON,
+            ),
+        )
+    )
+
+    with pytest.raises(DeletionAlreadyRequestedError):
+        harness.request(CONSENT_WITHDRAWN)
+
+    assert harness.consents.records == []
+    assert harness.outbox.events == []
+    assert harness.holds.holds == []
+    assert (harness.unit_of_work.commits, harness.unit_of_work.rollbacks) == (0, 1)
+
+
 def test_a_hold_that_changes_no_status_is_a_defect_and_never_committed(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

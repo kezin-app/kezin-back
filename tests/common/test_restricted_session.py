@@ -1,7 +1,10 @@
 import asyncio
 import copy
+import json
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -32,6 +35,7 @@ from app.common.authorization.restriction import (
     session_restriction,
 )
 from app.common.idempotency.dependency import IdempotentRequest, idempotency_dependency
+from app.common.localization import service as localization_service
 from app.common.localization.service import reset_locale, set_locale
 from app.common.responses.error_response import ErrorPresentation
 from app.core.idempotency import idempotent
@@ -180,6 +184,51 @@ def test_status_reason_is_the_generic_text_without_a_known_reason_code(
     locale: str, expected: str, code: str | None
 ) -> None:
     assert _localized(locale, code) == expected
+
+
+@pytest.fixture
+def status_reason_translations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Registers a real `status_reason_<code>` key through the translation loader (deferred
+    from auth story 2-2; the users epic adds reason codes, users story 3-10)."""
+    texts = {"en": "Sexual-purpose event", "ru": "Событие сексуального характера", "kk": "Жыныстық"}
+    for locale, text in texts.items():
+        (tmp_path / f"{locale}.json").write_text(
+            json.dumps({"status_reason_generic": "generic", "status_reason_p19": text}),
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(localization_service, "_TRANSLATIONS_DIR", tmp_path)
+    localization_service._translations.cache_clear()
+    yield
+    localization_service._translations.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected"),
+    [
+        ("en", "Sexual-purpose event"),
+        ("ru", "Событие сексуального характера"),
+        ("kk", "Жыныстық"),
+    ],
+)
+@pytest.mark.usefixtures("status_reason_translations")
+def test_status_reason_is_the_text_of_a_known_reason_code(locale: str, expected: str) -> None:
+    assert _localized(locale, "p19") == expected
+    assert _localized(locale, "p20") == "generic"
+
+
+@pytest.mark.usefixtures("status_reason_translations")
+def test_a_suspension_error_carries_the_text_of_its_reason_code() -> None:
+    token = set_locale("en")
+    try:
+        error = restricted_session_error(
+            RestrictedSessionRejection(
+                RestrictionKind.SUSPENDED, BLOCKED_UNTIL, "p19", CASE_ID, None
+            )
+        )
+    finally:
+        reset_locale(token)
+
+    assert error.details["status_reason"] == "Sexual-purpose event"
 
 
 def test_suspension_error_carries_end_time_reason_case_and_full_screen_presentation() -> None:

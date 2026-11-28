@@ -235,11 +235,22 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Consumed-event placeholder until the legal_documents epic (users story 3-6).
             EventDefinition("legal_documents.document.took_effect"),
+            # Consumed-event placeholders until the reports epic (users story 3-10).
+            EventDefinition("reports.moderation_action.applied", 3),
+            EventDefinition("reports.moderation_action.reverted", 2),
+            EventDefinition("reports.moderation_action.ended", 2),
+            EventDefinition("reports.age_check.expired"),
+            EventDefinition("reports.age_check.confirmed"),
         }
     )
     subscribers = build_subscriber_registry(events)
     assert set(subscribers.by_name) == {
         "auth.erase_deleted_user",
+        "users.apply_moderation_hold",
+        "users.delete_on_age_check_confirmed",
+        "users.delete_on_age_check_expired",
+        "users.release_ended_hold",
+        "users.release_reverted_hold",
         "users.reset_marketing_consents",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
