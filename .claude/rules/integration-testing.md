@@ -133,3 +133,8 @@
 
 - Integration tests should not attempt to fully test third-party providers themselves.
 - Integration tests should focus on verifying correct integration boundaries and behavior.
+
+## Real-worker tests and repository coverage
+
+- A test that runs the real worker must not assert job-run counts or storage-open counts. The real worker also runs the periodic jobs (the `:00` and `:15` ticks), so such counts fail within ten minutes after a tick. Assert the outcome of the job under test (rows, events, stored objects) instead.
+- Every repository method a use case relies on needs at least one test against the real database. A use-case test that passes only through a fake does not cover the SQL (filters, ordering, keyset paging, rollback, upserts).
