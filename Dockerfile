@@ -14,6 +14,7 @@ COPY app ./app
 COPY config ./config
 COPY docs/api/error-registry.json ./docs/api/error-registry.json
 COPY migrations ./migrations
+COPY seed/catalogs ./seed/catalogs
 
 EXPOSE 8000
 
