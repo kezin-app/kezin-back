@@ -34,10 +34,11 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountDeletionRepository,
     SqlAlchemyAccountHoldRepository,
+    SqlAlchemyDataExportRepository,
 )
 from tests.access_state import AccessStateStoreSpy
 from tests.integration_helpers import app_profile_fields
-from tests.users.fakes import SessionServiceSpy
+from tests.users.fakes import DataExportStorageFake, SessionServiceSpy
 
 pytestmark = pytest.mark.integration
 
@@ -185,6 +186,8 @@ def test_a_request_that_fails_in_its_transaction_is_rolled_back_while_another_co
                 integration_session_maker,
                 holds_for=SqlAlchemyAccountHoldRepository,
                 deletions_for=SqlAlchemyAccountDeletionRepository,
+                exports_for=SqlAlchemyDataExportRepository,
+                storage=DataExportStorageFake(),
                 outbox_for=lambda session: OutboxStore(session, events),
                 unit_of_work_for=SqlAlchemyUnitOfWork,
                 delete_idempotency_keys=delete_then_fail,

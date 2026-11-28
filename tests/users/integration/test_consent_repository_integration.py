@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import build_event_registry
@@ -185,5 +185,39 @@ def test_the_reset_pages_through_every_granted_user_once() -> None:
             )
         ).scalars()
         assert sorted(emitted) == sorted(str(user_id) for user_id in user_ids)
+
+    _rolled_back(test)
+
+
+@pytest.mark.parametrize(
+    ("status", "deleted_at"),
+    [("deletion_requested", None), ("deleted", NOW), ("active", NOW)],
+)
+def test_marketing_reads_ignore_an_account_in_or_past_deletion(
+    status: str, deleted_at: datetime | None
+) -> None:
+    async def test(session: AsyncSession) -> None:
+        consents = SqlAlchemyConsentRepository(session)
+        leaving, staying = await _user(session), await _user(session)
+        await session.execute(
+            update(UserModel)
+            .where(UserModel.id == leaving)
+            .values(status=status, deleted_at=deleted_at)
+        )
+        for user_id in (leaving, staying):
+            await consents.insert_consent_record(
+                user_id, _record(ConsentType.C5, True, ConsentMethod.SETTINGS), GRANTED_AT
+            )
+
+        assert await consents.get_marketing_consents([leaving, staying]) == {
+            leaving: False,
+            staying: True,
+        }
+        listed = {
+            record.user_id
+            for record in await consents.list_latest_granted_c5_records(None, 100_000)
+        }
+        assert staying in listed
+        assert leaving not in listed
 
     _rolled_back(test)

@@ -13,7 +13,11 @@ from app.modules.users.application.dto import AccountDeletionDto, RequestAccount
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
-from app.modules.users.domain.entities import NewAccountDeletion, NewAccountHold
+from app.modules.users.domain.entities import (
+    ConsentRecord,
+    NewAccountDeletion,
+    NewAccountHold,
+)
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
@@ -48,6 +52,18 @@ NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 DUE_ON = date(2026, 12, 18)
 USER_REQUEST = RequestAccountDeletionCommand(reason=DeletionReason.USER_REQUEST)
 CONSENT_WITHDRAWN = RequestAccountDeletionCommand(reason=DeletionReason.CONSENT_WITHDRAWN)
+
+
+def _c5(user_id: UUID, *, granted: bool) -> ConsentRecord:
+    return ConsentRecord(
+        id=uuid4(),
+        user_id=user_id,
+        consent_type=ConsentType.C5,
+        granted=granted,
+        documents=(),
+        method=ConsentMethod.SETTINGS,
+        recorded_at=NOW - timedelta(days=3),
+    )
 
 
 class FailingWorkingDays(WeekdayWorkingDayCalendarReader):
@@ -472,3 +488,86 @@ def test_a_failed_commit_is_rolled_back_and_raised() -> None:
 
     assert harness.unit_of_work.rollbacks == 1
     assert harness.access_state.versions == []
+
+
+@pytest.mark.parametrize("command", [USER_REQUEST, CONSENT_WITHDRAWN])
+def test_a_granted_c5_is_withdrawn_before_the_hold_for_both_reasons(
+    command: RequestAccountDeletionCommand,
+) -> None:
+    harness = Harness()
+    harness.consents.records.append(_c5(harness.user_id, granted=True))
+
+    harness.request(command)
+
+    latest = harness.consents.latest(harness.user_id, ConsentType.C5)
+    assert latest is not None
+    assert (latest.granted, latest.documents, latest.method, latest.recorded_at) == (
+        False,
+        (),
+        ConsentMethod.DELETION,
+        NOW,
+    )
+    c5_records = [
+        r for r in harness.consents.of(harness.user_id) if r.consent_type is ConsentType.C5
+    ]
+    assert len(c5_records) == 2
+    c5_event = next(
+        event
+        for event in harness.outbox.events
+        if event.name == "users.consent.changed" and event.payload["consent_type"] == "c5"
+    )
+    assert c5_event.payload == {
+        "user_id": harness.user_id,
+        "consent_type": "c5",
+        "granted": False,
+        "documents": [],
+        "method": "deletion",
+        "at": NOW,
+    }
+
+
+def test_the_c5_withdrawal_comes_after_the_deletion_events_and_before_the_hold() -> None:
+    harness = Harness()
+    harness.consents.records.append(_c5(harness.user_id, granted=True))
+
+    harness.request(CONSENT_WITHDRAWN)
+
+    # The C1 withdrawal stays before `deletion_requested`; the C5 withdrawal follows it and the
+    # hold (with its `status_changed` event and the session revocation) is the last write.
+    assert harness.event_names() == [
+        "users.consent.changed",
+        "users.user.deletion_requested",
+        "users.consent.changed",
+        "users.user.status_changed",
+    ]
+    consent_types = [
+        event.payload["consent_type"]
+        for event in harness.outbox.events
+        if event.name == "users.consent.changed"
+    ]
+    assert consent_types == ["c1", "c5"]
+
+
+@pytest.mark.parametrize("granted", [False, None])
+def test_a_c5_that_is_not_granted_writes_nothing(granted: bool | None) -> None:
+    harness = Harness()
+    if granted is not None:
+        harness.consents.records.append(_c5(harness.user_id, granted=granted))
+    before = list(harness.consents.records)
+
+    harness.request()
+
+    assert harness.consents.records == before
+    assert "users.consent.changed" not in harness.event_names()
+
+
+def test_a_failure_after_the_c5_withdrawal_rolls_the_request_back() -> None:
+    harness = Harness()
+    harness.consents.records.append(_c5(harness.user_id, granted=True))
+    harness.outbox = FailingOutbox("users.user.status_changed")
+
+    with pytest.raises(RuntimeError, match="synthetic outbox failure"):
+        harness.request()
+
+    assert harness.sessions.revoked == []
+    assert (harness.unit_of_work.commits, harness.unit_of_work.rollbacks) == (0, 1)

@@ -10,16 +10,19 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import dependencies
 from app.core.config import Settings
 from app.modules.users.application.jobs import EXPIRE_DATA_EXPORTS_JOB_NAME
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserDataExportModel
+from tests.error_contract import assert_error_response
 from tests.integration_helpers import create_authenticated_user, run_db_operation
 from tests.sms_sign_in import discard_sms, restore_sms
 from tests.users.fakes import DataExportStorageFake
 from tests.users.integration.test_data_export_integration import (
+    _download,
     _export,
     _names,
     _request,
@@ -149,3 +152,24 @@ def test_the_expiry_job_expires_what_it_can_when_one_delete_fails(
     assert _export(broken).status == "expired"
     assert broken_key not in storage.objects
     assert _names(broken).count("users.export.expired") == 1
+
+
+def test_an_export_expired_by_the_erasure_is_refused_with_410(
+    client: TestClient, integration_settings: Settings, storage: DataExportStorageFake
+) -> None:
+    user = create_authenticated_user(client, integration_settings)
+    export_id = _seed_ready(user.id, storage, link_ended_for=timedelta(hours=-1))
+
+    async def expire_like_the_erasure(session: AsyncSession) -> None:
+        await session.execute(
+            update(UserDataExportModel)
+            .where(UserDataExportModel.id == export_id)
+            .values(status="expired", object_key=None)
+        )
+        await session.commit()
+
+    run_db_operation(expire_like_the_erasure)
+
+    response = _download(client, user.access_token, export_id)
+
+    assert_error_response(response, status=410, error_code="DATA_EXPORT_EXPIRED")

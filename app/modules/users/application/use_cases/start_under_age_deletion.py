@@ -33,6 +33,7 @@ from app.modules.users.domain.exceptions import (
 from app.modules.users.domain.interfaces.repositories import (
     AccountDeletionRepository,
     AccountHoldRepository,
+    ConsentRepository,
 )
 from app.modules.users.domain.rules.age import almaty_date
 from app.modules.users.domain.rules.deletion_hold import deletion_hold_took_effect
@@ -51,7 +52,8 @@ class StartUnderAgeDeletionUseCase:
     The shared deletion steps run with source `staff` (the contract's source enum has no
     age-check value), reason `under_age`, an `age_check` hold (source `age_check`, `source_ref`
     = the deletion id, cause `age_check`), every session revoked, and
-    `users.user.deletion_requested` with reason `under_age`. The 30-day identity flag is kept.
+    `users.user.deletion_requested` with reason `under_age`. The latest C5 record, when granted, is withdrawn (method `deletion`). The 30-day identity
+    flag is kept.
     An account that is already `deletion_requested` or `deleted`, one with an open deletion
     request, and an unknown or erased account are left unchanged. Runs on the delivery's session
     and never commits.
@@ -61,6 +63,7 @@ class StartUnderAgeDeletionUseCase:
         self,
         holds: AccountHoldRepository,
         deletions: AccountDeletionRepository,
+        consents: ConsentRepository,
         accounts: AccountReader,
         working_days: WorkingDayCalendarReader,
         outbox: EventOutbox,
@@ -72,6 +75,7 @@ class StartUnderAgeDeletionUseCase:
     ) -> None:
         self._holds = holds
         self._deletions = deletions
+        self._consents = consents
         self._accounts = accounts
         self._working_days = working_days
         self._outbox = outbox
@@ -94,6 +98,7 @@ class StartUnderAgeDeletionUseCase:
         try:
             deletion = await open_account_deletion(
                 self._deletions,
+                self._consents,
                 self._outbox,
                 user_id=user_id,
                 source=DeletionSource.STAFF,

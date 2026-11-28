@@ -22,10 +22,12 @@ from app.modules.users.application.use_cases.release_moderation_hold import (
 from app.modules.users.application.use_cases.start_under_age_deletion import (
     StartUnderAgeDeletionUseCase,
 )
-from app.modules.users.domain.entities import IdentityFlag, NewIdentityFlag
+from app.modules.users.domain.entities import ConsentRecord, IdentityFlag, NewIdentityFlag
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
+    ConsentMethod,
+    ConsentType,
     DeletionEventReason,
     DeletionReason,
     DeletionSource,
@@ -41,6 +43,7 @@ from tests.access_state import AccessStateStoreSpy
 from tests.users.fakes import (
     AccountDeletionRepositoryFake,
     AccountHoldRepositoryFake,
+    ConsentRepositoryFake,
     OutboxSpy,
     SessionServiceSpy,
     SessionWithInfo,
@@ -94,6 +97,7 @@ class Harness:
         self.holds = AccountHoldRepositoryFake()
         self.deletions = AccountDeletionRepositoryFake(self.holds)
         self.flags = FlagsFake()
+        self.consents = ConsentRepositoryFake()
         self.outbox = OutboxSpy()
         self.sessions = SessionServiceSpy()
         self.access_state = AccessStateStoreSpy()
@@ -144,6 +148,7 @@ class Harness:
             StartUnderAgeDeletionUseCase(
                 self.holds,
                 self.deletions,
+                self.consents,
                 self._accounts(),
                 WeekdayWorkingDayCalendarReader(),
                 self.outbox,
@@ -379,6 +384,46 @@ def test_an_age_check_starts_an_under_age_deletion() -> None:
     assert requested.payload["reason"] == DeletionEventReason.UNDER_AGE.value
     assert harness.event_names()[-1] == "users.user.status_changed"
     assert harness.outbox.events[-1].payload["cause"] == "age_check"
+
+
+def test_an_age_check_withdraws_a_granted_c5_before_the_hold() -> None:
+    harness = Harness()
+    harness.consents.records.append(
+        ConsentRecord(
+            id=uuid4(),
+            user_id=harness.user_id,
+            consent_type=ConsentType.C5,
+            granted=True,
+            documents=(),
+            method=ConsentMethod.SETTINGS,
+            recorded_at=NOW - timedelta(days=3),
+        )
+    )
+
+    assert harness.age_check() is True
+
+    latest = harness.consents.latest(harness.user_id, ConsentType.C5)
+    assert latest is not None
+    assert (latest.granted, latest.documents, latest.method, latest.recorded_at) == (
+        False,
+        (),
+        ConsentMethod.DELETION,
+        NOW,
+    )
+    assert harness.event_names() == [
+        "users.user.deletion_requested",
+        "users.consent.changed",
+        "users.user.status_changed",
+    ]
+
+
+def test_an_age_check_writes_no_consent_without_a_granted_c5() -> None:
+    harness = Harness()
+
+    assert harness.age_check() is True
+
+    assert harness.consents.records == []
+    assert "users.consent.changed" not in harness.event_names()
 
 
 def test_an_age_check_keeps_the_identity_flag() -> None:

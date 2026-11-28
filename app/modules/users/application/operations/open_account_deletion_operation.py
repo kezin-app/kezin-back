@@ -10,19 +10,26 @@ from app.modules.users.domain.entities import (
     AccountDeletion,
     DeletionRequested,
     NewAccountDeletion,
+    NewConsentRecord,
 )
 from app.modules.users.domain.enums import (
+    ConsentMethod,
+    ConsentType,
     DeletionEventReason,
     DeletionReason,
     DeletionSource,
 )
-from app.modules.users.domain.events import user_deletion_requested_event
+from app.modules.users.domain.events import consent_changed_event, user_deletion_requested_event
 from app.modules.users.domain.exceptions import DeletionAlreadyRequestedError
-from app.modules.users.domain.interfaces.repositories import AccountDeletionRepository
+from app.modules.users.domain.interfaces.repositories import (
+    AccountDeletionRepository,
+    ConsentRepository,
+)
 
 
 async def open_account_deletion(
     deletions: AccountDeletionRepository,
+    consents: ConsentRepository,
     outbox: EventOutbox,
     *,
     user_id: UUID,
@@ -40,7 +47,9 @@ async def open_account_deletion(
     the returned row's id.
 
     `before_event` runs after the dates and before the event: the user's C1 withdrawal record
-    (story 3-7 order).
+    (story 3-7 order). When the user's latest C5 record is `granted`, the last write is a C5
+    record `granted = false`, method `deletion`, no documents, and `users.consent.changed`
+    (users.md §3, C5 `on --> off: deletion`); nothing is written otherwise.
 
     Raises `DeletionAlreadyRequestedError` when the user already has an open request (nothing
     is written). Never commits.
@@ -61,4 +70,24 @@ async def open_account_deletion(
             )
         )
     )
+    await _withdraw_marketing_consent(consents, outbox, user_id, now)
     return deletion
+
+
+async def _withdraw_marketing_consent(
+    consents: ConsentRepository, outbox: EventOutbox, user_id: UUID, now: datetime
+) -> None:
+    latest = (await consents.get_latest_consent_records(user_id)).get(ConsentType.C5)
+    if latest is None or not latest.granted:
+        return
+    record = await consents.insert_consent_record(
+        user_id,
+        NewConsentRecord(
+            consent_type=ConsentType.C5,
+            granted=False,
+            documents=(),
+            method=ConsentMethod.DELETION,
+        ),
+        now,
+    )
+    await outbox.emit(consent_changed_event(record))

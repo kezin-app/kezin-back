@@ -207,6 +207,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
         event_version: int,
         holds_for: Callable[[AsyncSession], AccountHoldRepository],
         deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
+        consents_for: Callable[[AsyncSession], ConsentRepository],
         accounts_for: Callable[[AsyncSession], AccountReader],
         working_days: WorkingDayCalendarReader,
         outbox_for: Callable[[AsyncSession], EventOutbox],
@@ -218,6 +219,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
         self.event_version = event_version
         self._holds_for = holds_for
         self._deletions_for = deletions_for
+        self._consents_for = consents_for
         self._accounts_for = accounts_for
         self._working_days = working_days
         self._outbox_for = outbox_for
@@ -228,6 +230,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
         started = await StartUnderAgeDeletionUseCase(
             self._holds_for(session),
             self._deletions_for(session),
+            self._consents_for(session),
             self._accounts_for(session),
             self._working_days,
             self._outbox_for(session),
@@ -301,6 +304,7 @@ def delete_on_age_check_subscribers(
     *,
     holds_for: Callable[[AsyncSession], AccountHoldRepository],
     deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
+    consents_for: Callable[[AsyncSession], ConsentRepository],
     accounts_for: Callable[[AsyncSession], AccountReader],
     working_days: WorkingDayCalendarReader,
     outbox_for: Callable[[AsyncSession], EventOutbox],
@@ -316,6 +320,7 @@ def delete_on_age_check_subscribers(
             event_version=event_version,
             holds_for=holds_for,
             deletions_for=deletions_for,
+            consents_for=consents_for,
             accounts_for=accounts_for,
             working_days=working_days,
             outbox_for=outbox_for,

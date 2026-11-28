@@ -423,6 +423,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *delete_on_age_check_subscribers(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
+            consents_for=SqlAlchemyConsentRepository,
             accounts_for=UsersAccountReader,
             working_days=working_days,
             outbox_for=outbox_for,
@@ -519,8 +520,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         process_account_deletions_job(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
+            exports_for=SqlAlchemyDataExportRepository,
             outbox_for=lambda session: OutboxStore(session, events),
             unit_of_work_for=SqlAlchemyUnitOfWork,
+            storage=export_storage,
             delete_idempotency_keys=delete_for_principal,
             open_matters=get_open_matters_reader(),
             working_days=get_working_day_calendar_reader(),

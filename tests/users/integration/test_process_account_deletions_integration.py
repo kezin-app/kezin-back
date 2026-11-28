@@ -55,6 +55,10 @@ from tests.integration_helpers import (
 )
 from tests.outbox_harness import OutboxHarness
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
+from tests.users.fakes import DataExportStorageFake
+from tests.users.integration.test_data_export_integration import _export as _export_row
+from tests.users.integration.test_data_export_integration import _names as _export_events
+from tests.users.integration.test_data_export_worker_integration import _seed_ready
 from tests.users.integration.test_register_user_api_integration import _body, _register
 
 pytestmark = pytest.mark.integration
@@ -69,6 +73,13 @@ def client(integration_client: TestClient) -> Generator[TestClient]:
     discard_sms(integration_client.app)
     yield integration_client
     restore_sms(integration_client.app)
+
+
+@pytest.fixture(autouse=True)
+def storage(monkeypatch: pytest.MonkeyPatch) -> DataExportStorageFake:
+    fake = DataExportStorageFake()
+    monkeypatch.setattr(dependencies, "get_worker_object_storage", lambda: fake)
+    return fake
 
 
 def _request_deletion(client: TestClient, access_token: str) -> None:
@@ -600,3 +611,51 @@ def test_the_worker_schedules_the_job_every_fifteen_minutes(integration_settings
         == PROCESS_ACCOUNT_DELETIONS_CRON
         == "*/15 * * * *"
     )
+
+
+def test_the_erasure_expires_the_exports_and_removes_their_files(
+    client: TestClient, integration_settings: Any, storage: DataExportStorageFake
+) -> None:
+    user = _deleting_user(client, integration_settings)
+    ready = _seed_ready(user.id, storage, link_ended_for=timedelta(hours=-1))
+    other = create_authenticated_user(client, integration_settings)
+    other_ready = _seed_ready(other.id, storage, link_ended_for=timedelta(hours=-1))
+    ready_key = f"exports/{user.id}/{ready}.json"
+    other_key = f"exports/{other.id}/{other_ready}.json"
+    assert ready_key in storage.objects
+
+    _run_job(integration_settings)
+
+    erased = _export_row(ready)
+    assert (erased.status, erased.object_key) == ("expired", None)
+    assert ready_key not in storage.objects
+    assert _export_events(ready).count("users.export.expired") == 1
+    assert _user(user.id).status == "deleted"
+    kept = _export_row(other_ready)
+    assert (kept.status, kept.object_key) == ("ready", other_key)
+    assert other_key in storage.objects
+    assert _export_events(other_ready) == []
+
+
+def test_a_store_that_is_down_keeps_the_request_blocked_until_the_next_run(
+    client: TestClient, integration_settings: Any, storage: DataExportStorageFake
+) -> None:
+    user = _deleting_user(client, integration_settings)
+    ready = _seed_ready(user.id, storage, link_ended_for=timedelta(hours=-1))
+    key = f"exports/{user.id}/{ready}.json"
+    storage.failing_keys.add(key)
+
+    _run_job(integration_settings)
+
+    assert _user(user.id).status == "deletion_requested"
+    assert _deletion(user.id).status == "sign_in_blocked"
+    assert (_export_row(ready).status, key in storage.objects) == ("ready", True)
+    assert _events(user.id, "users.user.deleted") == []
+
+    storage.failing_keys.clear()
+    _run_job(integration_settings)
+
+    assert _user(user.id).status == "deleted"
+    assert _deletion(user.id).status == "completed"
+    assert (_export_row(ready).status, key in storage.objects) == ("expired", False)
+    assert _export_events(ready).count("users.export.expired") == 1

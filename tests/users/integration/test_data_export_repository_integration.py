@@ -332,3 +332,27 @@ def test_the_consent_history_and_acknowledgments_are_listed_oldest_first() -> No
         ]
 
     _rolled_back(test)
+
+
+def test_lock_open_for_user_returns_only_that_users_preparing_and_ready_exports() -> None:
+    async def test(session: AsyncSession) -> None:
+        repository = SqlAlchemyDataExportRepository(session)
+        user_id, other_id = await _user(session), await _user(session)
+        first = await _export(repository, user_id, requested_at=NOW)
+        ready = await _ready(repository, user_id, NOW + timedelta(days=7))
+        expired = await _ready(repository, user_id, NOW)
+        await repository.mark_expired(expired.id)
+        await _ready(repository, other_id, NOW + timedelta(days=7))
+
+        locked = await repository.lock_open_for_user(user_id)
+
+        assert [export.id for export in locked] == sorted(
+            [first.id, ready.id], key=lambda export_id: (NOW, export_id)
+        )
+        assert {export.status for export in locked} == {
+            DataExportStatus.PREPARING,
+            DataExportStatus.READY,
+        }
+        assert await repository.lock_open_for_user(uuid4()) == []
+
+    _rolled_back(test)

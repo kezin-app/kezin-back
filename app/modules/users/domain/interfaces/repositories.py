@@ -258,11 +258,13 @@ class ConsentRepository(Protocol):
         self, after_user_id: UUID | None, limit: int
     ) -> Sequence[ConsentRecord]:
         """The latest C5 record of each user whose latest C5 is granted, ordered by `user_id`,
-        starting after `after_user_id` (keyset paging); at most `limit` rows."""
+        starting after `after_user_id` (keyset paging); at most `limit` rows. Accounts that are
+        `deletion_requested`, `deleted` or have `deleted_at` are skipped."""
         ...
 
     async def get_marketing_consents(self, user_ids: Collection[UUID]) -> Mapping[UUID, bool]:
-        """Every requested id: whether its latest C5 record is granted (unknown ids: `False`)."""
+        """Every requested id: whether its latest C5 record is granted. Unknown ids and accounts
+        that are `deletion_requested`, `deleted` or have `deleted_at` are `False`."""
         ...
 
     async def list_marketing_consenting_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
@@ -345,6 +347,11 @@ class DataExportRepository(Protocol):
         (then id), at most `limit`, under `FOR UPDATE SKIP LOCKED`. With `after`, only those
         that come after that export in this order. The locks last until the caller ends its
         transaction."""
+        ...
+
+    async def lock_open_for_user(self, user_id: UUID) -> Sequence[DataExport]:
+        """The user's `preparing` and `ready` exports, oldest request first (then id), under
+        `FOR UPDATE`; the locks last until the caller ends its transaction."""
         ...
 
     async def mark_expired(self, export_id: UUID) -> None:
