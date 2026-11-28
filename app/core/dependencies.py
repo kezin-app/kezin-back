@@ -37,6 +37,7 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.reliability import ReliabilityReader
+from app.common.contracts.reports_events import REPORTS_EVENTS
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.text_screening import TextScreeningService
 from app.common.contracts.working_days import WorkingDayCalendarReader
@@ -94,7 +95,13 @@ from app.modules.users.application.jobs import (
     expire_identity_flags_job,
     process_account_deletions_job,
 )
-from app.modules.users.application.subscribers import reset_marketing_consents_subscriber
+from app.modules.users.application.subscribers import (
+    apply_moderation_hold_subscriber,
+    delete_on_age_check_subscribers,
+    release_ended_hold_subscriber,
+    release_reverted_hold_subscriber,
+    reset_marketing_consents_subscriber,
+)
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.domain.interfaces.repositories import UserRepository
@@ -372,11 +379,13 @@ def get_active_user_count_reader(
 # build the registries at startup, and a defect in them stops the process.
 # `legal_documents` is not built yet: its `document.took_effect` v1 is a consumed-event
 # placeholder declared in `app/common/contracts/legal_documents.py` (users story 3-6), so users
-# can subscribe; the legal_documents epic takes the declaration over.
+# can subscribe; the legal_documents epic takes the declaration over. The same holds for the five
+# `reports` events users consumes (`app/common/contracts/reports_events.py`, users story 3-10).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "users": USERS_EVENTS,
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
+    "reports": REPORTS_EVENTS,
 }
 
 
@@ -384,10 +393,47 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     """The modules' subscribers, built with their repositories and, for a subscriber that
     emits, the outbox."""
     events = build_event_registry()
+    access_state = get_worker_access_state_store()
+    sessions = get_worker_session_service(events, access_state)
+    working_days = get_working_day_calendar_reader()
+
+    def outbox_for(session: AsyncSession) -> EventOutbox:
+        return OutboxStore(session, events)
+
     return (
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
-        reset_marketing_consents_subscriber(
-            SqlAlchemyConsentRepository, lambda session: OutboxStore(session, events)
+        reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
+        apply_moderation_hold_subscriber(
+            holds_for=SqlAlchemyAccountHoldRepository,
+            accounts_for=UsersAccountReader,
+            identities_for=get_worker_identity_reader,
+            flags_for=SqlAlchemyIdentityFlagRepository,
+            outbox_for=outbox_for,
+            sessions=sessions,
+            access_state=access_state,
+        ),
+        release_reverted_hold_subscriber(
+            holds_for=SqlAlchemyAccountHoldRepository,
+            accounts_for=UsersAccountReader,
+            outbox_for=outbox_for,
+            sessions=sessions,
+            access_state=access_state,
+        ),
+        release_ended_hold_subscriber(
+            holds_for=SqlAlchemyAccountHoldRepository,
+            accounts_for=UsersAccountReader,
+            outbox_for=outbox_for,
+            sessions=sessions,
+            access_state=access_state,
+        ),
+        *delete_on_age_check_subscribers(
+            holds_for=SqlAlchemyAccountHoldRepository,
+            deletions_for=SqlAlchemyAccountDeletionRepository,
+            accounts_for=UsersAccountReader,
+            working_days=working_days,
+            outbox_for=outbox_for,
+            sessions=sessions,
+            access_state=access_state,
         ),
     )
 

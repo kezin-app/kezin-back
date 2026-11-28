@@ -12,12 +12,10 @@ from app.modules.users.application.dto import AccountDeletionDto, RequestAccount
 from app.modules.users.application.operations.apply_account_hold_operation import (
     apply_account_hold,
 )
-from app.modules.users.domain.entities import (
-    DeletionRequested,
-    NewAccountDeletion,
-    NewAccountHold,
-    NewConsentRecord,
+from app.modules.users.application.operations.open_account_deletion_operation import (
+    open_account_deletion,
 )
+from app.modules.users.domain.entities import NewAccountHold, NewConsentRecord
 from app.modules.users.domain.enums import (
     AccountHoldKind,
     AccountHoldSource,
@@ -29,7 +27,7 @@ from app.modules.users.domain.enums import (
     StatusChangeCause,
     UserStatus,
 )
-from app.modules.users.domain.events import consent_changed_event, user_deletion_requested_event
+from app.modules.users.domain.events import consent_changed_event
 from app.modules.users.domain.exceptions import (
     AccountDeletionHoldNotAppliedError,
     AppAccountMissingError,
@@ -42,6 +40,7 @@ from app.modules.users.domain.interfaces.repositories import (
     UnitOfWork,
 )
 from app.modules.users.domain.rules.age import almaty_date
+from app.modules.users.domain.rules.deletion_hold import deletion_hold_took_effect
 from app.modules.users.domain.rules.deletion_preview import ERASURE_WORKING_DAYS
 
 logger = logging.getLogger(__name__)
@@ -115,21 +114,10 @@ class RequestAccountDeletionUseCase:
                 raise AppAccountMissingError()
             if account.derived.status in _ALREADY_REQUESTED:
                 raise DeletionAlreadyRequestedError()
-            deletion = await self._deletions.insert_deletion(
-                user_id,
-                NewAccountDeletion(
-                    source=DeletionSource.USER,
-                    reason=command.reason,
-                    requested_at=now,
-                    due_on=due_on,
-                ),
-            )
-            if deletion is None:
-                raise DeletionAlreadyRequestedError()
-            await self._deletions.set_deletion_dates(
-                user_id, requested_at=now, due_on=due_on, now=now
-            )
-            if command.reason is DeletionReason.CONSENT_WITHDRAWN:
+
+            async def withdraw_c1() -> None:
+                if command.reason is not DeletionReason.CONSENT_WITHDRAWN:
+                    return
                 record = await self._consents.insert_consent_record(
                     user_id,
                     NewConsentRecord(
@@ -141,15 +129,17 @@ class RequestAccountDeletionUseCase:
                     now,
                 )
                 await self._outbox.emit(consent_changed_event(record))
-            await self._outbox.emit(
-                user_deletion_requested_event(
-                    DeletionRequested(
-                        user_id=user_id,
-                        requested_at=now,
-                        scheduled_for=due_on,
-                        reason=DeletionEventReason.USER,
-                    )
-                )
+
+            deletion = await open_account_deletion(
+                self._deletions,
+                self._outbox,
+                user_id=user_id,
+                source=DeletionSource.USER,
+                reason=command.reason,
+                event_reason=DeletionEventReason.USER,
+                due_on=due_on,
+                now=now,
+                before_event=withdraw_c1,
             )
             # Last: it revokes the sessions, and their Redis tombstones outlive a rollback.
             change = await apply_account_hold(
@@ -168,7 +158,7 @@ class RequestAccountDeletionUseCase:
                 cause=StatusChangeCause.DELETION_REQUESTED,
                 now=now,
             )
-            if change is None or change.derived.status is not UserStatus.DELETION_REQUESTED:
+            if not deletion_hold_took_effect(change):
                 # Without the status change no session was revoked: never commit that.
                 logger.error("account_deletion_hold_not_applied user_id=%s", user_id)
                 raise AccountDeletionHoldNotAppliedError()

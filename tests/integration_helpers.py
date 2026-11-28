@@ -49,6 +49,26 @@ class AuthenticatedUser:
     refresh_token: str
 
 
+async def seed_active_user(session_maker: Any) -> UUID:
+    """Inserts an active app user without a session and returns its id (for async scenarios)."""
+    user_id = uuid4()
+    async with session_maker() as session:
+        session.add(
+            UserModel(
+                **app_profile_fields(),
+                id=user_id,
+                email=f"{user_id.hex}@seed.invalid",
+                role="user",
+                status="active",
+                authorization_version=1,
+                is_verified=True,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+    return user_id
+
+
 def auth_headers(access_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token}"}
 

@@ -345,3 +345,45 @@ class DataExportDownloadDto:
     url: str
     url_expires_at: datetime
     size_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class ModerationActionApplied:
+    """The fields of `reports.moderation_action.applied` v3 users reads (users.md §6.2)."""
+
+    action_id: UUID
+    case_id: UUID | None
+    action_type: str
+    target_type: str
+    target_id: UUID
+    rule_code: str | None
+    is_suspected_minor: bool
+    starts_at: datetime
+    ends_at: datetime | None
+    occurred_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ModerationHoldEnd:
+    """What `reports.moderation_action.reverted` v2 and `ended` v2 tell users: the action whose
+    hold is released, and the account it targeted."""
+
+    source_ref: UUID
+    target_type: str
+    target_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class AgeCheckDecision:
+    """`reports.age_check.expired` v1 or `confirmed` v1: the account is a minor."""
+
+    action_id: UUID
+    user_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class HoldReleaseResult:
+    """What a `reverted` / `ended` event did: a hold was released, and the status changed."""
+
+    released: bool
+    status_changed: bool
