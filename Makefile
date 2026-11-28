@@ -1,31 +1,39 @@
 PYTHON ?= ./.venv/bin/python
 PYTHON_BOOTSTRAP ?=
-LOCAL_IMAGE ?= kezin-back:local
+LOCAL_IMAGE ?= $(if $(IS_LINKED_WORKTREE),kezin-back:$(WORKTREE_SLUG),kezin-back:local)
 
 EXAMPLE_ENV_FILE = config/run/config.example.env
 DEV_ENV_FILE = config/run/config.development.env
 PROD_ENV_FILE = config/run/config.production.env
 POLICY_COMPOSE_ENV = ENVIRONMENT=test APP_ENV_FILE=/dev/null POSTGRES_SCHEME=postgresql POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres POSTGRES_DB=mobile_app_test POSTGRES_DOCKER_HOST=postgres POSTGRES_PORT=5432 REDIS_SCHEME=redis REDIS_DOCKER_HOST=redis REDIS_PORT=6379 REDIS_DB=0
 
-STACK_PROJECT = kezin-back
-STACK_COMPOSE_FILE = compose.local.yml
-stack_setting = $(or $(shell sed -n 's/^$(1)=//p' $(DEV_ENV_FILE) 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*\#.*$$//' -e 's/[[:space:]]*$$//'),$(2))
-API_HOST_PORT ?= $(call stack_setting,API_HOST_PORT,18000)
-POSTGRES_HOST_PORT ?= $(call stack_setting,POSTGRES_HOST_PORT,15432)
-REDIS_HOST_PORT ?= $(call stack_setting,REDIS_HOST_PORT,16379)
-S3_HOST_PORT ?= $(call stack_setting,S3_HOST_PORT,18333)
-STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
-STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
-STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT) S3_ENDPOINT_URL=http://127.0.0.1:$(S3_HOST_PORT) S3_PUBLIC_ENDPOINT_URL="$${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:$(S3_HOST_PORT)}"
 MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-CONTRACTS_GLOB = _bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts
 # In a git worktree the Kezin docs repository is next to the main backend checkout, not next to the worktree.
 GIT_COMMON_DIR := $(shell git -C $(MAKEFILE_DIR) rev-parse --git-common-dir 2>/dev/null)
 MAIN_CHECKOUT_DIR := $(if $(GIT_COMMON_DIR),$(patsubst %/.git,%,$(abspath $(if $(filter /%,$(GIT_COMMON_DIR)),,$(MAKEFILE_DIR))$(GIT_COMMON_DIR)))/)
+# A linked git worktree gets its own compose project, image tag and host ports, so parallel sessions never
+# share a dev stack or the kezin_test database. The main checkout keeps the defaults below.
+# Ports are the base plus a slot of 1-90 derived from the worktree directory name; override any of them
+# (API_HOST_PORT, POSTGRES_HOST_PORT, ...) in the environment or the command line on a slot collision.
+IS_LINKED_WORKTREE := $(and $(MAIN_CHECKOUT_DIR),$(filter-out $(abspath $(MAIN_CHECKOUT_DIR)),$(abspath $(MAKEFILE_DIR))),1)
+WORKTREE_SLUG := $(shell basename "$(abspath $(MAKEFILE_DIR))" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/--*/-/g' -e 's/^-//' -e 's/-$$//')
+WORKTREE_SLOT := $(shell echo "$(WORKTREE_SLUG)" | cksum | awk '{ print $$1 % 90 + 1 }')
+
+STACK_PROJECT ?= $(if $(IS_LINKED_WORKTREE),kezin-back-$(WORKTREE_SLUG),kezin-back)
+STACK_COMPOSE_FILE = compose.local.yml
+stack_setting = $(or $(shell sed -n 's/^$(1)=//p' $(DEV_ENV_FILE) 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*\#.*$$//' -e 's/[[:space:]]*$$//'),$(2))
+API_HOST_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 18100 + $(WORKTREE_SLOT)),$(call stack_setting,API_HOST_PORT,18000))
+POSTGRES_HOST_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 15500 + $(WORKTREE_SLOT)),$(call stack_setting,POSTGRES_HOST_PORT,15432))
+REDIS_HOST_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 16500 + $(WORKTREE_SLOT)),$(call stack_setting,REDIS_HOST_PORT,16379))
+S3_HOST_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 18500 + $(WORKTREE_SLOT)),$(call stack_setting,S3_HOST_PORT,18333))
+STACK_COMPOSE = LOCAL_IMAGE=$(LOCAL_IMAGE) API_HOST_PORT=$(API_HOST_PORT) POSTGRES_HOST_PORT=$(POSTGRES_HOST_PORT) REDIS_HOST_PORT=$(REDIS_HOST_PORT) S3_HOST_PORT=$(S3_HOST_PORT) docker compose --project-name $(STACK_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE)
+STACK_BUILD = BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -t $(LOCAL_IMAGE) .
+STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_HOST_PORT) REDIS_PORT=$(REDIS_HOST_PORT) S3_ENDPOINT_URL=http://127.0.0.1:$(S3_HOST_PORT) S3_PUBLIC_ENDPOINT_URL="$${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:$(S3_HOST_PORT)}"
+CONTRACTS_GLOB = _bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts
 CONTRACTS_DIR ?= $(lastword $(sort $(or $(wildcard $(MAKEFILE_DIR)../$(CONTRACTS_GLOB)),$(and $(MAIN_CHECKOUT_DIR),$(wildcard $(MAIN_CHECKOUT_DIR)../$(CONTRACTS_GLOB))))))
 CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
 RUN_HOST ?= 127.0.0.1
-RUN_PORT ?= 18001
+RUN_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 18600 + $(WORKTREE_SLOT)),18001)
 SERVICE ?=
 
 ifdef CI
@@ -39,7 +47,7 @@ else
 TEST_POSTGRES_PORT ?= $(POSTGRES_HOST_PORT)
 TEST_REDIS_PORT ?= $(REDIS_HOST_PORT)
 TEST_POSTGRES_DB ?= kezin_test
-UVICORN_SMOKE_PORT ?= 58010
+UVICORN_SMOKE_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 58100 + $(WORKTREE_SLOT)),58010)
 TEST_S3_ENDPOINT_URL ?= http://127.0.0.1:$(S3_HOST_PORT)
 endif
 TEST_REDIS_DB ?= 1
@@ -51,12 +59,13 @@ UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
+.PHONY: help stack-info install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
 
 help:
 	@echo "Available commands:"
 	@echo "  make install # create venv and install dependencies"
 	@echo "  make up     # build the image and start the local stack (API, worker, PostgreSQL, Redis, S3)"
+	@echo "  make stack-info # print this checkout's compose project, image and host ports (a linked worktree has its own)"
 	@echo "  make down   # stop the local stack, keep its data"
 	@echo "  make reset  # stop the local stack and delete its volumes"
 	@echo "  make logs   # follow the logs of every service (SERVICE=api for one)"
@@ -110,6 +119,12 @@ install:
 	fi
 	$(PYTHON) -m pip install -r requirements.txt
 	$(PYTHON) -m pip check
+
+stack-info:
+	@echo "checkout: $(if $(IS_LINKED_WORKTREE),linked worktree $(WORKTREE_SLUG) (slot $(WORKTREE_SLOT)),main checkout)"
+	@echo "compose project: $(STACK_PROJECT)"
+	@echo "image: $(LOCAL_IMAGE)"
+	@echo "ports: api=$(API_HOST_PORT) postgres=$(POSTGRES_HOST_PORT) redis=$(REDIS_HOST_PORT) s3=$(S3_HOST_PORT) run=$(RUN_PORT) smoke=$(UVICORN_SMOKE_PORT)"
 
 check-docker:
 	@docker info >/dev/null 2>&1 || { echo "Docker daemon is not running. Start Docker Desktop, then run the command again."; exit 1; }
