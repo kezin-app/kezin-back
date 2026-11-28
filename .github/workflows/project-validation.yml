@@ -103,6 +103,15 @@ jobs:
       - name: Run unit tests
         run: make PYTHON=python test-unit
 
+      - name: Pull the oasdiff image
+        run: docker pull tufin/oasdiff:v1.39.0
+
+      # The contracts live in the private docs repository, which this runner cannot read
+      # without a new secret. With CI set, the check compares the served API with the
+      # committed docs/api copy and skips the freshness check against the contracts folder.
+      - name: Compare served operations with the committed contract copy
+        run: make PYTHON=python contract-check
+
   runtime:
     name: Runtime Tests
     runs-on: ubuntu-latest
