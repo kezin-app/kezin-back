@@ -48,6 +48,7 @@ from app.core.outbox.delivery import (
     EventDelivery,
 )
 from app.core.outbox.dispatcher import OutboxDispatcher
+from app.core.redis import close_worker_redis
 
 logger = logging.getLogger("app.worker")
 
@@ -167,8 +168,14 @@ class WorkerRuntime:
         traceback: TracebackType | None,
     ) -> None:
         self._dispatcher = None
-        await self.job_app.close_async()
-        await self._engine.dispose()
+        try:
+            await self.job_app.close_async()
+        finally:
+            try:
+                await self._engine.dispose()
+            finally:
+                # The Redis client the jobs and subscribers share (`app/core/redis.py`).
+                await close_worker_redis()
 
     def new_dispatcher(self) -> OutboxDispatcher:
         connector = self.job_app.connector

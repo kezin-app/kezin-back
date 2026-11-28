@@ -250,12 +250,14 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_expired_sessions",
         "platform.purge_idempotency_keys",
         "users.expire_identity_flags",
+        "users.process_account_deletions",
     )
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "users.expire_identity_flags",
+        "users.process_account_deletions",
     ]
 
 

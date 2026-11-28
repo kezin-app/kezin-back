@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.exceptions.base import ForbiddenError
@@ -26,7 +26,7 @@ from app.common.idempotency.exceptions import IdempotencyKeyReusedError
 from app.common.idempotency.hashing import compute_request_hash
 from app.common.idempotency.models import IdempotencyKeyModel
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
-from app.common.idempotency.store import IdempotencyStore
+from app.common.idempotency.store import IdempotencyStore, delete_for_principal
 from app.core.authentication import CurrentPrincipalDep
 from app.core.database import create_engine, create_session_maker, get_db
 from app.core.idempotency import idempotent
@@ -848,3 +848,67 @@ def test_migrated_table_has_the_contract_columns_and_primary_key(
         "expires_at": ("TIMESTAMP", False),
     }
     assert primary_key == ["scope", "principal_id", "key"]
+
+
+# --- delete_for_principal (account erasure; epic-1 retro 4b) ---------------------------------
+
+
+def _key_row(principal_id: UUID, *, scope: str, completed: bool = True) -> IdempotencyKeyModel:
+    now = datetime.now(UTC)
+    return IdempotencyKeyModel(
+        scope=scope,
+        principal_id=principal_id,
+        key=uuid4(),
+        request_hash=uuid4().hex,
+        state="completed" if completed else "in_progress",
+        response_status=201 if completed else None,
+        response_body={"title": "Synthetic"} if completed else None,
+        created_at=now,
+        expires_at=now + timedelta(days=7),
+    )
+
+
+def test_delete_for_principal_removes_every_key_of_that_principal_only(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    erased, other = uuid4(), uuid4()
+
+    async def scenario() -> tuple[int, int, list[UUID]]:
+        async with integration_session_maker() as session:
+            session.add_all(
+                [
+                    _key_row(erased, scope="tests_create_note"),
+                    _key_row(erased, scope="tests_update_note"),
+                    _key_row(erased, scope="tests_remove_note", completed=False),
+                    _key_row(other, scope="tests_create_note"),
+                ]
+            )
+            await session.commit()
+        async with integration_session_maker() as session:
+            deleted = await delete_for_principal(session, erased)
+            repeated = await delete_for_principal(session, erased)
+            await session.commit()
+        async with integration_session_maker() as session:
+            remaining = await session.scalars(select(IdempotencyKeyModel.principal_id))
+            return deleted, repeated, list(remaining)
+
+    assert asyncio.run(scenario()) == (3, 0, [other])
+
+
+def test_delete_for_principal_never_commits(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    principal = uuid4()
+
+    async def scenario() -> tuple[int, int]:
+        async with integration_session_maker() as session:
+            session.add(_key_row(principal, scope="tests_create_note"))
+            await session.commit()
+        async with integration_session_maker() as session:
+            deleted = await delete_for_principal(session, principal)
+            await session.rollback()
+        async with integration_session_maker() as session:
+            kept = await session.scalar(select(func.count()).select_from(IdempotencyKeyModel))
+            return deleted, int(kept or 0)
+
+    assert asyncio.run(scenario()) == (1, 1)

@@ -356,6 +356,48 @@ class AccountDeletion:
 
 
 @dataclass(frozen=True, slots=True)
+class LegalHold:
+    """An active legal hold on part of a user's data (users.md §2.7)."""
+
+    id: UUID
+    held_module: str
+    held_object_type: str
+    held_object_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class HeldScope:
+    """Data an erasure leaves in place: one item of `held_scopes` of `users.user.deleted` v2
+    (`_events.md`). Empty `object_ids` means every object of that type of the user."""
+
+    hold_id: UUID
+    module: str
+    object_type: str
+    object_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AccountErasure:
+    """What one erasure did (users.md §7 `users.process_account_deletions`)."""
+
+    user_id: UUID
+    deleted_at: datetime
+    status: DeletionStatus
+    held_scopes: tuple[HeldScope, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AccountDeletionsRun:
+    """The counts of one run of `users.process_account_deletions`."""
+
+    erased: int
+    partially_held: int
+    skipped: int
+    failed: int
+    due_soon: int
+
+
+@dataclass(frozen=True, slots=True)
 class DeletionRequested:
     """The facts of `users.user.deletion_requested` v1 (`_events.md`)."""
 

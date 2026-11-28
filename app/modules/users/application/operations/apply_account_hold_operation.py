@@ -10,7 +10,12 @@ from app.common.after_commit import register_authorization_version_write
 from app.common.authorization.repositories import AccessStateStore
 from app.common.contracts.sessions import SessionService
 from app.common.events.outbox import EventOutbox
-from app.modules.users.domain.entities import AccountStatusChange, HoldRelease, NewAccountHold
+from app.modules.users.domain.entities import (
+    AccountStatusChange,
+    HoldRelease,
+    LockedAccount,
+    NewAccountHold,
+)
 from app.modules.users.domain.enums import StatusChangeCause, UserStatus
 from app.modules.users.domain.events import user_status_changed_event
 from app.modules.users.domain.exceptions import UserNotFoundError
@@ -49,6 +54,49 @@ async def apply_account_hold(
         return None
     if release is not None and await holds.release_hold(user_id, release, now) is None:
         return None
+    return await _write_recomputed_status(
+        holds, outbox, sessions, access_state, session, account=account, cause=cause, now=now
+    )
+
+
+async def recompute_account_status(
+    holds: AccountHoldRepository,
+    outbox: EventOutbox,
+    sessions: SessionService,
+    access_state: AccessStateStore,
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    cause: StatusChangeCause,
+    now: datetime,
+) -> AccountStatusChange | None:
+    """Recomputes the derived status without adding or releasing a hold, in the caller's
+    transaction: for a change of `deleted_at` (the erasure, users.md §2.1a).
+
+    Locks the users row and re-reads it, then writes, bumps, emits and registers the Redis
+    version write exactly as `apply_account_hold` does. Never commits. Returns the status
+    change, or `None` when the status stays the same.
+    """
+    account = (await holds.lock_accounts([user_id])).get(user_id)
+    if account is None:
+        raise UserNotFoundError()
+    return await _write_recomputed_status(
+        holds, outbox, sessions, access_state, session, account=account, cause=cause, now=now
+    )
+
+
+async def _write_recomputed_status(
+    holds: AccountHoldRepository,
+    outbox: EventOutbox,
+    sessions: SessionService,
+    access_state: AccessStateStore,
+    session: AsyncSession,
+    *,
+    account: LockedAccount,
+    cause: StatusChangeCause,
+    now: datetime,
+) -> AccountStatusChange | None:
+    user_id = account.user_id
     derived = derive_account_status(
         await holds.list_active_holds(user_id, now), account.deleted_at, now
     )
