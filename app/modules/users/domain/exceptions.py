@@ -230,3 +230,8 @@ class DeletionAlreadyRequestedError(ApplicationError):
 class AccountDeletionHoldNotAppliedError(Exception):
     """The deletion hold did not make the account `deletion_requested` although the locked row
     was not in deletion: a defect, answered 500 `INTERNAL_ERROR`, not a contract case."""
+
+
+class AccountErasureNotAppliedError(Exception):
+    """Setting `deleted_at` did not make the account `deleted` although the locked row was not
+    deleted: a defect. The erasure is rolled back and the request stays `sign_in_blocked`."""

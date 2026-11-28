@@ -43,18 +43,19 @@ from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
 from app.common.events.subscriber import Subscriber
+from app.common.idempotency.store import delete_for_principal
 from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.integrations.providers import (
     build_geocoding_provider,
     build_push_provider,
     build_sms_provider,
 )
 from app.core.outbox.store import OutboxStore
-from app.core.redis import get_redis
+from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
 from app.modules.auth.application.jobs import purge_activity_days_job, purge_expired_sessions_job
 from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
@@ -84,7 +85,10 @@ from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
-from app.modules.users.application.jobs import expire_identity_flags_job
+from app.modules.users.application.jobs import (
+    expire_identity_flags_job,
+    process_account_deletions_job,
+)
 from app.modules.users.application.subscribers import reset_marketing_consents_subscriber
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.repositories import UserRepository
@@ -118,6 +122,7 @@ from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_
     WeekdayWorkingDayCalendarReader,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAccountDeletionRepository,
     SqlAlchemyAccountHoldRepository,
     SqlAlchemyConsentRepository,
     SqlAlchemyIdentityFlagRepository,
@@ -380,12 +385,47 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     )
 
 
+# The worker has no request: a job or subscriber that changes an account status gets its
+# `AccessStateStore` over the worker's own Redis client (`app/core/redis.py`) and a
+# `SessionService` composed like `get_session_service`. Both write on the session they are
+# given; the store connects on first use.
+def get_worker_access_state_store() -> AccessStateStore:
+    return WorkerAccessStateStore()
+
+
+def get_worker_session_service(
+    events: EventRegistry, access_state: AccessStateStore
+) -> SessionService:
+    return AuthSessionService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=UsersAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+        tokens=get_access_token_signer(),
+        refresh_tokens=get_refresh_token_generator(),
+        access_state=access_state,
+        refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
 def build_module_jobs() -> tuple[JobDefinition, ...]:
     """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
+    events = build_event_registry()
+    access_state = get_worker_access_state_store()
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
         expire_identity_flags_job(SqlAlchemyIdentityFlagRepository),
+        process_account_deletions_job(
+            holds_for=SqlAlchemyAccountHoldRepository,
+            deletions_for=SqlAlchemyAccountDeletionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            delete_idempotency_keys=delete_for_principal,
+            open_matters=get_open_matters_reader(),
+            working_days=get_working_day_calendar_reader(),
+            sessions=get_worker_session_service(events, access_state),
+            access_state=access_state,
+        ),
     )
 
 

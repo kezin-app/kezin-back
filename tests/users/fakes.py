@@ -30,7 +30,9 @@ from app.modules.users.domain.entities import (
     CommercialChange,
     ConsentRecord,
     DerivedAccountStatus,
+    HeldScope,
     HoldRelease,
+    LegalHold,
     LockedAccount,
     NewAccountDeletion,
     NewAccountHold,
@@ -49,6 +51,8 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DeletionReason,
+    DeletionSource,
     DeletionStatus,
     FeedMode,
     Gender,
@@ -672,11 +676,38 @@ def make_profile_sources(
 
 
 class AccountDeletionRepositoryFake:
-    """In-memory `AccountDeletionRepository`: one open deletion per user."""
+    """In-memory `AccountDeletionRepository`: one open deletion per user. With `accounts`, the
+    erasure writes change that fake's users rows; `steps` records the order of the writes."""
 
-    def __init__(self) -> None:
+    def __init__(self, accounts: AccountHoldRepositoryFake | None = None) -> None:
         self.deletions: list[AccountDeletion] = []
         self.dates: dict[UUID, tuple[datetime, date]] = {}
+        self.accounts = accounts
+        self.legal_holds: dict[UUID, list[LegalHold]] = {}
+        self.locked_elsewhere: set[UUID] = set()
+        self.cleared: list[UUID] = []
+        self.finished: dict[
+            UUID, tuple[DeletionStatus, tuple[HeldScope, ...], datetime | None]
+        ] = {}
+        self.steps: list[str] = []
+
+    def add_sign_in_blocked(self, user_id: UUID, *, due_on: date) -> AccountDeletion:
+        stored = AccountDeletion(
+            id=uuid4(),
+            user_id=user_id,
+            source=DeletionSource.USER,
+            reason=DeletionReason.USER_REQUEST,
+            requested_at=datetime(2026, 11, 2, 9, 0, tzinfo=UTC),
+            verified_at=datetime(2026, 11, 2, 9, 0, tzinfo=UTC),
+            sign_in_blocked_at=datetime(2026, 11, 2, 9, 0, tzinfo=UTC),
+            due_on=due_on,
+            status=DeletionStatus.SIGN_IN_BLOCKED,
+        )
+        self.deletions.append(stored)
+        return stored
+
+    def status_of(self, deletion_id: UUID) -> DeletionStatus:
+        return next(item.status for item in self.deletions if item.id == deletion_id)
 
     async def insert_deletion(
         self, user_id: UUID, deletion: NewAccountDeletion
@@ -704,6 +735,64 @@ class AccountDeletionRepositoryFake:
         self, user_id: UUID, *, requested_at: datetime, due_on: date, now: datetime
     ) -> None:
         self.dates[user_id] = (requested_at, due_on)
+
+    async def list_sign_in_blocked(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        self.steps.append("list")
+        pending = sorted(
+            (item for item in self.deletions if item.status is DeletionStatus.SIGN_IN_BLOCKED),
+            key=lambda item: (item.due_on, item.id),
+        )
+        if after is not None:
+            pending = [
+                item for item in pending if (item.due_on, item.id) > (after.due_on, after.id)
+            ]
+        return pending[:limit]
+
+    async def lock_sign_in_blocked(self, deletion_id: UUID) -> AccountDeletion | None:
+        if deletion_id in self.locked_elsewhere:
+            return None
+        return next(
+            (
+                item
+                for item in self.deletions
+                if item.id == deletion_id and item.status is DeletionStatus.SIGN_IN_BLOCKED
+            ),
+            None,
+        )
+
+    async def list_active_legal_holds(self, user_id: UUID) -> Sequence[LegalHold]:
+        return list(self.legal_holds.get(user_id, []))
+
+    async def set_deleted_at(self, user_id: UUID, deleted_at: datetime) -> None:
+        self.steps.append("set_deleted_at")
+        if self.accounts is not None:
+            self.accounts.accounts[user_id] = replace(
+                self.accounts.accounts[user_id], deleted_at=deleted_at
+            )
+
+    async def clear_personal_fields(self, user_id: UUID, now: datetime) -> None:
+        self.steps.append("clear_personal_fields")
+        if self.accounts is not None:
+            # `ck_users_app_profile`: only a `deleted` app user may lose the profile fields.
+            assert self.accounts.accounts[user_id].derived.status is UserStatus.DELETED
+        self.cleared.append(user_id)
+
+    async def finish_deletion(
+        self,
+        deletion_id: UUID,
+        *,
+        status: DeletionStatus,
+        held_scopes: Sequence[HeldScope],
+        completed_at: datetime | None,
+    ) -> None:
+        self.steps.append("finish_deletion")
+        self.finished[deletion_id] = (status, tuple(held_scopes), completed_at)
+        self.deletions = [
+            replace(item, status=status) if item.id == deletion_id else item
+            for item in self.deletions
+        ]
 
 
 class ConsentRepositoryFake:

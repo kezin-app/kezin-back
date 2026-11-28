@@ -1,9 +1,6 @@
-"""Events users emits through the platform outbox (`_events.md`); registered in app/core.
+"""Events users emits through the platform outbox (`_events.md`); registered in app/core."""
 
-`users.user.deleted` v2 is declared so its consumers can subscribe; the users epic emits it
-when an account deletion completes (BRQ-02 S5.3).
-"""
-
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -15,6 +12,7 @@ from app.modules.users.domain.entities import (
     CommercialChange,
     ConsentRecord,
     DeletionRequested,
+    HeldScope,
 )
 
 USER_DELETED: Final = "users.user.deleted"
@@ -151,3 +149,30 @@ def user_deletion_requested_event(deletion: DeletionRequested) -> DomainEvent:
             "reason": deletion.reason.value,
         },
     )
+
+
+def user_deleted_event(
+    *, user_id: UUID, deleted_at: datetime, held_scopes: Sequence[HeldScope]
+) -> DomainEvent:
+    """`users.user.deleted` v2: the personal data is erased; the held scopes stay until their
+    hold is released (BRQ-02 S5.3, A8). Emitted once per user, by the erasure job."""
+    return DomainEvent(
+        name=USER_DELETED,
+        version=USER_DELETED_VERSION,
+        aggregate_id=user_id,
+        payload={
+            "user_id": user_id,
+            "deleted_at": deleted_at,
+            "held_scopes": [_held_scope_payload(scope) for scope in held_scopes],
+        },
+    )
+
+
+def _held_scope_payload(scope: HeldScope) -> dict[str, object]:
+    """One `held_scopes` item (`_events.md`); the outbox stores the ids as text."""
+    return {
+        "hold_id": scope.hold_id,
+        "module": scope.module,
+        "object_type": scope.object_type,
+        "object_ids": list(scope.object_ids),
+    }

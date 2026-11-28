@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.events.jobs import JobDefinition, job_request_name
 from app.common.events.registry import JobRegistry
+from app.core.database import SqlAlchemyUnitOfWork
 from app.core.outbox.dead_letters import describe_error, write_dead_letter
 from app.core.outbox.delivery import (
     MAX_ATTEMPTS,
@@ -115,7 +116,9 @@ def register_delivery_task(
 
 
 class JobRunner:
-    """Runs a job handler in one transaction and commits it.
+    """Runs a job handler in one transaction and commits it through the unit of work, so the
+    after-commit callbacks the handler registered on its session run once the commit succeeded
+    (`app/common/after_commit.py`); a failed handler or commit drops them.
 
     A failed run is retried with backoff. When the last attempt fails, the job is logged at
     ERROR by name and, if an outbox job request asked for it, recorded in `outbox_dead_letters`
@@ -143,7 +146,7 @@ class JobRunner:
         try:
             async with self._session_maker() as session:
                 await definition.handler(session, args)
-                await session.commit()
+                await SqlAlchemyUnitOfWork(session).commit()
         except Exception as error:
             if is_last_attempt(previous_attempts, self._max_attempts):
                 await self._give_up(definition.name, outbox_id, previous_attempts + 1, error)

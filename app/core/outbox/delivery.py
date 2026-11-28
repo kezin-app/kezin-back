@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.events.envelope import EventEnvelope
 from app.common.events.registry import SubscriberRegistry
+from app.core.database import SqlAlchemyUnitOfWork
 from app.core.outbox.dead_letters import describe_error, write_dead_letter
 from app.core.outbox.inbox import SqlAlchemyEventInbox
 from app.core.outbox.models import EventInboxModel, OutboxEventModel
@@ -58,7 +59,9 @@ def is_last_attempt(previous_attempts: int, max_attempts: int = MAX_ATTEMPTS) ->
 class EventDelivery:
     """Runs one subscriber for one event and applies the retry and dead-letter policy.
 
-    The inbox row and the effect commit together. A failed attempt re-raises so the job queue
+    The inbox row and the effect commit together, through the unit of work: the after-commit
+    callbacks the subscriber registered on its session run once the commit succeeded
+    (`app/common/after_commit.py`), and a failed effect or commit drops them. A failed attempt re-raises so the job queue
     retries it with backoff; the attempt number `max_attempts` writes a dead letter instead and
     ends the job, which frees the aggregate's lock for later events. An error no retry can fix
     is dead-lettered on the first attempt.
@@ -147,7 +150,7 @@ class EventDelivery:
         async with self._session_maker() as session:
             event = await self._read_event(session, outbox_id)
             handled = await subscriber.deliver(event, session, SqlAlchemyEventInbox(session))
-            await session.commit()
+            await SqlAlchemyUnitOfWork(session).commit()
         return handled
 
     async def _read_event(self, session: AsyncSession, outbox_id: UUID) -> EventEnvelope:

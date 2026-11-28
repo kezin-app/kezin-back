@@ -12,6 +12,7 @@ from sqlalchemy import (
     exists,
     func,
     literal,
+    null,
     or_,
     select,
     tuple_,
@@ -36,8 +37,10 @@ from app.modules.users.domain.entities import (
     ConsentRecord,
     DerivedAccountStatus,
     DocumentVersion,
+    HeldScope,
     HoldRelease,
     IdentityFlag,
+    LegalHold,
     LockedAccount,
     NewAccountDeletion,
     NewAccountHold,
@@ -92,6 +95,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserConsentRecordModel,
     UserDeletionModel,
     UserIdentityFlagModel,
+    UserLegalHoldModel,
     UserModel,
     UserPreferencesModel,
     UserProfileModel,
@@ -592,6 +596,15 @@ def _deletion_entity(model: UserDeletionModel) -> AccountDeletion:
     )
 
 
+def _held_scope_json(scope: HeldScope) -> dict[str, Any]:
+    return {
+        "hold_id": str(scope.hold_id),
+        "module": scope.module,
+        "object_type": scope.object_type,
+        "object_ids": [str(object_id) for object_id in scope.object_ids],
+    }
+
+
 class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -628,6 +641,97 @@ class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
             update(UserModel)
             .where(UserModel.id == user_id)
             .values(deletion_requested_at=requested_at, deletion_due_on=due_on, updated_at=now)
+        )
+
+    async def list_sign_in_blocked(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        statement = select(UserDeletionModel).where(
+            UserDeletionModel.status == DeletionStatus.SIGN_IN_BLOCKED.value
+        )
+        if after is not None:
+            statement = statement.where(
+                tuple_(UserDeletionModel.due_on, UserDeletionModel.id)
+                > tuple_(literal(after.due_on), literal(after.id))
+            )
+        result = await self._session.execute(
+            statement.order_by(UserDeletionModel.due_on, UserDeletionModel.id).limit(limit)
+        )
+        return [_deletion_entity(row) for row in result.scalars()]
+
+    async def lock_sign_in_blocked(self, deletion_id: UUID) -> AccountDeletion | None:
+        result = await self._session.execute(
+            select(UserDeletionModel)
+            .where(
+                UserDeletionModel.id == deletion_id,
+                UserDeletionModel.status == DeletionStatus.SIGN_IN_BLOCKED.value,
+            )
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        row = result.scalar_one_or_none()
+        return _deletion_entity(row) if row is not None else None
+
+    async def list_active_legal_holds(self, user_id: UUID) -> Sequence[LegalHold]:
+        result = await self._session.execute(
+            select(UserLegalHoldModel)
+            .where(
+                UserLegalHoldModel.user_id == user_id,
+                UserLegalHoldModel.released_at.is_(None),
+            )
+            .order_by(UserLegalHoldModel.placed_at, UserLegalHoldModel.id)
+        )
+        return [
+            LegalHold(
+                id=row.id,
+                held_module=row.held_module,
+                held_object_type=row.held_object_type,
+                held_object_ids=tuple(row.held_object_ids),
+            )
+            for row in result.scalars()
+        ]
+
+    async def set_deleted_at(self, user_id: UUID, deleted_at: datetime) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(deleted_at=deleted_at, updated_at=deleted_at)
+        )
+
+    async def clear_personal_fields(self, user_id: UUID, now: datetime) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(
+                display_name=None,
+                date_of_birth=None,
+                gender=None,
+                city_id=None,
+                interest_ids=[],
+                spoken_languages=[],
+                avatar_media_id=None,
+                cover_media_id=None,
+                updated_at=now,
+            )
+        )
+
+    async def finish_deletion(
+        self,
+        deletion_id: UUID,
+        *,
+        status: DeletionStatus,
+        held_scopes: Sequence[HeldScope],
+        completed_at: datetime | None,
+    ) -> None:
+        await self._session.execute(
+            update(UserDeletionModel)
+            .where(UserDeletionModel.id == deletion_id)
+            .values(
+                status=status.value,
+                # An empty list is stored as SQL NULL, not as JSON `null` or `[]`.
+                held_scopes=[_held_scope_json(scope) for scope in held_scopes] or null(),
+                completed_at=completed_at,
+            )
         )
 
 

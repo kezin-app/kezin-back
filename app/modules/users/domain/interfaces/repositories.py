@@ -15,8 +15,10 @@ from app.modules.users.domain.entities import (
     CommercialChange,
     ConsentRecord,
     DerivedAccountStatus,
+    HeldScope,
     HoldRelease,
     IdentityFlag,
+    LegalHold,
     LockedAccount,
     NewAccountDeletion,
     NewAccountHold,
@@ -35,6 +37,7 @@ from app.modules.users.domain.entities import (
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
     ConsentType,
+    DeletionStatus,
     UserLanguage,
     UserRole,
     UserStatus,
@@ -170,7 +173,8 @@ class AccountHoldRepository(Protocol):
 
 
 class AccountDeletionRepository(Protocol):
-    """Deletion requests and the two deletion dates of `users` (users.md §2.1, §2.6)."""
+    """Deletion requests, the legal holds an erasure reads, and the deletion and erasure
+    columns of `users` (users.md §2.1, §2.6, §2.7)."""
 
     async def insert_deletion(
         self, user_id: UUID, deletion: NewAccountDeletion
@@ -185,6 +189,45 @@ class AccountDeletionRepository(Protocol):
     ) -> None:
         """Writes `deletion_requested_at`, `deletion_due_on` and `updated_at`; never a derived
         status column."""
+        ...
+
+    async def list_sign_in_blocked(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        """The `sign_in_blocked` requests, oldest `due_on` first (then id), at most `limit`,
+        starting after the request `after` in that order. Takes no lock."""
+        ...
+
+    async def lock_sign_in_blocked(self, deletion_id: UUID) -> AccountDeletion | None:
+        """Re-reads the request under `FOR UPDATE SKIP LOCKED`; `None` when it is no longer
+        `sign_in_blocked`, does not exist, or another transaction holds it."""
+        ...
+
+    async def list_active_legal_holds(self, user_id: UUID) -> Sequence[LegalHold]:
+        """The user's legal holds that are not released, oldest first."""
+        ...
+
+    async def set_deleted_at(self, user_id: UUID, deleted_at: datetime) -> None:
+        """Writes `deleted_at` and `updated_at`; never a derived status column. The caller
+        recomputes the status next."""
+        ...
+
+    async def clear_personal_fields(self, user_id: UUID, now: datetime) -> None:
+        """Clears the fields of users.md §2.1 "Erasure": `display_name`, `date_of_birth`,
+        `gender`, `city_id`, `interest_ids`, `spoken_languages`, `avatar_media_id` and
+        `cover_media_id`. `ck_users_app_profile` allows it only once the status is `deleted`."""
+        ...
+
+    async def finish_deletion(
+        self,
+        deletion_id: UUID,
+        *,
+        status: DeletionStatus,
+        held_scopes: Sequence[HeldScope],
+        completed_at: datetime | None,
+    ) -> None:
+        """Ends a request: `completed` with `completed_at`, or `partially_held` with its
+        `held_scopes` (users.md §2.6)."""
         ...
 
 

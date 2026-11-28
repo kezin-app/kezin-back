@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import and_, delete, null, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -69,6 +70,20 @@ def _row_of(identity: IdempotencyIdentity) -> tuple[ColumnElement[bool], ...]:
         IdempotencyKeyModel.principal_id == identity.principal_id,
         IdempotencyKeyModel.key == identity.key,
     )
+
+
+async def delete_for_principal(session: AsyncSession, principal_id: UUID) -> int:
+    """Delete every key of one principal, in any scope and state, on the caller's session.
+
+    Account erasure calls it in its own transaction, so no stored response (which may hold
+    personal data) outlives the account. Never commits. Returns the number of rows deleted.
+    """
+    deleted = await session.scalars(
+        delete(IdempotencyKeyModel)
+        .where(IdempotencyKeyModel.principal_id == principal_id)
+        .returning(IdempotencyKeyModel.key)
+    )
+    return len(deleted.all())
 
 
 class IdempotencyStore:
