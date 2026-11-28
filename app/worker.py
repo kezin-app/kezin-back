@@ -25,6 +25,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import create_engine, create_session_maker
 from app.core.dependencies import (
     build_event_registry,
+    build_export_providers,
     build_module_jobs,
     build_subscriber_registry,
 )
@@ -262,6 +263,8 @@ class WorkerRuntime:
 def build_runtime(settings: Settings, options: WorkerOptions | None = None) -> WorkerRuntime:
     """Compose the worker. Registry defects raise here, before any connection opens."""
     events = build_event_registry()
+    # Fails the start while a module that must contribute to the data export has no provider.
+    build_export_providers()
     return WorkerRuntime(
         database_url=settings.database_url,
         database_url_async=settings.database_url_async,

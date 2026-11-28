@@ -1,4 +1,5 @@
-"""Presigned PUT and readiness against the local stack's S3 store (CAP-14).
+"""Presigned PUT and GET, object writes and deletes, and readiness against the local stack's S3
+store (CAP-14; users story 3-9).
 
 `make test-all` and `make test-integration` pass the stack's endpoint in `TEST_S3_ENDPOINT_URL`;
 CI has no S3 service, so these tests skip there. They write to the dedicated test bucket
@@ -10,7 +11,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Generator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -21,9 +22,10 @@ from aiobotocore.session import get_session
 from botocore.compat import get_current_datetime
 from fastapi.testclient import TestClient
 
+from app.common.exceptions.base import DependencyUnavailableError
 from app.common.responses.error_response import ErrorResponse
 from app.core.config import Settings, get_settings
-from app.core.storage import open_object_storage, s3_client_config
+from app.core.storage import WorkerObjectStorage, open_object_storage, s3_client_config
 from tests.reset_guards import development_s3_bucket, s3_bucket_refusal
 
 pytestmark = pytest.mark.integration
@@ -131,6 +133,124 @@ def test_presigned_put_after_expiry_is_refused(
 
     assert response.status_code == 403
     assert not asyncio.run(_object_exists(s3_settings, object_key))
+
+
+JSON_BYTES = '{"users": {"display_name": "Синтетик"}}'.encode()
+
+
+@pytest.fixture()
+def export_key(s3_settings: Settings) -> Generator[str]:
+    key = f"tests/storage/{uuid4()}.json"
+    yield key
+    asyncio.run(_delete_object(s3_settings, key))
+
+
+def test_a_stored_object_is_read_back_from_the_host_through_a_presigned_get(
+    s3_settings: Settings, export_key: str
+) -> None:
+    async def scenario() -> tuple[str, Any]:
+        async with open_object_storage(s3_settings) as storage:
+            await storage.put_object(export_key, JSON_BYTES, "application/json")
+            return await storage.presign_get(export_key, expires_in_seconds=300)
+
+    url, expires_at = asyncio.run(scenario())
+
+    assert asyncio.run(_read_object(s3_settings, export_key)) == (JSON_BYTES, "application/json")
+    assert url.startswith(f"{s3_settings.s3_public_endpoint_url}/{s3_settings.s3_bucket}/")
+    assert timedelta(seconds=290) < expires_at - datetime.now(UTC) <= timedelta(seconds=300)
+    response = httpx.get(url)
+    assert response.status_code == 200
+    assert response.content == JSON_BYTES
+    assert response.headers["content-type"] == "application/json"
+    # The object is private: the same address without the signature is refused.
+    assert httpx.get(url.split("?", 1)[0]).status_code == 403
+
+
+def test_a_presigned_get_is_served_as_a_json_download(
+    s3_settings: Settings, export_key: str
+) -> None:
+    async def scenario() -> str:
+        async with open_object_storage(s3_settings) as storage:
+            await storage.put_object(export_key, JSON_BYTES, "text/plain")
+            return (await storage.presign_get(export_key, expires_in_seconds=300))[0]
+
+    response = httpx.get(asyncio.run(scenario()))
+
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="kezin-data-export.json"'
+    )
+    assert response.headers["content-type"] == "application/json"
+
+
+def test_a_presigned_get_after_expiry_is_refused(
+    s3_settings: Settings, export_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> str:
+        async with open_object_storage(s3_settings) as storage:
+            await storage.put_object(export_key, JSON_BYTES, "application/json")
+            signed_at = get_current_datetime() - timedelta(minutes=10)
+            monkeypatch.setattr(botocore.auth, "get_current_datetime", lambda **_kwargs: signed_at)
+            url, _ = await storage.presign_get(export_key, expires_in_seconds=60)
+            monkeypatch.undo()
+            return url
+
+    response = httpx.get(asyncio.run(scenario()))
+
+    assert response.status_code == 403
+    assert JSON_BYTES not in response.content
+
+
+def test_a_deleted_object_is_gone_and_deleting_it_again_is_not_an_error(
+    s3_settings: Settings, export_key: str
+) -> None:
+    async def scenario() -> str:
+        async with open_object_storage(s3_settings) as storage:
+            await storage.put_object(export_key, JSON_BYTES, "application/json")
+            url, _ = await storage.presign_get(export_key, expires_in_seconds=300)
+            await storage.delete_object(export_key)
+            await storage.delete_object(export_key)
+            return url
+
+    url = asyncio.run(scenario())
+
+    assert not asyncio.run(_object_exists(s3_settings, export_key))
+    assert httpx.get(url).status_code == 404
+
+
+def test_writing_to_a_store_that_is_down_is_a_dependency_failure(s3_settings: Settings) -> None:
+    broken = s3_settings.model_copy(update={"s3_endpoint_url": "http://127.0.0.1:1"})
+
+    async def scenario() -> None:
+        async with WorkerObjectStorage(lambda: broken).open() as storage:
+            await storage.put_object(
+                "tests/storage/unreachable.json", JSON_BYTES, "application/json"
+            )
+
+    with pytest.raises(DependencyUnavailableError) as error:
+        asyncio.run(scenario())
+
+    assert error.value.dependency == "s3"
+
+
+def test_the_worker_storage_writes_and_deletes_with_the_settings_store(
+    s3_settings: Settings, export_key: str
+) -> None:
+    storage = WorkerObjectStorage(lambda: s3_settings)
+
+    async def put() -> None:
+        async with storage.open() as client:
+            await client.put_object(export_key, JSON_BYTES, "application/json")
+
+    async def delete() -> None:
+        async with storage.open() as client:
+            await client.delete_object(export_key)
+
+    asyncio.run(put())
+    assert asyncio.run(_read_object(s3_settings, export_key))[0] == JSON_BYTES
+
+    asyncio.run(delete())
+    assert not asyncio.run(_object_exists(s3_settings, export_key))
 
 
 @pytest.mark.parametrize(

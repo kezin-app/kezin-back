@@ -1,6 +1,7 @@
 """In-memory doubles for users application tests."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any, cast
@@ -17,6 +18,7 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStats
 from app.common.contracts.reliability import OwnReliability
 from app.common.contracts.text_screening import ScreeningResult, ScreeningVerdict
 from app.common.events.envelope import DomainEvent
+from app.common.events.jobs import JobRequest
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.application.dto import ProfileSources
@@ -29,7 +31,10 @@ from app.modules.users.domain.entities import (
     AppProfile,
     CommercialChange,
     ConsentRecord,
+    DataExport,
+    DataExportFile,
     DerivedAccountStatus,
+    ExportedAccount,
     HeldScope,
     HoldRelease,
     LegalHold,
@@ -38,6 +43,7 @@ from app.modules.users.domain.entities import (
     NewAccountHold,
     NewAcknowledgment,
     NewConsentRecord,
+    NewDataExport,
     PhoneNumber,
     ProfileChange,
     SettingsChange,
@@ -51,6 +57,8 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DataExportSource,
+    DataExportStatus,
     DeletionReason,
     DeletionSource,
     DeletionStatus,
@@ -316,13 +324,15 @@ class SessionWithInfo:
 class OutboxSpy:
     def __init__(self) -> None:
         self.events: list[DomainEvent] = []
+        self.job_requests: list[JobRequest] = []
 
     async def emit(self, event: DomainEvent) -> object:
         self.events.append(event)
         return object()
 
-    async def request_job(self, request: object) -> UUID:
-        raise AssertionError("not used by users")
+    async def request_job(self, request: JobRequest) -> UUID:
+        self.job_requests.append(request)
+        return uuid4()
 
 
 class AccountHoldRepositoryFake:
@@ -901,6 +911,15 @@ class ConsentRepositoryFake:
                 latest[acknowledgment.type] = acknowledgment
         return latest
 
+    async def list_consent_records(self, user_id: UUID) -> Sequence[ConsentRecord]:
+        return sorted(self.of(user_id), key=lambda record: record.recorded_at)
+
+    async def list_acknowledgments(self, user_id: UUID) -> Sequence[Acknowledgment]:
+        return sorted(
+            (item for (owner, _, _), item in self.acknowledgments.items() if owner == user_id),
+            key=lambda item: item.accepted_at,
+        )
+
     async def insert_or_get_acknowledgment(
         self, user_id: UUID, acknowledgment: NewAcknowledgment, now: datetime
     ) -> Acknowledgment:
@@ -955,3 +974,176 @@ class LegalDocumentsFake:
 
     async def is_current(self, document_type: LegalDocumentType, version: str) -> bool:
         return version == self.version(document_type)
+
+
+def make_data_export(
+    *,
+    user_id: UUID | None = None,
+    status: DataExportStatus = DataExportStatus.PREPARING,
+    requested_at: datetime = datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+    ready_at: datetime | None = None,
+    link_expires_at: datetime | None = None,
+    object_key: str | None = None,
+    size_bytes: int | None = None,
+    attempts: int = 0,
+) -> DataExport:
+    return DataExport(
+        id=uuid4(),
+        user_id=user_id or uuid4(),
+        source=DataExportSource.USER,
+        status=status,
+        requested_at=requested_at,
+        due_on=date(2026, 12, 18),
+        ready_at=ready_at,
+        link_expires_at=link_expires_at,
+        object_key=object_key,
+        size_bytes=size_bytes,
+        attempts=attempts,
+    )
+
+
+def make_exported_account(
+    user_id: UUID | None = None, *, is_deleted: bool = False
+) -> ExportedAccount:
+    return ExportedAccount(
+        user_id=user_id or uuid4(),
+        display_name="Synthetic Person",
+        date_of_birth=date(1990, 1, 1),
+        gender=Gender.FEMALE,
+        city_id=uuid5(NAMESPACE_URL, "tests:city"),
+        interest_ids=(uuid5(NAMESPACE_URL, "tests:interest"),),
+        spoken_languages=(SpokenLanguage.RU, SpokenLanguage.KK),
+        is_commercial=True,
+        commercial_set_by=CommercialSetBy.USER,
+        created_at=datetime(2026, 1, 15, 9, 30, tzinfo=UTC),
+        settings=AccountSettings(
+            interface_language=InterfaceLanguage.SYSTEM,
+            effective_language=UserLanguage.KK,
+            feed_mode=FeedMode.NON_PERSONALIZED,
+        ),
+        is_deleted=is_deleted,
+    )
+
+
+class DataExportRepositoryFake:
+    """In-memory `DataExportRepository`."""
+
+    def __init__(self, *exports: DataExport, accounts: Sequence[ExportedAccount] = ()) -> None:
+        self.exports: dict[UUID, DataExport] = {export.id: export for export in exports}
+        self.accounts = {account.user_id: account for account in accounts}
+        self.locked_users: list[UUID] = []
+        self.locked: list[UUID] = []
+
+    async def lock_user_exports(self, user_id: UUID) -> None:
+        self.locked_users.append(user_id)
+
+    async def get_latest(self, user_id: UUID) -> DataExport | None:
+        own = [export for export in self.exports.values() if export.user_id == user_id]
+        return max(own, key=lambda export: export.requested_at, default=None)
+
+    async def insert(self, user_id: UUID, export: NewDataExport) -> DataExport:
+        stored = DataExport(
+            id=uuid4(),
+            user_id=user_id,
+            source=export.source,
+            status=DataExportStatus.PREPARING,
+            requested_at=export.requested_at,
+            due_on=export.due_on,
+            ready_at=None,
+            link_expires_at=None,
+            object_key=None,
+            size_bytes=None,
+            attempts=0,
+        )
+        self.exports[stored.id] = stored
+        return stored
+
+    async def get(self, export_id: UUID) -> DataExport | None:
+        return self.exports.get(export_id)
+
+    async def lock(self, export_id: UUID) -> DataExport | None:
+        self.locked.append(export_id)
+        return self.exports.get(export_id)
+
+    async def bump_attempts(self, export_id: UUID) -> int:
+        export = self.exports[export_id]
+        self.exports[export_id] = replace(export, attempts=export.attempts + 1)
+        return export.attempts + 1
+
+    async def mark_ready(self, export_id: UUID, file: DataExportFile) -> None:
+        self.exports[export_id] = replace(
+            self.exports[export_id],
+            status=DataExportStatus.READY,
+            ready_at=file.ready_at,
+            link_expires_at=file.link_expires_at,
+            object_key=file.object_key,
+            size_bytes=file.size_bytes,
+        )
+
+    async def lock_link_expired(
+        self, now: datetime, *, limit: int, after: DataExport | None = None
+    ) -> Sequence[DataExport]:
+        due = [
+            export
+            for export in self.exports.values()
+            if export.status is DataExportStatus.READY
+            and export.link_expires_at is not None
+            and export.link_expires_at <= now
+        ]
+        due.sort(key=lambda export: (cast(datetime, export.link_expires_at), export.id))
+        if after is not None:
+            position = (cast(datetime, after.link_expires_at), after.id)
+            due = [
+                export
+                for export in due
+                if (cast(datetime, export.link_expires_at), export.id) > position
+            ]
+        return due[:limit]
+
+    async def mark_expired(self, export_id: UUID) -> None:
+        self.exports[export_id] = replace(
+            self.exports[export_id], status=DataExportStatus.EXPIRED, object_key=None
+        )
+
+    async def get_exported_account(self, user_id: UUID) -> ExportedAccount | None:
+        return self.accounts.get(user_id)
+
+
+class DataExportStorageFake:
+    """In-memory export store. `failures` store calls fail first, as a store that is down."""
+
+    def __init__(self, *, failures: int = 0, failing_keys: Collection[str] = ()) -> None:
+        self.opened = 0
+        self.failing_keys = set(failing_keys)
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.deleted: list[str] = []
+        self.presigned: list[tuple[str, int]] = []
+        self.failures = failures
+
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[DataExportStorageFake]:
+        self.opened += 1
+        yield self
+
+    def _fail_if_down(self) -> None:
+        if self.failures > 0:
+            self.failures -= 1
+            raise DependencyUnavailableError("s3")
+
+    async def put_object(self, key: str, body: bytes, content_type: str) -> None:
+        self._fail_if_down()
+        self.objects[key] = (body, content_type)
+
+    async def delete_object(self, key: str) -> None:
+        self._fail_if_down()
+        if key in self.failing_keys:
+            raise DependencyUnavailableError("s3")
+        self.deleted.append(key)
+        self.objects.pop(key, None)
+
+    async def presign_get(self, key: str, *, expires_in_seconds: int) -> tuple[str, datetime]:
+        self.presigned.append((key, expires_in_seconds))
+        return (
+            f"https://store.example.test/{key}?signature=synthetic",
+            datetime(2026, 11, 27, 12, 5, tzinfo=UTC),
+        )

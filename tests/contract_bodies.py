@@ -3,8 +3,8 @@
 A small validator for the keywords the contract's response schemas use: `$ref`, `type` (also
 as a list), `enum`, `const`, `oneOf`, `required`, `properties`, `additionalProperties: false`,
 `items`, `maxLength`, `minLength`, `minimum`, `maximum`, `pattern` (searched, as JSON Schema
-does) and the `uuid`, `date-time` (with an offset) and `date` formats, plus the annotations
-`description`, `title`, `default` and `example`. Any other keyword (`allOf`, `anyOf`, ...)
+does) and the `uuid`, `date-time` (with an offset), `date` and `uri` (absolute) formats, plus
+the annotations `description`, `title`, `default` and `example`. Any other keyword (`allOf`, `anyOf`, ...)
 raises, so a schema it cannot check never passes silently.
 """
 
@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from functools import cache
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 from tool.contracts.contract_check import load_contract
@@ -57,7 +58,7 @@ _SUPPORTED_KEYWORDS = frozenset(
         "example",
     }
 )
-_FORMATS = frozenset({"uuid", "date-time", "date"})
+_FORMATS = frozenset({"uuid", "date-time", "date", "uri"})
 
 
 class UnsupportedSchemaError(AssertionError):
@@ -80,6 +81,13 @@ def _date_time(text: str) -> datetime:
     if "T" not in text.upper() or parsed.tzinfo is None:
         raise ValueError("a date-time needs a time and a timezone offset")
     return parsed
+
+
+def _absolute_uri(text: str) -> str:
+    parsed = urlparse(text)
+    if not parsed.scheme or not parsed.netloc:
+        raise ValueError("a uri needs a scheme and a host")
+    return text
 
 
 def _resolve(schema: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -148,6 +156,7 @@ def _string_errors(value: str, schema: Mapping[str, Any], path: str) -> list[str
         "uuid": UUID,
         "date-time": _date_time,
         "date": date.fromisoformat,
+        "uri": _absolute_uri,
     }
     parser = parsers.get(str(schema.get("format")))
     if parser is not None:

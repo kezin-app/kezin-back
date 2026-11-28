@@ -40,6 +40,7 @@ from app.core.dependencies import (
     get_user_repository,
     get_working_day_calendar_reader,
 )
+from app.core.storage import ObjectStorage, get_object_storage
 from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
@@ -47,6 +48,10 @@ from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
 from app.modules.users.application.use_cases.create_user_profile import CreateUserProfileUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
+from app.modules.users.application.use_cases.get_data_export import GetDataExportUseCase
+from app.modules.users.application.use_cases.get_data_export_download import (
+    GetDataExportDownloadUseCase,
+)
 from app.modules.users.application.use_cases.get_own_profile import GetOwnProfileUseCase
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
@@ -60,6 +65,7 @@ from app.modules.users.application.use_cases.remove_user_avatar import RemoveUse
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
+from app.modules.users.application.use_cases.request_data_export import RequestDataExportUseCase
 from app.modules.users.application.use_cases.set_commercial_status import (
     SetCommercialStatusUseCase,
 )
@@ -74,6 +80,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
     SqlAlchemyAccountHoldRepository,
     SqlAlchemyAccountRepository,
     SqlAlchemyConsentRepository,
+    SqlAlchemyDataExportRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyRegistrationRepository,
 )
@@ -283,6 +290,32 @@ def request_account_deletion_use_case(
     )
 
 
+def request_data_export_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> RequestDataExportUseCase:
+    return RequestDataExportUseCase(
+        SqlAlchemyDataExportRepository(session),
+        working_days,
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_data_export_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> GetDataExportUseCase:
+    return GetDataExportUseCase(SqlAlchemyDataExportRepository(session))
+
+
+def get_data_export_download_use_case(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> GetDataExportDownloadUseCase:
+    return GetDataExportDownloadUseCase(SqlAlchemyDataExportRepository(session), storage)
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
@@ -317,4 +350,11 @@ PreviewAccountDeletionUseCaseDep = Annotated[
 ]
 RequestAccountDeletionUseCaseDep = Annotated[
     RequestAccountDeletionUseCase, Depends(request_account_deletion_use_case)
+]
+RequestDataExportUseCaseDep = Annotated[
+    RequestDataExportUseCase, Depends(request_data_export_use_case)
+]
+GetDataExportUseCaseDep = Annotated[GetDataExportUseCase, Depends(get_data_export_use_case)]
+GetDataExportDownloadUseCaseDep = Annotated[
+    GetDataExportDownloadUseCase, Depends(get_data_export_download_use_case)
 ]

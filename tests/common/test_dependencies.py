@@ -84,3 +84,89 @@ def test_interim_adapter_implements_every_port_method_with_its_signature(
 def test_the_catalog_reader_reads_the_backend_seed_directory() -> None:
     assert (dependencies.CATALOG_SEED_DIRECTORY / "city.json").is_file()
     assert (dependencies.CATALOG_SEED_DIRECTORY / "categories.json").is_file()
+
+
+class _ExportProvider:
+    def __init__(self, module: str) -> None:
+        self.module = module
+
+    async def export_user_data(self, user_id: Any) -> dict[str, object]:
+        return {}
+
+
+def test_no_export_provider_is_expected_or_bound_in_this_epic() -> None:
+    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset()
+    assert dependencies.get_export_providers() == ()
+    assert dict(dependencies.build_export_providers()) == {}
+
+
+def test_export_providers_are_bound_by_their_module() -> None:
+    events, chats = _ExportProvider("events"), _ExportProvider("chats")
+
+    bound = dependencies.build_export_providers([events, chats], ["events", "chats"])
+
+    assert dict(bound) == {"events": events, "chats": chats}
+    with pytest.raises(TypeError):
+        bound["reports"] = events  # type: ignore[index]
+
+
+def test_an_expected_module_without_a_provider_is_refused() -> None:
+    with pytest.raises(
+        dependencies.ExportProviderRegistryError,
+        match="no personal data export provider is bound for: chats, reports",
+    ):
+        dependencies.build_export_providers(
+            [_ExportProvider("events")], ["reports", "events", "chats"]
+        )
+
+
+def test_a_module_bound_twice_and_a_users_provider_are_refused() -> None:
+    with pytest.raises(dependencies.ExportProviderRegistryError, match="more than one"):
+        dependencies.build_export_providers([_ExportProvider("events"), _ExportProvider("events")])
+    with pytest.raises(dependencies.ExportProviderRegistryError, match="users itself"):
+        dependencies.build_export_providers([_ExportProvider("users")])
+
+
+def test_api_and_worker_refuse_to_start_without_an_expected_export_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import get_settings
+    from app.main import create_app
+    from app.worker import build_runtime
+
+    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
+
+    with pytest.raises(dependencies.ExportProviderRegistryError, match="bound for: events"):
+        create_app()
+    with pytest.raises(dependencies.ExportProviderRegistryError, match="bound for: events"):
+        build_runtime(get_settings())
+
+
+def test_the_worker_jobs_receive_the_bound_export_providers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events = _ExportProvider("events")
+    received: list[dict[str, Any]] = []
+    real_job = dependencies.build_data_export_job
+
+    def recording_job(**kwargs: Any) -> Any:
+        received.append(kwargs)
+        return real_job(**kwargs)
+
+    monkeypatch.setattr(dependencies, "get_export_providers", lambda: (events,))
+    monkeypatch.setattr(dependencies, "build_data_export_job", recording_job)
+
+    jobs = dependencies.build_module_jobs()
+
+    (kwargs,) = received
+    assert dict(kwargs["providers"]) == {"events": events}
+    assert "users.build_data_export" in {job.name for job in jobs}
+
+
+def test_a_users_provider_stops_the_worker_jobs_from_being_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dependencies, "get_export_providers", lambda: (_ExportProvider("users"),))
+
+    with pytest.raises(dependencies.ExportProviderRegistryError):
+        dependencies.build_module_jobs()

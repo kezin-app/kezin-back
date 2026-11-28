@@ -6,7 +6,7 @@ is configured with the public endpoint; signing is local and makes no request.
 """
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -19,13 +19,18 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import Request
 
 from app.common.exceptions.base import DependencyUnavailableError
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 
 S3_DEPENDENCY = "s3"
 S3_CONNECT_TIMEOUT_SECONDS = 5
 S3_READ_TIMEOUT_SECONDS = 10
 S3_MAX_ATTEMPTS = 3
 MAX_OBJECT_KEY_BYTES = 1024
+_MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404"})
+# The longest lifetime S3 accepts for a SigV4 presigned URL.
+S3_MAX_PRESIGN_SECONDS = 7 * 24 * 60 * 60
+DOWNLOAD_CONTENT_DISPOSITION = 'attachment; filename="kezin-data-export.json"'
+DOWNLOAD_CONTENT_TYPE = "application/json"
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +117,69 @@ class ObjectStorage:
             expires_at=issued_at + timedelta(seconds=expires_in),
         )
 
+    async def put_object(self, key: str, body: bytes, content_type: str) -> None:
+        """Store `body` at `key`, replacing an object already there. The body is never logged."""
+        _validate_object_key(key)
+        if not content_type.strip():
+            raise ValueError("content type must be non-empty")
+        try:
+            await self._client.put_object(
+                Bucket=self.bucket, Key=key, Body=body, ContentType=content_type
+            )
+        except (BotoCoreError, ClientError) as exc:
+            logger.warning(
+                "s3_put_failed dependency=%s cause=%s", S3_DEPENDENCY, type(exc).__name__
+            )
+            raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+
+    async def delete_object(self, key: str) -> None:
+        """Delete the object at `key`. A missing object is not an error."""
+        _validate_object_key(key)
+        try:
+            await self._client.delete_object(Bucket=self.bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            if (
+                isinstance(exc, ClientError)
+                and exc.response.get("Error", {}).get("Code") in _MISSING_OBJECT_CODES
+            ):
+                return
+            logger.warning(
+                "s3_delete_failed dependency=%s cause=%s", S3_DEPENDENCY, type(exc).__name__
+            )
+            raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+
+    async def presign_get(self, key: str, *, expires_in_seconds: int) -> tuple[str, datetime]:
+        """A GET URL on the public endpoint for one private object, with the time it stops
+        working. It asks the store to serve the object as a JSON download. The lifetime is
+        not tied to `S3_PRESIGN_EXPIRE_SECONDS`; it is at most the 7 days S3 allows. Nothing is
+        requested."""
+        _validate_object_key(key)
+        if not 0 < expires_in_seconds <= S3_MAX_PRESIGN_SECONDS:
+            raise ValueError(
+                f"presigned URL lifetime must be between 1 and {S3_MAX_PRESIGN_SECONDS} seconds"
+            )
+        issued_at = datetime.now(UTC)
+        try:
+            url = await self._presign_client.generate_presigned_url(
+                "get_object",
+                Params={
+                    "Bucket": self.bucket,
+                    "Key": key,
+                    "ResponseContentDisposition": DOWNLOAD_CONTENT_DISPOSITION,
+                    "ResponseContentType": DOWNLOAD_CONTENT_TYPE,
+                },
+                ExpiresIn=expires_in_seconds,
+                HttpMethod="GET",
+            )
+        except (BotoCoreError, ClientError) as exc:
+            logger.warning(
+                "s3_presign_failed dependency=%s cause=%s",
+                S3_DEPENDENCY,
+                type(exc).__name__,
+            )
+            raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+        return url, issued_at + timedelta(seconds=expires_in_seconds)
+
     async def check_bucket(self) -> None:
         """Raise `DependencyUnavailableError("s3")` unless the bucket exists and the credentials
         may use it. The vendor error stays only as the cause; it carries no credentials."""
@@ -163,3 +231,25 @@ async def open_object_storage(settings: Settings) -> AsyncIterator[ObjectStorage
 
 def get_object_storage(request: Request) -> ObjectStorage:
     return request.app.state.object_storage
+
+
+class WorkerObjectStorage:
+    """Object storage for jobs. The worker has no `app.state`, so a job opens one client from
+    the settings for its run with `open()`; nothing connects until the job uses the store."""
+
+    def __init__(self, settings_for: Callable[[], Settings] = get_settings) -> None:
+        self._settings_for = settings_for
+
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[ObjectStorage]:
+        """One client for the whole run. A client that cannot be created is
+        `DependencyUnavailableError("s3")`; errors raised by the job itself pass through."""
+        async with AsyncExitStack() as stack:
+            try:
+                storage = await stack.enter_async_context(open_object_storage(self._settings_for()))
+            except (BotoCoreError, ClientError, OSError) as exc:
+                logger.warning(
+                    "s3_client_failed dependency=%s cause=%s", S3_DEPENDENCY, type(exc).__name__
+                )
+                raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+            yield storage

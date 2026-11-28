@@ -11,23 +11,31 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.common.authorization.repositories import AccessStateStore
 from app.common.clock import Clock, utc_now
+from app.common.contracts.identity import IdentityReader
 from app.common.contracts.open_matters import OpenMattersReader
+from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
+from app.modules.users.application.use_cases.build_data_export import BuildDataExportUseCase
+from app.modules.users.application.use_cases.expire_data_exports import ExpireDataExportsUseCase
 from app.modules.users.application.use_cases.expire_identity_flags import (
     ExpireIdentityFlagsUseCase,
 )
 from app.modules.users.application.use_cases.process_account_deletions import (
     ProcessAccountDeletionsUseCase,
 )
+from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.domain.interfaces.repositories import (
     AccountDeletionRepository,
     AccountHoldRepository,
+    ConsentRepository,
+    DataExportRepository,
     IdentityFlagRepository,
     UnitOfWork,
 )
+from app.modules.users.domain.rules.data_export import BUILD_DATA_EXPORT_JOB_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +45,9 @@ EXPIRE_IDENTITY_FLAGS_CRON: Final = "30 22 * * *"
 PROCESS_ACCOUNT_DELETIONS_JOB_NAME: Final = "users.process_account_deletions"
 # Every 15 minutes (users.md §7).
 PROCESS_ACCOUNT_DELETIONS_CRON: Final = "*/15 * * * *"
+EXPIRE_DATA_EXPORTS_JOB_NAME: Final = "users.expire_data_exports"
+# Hourly (users.md §7).
+EXPIRE_DATA_EXPORTS_CRON: Final = "0 * * * *"
 
 
 def _run_clock(clock: Clock, args: Mapping[str, Any]) -> Clock:
@@ -108,4 +119,68 @@ def process_account_deletions_job(
 
     return JobDefinition(
         name=PROCESS_ACCOUNT_DELETIONS_JOB_NAME, handler=run, cron=PROCESS_ACCOUNT_DELETIONS_CRON
+    )
+
+
+def build_data_export_job(
+    *,
+    exports_for: Callable[[AsyncSession], DataExportRepository],
+    consents_for: Callable[[AsyncSession], ConsentRepository],
+    identities_for: Callable[[AsyncSession], IdentityReader],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    providers: Mapping[str, PersonalDataExportProvider],
+    storage: DataExportStorageSource,
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    """The export build, requested through the outbox with `export_id`. It runs on the real
+    clock: `ready_at` is the moment the file was written. It opens one store client per run."""
+
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        async with storage.open() as store:
+            await BuildDataExportUseCase(
+                exports_for(session),
+                consents_for(session),
+                identities_for(session),
+                providers,
+                store,
+                outbox_for(session),
+                clock=clock,
+            ).execute(UUID(str(args["export_id"])))
+
+    return JobDefinition(name=BUILD_DATA_EXPORT_JOB_NAME, handler=run)
+
+
+def expire_data_exports_job(
+    *,
+    exports_for: Callable[[AsyncSession], DataExportRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    unit_of_work_for: Callable[[AsyncSession], UnitOfWork],
+    storage: DataExportStorageSource,
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    """The hourly expiry. Its own session only lists the exports; every export is expired in a
+    session of its own on the same engine, so one failing delete never undoes another. It opens
+    one store client per run."""
+
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        engine = session.bind
+        if not isinstance(engine, AsyncEngine):
+            raise RuntimeError(
+                f"{EXPIRE_DATA_EXPORTS_JOB_NAME} needs a session bound to an engine "
+                "to open one session per export"
+            )
+        async with storage.open() as store:
+            await ExpireDataExportsUseCase(
+                exports_for(session),
+                unit_of_work_for(session),
+                async_sessionmaker(engine, expire_on_commit=False),
+                store,
+                exports_for=exports_for,
+                outbox_for=outbox_for,
+                unit_of_work_for=unit_of_work_for,
+                clock=_run_clock(clock, args),
+            ).execute()
+
+    return JobDefinition(
+        name=EXPIRE_DATA_EXPORTS_JOB_NAME, handler=run, cron=EXPIRE_DATA_EXPORTS_CRON
     )

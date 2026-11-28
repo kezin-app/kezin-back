@@ -9,7 +9,12 @@ from botocore.exceptions import ClientError, EndpointConnectionError, NoCredenti
 
 from app.common.exceptions.base import DependencyUnavailableError
 from app.core.config import Settings
-from app.core.storage import ObjectStorage, PresignedUpload, open_object_storage
+from app.core.storage import (
+    ObjectStorage,
+    PresignedUpload,
+    WorkerObjectStorage,
+    open_object_storage,
+)
 
 INTERNAL_ENDPOINT = "http://s3:8333"
 PUBLIC_ENDPOINT = "http://127.0.0.1:18333"
@@ -168,6 +173,189 @@ def test_bucket_check_failure_is_a_dependency_failure(vendor_error: Exception) -
     assert error.value.dependency == "s3"
     assert error.value.__cause__ is vendor_error
     assert SECRET not in str(error.value)
+
+
+async def _presign_get(settings: Settings, key: str, seconds: int) -> tuple[str, datetime]:
+    async with open_object_storage(settings) as storage:
+        return await storage.presign_get(key, expires_in_seconds=seconds)
+
+
+def test_presigned_get_uses_the_public_endpoint_and_the_given_lifetime() -> None:
+    before = datetime.now(UTC)
+
+    url, expires_at = asyncio.run(_presign_get(_settings(), "exports/user/export.json", 300))
+
+    parsed = urlparse(url)
+    query = parse_qs(parsed.query)
+    assert f"{parsed.scheme}://{parsed.netloc}" == PUBLIC_ENDPOINT
+    assert parsed.path == f"/{BUCKET}/exports/user/export.json"
+    assert query["X-Amz-Expires"] == ["300"]
+    assert query["X-Amz-SignedHeaders"] == ["host"]
+    assert SECRET not in url
+    assert (
+        before + timedelta(seconds=299) <= expires_at <= datetime.now(UTC) + timedelta(seconds=300)
+    )
+
+
+def test_presigned_get_is_not_tied_to_the_upload_lifetime_setting() -> None:
+    settings = _settings(S3_PRESIGN_EXPIRE_SECONDS=60)
+
+    _, expires_at = asyncio.run(_presign_get(settings, "exports/user/export.json", 300))
+    url, _ = asyncio.run(_presign_get(settings, "exports/user/export.json", 604_800))
+
+    assert timedelta(seconds=290) < expires_at - datetime.now(UTC) <= timedelta(seconds=300)
+    assert parse_qs(urlparse(url).query)["X-Amz-Expires"] == ["604800"]
+
+
+def test_presigned_get_asks_the_store_for_a_json_download() -> None:
+    url, _ = asyncio.run(_presign_get(_settings(), "exports/user/export.json", 300))
+
+    query = parse_qs(urlparse(url).query)
+    assert query["response-content-disposition"] == [
+        'attachment; filename="kezin-data-export.json"'
+    ]
+    assert query["response-content-type"] == ["application/json"]
+
+
+def test_a_worker_client_that_cannot_be_created_is_a_dependency_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def broken(_settings: Settings) -> Any:
+        raise NoCredentialsError()
+        yield
+
+    monkeypatch.setattr("app.core.storage.open_object_storage", broken)
+
+    async def scenario() -> None:
+        async with WorkerObjectStorage(_settings).open():
+            raise AssertionError("the client must not open")
+
+    with pytest.raises(DependencyUnavailableError) as error:
+        asyncio.run(scenario())
+
+    assert error.value.dependency == "s3"
+
+
+def test_an_error_of_the_job_passes_through_the_worker_storage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        async with WorkerObjectStorage(_settings).open():
+            raise KeyError("job failure")
+
+    with pytest.raises(KeyError):
+        asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("key", "seconds"),
+    [("", 300), ("/absolute.json", 300), ("export.json", 0), ("export.json", 604_801)],
+)
+def test_presigned_get_rejects_invalid_input(key: str, seconds: int) -> None:
+    with pytest.raises(ValueError):
+        asyncio.run(_presign_get(_settings(), key, seconds))
+
+
+def test_presigned_get_failure_is_a_dependency_failure() -> None:
+    storage = ObjectStorage(
+        client=object(),
+        presign_client=FailingPresignClient(),
+        bucket=BUCKET,
+        presign_expire_seconds=900,
+    )
+
+    with pytest.raises(DependencyUnavailableError) as error:
+        asyncio.run(storage.presign_get("export.json", expires_in_seconds=300))
+
+    assert error.value.dependency == "s3"
+
+
+class RecordingObjectClient:
+    def __init__(self, error: Exception | None = None) -> None:
+        self._error = error
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def put_object(self, **kwargs: Any) -> None:
+        self.calls.append(("put_object", kwargs))
+        if self._error is not None:
+            raise self._error
+
+    async def delete_object(self, **kwargs: Any) -> None:
+        self.calls.append(("delete_object", kwargs))
+        if self._error is not None:
+            raise self._error
+
+
+def _storage(client: Any) -> ObjectStorage:
+    return ObjectStorage(
+        client=client, presign_client=object(), bucket=BUCKET, presign_expire_seconds=900
+    )
+
+
+def test_put_and_delete_address_the_bucket_and_the_key() -> None:
+    client = RecordingObjectClient()
+    storage = _storage(client)
+
+    asyncio.run(storage.put_object("exports/a.json", b"{}", "application/json"))
+    asyncio.run(storage.delete_object("exports/a.json"))
+
+    assert client.calls == [
+        (
+            "put_object",
+            {
+                "Bucket": BUCKET,
+                "Key": "exports/a.json",
+                "Body": b"{}",
+                "ContentType": "application/json",
+            },
+        ),
+        ("delete_object", {"Bucket": BUCKET, "Key": "exports/a.json"}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "vendor_error",
+    [
+        ClientError({"Error": {"Code": "403", "Message": SECRET}}, "PutObject"),
+        EndpointConnectionError(endpoint_url=INTERNAL_ENDPOINT),
+    ],
+)
+def test_put_and_delete_failures_are_dependency_failures_logged_without_the_body(
+    vendor_error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="app.core.storage")
+    storage = _storage(RecordingObjectClient(vendor_error))
+
+    with pytest.raises(DependencyUnavailableError) as put_error:
+        asyncio.run(storage.put_object("a.json", b"synthetic-private-body", "application/json"))
+    with pytest.raises(DependencyUnavailableError) as delete_error:
+        asyncio.run(storage.delete_object("a.json"))
+
+    assert put_error.value.dependency == delete_error.value.dependency == "s3"
+    assert put_error.value.__cause__ is vendor_error
+    assert "s3_put_failed dependency=s3" in caplog.text
+    assert "s3_delete_failed dependency=s3" in caplog.text
+    assert "synthetic-private-body" not in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_deleting_a_missing_object_is_not_an_error() -> None:
+    missing = ClientError({"Error": {"Code": "NoSuchKey", "Message": "gone"}}, "DeleteObject")
+
+    asyncio.run(_storage(RecordingObjectClient(missing)).delete_object("a.json"))
+
+
+@pytest.mark.parametrize(("key", "content_type"), [("", "application/json"), ("a.json", " ")])
+def test_put_rejects_invalid_input(key: str, content_type: str) -> None:
+    client = RecordingObjectClient()
+
+    with pytest.raises(ValueError):
+        asyncio.run(_storage(client).put_object(key, b"{}", content_type))
+
+    assert client.calls == []
 
 
 @pytest.mark.parametrize("failing_step", ["storage", "body"])

@@ -11,6 +11,7 @@ from app.modules.users.domain.entities import (
     AgeReview,
     CommercialChange,
     ConsentRecord,
+    DataExport,
     DeletionRequested,
     HeldScope,
 )
@@ -31,6 +32,12 @@ USER_COMMERCIAL_CHANGED: Final = "users.user.commercial_changed"
 USER_COMMERCIAL_CHANGED_VERSION: Final = 1
 USER_DELETION_REQUESTED: Final = "users.user.deletion_requested"
 USER_DELETION_REQUESTED_VERSION: Final = 1
+EXPORT_REQUESTED: Final = "users.export.requested"
+EXPORT_REQUESTED_VERSION: Final = 1
+EXPORT_READY: Final = "users.export.ready"
+EXPORT_READY_VERSION: Final = 1
+EXPORT_EXPIRED: Final = "users.export.expired"
+EXPORT_EXPIRED_VERSION: Final = 1
 
 USERS_EVENTS: Final = (
     EventDefinition(USER_DELETED, USER_DELETED_VERSION),
@@ -41,6 +48,9 @@ USERS_EVENTS: Final = (
     EventDefinition(AGE_REVIEW_QUEUED, AGE_REVIEW_QUEUED_VERSION),
     EventDefinition(USER_COMMERCIAL_CHANGED, USER_COMMERCIAL_CHANGED_VERSION),
     EventDefinition(USER_DELETION_REQUESTED, USER_DELETION_REQUESTED_VERSION),
+    EventDefinition(EXPORT_REQUESTED, EXPORT_REQUESTED_VERSION),
+    EventDefinition(EXPORT_READY, EXPORT_READY_VERSION),
+    EventDefinition(EXPORT_EXPIRED, EXPORT_EXPIRED_VERSION),
 )
 
 
@@ -176,3 +186,54 @@ def _held_scope_payload(scope: HeldScope) -> dict[str, object]:
         "object_type": scope.object_type,
         "object_ids": list(scope.object_ids),
     }
+
+
+def export_requested_event(export: DataExport) -> DomainEvent:
+    """`users.export.requested` v1: a data export was requested (BRQ-02 S6.2). `request_id` is
+    the export id (users.md §2.8)."""
+    return DomainEvent(
+        name=EXPORT_REQUESTED,
+        version=EXPORT_REQUESTED_VERSION,
+        aggregate_id=export.id,
+        payload={
+            "export_id": export.id,
+            "request_id": export.id,
+            "user_id": export.user_id,
+            "requested_at": export.requested_at,
+            "due_on": export.due_on,
+        },
+    )
+
+
+def export_ready_event(
+    export: DataExport, *, ready_at: datetime, link_expires_at: datetime
+) -> DomainEvent:
+    """`users.export.ready` v1: the export file is built (BRQ-02 S6.2-S6.3)."""
+    return DomainEvent(
+        name=EXPORT_READY,
+        version=EXPORT_READY_VERSION,
+        aggregate_id=export.id,
+        payload={
+            "export_id": export.id,
+            "request_id": export.id,
+            "user_id": export.user_id,
+            "ready_at": ready_at,
+            "link_expires_at": link_expires_at,
+        },
+    )
+
+
+def export_expired_event(export: DataExport, *, at: datetime) -> DomainEvent:
+    """`users.export.expired` v1: the download link expired and the file is gone (BRQ-02
+    A12)."""
+    return DomainEvent(
+        name=EXPORT_EXPIRED,
+        version=EXPORT_EXPIRED_VERSION,
+        aggregate_id=export.id,
+        payload={
+            "export_id": export.id,
+            "request_id": export.id,
+            "user_id": export.user_id,
+            "at": at,
+        },
+    )

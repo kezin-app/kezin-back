@@ -1,6 +1,7 @@
 from collections.abc import Iterable, Mapping
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 
 from fastapi import Depends, Request
 from redis.asyncio import Redis
@@ -34,6 +35,7 @@ from app.common.contracts.media import MediaReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.text_screening import TextScreeningService
@@ -57,6 +59,7 @@ from app.core.integrations.providers import (
 from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
+from app.core.storage import WorkerObjectStorage
 from app.modules.auth.application.jobs import purge_activity_days_job, purge_expired_sessions_job
 from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
 from app.modules.auth.domain.events import AUTH_EVENTS
@@ -86,11 +89,14 @@ from app.modules.auth.public.registration_identity_service import (
 )
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.users.application.jobs import (
+    build_data_export_job,
+    expire_data_exports_job,
     expire_identity_flags_job,
     process_account_deletions_job,
 )
 from app.modules.users.application.subscribers import reset_marketing_consents_subscriber
 from app.modules.users.domain.events import USERS_EVENTS
+from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
@@ -125,6 +131,7 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
     SqlAlchemyAccountDeletionRepository,
     SqlAlchemyAccountHoldRepository,
     SqlAlchemyConsentRepository,
+    SqlAlchemyDataExportRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyPeopleRepository,
     SqlAlchemyUserRepository,
@@ -407,10 +414,64 @@ def get_worker_session_service(
     )
 
 
+# Personal data export (BRQ-02 S6; `_ports.md` `PersonalDataExportProvider`). Every module that
+# keeps personal data adds its name to `EXPECTED_EXPORT_MODULES` and its provider to
+# `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
+# the API and the worker refuse to start while an expected module has no provider. The users
+# section is written by users itself, so no provider may be named `users`.
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset()
+USERS_EXPORT_SECTION = "users"
+
+
+class ExportProviderRegistryError(RuntimeError):
+    """The export providers do not match the modules that must provide one."""
+
+
+def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
+    return ()
+
+
+def build_export_providers(
+    providers: Iterable[PersonalDataExportProvider] | None = None,
+    expected_modules: Iterable[str] | None = None,
+) -> Mapping[str, PersonalDataExportProvider]:
+    """The providers keyed by `module`. Raises `ExportProviderRegistryError` on a module bound
+    twice, a provider named `users`, and an expected module without a provider."""
+    bound: dict[str, PersonalDataExportProvider] = {}
+    for provider in get_export_providers() if providers is None else providers:
+        if provider.module == USERS_EXPORT_SECTION:
+            raise ExportProviderRegistryError(
+                "the users section of a data export is written by users itself"
+            )
+        if provider.module in bound:
+            raise ExportProviderRegistryError(
+                f"module {provider.module} has more than one personal data export provider"
+            )
+        bound[provider.module] = provider
+    expected = EXPECTED_EXPORT_MODULES if expected_modules is None else frozenset(expected_modules)
+    missing = sorted(expected - bound.keys())
+    if missing:
+        raise ExportProviderRegistryError(
+            "no personal data export provider is bound for: " + ", ".join(missing)
+        )
+    return MappingProxyType(bound)
+
+
+# The worker has no `app.state`: a job that writes or deletes export files opens one client from
+# the settings for its run.
+def get_worker_object_storage() -> DataExportStorageSource:
+    return WorkerObjectStorage()
+
+
+def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
+    return AuthIdentityReader(session, get_identifier_hasher())
+
+
 def build_module_jobs() -> tuple[JobDefinition, ...]:
     """The modules' jobs, built with their repositories; `app/worker.py` registers them."""
     events = build_event_registry()
     access_state = get_worker_access_state_store()
+    export_storage = get_worker_object_storage()
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
@@ -425,6 +486,20 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             working_days=get_working_day_calendar_reader(),
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
+        ),
+        build_data_export_job(
+            exports_for=SqlAlchemyDataExportRepository,
+            consents_for=SqlAlchemyConsentRepository,
+            identities_for=get_worker_identity_reader,
+            outbox_for=lambda session: OutboxStore(session, events),
+            providers=build_export_providers(),
+            storage=export_storage,
+        ),
+        expire_data_exports_job(
+            exports_for=SqlAlchemyDataExportRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            storage=export_storage,
         ),
     )
 

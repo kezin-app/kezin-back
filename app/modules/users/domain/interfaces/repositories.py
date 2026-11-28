@@ -14,7 +14,10 @@ from app.modules.users.domain.entities import (
     AppProfile,
     CommercialChange,
     ConsentRecord,
+    DataExport,
+    DataExportFile,
     DerivedAccountStatus,
+    ExportedAccount,
     HeldScope,
     HoldRelease,
     IdentityFlag,
@@ -25,6 +28,7 @@ from app.modules.users.domain.entities import (
     NewAcknowledgment,
     NewAppUser,
     NewConsentRecord,
+    NewDataExport,
     NewIdentityFlag,
     Person,
     PhoneNumber,
@@ -369,6 +373,14 @@ class ConsentRepository(Protocol):
         """The latest row of each type by `accepted_at`; a type without a row is left out."""
         ...
 
+    async def list_consent_records(self, user_id: UUID) -> Sequence[ConsentRecord]:
+        """The whole consent history of the user, oldest first (`recorded_at`, then id)."""
+        ...
+
+    async def list_acknowledgments(self, user_id: UUID) -> Sequence[Acknowledgment]:
+        """Every acknowledgment of the user, oldest first (`accepted_at`, then id)."""
+        ...
+
     async def insert_or_get_acknowledgment(
         self, user_id: UUID, acknowledgment: NewAcknowledgment, now: datetime
     ) -> Acknowledgment:
@@ -391,4 +403,52 @@ class PeopleRepository(Protocol):
         (case-insensitive, `%` and `_` matched literally), ordered by trigram similarity, then id;
         with the total count of matches. An empty query gives `([], 0)`; a negative `offset` or a
         `limit` below 1 raises `ValueError`."""
+        ...
+
+
+class DataExportRepository(Protocol):
+    """Data export requests (users.md §2.8) and the account row an export shows."""
+
+    async def lock_user_exports(self, user_id: UUID) -> None:
+        """Takes a transaction-level lock on the user's export requests, so two requests of one
+        user decide the 24-hour rule one after the other."""
+        ...
+
+    async def get_latest(self, user_id: UUID) -> DataExport | None:
+        """The user's export with the latest `requested_at` (then id), or `None`."""
+        ...
+
+    async def insert(self, user_id: UUID, export: NewDataExport) -> DataExport:
+        """Inserts the request in `preparing` with no attempts."""
+        ...
+
+    async def get(self, export_id: UUID) -> DataExport | None: ...
+
+    async def lock(self, export_id: UUID) -> DataExport | None:
+        """The export read under `FOR UPDATE`, or `None` for an unknown id."""
+        ...
+
+    async def bump_attempts(self, export_id: UUID) -> int:
+        """Adds one to `attempts` and returns the new count."""
+        ...
+
+    async def mark_ready(self, export_id: UUID, file: DataExportFile) -> None:
+        """Sets `ready` with `ready_at`, `link_expires_at`, `object_key` and `size_bytes`."""
+        ...
+
+    async def lock_link_expired(
+        self, now: datetime, *, limit: int, after: DataExport | None = None
+    ) -> Sequence[DataExport]:
+        """The `ready` exports whose `link_expires_at` is not after `now`, oldest link first
+        (then id), at most `limit`, under `FOR UPDATE SKIP LOCKED`. With `after`, only those
+        that come after that export in this order. The locks last until the caller ends its
+        transaction."""
+        ...
+
+    async def mark_expired(self, export_id: UUID) -> None:
+        """Sets `expired` and clears `object_key`."""
+        ...
+
+    async def get_exported_account(self, user_id: UUID) -> ExportedAccount | None:
+        """The users row as its owner's export shows it, or `None` for an unknown id."""
         ...
