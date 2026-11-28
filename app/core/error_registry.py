@@ -15,15 +15,9 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "users": USERS_ERROR_STATUS,
 }
 
-# Template codes the contract registry does not know. Shrink-only: a code leaves this set when
-# its module story replaces it with a contract code; nothing is ever added.
-LEGACY_TEMPLATE_CODES: frozenset[str] = frozenset(
-    {
-        "INVALID_AVATAR_UPLOAD",
-        "USER_PROFILE_ALREADY_EXISTS",
-        "USER_PROFILE_NOT_FOUND",
-    }
-)
+# Template codes the contract registry does not know. Empty since the users template was
+# retired (story 3-11); a module code must be in the contract registry.
+LEGACY_TEMPLATE_CODES: frozenset[str] = frozenset()
 
 
 def load_contract_error_registry(

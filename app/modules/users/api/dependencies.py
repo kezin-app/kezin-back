@@ -37,7 +37,6 @@ from app.core.dependencies import (
     get_reliability_reader,
     get_session_service,
     get_text_screening_service,
-    get_user_repository,
     get_working_day_calendar_reader,
 )
 from app.core.storage import ObjectStorage, get_object_storage
@@ -45,7 +44,6 @@ from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
 )
-from app.modules.users.application.use_cases.create_user_profile import CreateUserProfileUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
 from app.modules.users.application.use_cases.get_data_export import GetDataExportUseCase
@@ -55,13 +53,11 @@ from app.modules.users.application.use_cases.get_data_export_download import (
 from app.modules.users.application.use_cases.get_own_profile import GetOwnProfileUseCase
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
-from app.modules.users.application.use_cases.list_users import ListUsersUseCase
 from app.modules.users.application.use_cases.preview_account_deletion import (
     PreviewAccountDeletionUseCase,
 )
 from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
-from app.modules.users.application.use_cases.remove_user_avatar import RemoveUserAvatarUseCase
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
@@ -71,10 +67,6 @@ from app.modules.users.application.use_cases.set_commercial_status import (
 )
 from app.modules.users.application.use_cases.update_own_profile import UpdateOwnProfileUseCase
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
-from app.modules.users.application.use_cases.update_user_avatar import UpdateUserAvatarUseCase
-from app.modules.users.domain.interfaces.integrations import AvatarStorage
-from app.modules.users.domain.interfaces.repositories import UserRepository
-from app.modules.users.infrastructure.integrations.local_avatar_storage import LocalAvatarStorage
 from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAccountDeletionRepository,
     SqlAlchemyAccountHoldRepository,
@@ -84,14 +76,6 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyRegistrationRepository,
 )
-
-
-def get_avatar_storage() -> AvatarStorage:
-    return LocalAvatarStorage()
-
-
-def list_users_use_case(repo: UserRepository = Depends(get_user_repository)) -> ListUsersUseCase:
-    return ListUsersUseCase(repo)
 
 
 def get_current_user_use_case(
@@ -115,29 +99,6 @@ def update_settings_use_case(session: AsyncSession = Depends(get_db)) -> UpdateS
     return UpdateSettingsUseCase(
         SqlAlchemyAccountRepository(session), SqlAlchemyUnitOfWork(session)
     )
-
-
-def create_user_profile_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-) -> CreateUserProfileUseCase:
-    return CreateUserProfileUseCase(repo, SqlAlchemyUnitOfWork(session))
-
-
-def update_user_avatar_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-    storage: AvatarStorage = Depends(get_avatar_storage),
-) -> UpdateUserAvatarUseCase:
-    return UpdateUserAvatarUseCase(repo, storage, SqlAlchemyUnitOfWork(session))
-
-
-def remove_user_avatar_use_case(
-    session: AsyncSession = Depends(get_db),
-    repo: UserRepository = Depends(get_user_repository),
-    storage: AvatarStorage = Depends(get_avatar_storage),
-) -> RemoveUserAvatarUseCase:
-    return RemoveUserAvatarUseCase(repo, storage, SqlAlchemyUnitOfWork(session))
 
 
 def register_user_use_case(
@@ -317,17 +278,7 @@ def get_data_export_download_use_case(
 
 
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
-ListUsersUseCaseDep = Annotated[ListUsersUseCase, Depends(list_users_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
-CreateUserProfileUseCaseDep = Annotated[
-    CreateUserProfileUseCase, Depends(create_user_profile_use_case)
-]
-UpdateUserAvatarUseCaseDep = Annotated[
-    UpdateUserAvatarUseCase, Depends(update_user_avatar_use_case)
-]
-RemoveUserAvatarUseCaseDep = Annotated[
-    RemoveUserAvatarUseCase, Depends(remove_user_avatar_use_case)
-]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
 UpdateSettingsUseCaseDep = Annotated[UpdateSettingsUseCase, Depends(update_settings_use_case)]
 GetOwnProfileUseCaseDep = Annotated[GetOwnProfileUseCase, Depends(get_own_profile_use_case)]

@@ -15,7 +15,6 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
-    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -26,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.clock import utc_now
 from app.core.database import Base
-from app.modules.users.domain.enums import UserLanguage, UserRole, UserStatus, UserTheme
+from app.modules.users.domain.enums import UserRole, UserStatus
 
 APP_PROFILE_CHECK = (
     "role <> 'user' OR status = 'deleted' OR "
@@ -38,8 +37,8 @@ class UserModel(Base):
     """The account and profile of a person, app user or staff (users.md §2.1).
 
     `status`, `status_until`, `status_reason_code` and `status_case_id` are derived from
-    `user_account_holds` (AD-10). `ck_users_app_profile` is created `NOT VALID` by the
-    migration and validated in story 11; it still checks every insert and update.
+    `user_account_holds` (AD-10). `ck_users_app_profile` was added `NOT VALID` by
+    migration 0010 and validated by the retirement migration; it checks every insert and update.
     """
 
     __tablename__ = "users"
@@ -78,7 +77,6 @@ class UserModel(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    email: Mapped[str | None] = mapped_column(String(320), nullable=True, unique=True, index=True)
     role: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
@@ -132,7 +130,6 @@ class UserModel(Base):
     )
     deletion_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
@@ -377,53 +374,3 @@ class UserDataExportModel(Base):
     attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     actor_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class UserProfileModel(Base):
-    __tablename__ = "user_profiles"
-
-    user_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    full_name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    country_code: Mapped[str | None] = mapped_column(String(2), nullable=True, index=True)
-    dial_code: Mapped[str | None] = mapped_column(String(8), nullable=True, index=True)
-    phone_number: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    avatar_object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True, index=True
-    )
-
-
-class UserPreferencesModel(Base):
-    __tablename__ = "user_preferences"
-
-    user_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        primary_key=True,
-    )
-    language: Mapped[str] = mapped_column(
-        String(8),
-        nullable=False,
-        default=UserLanguage.EN.value,
-        server_default=UserLanguage.EN.value,
-    )
-    theme: Mapped[str] = mapped_column(
-        String(16),
-        nullable=False,
-        default=UserTheme.SYSTEM.value,
-        server_default=UserTheme.SYSTEM.value,
-    )
-    push_notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    email_notifications_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    marketing_notifications_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
-    )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

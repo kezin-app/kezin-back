@@ -51,11 +51,9 @@ async def _seed(session_maker: async_sessionmaker[AsyncSession], refresh_token: 
             UserModel(
                 **app_profile_fields(),
                 id=user_id,
-                email=f"{user_id.hex}@seed.invalid",
                 role="user",
                 status="active",
                 authorization_version=1,
-                is_verified=True,
                 created_at=now,
             )
         )

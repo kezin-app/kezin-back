@@ -84,8 +84,6 @@ def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
 
     assert {
         "users": "users",
-        "user_profiles": "users",
-        "user_preferences": "users",
         "auth_identities": "auth",
         "auth_sessions": "auth",
         "auth_user_activity_days": "auth",

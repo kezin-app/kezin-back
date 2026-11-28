@@ -18,7 +18,7 @@ from app.modules.users.domain.enums import (
     AcknowledgmentType,
     ConsentMethod,
     ConsentType,
-    UserLanguage,
+    Language,
     UserStatus,
 )
 from app.modules.users.domain.exceptions import AppAccountMissingError
@@ -160,7 +160,7 @@ def test_a_provider_account_has_no_phone() -> None:
 
 
 def test_the_language_is_synced_and_committed_before_the_read() -> None:
-    accounts = AccountRepositoryFake(make_app_account(effective_language=UserLanguage.RU))
+    accounts = AccountRepositoryFake(make_app_account(effective_language=Language.RU))
     unit_of_work = UnitOfWorkSpy()
     legal_documents = LegalDocumentsStub()
 
@@ -168,7 +168,7 @@ def test_the_language_is_synced_and_committed_before_the_read() -> None:
         accounts, unit_of_work=unit_of_work, legal_documents=legal_documents, request_language="kk"
     )
 
-    assert result.settings.effective_language is UserLanguage.KK
+    assert result.settings.effective_language is Language.KK
     assert unit_of_work.commits == 1
     assert legal_documents.languages == ["kk"]
 

@@ -4,15 +4,13 @@ from uuid import uuid4
 import pytest
 
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
-from app.modules.users.domain.enums import FeedMode, InterfaceLanguage, UserLanguage
+from app.modules.users.domain.enums import FeedMode, InterfaceLanguage, Language
 from app.modules.users.domain.exceptions import AppAccountMissingError
 from tests.users.fakes import AccountRepositoryFake, UnitOfWorkSpy, make_app_account
 
 
 def test_returns_the_settings_without_a_commit_when_nothing_changes() -> None:
-    account = make_app_account(
-        effective_language=UserLanguage.KK, feed_mode=FeedMode.NON_PERSONALIZED
-    )
+    account = make_app_account(effective_language=Language.KK, feed_mode=FeedMode.NON_PERSONALIZED)
     accounts = AccountRepositoryFake(account)
     unit_of_work = UnitOfWorkSpy()
 
@@ -25,7 +23,7 @@ def test_returns_the_settings_without_a_commit_when_nothing_changes() -> None:
 
 
 def test_syncs_the_effective_language_and_commits() -> None:
-    account = make_app_account(effective_language=UserLanguage.RU)
+    account = make_app_account(effective_language=Language.RU)
     accounts = AccountRepositoryFake(account)
     unit_of_work = UnitOfWorkSpy()
 
@@ -34,7 +32,7 @@ def test_syncs_the_effective_language_and_commits() -> None:
     )
 
     assert settings.interface_language is InterfaceLanguage.SYSTEM
-    assert settings.effective_language is UserLanguage.EN
+    assert settings.effective_language is Language.EN
     assert unit_of_work.commits == 1
 
 

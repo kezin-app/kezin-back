@@ -60,10 +60,7 @@ class Account:
     def __init__(self, client: TestClient, settings: Any) -> None:
         self.client = client
         self.settings = settings
-        user = create_authenticated_user(
-            client, settings, email=f"sessions-{uuid4().hex}@example.com"
-        )
-        self.email = user.email
+        user = create_authenticated_user(client, settings)
         self.user_id = user.id
         self.devices: list[Device] = [self._device(user.access_token, user.refresh_token)]
 
@@ -81,7 +78,7 @@ class Account:
         )
 
     def set_status(self, status: UserStatus) -> None:
-        set_user_role_and_status(self.client, self.email, role=UserRole.USER, status=status)
+        set_user_role_and_status(self.client, self.user_id, role=UserRole.USER, status=status)
 
     def ban(self) -> Device:
         """Ban the account and refresh the first device into its restricted session (the

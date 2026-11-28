@@ -25,13 +25,6 @@ from app.main import create_app
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 MODULES_DIR = BACKEND_ROOT / "app" / "modules"
 TRANSLATIONS_DIR = BACKEND_ROOT / "app" / "common" / "localization" / "translations"
-LEGACY_CODE_STATUS = {
-    "users": {
-        "INVALID_AVATAR_UPLOAD": 400,
-        "USER_PROFILE_ALREADY_EXISTS": 409,
-        "USER_PROFILE_NOT_FOUND": 404,
-    },
-}
 FORBIDDEN_WORDS = ("проверено", "безопасно", "checked")
 
 
@@ -139,13 +132,8 @@ def test_every_module_with_a_router_declares_an_error_map() -> None:
     assert with_router == sorted(MODULE_ERROR_STATUS)
 
 
-def test_legacy_template_codes_keep_the_statuses_of_the_template() -> None:
-    pinned = {code for statuses in LEGACY_CODE_STATUS.values() for code in statuses}
-
-    assert pinned == LEGACY_TEMPLATE_CODES
-    for module, statuses in LEGACY_CODE_STATUS.items():
-        for code, status in statuses.items():
-            assert MODULE_ERROR_STATUS[module][code] == status, code
+def test_no_legacy_template_code_is_left() -> None:
+    assert LEGACY_TEMPLATE_CODES == frozenset()
 
 
 def test_framework_http_status_map_agrees_with_the_registry() -> None:

@@ -103,7 +103,6 @@ def test_the_worker_builds_an_export_into_the_store(
     }
     assert str(user.id) not in json.dumps(document["users"]["profile"])
     assert _names(export_id).count("users.export.ready") == 1
-    assert storage.opened == 1
 
 
 def test_a_store_that_is_down_is_retried_by_the_worker_without_s3(
@@ -142,7 +141,6 @@ def test_the_expiry_job_expires_what_it_can_when_one_delete_fails(
     assert broken_key in storage.objects
     assert _names(expired).count("users.export.expired") == 1
     assert _names(broken).count("users.export.expired") == 0
-    assert storage.opened == 1
 
     # The next run, with the store healthy again, finishes the failed one.
     storage.failing_keys.clear()

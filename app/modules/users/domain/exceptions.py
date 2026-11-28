@@ -1,32 +1,12 @@
 from datetime import datetime
 
-from app.common.exceptions.base import ApplicationError, ForbiddenError
+from app.common.exceptions.base import ApplicationError
 from app.common.responses.error_response import ErrorPresentation
 
 
 class UserNotFoundError(ApplicationError):
     def __init__(self) -> None:
         super().__init__("USER_NOT_FOUND")
-
-
-class ForbiddenUserActionError(ForbiddenError):
-    pass
-
-
-class UserProfileAlreadyExistsError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("USER_PROFILE_ALREADY_EXISTS")
-
-
-class UserProfileNotFoundError(ApplicationError):
-    def __init__(self) -> None:
-        super().__init__("USER_PROFILE_NOT_FOUND")
-
-
-class InvalidAvatarUploadError(ApplicationError):
-    def __init__(self, reason: str) -> None:
-        self.reason = reason
-        super().__init__("INVALID_AVATAR_UPLOAD", log_context={"reason": reason})
 
 
 def _field_error(field_name: str, code: str) -> dict[str, list[dict[str, str]]]:

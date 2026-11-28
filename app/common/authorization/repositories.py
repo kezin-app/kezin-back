@@ -1,27 +1,9 @@
 from collections.abc import Iterable
-from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.authorization.entities import (
-    AuthorizationIdentity,
-    CachedAccessState,
-    CachedSessionState,
-)
-from app.common.authorization.enums import UserRole
+from app.common.authorization.entities import CachedAccessState, CachedSessionState
 from app.common.contracts.accounts import AccountSummary
-
-
-class AuthorizationIdentityRepository(Protocol):
-    async def get_by_email(self, email: str) -> AuthorizationIdentity | None: ...
-
-    async def get_by_id(self, user_id: UUID) -> AuthorizationIdentity | None: ...
-
-    async def get_or_create(
-        self, email: str, now: datetime, role: UserRole
-    ) -> AuthorizationIdentity: ...
-
-    async def set_verified(self, user_id: UUID, value: bool) -> None: ...
 
 
 class AccessStateStore(Protocol):

@@ -22,25 +22,18 @@ __all__ = [
     "HoldReleaseCause",
     "IdentityFlagReason",
     "InterfaceLanguage",
+    "Language",
     "SpokenLanguage",
     "StatusChangeCause",
-    "UserLanguage",
     "UserRole",
     "UserStatus",
-    "UserTheme",
 ]
 
 
-class UserLanguage(StrEnum):
+class Language(StrEnum):
     EN = "en"
     RU = "ru"
     KK = "kk"
-
-
-class UserTheme(StrEnum):
-    SYSTEM = "system"
-    LIGHT = "light"
-    DARK = "dark"
 
 
 class AccountHoldKind(StrEnum):

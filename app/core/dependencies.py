@@ -104,7 +104,6 @@ from app.modules.users.application.subscribers import (
 )
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
-from app.modules.users.domain.interfaces.repositories import UserRepository
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
@@ -141,7 +140,6 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import
     SqlAlchemyDataExportRepository,
     SqlAlchemyIdentityFlagRepository,
     SqlAlchemyPeopleRepository,
-    SqlAlchemyUserRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
 from app.modules.users.public.account_reader import UsersAccountReader
@@ -156,10 +154,6 @@ from app.modules.users.public.person_reader import UsersPersonReader
 
 def get_auth_repository(session: AsyncSession = Depends(get_db)) -> AuthRepository:
     return SqlAlchemyAuthRepository(session)
-
-
-def get_user_repository(session: AsyncSession = Depends(get_db)) -> UserRepository:
-    return SqlAlchemyUserRepository(session)
 
 
 def get_access_state_store(redis: Redis = Depends(get_redis)) -> AccessStateStore:

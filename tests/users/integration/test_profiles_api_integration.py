@@ -89,7 +89,6 @@ def _seed_person(
                 date_of_birth=None if status == "deleted" else date(1995, 4, 2),
                 city_id=None if status == "deleted" else SEED_CITY_ID,
                 authorization_version=1,
-                is_verified=True,
                 created_at=created_at or datetime.now(UTC),
                 **values,
             )
@@ -590,7 +589,7 @@ def test_search_finds_active_app_users_by_display_name_only(
     other = _seed_person(display_name="Malina Ospanova")
     _seed_person(display_name="Alina Suspended", status="suspended")
     _seed_person(display_name="Alina Staff", role="moderator")
-    _seed_person(display_name="Bolat", email="alina@example.invalid")
+    _seed_person(display_name="Bolat")
 
     async def search(session: Any, query: str, offset: int = 0, limit: int = 10) -> Any:
         return await _reader(session).search_by_display_name(query, offset, limit)

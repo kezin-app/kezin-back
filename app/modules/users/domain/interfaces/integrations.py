@@ -3,19 +3,6 @@ from datetime import datetime
 from typing import Protocol
 
 
-class AvatarStorage(Protocol):
-    async def save_avatar(
-        self,
-        *,
-        user_id: str,
-        filename: str,
-        content_type: str,
-        content: bytes,
-    ) -> tuple[str, str]: ...
-
-    async def delete_avatar(self, *, object_key: str) -> None: ...
-
-
 class DataExportStorage(Protocol):
     """The private object store of the export files. A store that cannot be reached raises
     `DependencyUnavailableError`."""

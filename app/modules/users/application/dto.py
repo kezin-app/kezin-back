@@ -8,13 +8,9 @@ from app.common.contracts.identity import IdentityProvider
 from app.common.contracts.media import MediaImageValue, MediaReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
-from app.common.pagination.schemas import PaginationMeta
 from app.modules.users.domain.entities import (
     AccountSettings,
     DocumentVersion,
-    PhoneNumber,
-    User,
-    UserProfile,
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
@@ -27,61 +23,8 @@ from app.modules.users.domain.enums import (
     Gender,
     InterfaceLanguage,
     SpokenLanguage,
-    UserRole,
     UserStatus,
 )
-
-
-@dataclass(slots=True)
-class UserDto:
-    id: UUID
-    email: str
-    role: UserRole
-    status: UserStatus
-    is_verified: bool
-    created_at: datetime
-    is_user_data_uploaded: bool
-
-    @classmethod
-    def from_entity(cls, user: User) -> UserDto:
-        return cls(
-            id=user.id,
-            email=user.email,
-            role=user.role,
-            status=user.status,
-            is_verified=user.is_verified,
-            created_at=user.created_at,
-            is_user_data_uploaded=user.is_user_data_uploaded,
-        )
-
-
-@dataclass(slots=True)
-class UsersPageDto:
-    items: list[UserDto]
-    pagination: PaginationMeta
-
-
-@dataclass(slots=True)
-class UserProfileDto:
-    user_id: UUID
-    full_name: str
-    phone_number: PhoneNumber | None
-    avatar_url: str | None
-    created_at: datetime
-    updated_at: datetime
-    completed_at: datetime | None
-
-    @classmethod
-    def from_entity(cls, profile: UserProfile) -> UserProfileDto:
-        return cls(
-            user_id=profile.user_id,
-            full_name=profile.full_name,
-            phone_number=profile.phone_number,
-            avatar_url=profile.avatar_url,
-            created_at=profile.created_at,
-            updated_at=profile.updated_at,
-            completed_at=profile.completed_at,
-        )
 
 
 @dataclass(frozen=True, slots=True)

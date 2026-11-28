@@ -34,7 +34,6 @@ app/core/
   error_registry.py      # merges every module's ERROR_STATUS map at startup
   dependencies.py        # composition root; lists events and subscribers
   jobs.py
-  super_admin_bootstrap.py  # deploy command: creates or promotes SUPER_ADMIN_EMAIL
   outbox/
     models.py  store.py  inbox.py  plan.py  dispatcher.py  delivery.py  dead_letters.py
   integrations/
@@ -44,7 +43,7 @@ app/core/
 ```
 
 - `app/core/dependencies.py` binds every cross-module port to its implementation.
-- `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds, and `PersonReader` to the users reader over profiles (avatars through `MediaReader`). Until users story 6, `ConsentStatusReader` is bound to an interim adapter in the `users` module whose docstring starts with `INTERIM (epic 2):`.
+- `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds, and `PersonReader` to the users reader over profiles (avatars through `MediaReader`). `ConsentStatusReader` is bound to the users reader over the consent records.
 - `PersonalDataExportProvider` (contract owned by users) has one implementation per contributing module. A module adds its provider to `get_export_providers()` and its name to `EXPECTED_EXPORT_MODULES` in its own epic; `build_export_providers()` binds them as a mapping keyed by `module`, and the API and the worker refuse to start while an expected module has no provider, a module is bound twice or a provider is named `users`. Both are empty until the first implementer's epic.
 - The ports users consumes from owners that are not built yet (catalogs, legal_documents, reports, events, participations, attendances, blocks, media, app_configs) are bound to interim adapters in `app/modules/users/infrastructure/integrations/`. Their docstrings start with `INTERIM (epic 3):` and name the owner; each answers truthfully for a module that does not exist and reads no other module's tables; the methods users never calls raise `NotImplementedError` naming the owner's epic. The owner's epic rebinds the port and deletes the adapter. `CatalogReader`'s adapter is the only code that reads `seed/catalogs`.
 

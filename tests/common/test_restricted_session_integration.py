@@ -7,6 +7,7 @@ from an `AccountReader` double bound in place of the users reader.
 
 import asyncio
 import logging
+from collections.abc import Generator
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, cast
@@ -92,6 +93,15 @@ def _test_router(probe: UseCaseProbe) -> APIRouter:
     @router.get("/role-guarded")
     async def role_guarded_route(
         principal: Annotated[CurrentPrincipal, Depends(require_roles(UserRole.USER))],
+    ) -> dict[str, Any]:
+        probe.executions += 1
+        return {"user_id": str(principal.user_id)}
+
+    @router.get("/staff-guarded")
+    async def staff_guarded_route(
+        principal: Annotated[
+            CurrentPrincipal, Depends(require_roles(UserRole.ADMIN, UserRole.SUPER_ADMIN))
+        ],
     ) -> dict[str, Any]:
         probe.executions += 1
         return {"user_id": str(principal.user_id)}
@@ -258,8 +268,14 @@ def _gate_api(
 
 
 @pytest.fixture()
-def gate_api(integration_client: TestClient, integration_settings: Any) -> GateApi:
-    return _gate_api(integration_client, integration_settings)
+def gate_api(integration_client: TestClient, integration_settings: Any) -> Generator[GateApi]:
+    application = integration_client.app
+    assert isinstance(application, FastAPI)
+    routes_before = list(application.router.routes)
+    try:
+        yield _gate_api(integration_client, integration_settings)
+    finally:
+        application.router.routes[:] = routes_before
 
 
 # --- active user ---------------------------------------------------------------------------
@@ -656,11 +672,25 @@ def test_restricted_admin_gets_the_account_code_on_a_staff_role_route(
     integration_client: TestClient,
     integration_settings: Any,
 ) -> None:
+    application = integration_client.app
+    assert isinstance(application, FastAPI)
+    routes_before = list(application.router.routes)
+    application.include_router(_test_router(UseCaseProbe()), prefix="/v1")
+    try:
+        _assert_restricted_admin_account_code(integration_client, integration_settings)
+    finally:
+        application.router.routes[:] = routes_before
+
+
+def _assert_restricted_admin_account_code(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
     admin = create_authenticated_user(
         integration_client, integration_settings, role=UsersUserRole.ADMIN
     )
+    staff_route = f"{TEST_PREFIX}/staff-guarded"
     assert (
-        integration_client.get("/v1/users", headers=auth_headers(admin.access_token)).status_code
+        integration_client.get(staff_route, headers=auth_headers(admin.access_token)).status_code
         == 200
     )
     integration_client.app.dependency_overrides[get_account_reader] = (  # type: ignore[attr-defined]
@@ -685,7 +715,7 @@ def test_restricted_admin_gets_the_account_code_on_a_staff_role_route(
     )
     asyncio.run(_flush_redis(integration_settings))
 
-    response = integration_client.get("/v1/users", headers=auth_headers(admin.access_token))
+    response = integration_client.get(staff_route, headers=auth_headers(admin.access_token))
 
     assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
 
