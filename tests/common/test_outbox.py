@@ -230,6 +230,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.age_review.queued"),
             EventDefinition("users.user.commercial_changed"),
             EventDefinition("users.user.deletion_requested"),
+            EventDefinition("users.export.requested"),
+            EventDefinition("users.export.ready"),
+            EventDefinition("users.export.expired"),
             # Consumed-event placeholder until the legal_documents epic (users story 3-6).
             EventDefinition("legal_documents.document.took_effect"),
         }
@@ -249,6 +252,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "platform.purge_idempotency_keys",
+        "users.build_data_export",
+        "users.expire_data_exports",
         "users.expire_identity_flags",
         "users.process_account_deletions",
     )
@@ -258,6 +263,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_expired_sessions",
         "users.expire_identity_flags",
         "users.process_account_deletions",
+        "users.build_data_export",
+        "users.expire_data_exports",
     ]
 
 

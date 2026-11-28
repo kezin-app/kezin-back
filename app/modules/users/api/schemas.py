@@ -18,6 +18,8 @@ from app.modules.users.application.dto import (
     ConsentsDto,
     ConsentStateDto,
     CurrentUserDto,
+    DataExportDownloadDto,
+    DataExportDto,
     OwnProfileDto,
     PendingConsentDto,
     ProfileStatsDto,
@@ -841,3 +843,49 @@ class UserDeletionResponse(BaseModel):
             requested_at=dto.requested_at,
             deletion_due_on=dto.deletion_due_on,
         )
+
+
+class UserDataExportStatus(StrEnum):
+    """Trace BRQ-02 4.6 Export."""
+
+    PREPARING = "preparing"
+    READY = "ready"
+    EXPIRED = "expired"
+
+
+class UserDataExportResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    export_id: UUID
+    status: UserDataExportStatus
+    requested_at: datetime
+    due_on: date = Field(..., description="Requested + 15 working days. Trace BRQ-02 S6.2.")
+    ready_at: datetime | None
+    link_expires_at: datetime | None = Field(..., description="Ready + 7 days. Trace BRQ-02 S6.3.")
+    next_request_available_at: datetime = Field(
+        ..., description="Requested + 24 h. Trace BRQ-02 R8, A12."
+    )
+
+    @classmethod
+    def from_dto(cls, dto: DataExportDto) -> UserDataExportResponse:
+        return cls(
+            export_id=dto.export_id,
+            status=UserDataExportStatus(dto.status.value),
+            requested_at=dto.requested_at,
+            due_on=dto.due_on,
+            ready_at=dto.ready_at,
+            link_expires_at=dto.link_expires_at,
+            next_request_available_at=dto.next_request_available_at,
+        )
+
+
+class UserDataExportDownloadResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(..., json_schema_extra={"format": "uri"})
+    url_expires_at: datetime
+    size_bytes: int = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, dto: DataExportDownloadDto) -> UserDataExportDownloadResponse:
+        return cls(url=dto.url, url_expires_at=dto.url_expires_at, size_bytes=dto.size_bytes)

@@ -11,6 +11,8 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DataExportSource,
+    DataExportStatus,
     DeletionEventReason,
     DeletionReason,
     DeletionSource,
@@ -416,3 +418,67 @@ class DeletionPreview:
     active_joins: int
     waitlist_entries: int
     erasure_working_days: int
+
+
+@dataclass(frozen=True, slots=True)
+class NewDataExport:
+    """A data export request to insert in `preparing` (users.md §2.8)."""
+
+    source: DataExportSource
+    requested_at: datetime
+    due_on: date
+
+
+@dataclass(frozen=True, slots=True)
+class DataExport:
+    """A stored data export request and its file (users.md §2.8). Its id is also the
+    `request_id` of the `users.export.*` events."""
+
+    id: UUID
+    user_id: UUID
+    source: DataExportSource
+    status: DataExportStatus
+    requested_at: datetime
+    due_on: date
+    ready_at: datetime | None
+    link_expires_at: datetime | None
+    object_key: str | None
+    size_bytes: int | None
+    attempts: int
+
+
+@dataclass(frozen=True, slots=True)
+class DataExportFile:
+    """The built file of an export, as it is recorded when the export becomes `ready`."""
+
+    object_key: str
+    size_bytes: int
+    ready_at: datetime
+    link_expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ExportedAccount:
+    """The users row as the data export shows it to its owner (users.md §2.1; BRQ-02 S6.1).
+    Every personal field is `None` or empty once the account is erased (`is_deleted`)."""
+
+    user_id: UUID
+    display_name: str | None
+    date_of_birth: date | None
+    gender: Gender | None
+    city_id: UUID | None
+    interest_ids: tuple[UUID, ...]
+    spoken_languages: tuple[SpokenLanguage, ...]
+    is_commercial: bool
+    commercial_set_by: CommercialSetBy | None
+    created_at: datetime
+    settings: AccountSettings
+    is_deleted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DataExportsExpiry:
+    """What one run of `users.expire_data_exports` did."""
+
+    expired: int
+    failed: int = 0

@@ -235,3 +235,35 @@ class AccountDeletionHoldNotAppliedError(Exception):
 class AccountErasureNotAppliedError(Exception):
     """Setting `deleted_at` did not make the account `deleted` although the locked row was not
     deleted: a defect. The erasure is rolled back and the request stays `sign_in_blocked`."""
+
+
+class DataExportNotFoundError(ApplicationError):
+    """No such export, or it belongs to someone else. The answer never says which."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("DATA_EXPORT_NOT_FOUND")
+
+
+class DataExportNotReadyError(ApplicationError):
+    """The export file is still being prepared (BRQ-02 S6.2)."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("DATA_EXPORT_NOT_READY")
+
+
+class DataExportExpiredError(ApplicationError):
+    """The 7-day download link of the export has ended (BRQ-02 S6.3, A12)."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("DATA_EXPORT_EXPIRED")
+
+
+class DataExportFileMissingError(Exception):
+    """A `ready` export without its object key or size: a defect, answered 500
+    `INTERNAL_ERROR`, not a contract case."""

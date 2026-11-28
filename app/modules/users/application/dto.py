@@ -21,6 +21,7 @@ from app.modules.users.domain.enums import (
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
+    DataExportStatus,
     DeletionReason,
     FeedMode,
     Gender,
@@ -313,3 +314,34 @@ class AccountDeletionDto:
     status: UserStatus
     requested_at: datetime
     deletion_due_on: date
+
+
+@dataclass(frozen=True, slots=True)
+class DataExportDto:
+    """One data export as its owner sees it (users.yaml `UserDataExportResponse`)."""
+
+    export_id: UUID
+    status: DataExportStatus
+    requested_at: datetime
+    due_on: date
+    ready_at: datetime | None
+    link_expires_at: datetime | None
+    next_request_available_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RequestedDataExportDto:
+    """`users_request_data_export` output: `is_new` is false when the export of the last 24
+    hours is returned instead of a new one."""
+
+    export: DataExportDto
+    is_new: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DataExportDownloadDto:
+    """`users_get_data_export_download` output (users.yaml `UserDataExportDownloadResponse`)."""
+
+    url: str
+    url_expires_at: datetime
+    size_bytes: int

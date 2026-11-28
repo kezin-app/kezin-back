@@ -45,6 +45,7 @@ app/core/
 
 - `app/core/dependencies.py` binds every cross-module port to its implementation.
 - `AccountReader` and `AccountMergeService` are bound to the users implementations over account holds, and `PersonReader` to the users reader over profiles (avatars through `MediaReader`). Until users story 6, `ConsentStatusReader` is bound to an interim adapter in the `users` module whose docstring starts with `INTERIM (epic 2):`.
+- `PersonalDataExportProvider` (contract owned by users) has one implementation per contributing module. A module adds its provider to `get_export_providers()` and its name to `EXPECTED_EXPORT_MODULES` in its own epic; `build_export_providers()` binds them as a mapping keyed by `module`, and the API and the worker refuse to start while an expected module has no provider, a module is bound twice or a provider is named `users`. Both are empty until the first implementer's epic.
 - The ports users consumes from owners that are not built yet (catalogs, legal_documents, reports, events, participations, attendances, blocks, media, app_configs) are bound to interim adapters in `app/modules/users/infrastructure/integrations/`. Their docstrings start with `INTERIM (epic 3):` and name the owner; each answers truthfully for a module that does not exist and reads no other module's tables; the methods users never calls raise `NotImplementedError` naming the owner's epic. The owner's epic rebinds the port and deletes the adapter. `CatalogReader`'s adapter is the only code that reads `seed/catalogs`.
 
 ## `app/common`: building blocks that modules import
@@ -62,7 +63,7 @@ app/common/
     catalogs.py  legal_documents.py  text_screening.py  open_matters.py
     automated_decisions.py  blocks.py  organizer_event_stats.py  event_facts.py
     event_membership.py  reliability.py  attendance_stats.py  working_days.py
-    feed_preferences.py
+    feed_preferences.py  personal_data_export.py
   authorization/
     entities.py  enums.py  exceptions.py  repositories.py
     redis_store.py  restricted_session.py  restriction.py

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, Query, Response, UploadFile, status
 from pydantic import BeforeValidator, StringConstraints
 
 from app.common.authorization.entities import CurrentPrincipal
@@ -15,6 +15,8 @@ from app.modules.users.api.dependencies import (
     CreateUserProfileUseCaseDep,
     GetConsentsUseCaseDep,
     GetCurrentUserUseCaseDep,
+    GetDataExportDownloadUseCaseDep,
+    GetDataExportUseCaseDep,
     GetOwnProfileUseCaseDep,
     GetPublicProfileUseCaseDep,
     GetSettingsUseCaseDep,
@@ -24,6 +26,7 @@ from app.modules.users.api.dependencies import (
     RegisterUserUseCaseDep,
     RemoveUserAvatarUseCaseDep,
     RequestAccountDeletionUseCaseDep,
+    RequestDataExportUseCaseDep,
     SetCommercialStatusUseCaseDep,
     UpdateOwnProfileUseCaseDep,
     UpdateSettingsUseCaseDep,
@@ -37,6 +40,8 @@ from app.modules.users.api.schemas import (
     UserCommercialRequest,
     UserConsentRequest,
     UserConsentsResponse,
+    UserDataExportDownloadResponse,
+    UserDataExportResponse,
     UserDeletionPreviewResponse,
     UserDeletionRequest,
     UserDeletionResponse,
@@ -316,6 +321,71 @@ async def users_request_account_deletion(
 ) -> UserDeletionResponse:
     """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
     return UserDeletionResponse.from_dto(await use_case.execute(user_id, body.to_command()))
+
+
+@router.post(
+    "/me/data-exports",
+    operation_id="users_request_data_export",
+    response_model=UserDataExportResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary='Request "Download my data" (JSON).',
+    responses={
+        status.HTTP_200_OK: {
+            "model": UserDataExportResponse,
+            "description": "An export requested in the last 24 h already exists.",
+        },
+        status.HTTP_202_ACCEPTED: {"description": "Export requested."},
+    },
+)
+async def users_request_data_export(
+    user_id: RestrictedSessionUserIdDep,
+    use_case: RequestDataExportUseCaseDep,
+    response: Response,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserDataExportResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    result = await use_case.execute(user_id)
+    if not result.is_new:
+        response.status_code = status.HTTP_200_OK
+    return UserDataExportResponse.from_dto(result.export)
+
+
+@router.get(
+    "/me/data-exports/{export_id}",
+    operation_id="users_get_data_export",
+    response_model=UserDataExportResponse,
+    summary="Status of one data export.",
+)
+async def users_get_data_export(
+    user_id: RestrictedSessionUserIdDep,
+    export_id: UUID,
+    use_case: GetDataExportUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserDataExportResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    return UserDataExportResponse.from_dto(await use_case.execute(user_id, export_id))
+
+
+@router.get(
+    "/me/data-exports/{export_id}/download",
+    operation_id="users_get_data_export_download",
+    response_model=UserDataExportDownloadResponse,
+    summary="Get a short-lived download URL for a ready export.",
+)
+async def users_get_data_export_download(
+    user_id: RestrictedSessionUserIdDep,
+    export_id: UUID,
+    use_case: GetDataExportDownloadUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserDataExportDownloadResponse:
+    """Allowed in a restricted session (`x-allow-restricted-session: true`)."""
+    return UserDataExportDownloadResponse.from_dto(await use_case.execute(user_id, export_id))
 
 
 @router.get(

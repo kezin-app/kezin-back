@@ -11,6 +11,8 @@ __all__ = [
     "CommercialSetBy",
     "ConsentMethod",
     "ConsentType",
+    "DataExportSource",
+    "DataExportStatus",
     "DeletionEventReason",
     "DeletionReason",
     "DeletionSource",
@@ -165,3 +167,18 @@ class DeletionEventReason(StrEnum):
     USER = "user"
     STAFF = "staff"
     UNDER_AGE = "under_age"
+
+
+class DataExportSource(StrEnum):
+    """Who asked for the export (users.md §2.8 `source`)."""
+
+    USER = "user"
+    STAFF = "staff"
+
+
+class DataExportStatus(StrEnum):
+    """The export's state (users.md §2.8, §3; BRQ-02 4.6)."""
+
+    PREPARING = "preparing"
+    READY = "ready"
+    EXPIRED = "expired"
