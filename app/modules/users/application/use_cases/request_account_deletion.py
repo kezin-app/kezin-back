@@ -64,8 +64,10 @@ class RequestAccountDeletionUseCase:
     `user_deletions` row in `sign_in_blocked` (an open request that already exists is the same
     409); writes `deletion_requested_at` / `deletion_due_on`; for `consent_withdrawn` appends
     the C1 record `granted = false`, method `deletion`, and emits `users.consent.changed`; emits
-    `users.user.deletion_requested` (reason `user`); and last adds the `deletion` hold (source
-    `user`, or `c1_withdrawal`), which derives `deletion_requested`, emits
+    `users.user.deletion_requested` (reason `user`); when the latest C5 record is granted,
+    appends the C5 record `granted = false`, method `deletion`, and emits
+    `users.consent.changed`; and last adds the `deletion` hold (source `user`, or
+    `c1_withdrawal`), which derives `deletion_requested`, emits
     `users.user.status_changed` and revokes every session; commits. The hold is last because
     the revocation also writes Redis tombstones a rollback cannot take back: only the commit
     can fail after it. A suspension, a ban or an open case never refuses the request, and
@@ -132,6 +134,7 @@ class RequestAccountDeletionUseCase:
 
             deletion = await open_account_deletion(
                 self._deletions,
+                self._consents,
                 self._outbox,
                 user_id=user_id,
                 source=DeletionSource.USER,

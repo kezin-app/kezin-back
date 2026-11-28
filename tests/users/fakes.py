@@ -815,6 +815,7 @@ class DataExportRepositoryFake:
         self.accounts = {account.user_id: account for account in accounts}
         self.locked_users: list[UUID] = []
         self.locked: list[UUID] = []
+        self.locked_open_for: list[UUID] = []
 
     async def lock_user_exports(self, user_id: UUID) -> None:
         self.locked_users.append(user_id)
@@ -881,6 +882,16 @@ class DataExportRepositoryFake:
                 if (cast(datetime, export.link_expires_at), export.id) > position
             ]
         return due[:limit]
+
+    async def lock_open_for_user(self, user_id: UUID) -> Sequence[DataExport]:
+        open_exports = [
+            export
+            for export in self.exports.values()
+            if export.user_id == user_id
+            and export.status in (DataExportStatus.PREPARING, DataExportStatus.READY)
+        ]
+        self.locked_open_for.append(user_id)
+        return sorted(open_exports, key=lambda export: (export.requested_at, export.id))
 
     async def mark_expired(self, export_id: UUID) -> None:
         self.exports[export_id] = replace(

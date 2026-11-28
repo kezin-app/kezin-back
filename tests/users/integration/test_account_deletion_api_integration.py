@@ -769,3 +769,40 @@ def test_a_database_error_before_the_commit_leaves_the_account_untouched(
     )
     assert count_active_sessions(client, user.id) == 2
     assert _redis_version(integration_settings, user.id) == version_before
+
+
+def test_a_granted_c5_is_withdrawn_by_the_deletion_request(
+    client: TestClient, integration_settings: Any
+) -> None:
+    body = _body(SmsSignIn(client, integration_settings).registration_token())
+    c5_document = {"document_type": "consent_c5_marketing", "version": "1.0"}
+    body["consents"] = {
+        **body["consents"],
+        "c5_granted": True,
+        "documents": [*body["consents"]["documents"], c5_document],
+    }
+    registered = _register(client, body)
+    assert registered.status_code == 201, registered.text
+    user_id = UUID(registered.json()["user_id"])
+
+    response = _delete(client, registered.json()["tokens"]["access_token"])
+
+    assert response.status_code == 202, response.text
+    requested_at = datetime.fromisoformat(response.json()["requested_at"])
+    state = _state(user_id)
+    c5_records = [record for record in state["consents"] if record.consent_type == "c5"]
+    assert [(record.granted, record.method) for record in c5_records] == [
+        (True, "registration"),
+        (False, "deletion"),
+    ]
+    assert (c5_records[-1].documents, c5_records[-1].recorded_at) == ([], requested_at)
+    assert _event_names(state) == [
+        "users.user.deletion_requested",
+        "users.consent.changed",
+        "users.user.status_changed",
+    ]
+
+    async def read(session: AsyncSession) -> Mapping[UUID, bool]:
+        return await SqlAlchemyConsentRepository(session).get_marketing_consents([user_id])
+
+    assert run_db_operation(read) == {user_id: False}

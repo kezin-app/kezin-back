@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from datetime import date
+from datetime import date, datetime
 from typing import Final
 from uuid import UUID
 
@@ -17,15 +17,22 @@ from app.modules.users.application.operations.apply_account_hold_operation impor
     recompute_account_status,
 )
 from app.modules.users.domain.entities import AccountDeletion, AccountDeletionsRun, AccountErasure
-from app.modules.users.domain.enums import DeletionStatus, StatusChangeCause, UserStatus
-from app.modules.users.domain.events import user_deleted_event
+from app.modules.users.domain.enums import (
+    DataExportStatus,
+    DeletionStatus,
+    StatusChangeCause,
+    UserStatus,
+)
+from app.modules.users.domain.events import export_expired_event, user_deleted_event
 from app.modules.users.domain.exceptions import (
     AccountErasureNotAppliedError,
     AppAccountMissingError,
 )
+from app.modules.users.domain.interfaces.integrations import DataExportStorage
 from app.modules.users.domain.interfaces.repositories import (
     AccountDeletionRepository,
     AccountHoldRepository,
+    DataExportRepository,
     UnitOfWork,
 )
 from app.modules.users.domain.rules.age import almaty_date
@@ -55,8 +62,11 @@ class ProcessAccountDeletionsUseCase:
     `auth`) under the lock of the users row, sets `deleted_at`, recomputes the status to `deleted` (cause `deletion_requested`:
     the erasure completes that request, and the contract has no erasure cause), which bumps the
     authorization version and emits `users.user.status_changed`, clears the personal fields,
-    deletes the user's stored idempotency responses, emits `users.user.deleted` v2 and ends the
-    request as `completed`, or as `partially_held` with its `held_scopes`. The commit goes
+    deletes the user's stored idempotency responses, sets every `preparing` or `ready` data export
+    of the user `expired` with `object_key` cleared, deletes its file from the store (a missing
+    file is not an error; a store failure fails the request, which stays `sign_in_blocked`) and
+    emits `users.export.expired` for each export that was `ready`, emits `users.user.deleted` v2
+    and ends the request as `completed`, or as `partially_held` with its `held_scopes`. The commit goes
     through the unit of work, so the Redis authorization version is written only after it.
 
     The status is written before the fields are cleared, because `ck_users_app_profile` allows
@@ -77,6 +87,8 @@ class ProcessAccountDeletionsUseCase:
         *,
         holds_for: Callable[[AsyncSession], AccountHoldRepository],
         deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
+        exports_for: Callable[[AsyncSession], DataExportRepository],
+        storage: DataExportStorage,
         outbox_for: Callable[[AsyncSession], EventOutbox],
         unit_of_work_for: Callable[[AsyncSession], UnitOfWork],
         delete_idempotency_keys: Callable[[AsyncSession, UUID], Awaitable[int]],
@@ -92,6 +104,8 @@ class ProcessAccountDeletionsUseCase:
         self._new_session = new_session
         self._holds_for = holds_for
         self._deletions_for = deletions_for
+        self._exports_for = exports_for
+        self._storage = storage
         self._outbox_for = outbox_for
         self._unit_of_work_for = unit_of_work_for
         self._delete_idempotency_keys = delete_idempotency_keys
@@ -181,6 +195,17 @@ class ProcessAccountDeletionsUseCase:
             )
         return erasure
 
+    async def _expire_exports(
+        self, session: AsyncSession, outbox: EventOutbox, user_id: UUID, now: datetime
+    ) -> None:
+        exports = self._exports_for(session)
+        for export in await exports.lock_open_for_user(user_id):
+            if export.object_key is not None:
+                await self._storage.delete_object(export.object_key)
+            await exports.mark_expired(export.id)
+            if export.status is DataExportStatus.READY:
+                await outbox.emit(export_expired_event(export, at=now))
+
     async def _erase_in(self, session: AsyncSession, deletion_id: UUID) -> AccountErasure | None:
         deletions = self._deletions_for(session)
         deletion = await deletions.lock_sign_in_blocked(deletion_id)
@@ -224,6 +249,7 @@ class ProcessAccountDeletionsUseCase:
             raise AccountErasureNotAppliedError()
         await deletions.clear_personal_fields(user_id, now)
         await self._delete_idempotency_keys(session, user_id)
+        await self._expire_exports(session, outbox, user_id, now)
         await outbox.emit(
             user_deleted_event(user_id=user_id, deleted_at=now, held_scopes=held_scopes)
         )

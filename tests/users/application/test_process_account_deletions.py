@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -21,7 +22,7 @@ from app.modules.users.domain.entities import (
     HeldScope,
     LegalHold,
 )
-from app.modules.users.domain.enums import DeletionStatus, UserStatus
+from app.modules.users.domain.enums import DataExportStatus, DeletionStatus, UserStatus
 from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
     WeekdayWorkingDayCalendarReader,
 )
@@ -29,10 +30,13 @@ from tests.access_state import AccessStateStoreSpy
 from tests.users.fakes import (
     AccountDeletionRepositoryFake,
     AccountHoldRepositoryFake,
+    DataExportRepositoryFake,
+    DataExportStorageFake,
     OutboxSpy,
     SessionServiceSpy,
     SessionWithInfo,
     UnitOfWorkSpy,
+    make_data_export,
 )
 
 # Friday 27 November 2026, 14:00 in Almaty: two working days ahead is Tuesday 1 December.
@@ -78,6 +82,8 @@ class Harness:
     ) -> None:
         self.holds = AccountHoldRepositoryFake()
         self.deletions = AccountDeletionRepositoryFake(self.holds if deleted_at_is_stored else None)
+        self.exports = DataExportRepositoryFake()
+        self.storage = DataExportStorageFake()
         self.outbox = OutboxSpy()
         self.sessions = SessionServiceSpy()
         self.access_state = AccessStateStoreSpy()
@@ -94,6 +100,8 @@ class Harness:
             self._new_session,
             holds_for=lambda _session: self.holds,
             deletions_for=lambda _session: self.deletions,
+            exports_for=lambda _session: self.exports,
+            storage=self.storage,
             outbox_for=lambda _session: self.outbox,
             unit_of_work_for=lambda session: TransactionUnitOfWork(
                 cast(SessionWithInfo, session), self.transactions, self.fail_commit
@@ -481,3 +489,90 @@ def test_the_run_summary_is_a_warning_only_when_a_request_failed(
             "due_soon=0",
         ),
     ]
+
+
+def _export(user_id: UUID, status: DataExportStatus) -> tuple[Any, str | None]:
+    export = make_data_export(user_id=user_id, status=status)
+    if status is not DataExportStatus.READY:
+        return export, None
+    key = f"exports/{user_id}/{export.id}.json"
+    ready = replace(
+        export,
+        object_key=key,
+        size_bytes=2,
+        ready_at=NOW - timedelta(days=1),
+        link_expires_at=NOW + timedelta(days=6),
+    )
+    return ready, key
+
+
+def test_the_erasure_expires_the_users_open_exports_and_deletes_their_files() -> None:
+    harness = Harness()
+    deletion = harness.request()
+    ready, key = _export(deletion.user_id, DataExportStatus.READY)
+    preparing, _ = _export(deletion.user_id, DataExportStatus.PREPARING)
+    already_expired = replace(
+        make_data_export(user_id=deletion.user_id, status=DataExportStatus.EXPIRED)
+    )
+    other, other_key = _export(uuid4(), DataExportStatus.READY)
+    for export in (ready, preparing, already_expired, other):
+        harness.exports.exports[export.id] = export
+    assert key is not None and other_key is not None
+    harness.storage.objects[key] = (b"{}", "application/json")
+    harness.storage.objects[other_key] = (b"{}", "application/json")
+
+    outcome = harness.run()
+
+    assert outcome.erased == 1
+    for export in (ready, preparing):
+        stored = harness.exports.exports[export.id]
+        assert (stored.status, stored.object_key) == (DataExportStatus.EXPIRED, None)
+    assert harness.exports.exports[already_expired.id] == already_expired
+    assert harness.exports.exports[other.id] == other
+    assert harness.storage.deleted == [key]
+    assert list(harness.storage.objects) == [other_key]
+    (expired,) = harness.events("users.export.expired")
+    assert expired.aggregate_id == ready.id
+    assert expired.payload == {
+        "export_id": ready.id,
+        "request_id": ready.id,
+        "user_id": deletion.user_id,
+        "at": NOW,
+    }
+    assert [event.name for event in harness.outbox.events] == [
+        "users.user.status_changed",
+        "users.export.expired",
+        "users.user.deleted",
+    ]
+
+
+def test_an_erasure_without_exports_touches_no_store() -> None:
+    harness = Harness()
+    harness.request()
+
+    harness.run()
+
+    assert harness.storage.deleted == []
+    assert harness.events("users.export.expired") == []
+
+
+def test_a_store_failure_leaves_the_request_sign_in_blocked_for_the_next_run(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    harness = Harness()
+    deletion = harness.request()
+    ready, key = _export(deletion.user_id, DataExportStatus.READY)
+    harness.exports.exports[ready.id] = ready
+    assert key is not None
+    harness.storage.objects[key] = (b"{}", "application/json")
+    harness.storage.failing_keys.add(key)
+
+    with caplog.at_level(logging.ERROR, logger=USE_CASE_LOGGER):
+        outcome = harness.run()
+
+    assert (outcome.erased, outcome.failed) == (0, 1)
+    assert harness.transactions == ["rollback"]
+    assert harness.access_state.versions == []
+    assert f"account_erasure_failed user_id={deletion.user_id}" in caplog.text
+    assert harness.deletions.status_of(deletion.id) is DeletionStatus.SIGN_IN_BLOCKED
+    assert harness.events("users.user.deleted") == []

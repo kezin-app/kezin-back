@@ -448,6 +448,12 @@ async def _insert_consent_record(
     return _consent_record_entity(result.scalar_one())
 
 
+_NOT_LEAVING = (
+    UserModel.status.not_in((UserStatus.DELETION_REQUESTED.value, UserStatus.DELETED.value)),
+    UserModel.deleted_at.is_(None),
+)
+
+
 def _latest_c5_records(*conditions: Any) -> Any:
     """The latest C5 row of each user (`DISTINCT ON user_id`), as an aliased entity."""
     latest = (
@@ -709,7 +715,11 @@ class SqlAlchemyConsentRepository(ConsentRepository):
         )
         latest = _latest_c5_records(*conditions)
         result = await self._session.execute(
-            select(latest).where(latest.granted.is_(True)).order_by(latest.user_id).limit(limit)
+            select(latest)
+            .join(UserModel, UserModel.id == latest.user_id)
+            .where(latest.granted.is_(True), *_NOT_LEAVING)
+            .order_by(latest.user_id)
+            .limit(limit)
         )
         return [_consent_record_entity(model) for model in result.scalars()]
 
@@ -718,7 +728,11 @@ class SqlAlchemyConsentRepository(ConsentRepository):
         if not requested:
             return {}
         latest = _latest_c5_records(UserConsentRecordModel.user_id.in_(requested))
-        result = await self._session.execute(select(latest.user_id, latest.granted))
+        result = await self._session.execute(
+            select(latest.user_id, latest.granted)
+            .join(UserModel, UserModel.id == latest.user_id)
+            .where(*_NOT_LEAVING)
+        )
         granted = {row.user_id for row in result if row.granted}
         return {user_id: user_id in granted for user_id in requested}
 
@@ -1093,6 +1107,21 @@ class SqlAlchemyDataExportRepository(DataExportRepository):
             statement.order_by(UserDataExportModel.link_expires_at, UserDataExportModel.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        return [_data_export_entity(model) for model in result.scalars()]
+
+    async def lock_open_for_user(self, user_id: UUID) -> Sequence[DataExport]:
+        result = await self._session.execute(
+            select(UserDataExportModel)
+            .where(
+                UserDataExportModel.user_id == user_id,
+                UserDataExportModel.status.in_(
+                    (DataExportStatus.PREPARING.value, DataExportStatus.READY.value)
+                ),
+            )
+            .order_by(UserDataExportModel.requested_at, UserDataExportModel.id)
+            .with_for_update()
             .execution_options(populate_existing=True)
         )
         return [_data_export_entity(model) for model in result.scalars()]

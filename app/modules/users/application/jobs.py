@@ -81,8 +81,10 @@ def process_account_deletions_job(
     *,
     holds_for: Callable[[AsyncSession], AccountHoldRepository],
     deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
+    exports_for: Callable[[AsyncSession], DataExportRepository],
     outbox_for: Callable[[AsyncSession], EventOutbox],
     unit_of_work_for: Callable[[AsyncSession], UnitOfWork],
+    storage: DataExportStorageSource,
     delete_idempotency_keys: Callable[[AsyncSession, UUID], Awaitable[int]],
     open_matters: OpenMattersReader,
     working_days: WorkingDayCalendarReader,
@@ -92,7 +94,8 @@ def process_account_deletions_job(
 ) -> JobDefinition:
     """The erasure job. Its own session only lists the requests; every request is erased in a
     session of its own on the same engine, so one failing request never undoes another. It
-    runs on the real clock, not the tick: `deleted_at` is the moment of the erasure."""
+    runs on the real clock, not the tick: `deleted_at` is the moment of the erasure. It opens one
+    store client per run, to delete the erased users' export files."""
 
     async def run(session: AsyncSession, _args: Mapping[str, Any]) -> None:
         engine = session.bind
@@ -101,21 +104,24 @@ def process_account_deletions_job(
                 f"{PROCESS_ACCOUNT_DELETIONS_JOB_NAME} needs a session bound to an engine "
                 "to open one session per request"
             )
-        await ProcessAccountDeletionsUseCase(
-            deletions_for(session),
-            unit_of_work_for(session),
-            async_sessionmaker(engine, expire_on_commit=False),
-            holds_for=holds_for,
-            deletions_for=deletions_for,
-            outbox_for=outbox_for,
-            unit_of_work_for=unit_of_work_for,
-            delete_idempotency_keys=delete_idempotency_keys,
-            open_matters=open_matters,
-            working_days=working_days,
-            sessions=sessions,
-            access_state=access_state,
-            clock=clock,
-        ).execute()
+        async with storage.open() as store:
+            await ProcessAccountDeletionsUseCase(
+                deletions_for(session),
+                unit_of_work_for(session),
+                async_sessionmaker(engine, expire_on_commit=False),
+                holds_for=holds_for,
+                deletions_for=deletions_for,
+                exports_for=exports_for,
+                storage=store,
+                outbox_for=outbox_for,
+                unit_of_work_for=unit_of_work_for,
+                delete_idempotency_keys=delete_idempotency_keys,
+                open_matters=open_matters,
+                working_days=working_days,
+                sessions=sessions,
+                access_state=access_state,
+                clock=clock,
+            ).execute()
 
     return JobDefinition(
         name=PROCESS_ACCOUNT_DELETIONS_JOB_NAME, handler=run, cron=PROCESS_ACCOUNT_DELETIONS_CRON
