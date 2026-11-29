@@ -93,6 +93,8 @@ app/common/
 - There is no generic permissions package in `app/common`.
 - Writes to Redis that must follow the database (the authorization version, retro X6) are registered with `register_after_commit(session, callback)` from `app/common/after_commit.py`; `SqlAlchemyUnitOfWork.commit` runs them after a successful commit and logs a failing one at WARNING, and a rollback or a failed commit drops them. `register_authorization_version_write` (and `write_authorization_version` for a caller that commits itself) is the one authorization-version write; a failure logs `authorization_version_write_failed` at WARNING.
 - Code that needs the current time takes a `Clock` parameter that defaults to `utc_now`, both from `app/common/clock.py`. Never define another `utc_now()`.
+- An operation reads the clock once, at its start, and passes that value to every step (writes, events, deadlines). Two clock reads inside one operation are a defect.
+- Use-case Design Notes state the write order, the lock order and the commit point, and that the clock is read once. Reviewers check the implementation against that order.
 
 ## Modules
 
