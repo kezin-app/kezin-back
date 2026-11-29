@@ -12,3 +12,4 @@ config/run/*.env
 .pytest_cache
 .mypy_cache
 .ruff_cache
+!seed/legal_documents/*.md

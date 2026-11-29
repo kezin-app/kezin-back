@@ -88,7 +88,7 @@ help:
 	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
 	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
-	@echo "  make seed-check # validate the catalog seed files in seed/catalogs offline and print their counts"
+	@echo "  make seed-check # validate the catalog and legal document seed files offline and print their counts"
 
 install:
 	@set -eu; \
@@ -255,3 +255,4 @@ contract-check: check-docker
 
 seed-check:
 	@$(PYTHON) -m tool.seed.validate_catalog_seed
+	@$(PYTHON) -m tool.seed.validate_legal_seed

@@ -91,4 +91,5 @@ def load_model_metadata() -> None:
     import app.modules.app_configs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.auth.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.catalogs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
+    import app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.users.infrastructure.persistence.sqlalchemy_models  # noqa: F401
