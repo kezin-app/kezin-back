@@ -13,6 +13,8 @@ from redis.exceptions import RedisError
 
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.integrations.geocoding import GeocodingMatch, GeocodingMatchKind
+from app.modules.geo.domain.interfaces.stores import ReverseCacheEntry
+from app.modules.geo.domain.rules.reverse_geocode import NO_ADDRESS_MARKER
 
 logger = logging.getLogger(__name__)
 
@@ -69,5 +71,36 @@ class RedisGeoCacheStore:
     async def put_search(self, key: str, matches: list[GeocodingMatch], ttl_seconds: int) -> None:
         try:
             await self._redis.set(key, _encode(matches), ex=ttl_seconds)
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def get_reverse(self, key: str) -> ReverseCacheEntry | None:
+        try:
+            raw = await self._redis.get(key)
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+        if raw is None:
+            return None
+        text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+        # The bare marker means "no address"; an address is stored as a JSON string.
+        if text == NO_ADDRESS_MARKER:
+            return ReverseCacheEntry(address_text=None)
+        try:
+            address = json.loads(text)
+        except ValueError:
+            address = None
+        if not isinstance(address, str):
+            logger.warning("geo_cache_entry_unreadable")
+            return None
+        return ReverseCacheEntry(address_text=address)
+
+    async def put_reverse(self, key: str, entry: ReverseCacheEntry, ttl_seconds: int) -> None:
+        value = (
+            NO_ADDRESS_MARKER
+            if entry.address_text is None
+            else json.dumps(entry.address_text, ensure_ascii=False)
+        )
+        try:
+            await self._redis.set(key, value, ex=ttl_seconds)
         except RedisError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc

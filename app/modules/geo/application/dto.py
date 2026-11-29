@@ -8,3 +8,10 @@ from app.common.pagination.schemas import PaginationMeta
 class AddressSearchPageDto:
     items: tuple[GeocodingMatch, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class ReverseGeocodeDto:
+    lat: float
+    lng: float
+    address_text: str | None

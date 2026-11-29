@@ -1,16 +1,20 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.common.pagination.schemas import SortingMethod
 from app.core.authentication import CurrentUserIdDep
-from app.modules.geo.api.dependencies import SearchAddressesUseCaseDep
-from app.modules.geo.api.schemas import GeoAddressResultPageResponse
+from app.modules.geo.api.dependencies import (
+    ReverseGeocodeUseCaseDep,
+    SearchAddressesUseCaseDep,
+    geo_rate_limit,
+)
+from app.modules.geo.api.schemas import GeoAddressResultPageResponse, GeoReverseResponse
 
-router = APIRouter(prefix="/geo", tags=["geo"])
+router = APIRouter(prefix="/geo", tags=["geo"], dependencies=[Depends(geo_rate_limit)])
 
-# Contract headers of `geo_search_addresses`; `Accept-Language` is read by the locale middleware.
+# Contract headers of the geo operations; `Accept-Language` is read by the locale middleware.
 AcceptLanguageHeader = Annotated[
     str | None,
     Header(
@@ -78,3 +82,23 @@ async def geo_search_addresses(
         sort_key=sort_key,
     )
     return GeoAddressResultPageResponse.from_dto(result)
+
+
+@router.get(
+    "/reverse",
+    operation_id="geo_reverse_geocode",
+    response_model=GeoReverseResponse,
+    summary="Reverse geocode a pin",
+)
+async def geo_reverse_geocode(
+    user_id: CurrentUserIdDep,
+    use_case: ReverseGeocodeUseCaseDep,
+    lat: Annotated[float, Query(ge=-90, le=90, description="Pin latitude.")],
+    lng: Annotated[float, Query(ge=-180, le=180, description="Pin longitude.")],
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> GeoReverseResponse:
+    """Signed-in only (Q-GEO-2). Only the rounded pin point and the language reach the provider
+    (BRQ-14 R7); the client never sends the device location (R8)."""
+    return GeoReverseResponse.from_dto(await use_case.execute(lat=lat, lng=lng))
