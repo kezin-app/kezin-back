@@ -58,10 +58,10 @@ from app.modules.users.domain.enums import (
     UserStatus,
 )
 from app.modules.users.domain.enums import UserRole as UsersUserRole
-from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
     SqlAlchemyAccountHoldRepository,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import UsersAccountReader
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user, open_session

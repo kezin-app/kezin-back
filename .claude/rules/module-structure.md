@@ -46,7 +46,7 @@ app/modules/<module>/
   infrastructure/                   # implementations of domain/interfaces
     persistence/
       sqlalchemy_models.py
-      sqlalchemy_repositories.py
+      sqlalchemy_repositories.py        #   or one sqlalchemy_<aggregate>_repository.py per aggregate
     redis/
       redis_<name>_store.py
     integrations/
@@ -117,7 +117,7 @@ Code used by only one use case stays in that use case's file.
 | Store interface | `stores.py` | `<Name>Store` | `OtpStore` |
 | Integration interface | `integrations.py` | `<Name><Signer / Generator / Hasher / Verifier / Provider / Client / Storage>` | `AccessTokenSigner`, `OtpCodeHasher` |
 | ORM models | `sqlalchemy_models.py` | `<Name>Model` | `AuthSessionModel` |
-| Repository implementation | `sqlalchemy_repositories.py` | `SqlAlchemy<Name>Repository` | `SqlAlchemyAuthRepository` |
+| Repository implementation | `sqlalchemy_repositories.py`; one `sqlalchemy_<aggregate>_repository.py` per aggregate once the single file grows past about 600 lines | `SqlAlchemy<Name>Repository` | `SqlAlchemyAuthRepository`; `sqlalchemy_consent_repository.py`, `SqlAlchemyConsentRepository` |
 | Store implementation | `redis_<name>_store.py` | `Redis<Name>Store` | `redis_otp_store.py`, `RedisOtpStore` |
 | Integration implementation | `<tech>_<name>.py` | `<Tech><Name>` | `jwt_access_token_signer.py`, `JwtAccessTokenSigner` |
 | Read port implementation | `<capability>_reader.py` | `<Module><Capability>Reader` | `active_user_count_reader.py`, `AuthActiveUserCountReader` |
@@ -125,7 +125,7 @@ Code used by only one use case stays in that use case's file.
 
 ### Rules that keep names unique
 
-1. An interface and its implementation never share a file name. The interface has the plain name; the implementation starts with its technology: `stores.py` and `redis_otp_store.py`, `repositories.py` and `sqlalchemy_repositories.py`.
+1. An interface and its implementation never share a file name. The interface has the plain name; the implementation starts with its technology: `stores.py` and `redis_otp_store.py`, `repositories.py` and `sqlalchemy_repositories.py` (or `sqlalchemy_<aggregate>_repository.py`).
 2. `Service` is used only for writing ports. An integration is named by what it does and never ends in `Service`.
 3. A use case file is the plain action. An operation file always ends in `_operation.py`.
 4. One public class or function per file in `use_cases/`, `operations/`, `redis/`, `integrations/` and `public/`.

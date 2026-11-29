@@ -67,13 +67,25 @@ from app.modules.users.application.use_cases.set_commercial_status import (
 )
 from app.modules.users.application.use_cases.update_own_profile import UpdateOwnProfileUseCase
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
     SqlAlchemyAccountHoldRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_repository import (
     SqlAlchemyAccountRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
     SqlAlchemyConsentRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
     SqlAlchemyDataExportRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_identity_flag_repository import (
     SqlAlchemyIdentityFlagRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_registration_repository import (
     SqlAlchemyRegistrationRepository,
 )
 
@@ -85,6 +97,7 @@ def get_current_user_use_case(
 ) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(
         SqlAlchemyAccountRepository(session),
+        SqlAlchemyConsentRepository(session),
         identities,
         legal_documents,
         SqlAlchemyUnitOfWork(session),
@@ -112,6 +125,7 @@ def register_user_use_case(
 ) -> RegisterUserUseCase:
     return RegisterUserUseCase(
         SqlAlchemyRegistrationRepository(session),
+        SqlAlchemyConsentRepository(session),
         SqlAlchemyIdentityFlagRepository(session),
         identities,
         sessions,

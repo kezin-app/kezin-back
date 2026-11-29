@@ -26,11 +26,9 @@ from app.modules.users.application.dto import RegisterUserCommand
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
 from app.modules.users.domain.entities import (
     AgeReview,
-    ConsentRecord,
     DocumentVersion,
     IdentityFlag,
     NewAppUser,
-    NewConsentRecord,
     NewIdentityFlag,
 )
 from app.modules.users.domain.enums import (
@@ -39,7 +37,7 @@ from app.modules.users.domain.enums import (
     ConsentType,
     IdentityFlagReason,
 )
-from tests.users.fakes import DB_SESSION, OutboxSpy, UnitOfWorkSpy
+from tests.users.fakes import DB_SESSION, ConsentRepositoryFake, OutboxSpy, UnitOfWorkSpy
 
 NOW = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)
 CITY_ID = uuid4()
@@ -75,26 +73,10 @@ def _command(**changes: Any) -> RegisterUserCommand:
 class RegistrationRepositoryFake:
     def __init__(self) -> None:
         self.users: list[NewAppUser] = []
-        self.records: list[ConsentRecord] = []
 
     async def insert_app_user(self, user: NewAppUser, now: datetime) -> UUID:
         self.users.append(user)
         return uuid4()
-
-    async def insert_consent_record(
-        self, user_id: UUID, record: NewConsentRecord, now: datetime
-    ) -> ConsentRecord:
-        stored = ConsentRecord(
-            id=uuid4(),
-            user_id=user_id,
-            consent_type=record.consent_type,
-            granted=record.granted,
-            documents=record.documents,
-            method=record.method,
-            recorded_at=now,
-        )
-        self.records.append(stored)
-        return stored
 
 
 class IdentityFlagRepositoryFake:
@@ -244,6 +226,7 @@ class ScreeningFake:
 class Harness:
     def __init__(self) -> None:
         self.registrations = RegistrationRepositoryFake()
+        self.consents = ConsentRepositoryFake()
         self.flags = IdentityFlagRepositoryFake()
         self.identities = IdentityServiceFake()
         self.sessions = SessionIssuerFake()
@@ -255,6 +238,7 @@ class Harness:
     def register(self, command: RegisterUserCommand) -> Any:
         use_case = RegisterUserUseCase(
             self.registrations,
+            self.consents,
             self.flags,
             cast(Any, self.identities),
             cast(Any, self.sessions),
@@ -290,7 +274,7 @@ def test_a_registration_creates_the_account_with_c1_and_signs_in() -> None:
         interest_ids=(),
         effective_language="kk",
     )
-    (record,) = harness.registrations.records
+    (record,) = harness.consents.records
     assert (record.consent_type, record.granted, record.method) == (
         ConsentType.C1,
         True,
@@ -311,17 +295,17 @@ def test_c5_ticked_adds_its_own_record_and_event() -> None:
 
     harness.register(_command(c5_granted=True, documents=_documents(*C1, "consent_c5_marketing")))
 
-    assert [record.consent_type for record in harness.registrations.records] == [
+    assert [record.consent_type for record in harness.consents.records] == [
         ConsentType.C1,
         ConsentType.C5,
     ]
-    assert harness.registrations.records[1].documents == _documents("consent_c5_marketing")
+    assert harness.consents.records[1].documents == _documents("consent_c5_marketing")
     consent_events = [e.payload for e in harness.outbox.events if e.name == "users.consent.changed"]
     assert [payload["consent_type"] for payload in consent_events] == ["c1", "c5"]
     assert consent_events[1]["documents"] == [
         {"document_type": "consent_c5_marketing", "version": "1.0"}
     ]
-    user_ids = {record.user_id for record in harness.registrations.records}
+    user_ids = {record.user_id for record in harness.consents.records}
     assert [(p["user_id"], p["granted"], p["at"], p["method"]) for p in consent_events] == [
         (*user_ids, True, NOW, "registration"),
         (*user_ids, True, NOW, "registration"),

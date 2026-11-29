@@ -25,11 +25,13 @@ from app.modules.users.domain.enums import (
     DataExportSource,
     DataExportStatus,
 )
-from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
     SqlAlchemyConsentRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
     SqlAlchemyDataExportRepository,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from tests.integration_helpers import app_profile_fields, run_db_operation
 
 pytestmark = pytest.mark.integration

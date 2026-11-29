@@ -18,12 +18,12 @@ from app.core.database import SqlAlchemyUnitOfWork
 from app.core.dependencies import build_event_registry
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
+    SqlAlchemyAccountHoldRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserModel,
-)
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyAccountHoldRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
 from app.modules.users.public.account_reader import UsersAccountReader

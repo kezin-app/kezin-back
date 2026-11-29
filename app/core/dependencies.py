@@ -133,12 +133,22 @@ from app.modules.users.infrastructure.integrations.static_legal_document_version
 from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
     WeekdayWorkingDayCalendarReader,
 )
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
     SqlAlchemyAccountHoldRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
     SqlAlchemyConsentRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
     SqlAlchemyDataExportRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_identity_flag_repository import (
     SqlAlchemyIdentityFlagRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
 )
 from app.modules.users.public.account_merge_service import UsersAccountMergeService
@@ -257,6 +267,23 @@ def get_working_day_calendar_reader() -> WorkingDayCalendarReader:
     return WeekdayWorkingDayCalendarReader()
 
 
+def _build_session_service(
+    events: EventRegistry,
+    tokens: AccessTokenSigner,
+    refresh_tokens: RefreshTokenGenerator,
+    access_state: AccessStateStore,
+) -> SessionService:
+    return AuthSessionService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=UsersAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+        tokens=tokens,
+        refresh_tokens=refresh_tokens,
+        access_state=access_state,
+        refresh_expire_days=get_settings().refresh_token_expire_days,
+    )
+
+
 # Ports auth provides. `SessionService` writes on the caller's session; the `AccessTokenService`
 # implementation validates on the request session and backs the common HTTP dependency
 # (`app/core/authentication.py`).
@@ -266,15 +293,8 @@ def get_session_service(
     refresh_tokens: RefreshTokenGenerator = Depends(get_refresh_token_generator),
     access_state: AccessStateStore = Depends(get_access_state_store),
 ) -> SessionService:
-    events: EventRegistry = request.app.state.event_registry
-    return AuthSessionService(
-        repository_for=SqlAlchemyAuthRepository,
-        account_reader_for=UsersAccountReader,
-        outbox_for=lambda session: OutboxStore(session, events),
-        tokens=tokens,
-        refresh_tokens=refresh_tokens,
-        access_state=access_state,
-        refresh_expire_days=get_settings().refresh_token_expire_days,
+    return _build_session_service(
+        request.app.state.event_registry, tokens, refresh_tokens, access_state
     )
 
 
@@ -444,14 +464,8 @@ def get_worker_access_state_store() -> AccessStateStore:
 def get_worker_session_service(
     events: EventRegistry, access_state: AccessStateStore
 ) -> SessionService:
-    return AuthSessionService(
-        repository_for=SqlAlchemyAuthRepository,
-        account_reader_for=UsersAccountReader,
-        outbox_for=lambda session: OutboxStore(session, events),
-        tokens=get_access_token_signer(),
-        refresh_tokens=get_refresh_token_generator(),
-        access_state=access_state,
-        refresh_expire_days=get_settings().refresh_token_expire_days,
+    return _build_session_service(
+        events, get_access_token_signer(), get_refresh_token_generator(), access_state
     )
 
 
