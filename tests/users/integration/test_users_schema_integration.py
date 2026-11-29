@@ -522,7 +522,7 @@ def test_the_retirement_drops_the_template_columns_and_tables(
     config = alembic_config(empty_database_url)
     command.upgrade(config, BEFORE_RETIREMENT)
 
-    command.upgrade(config, RETIREMENT)
+    command.upgrade(config, "head")
 
     tables = {row[0] for row in _query(empty_database_url, "SELECT tablename FROM pg_tables")}
     columns = {

@@ -31,7 +31,8 @@ RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
 AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
-MODEL_TABLES = TEMPLATE_TABLES | USERS_TABLES | PLATFORM_TABLES | AUTH_TABLES
+CATALOGS_TABLES = {"catalog_categories", "catalog_cities", "catalog_districts"}
+MODEL_TABLES = TEMPLATE_TABLES | USERS_TABLES | PLATFORM_TABLES | AUTH_TABLES | CATALOGS_TABLES
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
@@ -49,7 +50,8 @@ _KEY_CONSTRAINT_NAMES = """
           'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
           'user_data_exports',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
-          'auth_identities', 'auth_sessions', 'auth_user_activity_days'
+          'auth_identities', 'auth_sessions', 'auth_user_activity_days',
+          'catalog_categories', 'catalog_cities', 'catalog_districts'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
