@@ -63,20 +63,22 @@ def test_merged_registry_matches_the_contract_registry() -> None:
     assert common_owned <= set(statuses)
 
 
-def test_framework_emits_the_account_codes_of_auth_and_the_catalog_code_of_catalogs() -> None:
+def test_framework_emits_the_account_codes_of_auth_and_catalogs_owns_its_codes() -> None:
     contract = load_contract_error_registry()
 
     assert dict(FRAMEWORK_EMITTED_MODULE_CODES) == {
         "ACCOUNT_BANNED": "auth",
         "ACCOUNT_SUSPENDED": "auth",
-        "CATALOG_ITEM_INVALID": "catalogs",
-        "CITY_INVALID": "catalogs",
     }
     for code, owner in FRAMEWORK_EMITTED_MODULE_CODES.items():
         assert contract[code] == ContractErrorCode(status=FRAMEWORK_ERROR_STATUS[code], owner=owner)
         assert code not in MODULE_ERROR_STATUS.get(owner, {})
-    assert FRAMEWORK_ERROR_STATUS["CATALOG_ITEM_INVALID"] == 422
-    assert FRAMEWORK_ERROR_STATUS["CITY_INVALID"] == 422
+    assert not {"CATALOG_ITEM_INVALID", "CITY_INVALID"} & set(FRAMEWORK_ERROR_STATUS)
+    assert MODULE_ERROR_STATUS["catalogs"] == {
+        "CATALOG_ITEM_INVALID": 422,
+        "CITY_INVALID": 422,
+        "CITY_NOT_FOUND": 404,
+    }
 
 
 def test_owner_module_cannot_register_an_account_code_the_framework_emits() -> None:
@@ -131,7 +133,9 @@ def test_every_module_error_map_is_composed() -> None:
 def test_every_module_with_a_router_declares_an_error_map() -> None:
     with_router = sorted(path.parents[1].name for path in MODULES_DIR.glob("*/api/router.py"))
 
-    assert with_router == sorted(MODULE_ERROR_STATUS)
+    # catalogs registers its codes with the scaffold (story 4-2), before its router (story 4-3).
+    assert set(with_router) <= set(MODULE_ERROR_STATUS)
+    assert set(MODULE_ERROR_STATUS) - set(with_router) <= {"catalogs"}
 
 
 def test_no_legacy_template_code_is_left() -> None:

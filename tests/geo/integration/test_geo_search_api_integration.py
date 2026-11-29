@@ -7,6 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from fastapi import Depends
 from fastapi.testclient import TestClient
 from redis.asyncio import Redis
 
@@ -209,8 +210,10 @@ def test_a_redis_failure_goes_on_to_the_provider(
     application: Any = integration_client.app
     # Only the geo cache loses its Redis; authentication keeps the real one.
     dead_redis = Redis.from_url("redis://127.0.0.1:1/0", decode_responses=False)
-    application.dependency_overrides[search_addresses_use_case] = lambda: SearchAddressesUseCase(
-        provider, get_catalog_reader(), RedisGeoCacheStore(dead_redis)
+    application.dependency_overrides[search_addresses_use_case] = (
+        lambda catalogs=Depends(get_catalog_reader): SearchAddressesUseCase(
+            provider, catalogs, RedisGeoCacheStore(dead_redis)
+        )
     )
 
     try:

@@ -7,6 +7,7 @@
   "admin_case_link_invalid": "The linked case is not valid",
   "catalog_item_invalid": "Choose a city or interest from the list",
   "city_invalid": "Choose a city from the list",
+  "city_not_found": "City not found",
   "client_instance_required": "The app could not identify this device. Update the app and try again",
   "commercial_set_by_moderator": "A moderator set the Commercial badge. You cannot remove it yourself",
   "consent_required": "Accept the terms to continue",
