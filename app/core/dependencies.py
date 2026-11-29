@@ -14,6 +14,7 @@ from app.common.authorization.repositories import (
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
+from app.common.contracts.app_config import AppConfigReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
@@ -61,6 +62,14 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import WorkerObjectStorage
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyAppParameterRepository,
+    SqlAlchemyWorkingCalendarRepository,
+)
+from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfigReader
+from app.modules.app_configs.public.working_day_calendar_reader import (
+    AppConfigsWorkingDayCalendarReader,
+)
 from app.modules.auth.application.jobs import purge_activity_days_job, purge_expired_sessions_job
 from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
 from app.modules.auth.domain.events import AUTH_EVENTS
@@ -129,9 +138,6 @@ from app.modules.users.infrastructure.integrations.pass_text_screener import Pas
 from app.modules.users.infrastructure.integrations.seed_catalog_reader import SeedCatalogReader
 from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
     StaticLegalDocumentVersionReader,
-)
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
@@ -263,8 +269,17 @@ def get_person_reader(
     return UsersPersonReader(SqlAlchemyPeopleRepository(session), media)
 
 
-def get_working_day_calendar_reader() -> WorkingDayCalendarReader:
-    return WeekdayWorkingDayCalendarReader()
+# Owner: app_configs. Built over a session; the worker passes the session of the job or the
+# subscriber it runs in.
+def get_working_day_calendar_reader(
+    session: AsyncSession = Depends(get_db),
+) -> WorkingDayCalendarReader:
+    return AppConfigsWorkingDayCalendarReader(SqlAlchemyWorkingCalendarRepository(session))
+
+
+# Owner: app_configs. Consumer: events (`events.pilot_pre_review_enabled`).
+def get_app_config_reader(session: AsyncSession = Depends(get_db)) -> AppConfigReader:
+    return AppConfigsAppConfigReader(SqlAlchemyAppParameterRepository(session))
 
 
 def _build_session_service(
@@ -409,7 +424,6 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     events = build_event_registry()
     access_state = get_worker_access_state_store()
     sessions = get_worker_session_service(events, access_state)
-    working_days = get_working_day_calendar_reader()
 
     def outbox_for(session: AsyncSession) -> EventOutbox:
         return OutboxStore(session, events)
@@ -445,7 +459,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             deletions_for=SqlAlchemyAccountDeletionRepository,
             consents_for=SqlAlchemyConsentRepository,
             accounts_for=UsersAccountReader,
-            working_days=working_days,
+            working_days_for=get_working_day_calendar_reader,
             outbox_for=outbox_for,
             sessions=sessions,
             access_state=access_state,
@@ -540,7 +554,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             storage=export_storage,
             delete_idempotency_keys=delete_for_principal,
             open_matters=get_open_matters_reader(),
-            working_days=get_working_day_calendar_reader(),
+            working_days_for=get_working_day_calendar_reader,
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
         ),

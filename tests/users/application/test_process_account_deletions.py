@@ -23,9 +23,6 @@ from app.modules.users.domain.entities import (
     LegalHold,
 )
 from app.modules.users.domain.enums import DataExportStatus, DeletionStatus, UserStatus
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from tests.access_state import AccessStateStoreSpy
 from tests.users.fakes import (
     AccountDeletionRepositoryFake,
@@ -36,6 +33,7 @@ from tests.users.fakes import (
     SessionServiceSpy,
     SessionWithInfo,
     UnitOfWorkSpy,
+    WeekdayWorkingDayCalendarReader,
     make_data_export,
 )
 

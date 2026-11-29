@@ -35,9 +35,6 @@ from app.modules.users.application.jobs import (
     PROCESS_ACCOUNT_DELETIONS_CRON,
     PROCESS_ACCOUNT_DELETIONS_JOB_NAME,
 )
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserAcknowledgmentModel,
@@ -55,7 +52,7 @@ from tests.integration_helpers import (
 )
 from tests.outbox_harness import OutboxHarness
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
-from tests.users.fakes import DataExportStorageFake
+from tests.users.fakes import DataExportStorageFake, WeekdayWorkingDayCalendarReader
 from tests.users.integration.test_data_export_integration import _export as _export_row
 from tests.users.integration.test_data_export_integration import _names as _export_events
 from tests.users.integration.test_data_export_worker_integration import _seed_ready

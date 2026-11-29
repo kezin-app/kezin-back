@@ -209,7 +209,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
         deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
         consents_for: Callable[[AsyncSession], ConsentRepository],
         accounts_for: Callable[[AsyncSession], AccountReader],
-        working_days: WorkingDayCalendarReader,
+        working_days_for: Callable[[AsyncSession], WorkingDayCalendarReader],
         outbox_for: Callable[[AsyncSession], EventOutbox],
         sessions: SessionService,
         access_state: AccessStateStore,
@@ -221,7 +221,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
         self._deletions_for = deletions_for
         self._consents_for = consents_for
         self._accounts_for = accounts_for
-        self._working_days = working_days
+        self._working_days_for = working_days_for
         self._outbox_for = outbox_for
         self._sessions = sessions
         self._access_state = access_state
@@ -232,7 +232,7 @@ class _AgeCheckDeletionSubscriber(Subscriber):
             self._deletions_for(session),
             self._consents_for(session),
             self._accounts_for(session),
-            self._working_days,
+            self._working_days_for(session),
             self._outbox_for(session),
             self._sessions,
             self._access_state,
@@ -306,7 +306,7 @@ def delete_on_age_check_subscribers(
     deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
     consents_for: Callable[[AsyncSession], ConsentRepository],
     accounts_for: Callable[[AsyncSession], AccountReader],
-    working_days: WorkingDayCalendarReader,
+    working_days_for: Callable[[AsyncSession], WorkingDayCalendarReader],
     outbox_for: Callable[[AsyncSession], EventOutbox],
     sessions: SessionService,
     access_state: AccessStateStore,
@@ -322,7 +322,7 @@ def delete_on_age_check_subscribers(
             deletions_for=deletions_for,
             consents_for=consents_for,
             accounts_for=accounts_for,
-            working_days=working_days,
+            working_days_for=working_days_for,
             outbox_for=outbox_for,
             sessions=sessions,
             access_state=access_state,
