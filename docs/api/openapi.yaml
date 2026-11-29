@@ -6560,7 +6560,9 @@ paths:
         is possible (before start, Open event, free seat, no reliability restriction, event restriction
         met; BRQ-05 A13); nothing is created. Otherwise refused with the reason: SCAN_JOIN_EVENT_STARTED,
         SCAN_JOIN_APPROVAL_ONLY (Approval event or restricted user), EVENT_RESTRICTION_NOT_MET, EVENT_FULL
-        (no Waitlist offer, no request created; A2, AC12).
+        (no Waitlist offer, no request created; A2, AC12). A Private Event without a join right, an organizer
+        block and a frozen event are refused as EVENT_RESTRICTION_NOT_MET, so a block is never revealed
+        (BRQ-05 A4; Decision D-A2).
 
         - Not a participant and join_and_check_in = true («Записаться и отметиться») → in one transaction
         participations creates the going participation with an automatic Attendance Confirmation (source
@@ -10017,7 +10019,9 @@ paths:
 
         current; after a material change of the Terms it is asked again (A22).
 
-        Errors: DOCUMENT_VERSION_NOT_CURRENT (409), ACKNOWLEDGMENT_DOCUMENTS_INCOMPLETE (422).
+        Errors: DOCUMENT_VERSION_NOT_CURRENT (409), ACKNOWLEDGMENT_DOCUMENTS_INCOMPLETE (422),
+
+        VALIDATION_FAILED (422: an extra or duplicate document).
 
         Trace: BRQ-01 S2.4, S6.1–S6.3, A21, A22, R14, AC15.'
       security:
@@ -10225,7 +10229,9 @@ paths:
 
         Errors: CONSENT_WITHDRAWAL_REQUIRES_DELETION (409), DOCUMENT_VERSION_NOT_CURRENT (409),
 
-        CONSENT_REQUIRED (422).
+        CONSENT_REQUIRED (422), VALIDATION_FAILED (422: a method that does not fit the consent type,
+
+        or a foreign or duplicate document on the consent).
 
         Trace: BRQ-02 S4.2, A6, A7, R6, AC7; BRQ-01 A22, R9; BRQ-14 S2.3, A3, AC6; BRQ-10 S2, A8, R3,
         AC6, AC7.'
@@ -10487,7 +10493,9 @@ paths:
 
         until closure (A8). `reason = consent_withdrawn` records the C1 withdrawal (A7).
 
-        Errors: DELETION_ALREADY_REQUESTED (409).
+        Errors: DELETION_ALREADY_REQUESTED (409), DEPENDENCY_UNAVAILABLE (503; the working-day calendar
+
+        is read to compute `deletion_due_on`).
 
         Allowed in a restricted session (scope account_restricted).
 
@@ -10517,6 +10525,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/users/me/deletion-preview:
     get:
       operationId: users_preview_account_deletion
@@ -15937,11 +15947,13 @@ components:
       - case_overdue
       - emergency_admin_activity
       - daily_users_threshold
+      - incident_registered
       - incident_deadline_75
       - incident_overdue
       - deletion_due_soon
       - staff_account_locked
       - age_review_queued
+      - audit_chain_mismatch
     AdminStaffPushTokenRequest:
       type: object
       additionalProperties: false
@@ -23793,7 +23805,9 @@ components:
         deletion_due_on:
           type: string
           format: date
-          description: Requested + 15 working days (Kazakhstan calendar). Trace BRQ-02 R7.
+          description: Requested + 15 working days (Kazakhstan calendar), the latest date of erasure;
+            the job erases on its first 15-minute tick after the request, usually earlier. User-facing
+            copy says "at the latest". Trace BRQ-02 R7.
     UserDocumentVersion:
       type: object
       additionalProperties: false

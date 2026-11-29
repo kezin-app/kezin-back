@@ -70,11 +70,13 @@ def test_framework_emits_the_account_codes_of_auth_and_the_catalog_code_of_catal
         "ACCOUNT_BANNED": "auth",
         "ACCOUNT_SUSPENDED": "auth",
         "CATALOG_ITEM_INVALID": "catalogs",
+        "CITY_INVALID": "catalogs",
     }
     for code, owner in FRAMEWORK_EMITTED_MODULE_CODES.items():
         assert contract[code] == ContractErrorCode(status=FRAMEWORK_ERROR_STATUS[code], owner=owner)
         assert code not in MODULE_ERROR_STATUS.get(owner, {})
     assert FRAMEWORK_ERROR_STATUS["CATALOG_ITEM_INVALID"] == 422
+    assert FRAMEWORK_ERROR_STATUS["CITY_INVALID"] == 422
 
 
 def test_owner_module_cannot_register_an_account_code_the_framework_emits() -> None:
