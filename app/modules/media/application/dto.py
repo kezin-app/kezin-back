@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -20,3 +21,19 @@ class MediaObjectDto:
     visibility: MediaVisibility
     image: MediaImageValue | None
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class CreateUploadCommand:
+    purpose: ImagePurpose
+    content_type: str
+    size_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class UploadReservationDto:
+    media_id: UUID
+    upload_url: str
+    upload_method: str
+    upload_headers: Mapping[str, str]
+    upload_expires_at: datetime
