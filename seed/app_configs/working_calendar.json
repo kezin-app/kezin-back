@@ -1,0 +1,33 @@
+{
+  "_comment": "Fixed-date statutory non-working days of Kazakhstan (Law of the Republic of Kazakhstan of 13 December 2001 No. 267-II 'On holidays in the Republic of Kazakhstan', article 3, https://adilet.zan.kz/rus/docs/Z010000267_). Days that move by decree (Kurban Ait), weekend carry-over days and transferred working days are NOT seeded: staff enter them through the admin calendar operation (D-E5-4, Q-E5-2). Counsel confirms the list before the pilot.",
+  "days": [
+    {"day": "2026-01-01", "is_working_day": false, "note": "New Year", "source": "Law 267-II art. 3"},
+    {"day": "2026-01-02", "is_working_day": false, "note": "New Year", "source": "Law 267-II art. 3"},
+    {"day": "2026-01-07", "is_working_day": false, "note": "Orthodox Christmas", "source": "Law 267-II art. 3"},
+    {"day": "2026-03-08", "is_working_day": false, "note": "International Women's Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-03-21", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2026-03-22", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2026-03-23", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2026-05-01", "is_working_day": false, "note": "Unity Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-05-07", "is_working_day": false, "note": "Defender of the Fatherland Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-05-09", "is_working_day": false, "note": "Victory Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-07-06", "is_working_day": false, "note": "Capital Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-08-30", "is_working_day": false, "note": "Constitution Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-10-25", "is_working_day": false, "note": "Republic Day", "source": "Law 267-II art. 3"},
+    {"day": "2026-12-16", "is_working_day": false, "note": "Independence Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-01-01", "is_working_day": false, "note": "New Year", "source": "Law 267-II art. 3"},
+    {"day": "2027-01-02", "is_working_day": false, "note": "New Year", "source": "Law 267-II art. 3"},
+    {"day": "2027-01-07", "is_working_day": false, "note": "Orthodox Christmas", "source": "Law 267-II art. 3"},
+    {"day": "2027-03-08", "is_working_day": false, "note": "International Women's Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-03-21", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2027-03-22", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2027-03-23", "is_working_day": false, "note": "Nauryz", "source": "Law 267-II art. 3"},
+    {"day": "2027-05-01", "is_working_day": false, "note": "Unity Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-05-07", "is_working_day": false, "note": "Defender of the Fatherland Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-05-09", "is_working_day": false, "note": "Victory Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-07-06", "is_working_day": false, "note": "Capital Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-08-30", "is_working_day": false, "note": "Constitution Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-10-25", "is_working_day": false, "note": "Republic Day", "source": "Law 267-II art. 3"},
+    {"day": "2027-12-16", "is_working_day": false, "note": "Independence Day", "source": "Law 267-II art. 3"}
+  ]
+}

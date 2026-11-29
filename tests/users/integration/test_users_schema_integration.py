@@ -536,6 +536,7 @@ def test_the_retirement_drops_the_template_columns_and_tables(
     assert {"email", "is_verified"}.isdisjoint(columns)
     assert {"display_name", "deleted_at", "authorization_version"} <= columns
     _autocommit(empty_database_url, "CREATE EXTENSION postgis_topology")
+    command.upgrade(config, "head")
     command.check(config)
 
 

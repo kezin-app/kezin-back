@@ -32,7 +32,21 @@ RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
 AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
 CATALOGS_TABLES = {"catalog_categories", "catalog_cities", "catalog_districts"}
-MODEL_TABLES = TEMPLATE_TABLES | USERS_TABLES | PLATFORM_TABLES | AUTH_TABLES | CATALOGS_TABLES
+APP_CONFIGS_TABLES = {
+    "app_versions",
+    "app_map_config",
+    "app_parameters",
+    "app_working_calendar",
+    "app_maintenance_window",
+}
+MODEL_TABLES = (
+    TEMPLATE_TABLES
+    | USERS_TABLES
+    | PLATFORM_TABLES
+    | AUTH_TABLES
+    | CATALOGS_TABLES
+    | APP_CONFIGS_TABLES
+)
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
 _PUBLIC_TABLES = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
@@ -51,7 +65,9 @@ _KEY_CONSTRAINT_NAMES = """
           'user_data_exports',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
           'auth_identities', 'auth_sessions', 'auth_user_activity_days',
-          'catalog_categories', 'catalog_cities', 'catalog_districts'
+          'catalog_categories', 'catalog_cities', 'catalog_districts',
+          'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
+          'app_maintenance_window'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
