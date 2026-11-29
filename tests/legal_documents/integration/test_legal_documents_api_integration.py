@@ -202,3 +202,73 @@ def test_the_guest_limit_applies(client: TestClient) -> None:
         assert _get(client, f"{LIST}?limit=1").status_code == 200
 
     assert_error_response(_get(client, f"{LIST}?limit=1"), status=429, error_code="RATE_LIMITED")
+
+
+VERSIONS = "/v1/legal-documents/versions"
+
+
+def _versions(client: TestClient, query: str = "", **headers: str) -> list[dict[str, Any]]:
+    response = _get(client, f"{VERSIONS}?limit=100&{query}", **headers)
+    assert response.status_code == 200, response.text
+    return response.json()["items"]  # type: ignore[no-any-return]
+
+
+def test_the_history_lists_every_public_version_and_never_a_draft(client: TestClient) -> None:
+    announced = _add_version("announced", "1.1", "privacy_policy")
+    draft = _add_version("draft", "1.2", "privacy_policy")
+    try:
+        items = _versions(
+            client, "document_type=privacy_policy&sort_key=version&sorting_method=asc"
+        )
+
+        assert [(item["version"], item["status"]) for item in items] == [
+            ("1.0", "effective"),
+            ("1.1", "announced"),
+        ]
+        assert all(item["upcoming"] is None for item in items)
+    finally:
+        _remove_versions(announced, draft)
+
+
+def test_versions_sort_numerically_not_as_text(client: TestClient) -> None:
+    created = [_add_version("superseded", number, "community_rules") for number in ("1.9", "1.10")]
+    try:
+        items = _versions(
+            client, "document_type=community_rules&sort_key=version&sorting_method=desc"
+        )
+
+        assert [item["version"] for item in items] == ["1.10", "1.9", "1.0"]
+    finally:
+        _remove_versions(*created)
+
+
+def test_the_status_and_language_filters(client: TestClient) -> None:
+    superseded = _add_version("superseded", "0.9", "organizer_terms")
+    try:
+        only_old = _versions(client, "document_type=organizer_terms&status=superseded")
+        in_en = _versions(client, "document_type=organizer_terms&language=en")
+        in_kk = _versions(client, "document_type=organizer_terms&language=kk&sort_key=version")
+
+        assert [item["version"] for item in only_old] == ["0.9"]
+        assert [item["version"] for item in in_en] == ["1.0"]
+        assert {item["language"] for item in in_kk} == {"kk"}
+        assert [item["version"] for item in in_kk] == ["1.0", "0.9"]
+    finally:
+        _remove_versions(superseded)
+
+
+def test_the_history_sorts_by_effective_date_and_rejects_an_unknown_key(client: TestClient) -> None:
+    default = _versions(client)
+    response = _get(client, f"{VERSIONS}?sort_key=document_type")
+
+    assert len(default) == 8
+    assert_error_response(response, status=422, error_code="INVALID_SORT_KEY")
+
+
+def test_the_history_is_rate_limited(client: TestClient) -> None:
+    for _ in range(60):
+        assert _get(client, f"{VERSIONS}?limit=1").status_code == 200
+
+    assert_error_response(
+        _get(client, f"{VERSIONS}?limit=1"), status=429, error_code="RATE_LIMITED"
+    )
