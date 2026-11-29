@@ -17,9 +17,6 @@ from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumen
 from app.core.dependencies import get_legal_document_version_reader
 from app.modules.auth.domain.enums import AuthIdentityProvider
 from app.modules.users.domain.enums import UserStatus
-from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
-    StaticLegalDocumentVersionReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAcknowledgmentModel,
     UserModel,
@@ -35,6 +32,7 @@ from tests.integration_helpers import (
     run_db_operation,
 )
 from tests.sms_sign_in import SmsSignIn, discard_sms, provider_registration_token, restore_sms
+from tests.users.fakes import StaticLegalDocumentVersionReader
 from tests.users.integration.test_register_user_api_integration import _body, _register
 
 pytestmark = pytest.mark.integration

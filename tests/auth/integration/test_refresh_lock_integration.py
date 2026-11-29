@@ -29,13 +29,11 @@ from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthSe
 from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAuthRepository,
 )
-from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
-    StaticLegalDocumentVersionReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import UsersConsentStatusReader
 from tests.integration_helpers import app_profile_fields
+from tests.users.fakes import StaticLegalDocumentVersionReader
 
 pytestmark = pytest.mark.integration
 

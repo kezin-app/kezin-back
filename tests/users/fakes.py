@@ -3,8 +3,8 @@
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
-from typing import Any, cast
+from datetime import UTC, date, datetime, timedelta, timezone
+from typing import Any, cast, get_args
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
@@ -940,3 +940,40 @@ class WeekdayWorkingDayCalendarReader:
 
     async def is_working_day(self, day: date) -> bool:
         return day.weekday() < 5
+
+
+_LEGAL_DOCUMENT_TYPES: frozenset[str] = frozenset(get_args(LegalDocumentType))
+
+
+class StaticLegalDocumentVersionReader:
+    """Test double of `LegalDocumentVersionReader`: every type is at version `1.0`, in effect
+    since 2026-11-01 Asia/Almaty, and none requires re-consent."""
+
+    async def get_current_version(
+        self, document_type: LegalDocumentType, language: str = "ru"
+    ) -> LegalDocumentVersion:
+        return _static_version(document_type)
+
+    async def get_current_versions(
+        self, document_types: Collection[LegalDocumentType], language: str
+    ) -> Mapping[str, LegalDocumentVersion]:
+        return {document_type: _static_version(document_type) for document_type in document_types}
+
+    async def get_reconsent_baselines(
+        self, document_types: Collection[LegalDocumentType]
+    ) -> Mapping[str, str]:
+        return {}
+
+    async def is_current(self, document_type: LegalDocumentType, version: str) -> bool:
+        return document_type in _LEGAL_DOCUMENT_TYPES and version == "1.0"
+
+
+def _static_version(document_type: LegalDocumentType) -> LegalDocumentVersion:
+    return LegalDocumentVersion(
+        document_id=uuid5(NAMESPACE_URL, f"kezin:legal:{document_type}:1.0"),
+        document_type=document_type,
+        version="1.0",
+        effective_at=datetime(2026, 11, 1, tzinfo=timezone(timedelta(hours=5))),
+        requires_reconsent=False,
+        title=document_type,
+    )

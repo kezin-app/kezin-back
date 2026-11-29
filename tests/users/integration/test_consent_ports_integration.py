@@ -15,9 +15,6 @@ from app.common.contracts.eligibility import OrganizerEligibility, ParticipantEl
 from app.core.security import get_identifier_hasher
 from app.modules.auth.public.identity_reader import AuthIdentityReader
 from app.modules.users.domain.enums import UserStatus
-from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
-    StaticLegalDocumentVersionReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserConsentRecordModel
 from app.modules.users.public.consent_status_reader import UsersConsentStatusReader
 from app.modules.users.public.organizer_eligibility_reader import UsersOrganizerEligibilityReader
@@ -26,6 +23,7 @@ from app.modules.users.public.participant_eligibility_reader import (
 )
 from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
 from tests.sms_sign_in import SmsSignIn, discard_sms, restore_sms
+from tests.users.fakes import StaticLegalDocumentVersionReader
 from tests.users.integration.test_register_user_api_integration import ADULT, _body, _register
 
 pytestmark = pytest.mark.integration
