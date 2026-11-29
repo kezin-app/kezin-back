@@ -21,6 +21,7 @@ from app.common.idempotency.exceptions import IdempotentReplay
 from app.common.idempotency.hashing import compute_request_hash
 from app.common.idempotency.responses import stored_http_response
 from app.common.idempotency.store import IdempotencyStore
+from app.core.database import SqlAlchemyUnitOfWork
 from app.core.logging import get_request_id
 
 logger = logging.getLogger(__name__)
@@ -107,7 +108,7 @@ def idempotency_dependency(
         try:
             yield idempotent_request
             if idempotent_request.is_completed and session.in_transaction():
-                await session.commit()
+                await SqlAlchemyUnitOfWork(session).commit()
         except BaseException:
             await _discard_unfinished(store, outcome)
             raise

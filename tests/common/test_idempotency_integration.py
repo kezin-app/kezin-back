@@ -18,6 +18,7 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.common.after_commit import register_after_commit
 from app.common.authorization.entities import CurrentPrincipal
 from app.common.exceptions.base import ForbiddenError
 from app.common.idempotency.dependency import IdempotentRequest, validate_idempotency_scopes
@@ -68,6 +69,7 @@ class NoteUseCaseProbe:
     executions: int = 0
     mode: str = "complete_then_commit"
     hold_next: bool = False
+    after_commit_runs: int = 0
     entered: threading.Event = field(default_factory=threading.Event)
     release: threading.Event = field(default_factory=threading.Event)
 
@@ -79,6 +81,11 @@ def _note_router(probe: NoteUseCaseProbe) -> APIRouter:
         probe.executions += 1
         session.add(_note_row())
         await session.flush()
+
+        async def after_commit() -> None:
+            probe.after_commit_runs += 1
+
+        register_after_commit(session, after_commit)
         return probe.executions
 
     async def create_note(
@@ -644,6 +651,17 @@ def test_completed_request_is_durable_whatever_the_commit_order(
     assert _note_count(note_api.settings) == 1
     [row] = _key_rows(note_api.settings)
     assert row.state == "completed"
+
+
+def test_dependency_commit_runs_the_after_commit_callbacks(note_api: NoteApi) -> None:
+    user = note_api.user()
+    note_api.probe.mode = "complete_without_commit"
+
+    response = note_api.create_note(user, uuid4(), note_id=uuid4())
+
+    assert response.status_code == 201
+    assert note_api.probe.after_commit_runs == 1
+    assert _note_count(note_api.settings) == 1
 
 
 def test_request_that_commits_without_completing_and_fails_leaves_no_key(
