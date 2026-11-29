@@ -12,6 +12,7 @@ ERROR_STATUS: dict[str, int] = {
     "OTP_NUMBER_LIMIT_REACHED": 429,
     "OTP_REQUEST_NOT_FOUND": 404,
     "OTP_RESEND_TOO_EARLY": 429,
+    "PASSWORD_TOO_WEAK": 422,
     "PHONE_ALREADY_VERIFIED": 409,
     # Registered for consumers: events and participations raise it on the first join or
     # publication without a verified phone (BRQ-01 R6); auth owns the phone state.
@@ -21,5 +22,10 @@ ERROR_STATUS: dict[str, int] = {
     "PROVIDER_UNAVAILABLE": 503,
     "REFRESH_TOKEN_INVALID": 401,
     "SESSION_EXPIRED": 401,
+    "SESSION_IDLE_EXPIRED": 401,
     "SESSION_NOT_FOUND": 404,
+    "SETUP_TOKEN_INVALID": 410,
+    "STAFF_ACCOUNT_DISABLED": 403,
+    "STAFF_ACCOUNT_LOCKED": 403,
+    "STAFF_CREDENTIALS_INVALID": 401,
 }

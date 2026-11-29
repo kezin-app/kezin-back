@@ -14,6 +14,7 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.app_config import AppConfigReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
+from app.common.contracts.audit import AuditService
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
@@ -38,6 +39,7 @@ from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.reports_events import REPORTS_EVENTS
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.text_screening import TextScreeningService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.envelope import EventDefinition
@@ -138,6 +140,12 @@ from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_r
 )
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
+)
+from app.modules.users.infrastructure.integrations.logging_audit_recorder import (
+    LoggingAuditRecorder,
+)
+from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
+    LoggingStaffAlertSender,
 )
 from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
@@ -283,6 +291,19 @@ def get_working_day_calendar_reader(
 # Owner: app_configs. Consumer: events (`events.pilot_pre_review_enabled`).
 def get_app_config_reader(session: AsyncSession = Depends(get_db)) -> AppConfigReader:
     return AppConfigsAppConfigReader(SqlAlchemyAppParameterRepository(session))
+
+
+# Ports every admin story consumes from owners that are not built yet (admin-foundation-design.md,
+# story 13-1). Each is bound to an `INTERIM (epic 13)` adapter in the users module; the owner's
+# epic rebinds the port here and deletes the adapter: audits (epic 9) `AuditService`,
+# notifications (epic 20) `StaffAlertService`. Both are writing ports and take the caller's
+# session as an argument.
+def get_audit_service() -> AuditService:
+    return LoggingAuditRecorder()
+
+
+def get_staff_alert_service() -> StaffAlertService:
+    return LoggingStaffAlertSender()
 
 
 def _build_session_service(
