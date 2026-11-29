@@ -24,7 +24,6 @@ from app.core.dependencies import (
 )
 from app.core.outbox.models import OutboxEventModel
 from app.modules.catalogs.infrastructure.persistence.sqlalchemy_models import CategoryModel
-from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
@@ -39,6 +38,7 @@ from tests.integration_helpers import (
     create_authenticated_user,
     run_db_operation,
 )
+from tests.users.fakes import MediaReaderFake
 
 pytestmark = pytest.mark.integration
 
@@ -568,7 +568,7 @@ def test_a_malformed_badge_request_is_a_validation_error(
 
 
 def _reader(session: Any) -> UsersPersonReader:
-    return UsersPersonReader(SqlAlchemyPeopleRepository(session), EmptyMediaReader())
+    return UsersPersonReader(SqlAlchemyPeopleRepository(session), MediaReaderFake())
 
 
 def test_person_refs_of_active_pending_and_unknown_ids(integration_client: TestClient) -> None:
