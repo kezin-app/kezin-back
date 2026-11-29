@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
@@ -13,6 +13,7 @@ from app.modules.legal_documents.domain.entities import (
     TranslationRecord,
     UpcomingRecord,
 )
+from app.modules.legal_documents.domain.rules.documents import PUBLIC_STATUSES
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models import (
     LegalDocumentTextModel,
     LegalDocumentVersionModel,
@@ -240,3 +241,72 @@ class SqlAlchemyLegalDocumentQueryRepository:
                 for other in others
             ),
         )
+
+    async def list_versions(
+        self,
+        *,
+        document_type: str | None,
+        language: str,
+        language_filter: bool,
+        status: str | None,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[DocumentSummaryRecord], int]:
+        version = LegalDocumentVersionModel
+        conditions: list[ColumnElement[bool]] = [
+            version.status.in_(PUBLIC_STATUSES),
+            version.effective_at.is_not(None),
+        ]
+        if document_type is not None:
+            conditions.append(version.document_type == document_type)
+        if status is not None:
+            conditions.append(version.status == status)
+        if language_filter:
+            conditions.append(
+                select(LegalDocumentTextModel.id)
+                .where(
+                    LegalDocumentTextModel.version_id == version.id,
+                    LegalDocumentTextModel.language == language,
+                )
+                .exists()
+            )
+        total = await self._session.scalar(
+            select(func.count()).select_from(version).where(*conditions)
+        )
+        number = (
+            cast(func.split_part(version.version, ".", 1), Integer),
+            cast(func.split_part(version.version, ".", 2), Integer),
+        )
+        columns = {"effective_at": (version.effective_at,), "version": number}[sort_key]
+        ordering = [
+            column.asc() if sorting_method == SortingMethod.ASC else column.desc()
+            for column in columns
+        ]
+        versions = (
+            await self._session.scalars(
+                select(version)
+                .where(*conditions)
+                .order_by(*ordering, version.id)
+                .offset(offset)
+                .limit(limit)
+            )
+        ).all()
+        texts = await self._texts_for([row.id for row in versions], language)
+        items = [
+            DocumentSummaryRecord(
+                document_id=texts[row.id].id,
+                document_type=row.document_type,
+                language=texts[row.id].language,
+                version=row.version,
+                status=row.status,
+                title=texts[row.id].title,
+                effective_at=row.effective_at,  # type: ignore[arg-type]
+                is_authoritative=texts[row.id].is_authoritative,
+                upcoming=None,
+            )
+            for row in versions
+            if row.id in texts
+        ]
+        return items, int(total or 0)

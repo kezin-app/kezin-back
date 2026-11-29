@@ -95,3 +95,34 @@ def test_the_operator_comes_from_the_settings_given() -> None:
 
     assert result.document is detail
     assert result.operator == OperatorDto("Operator", "op@example.test")
+
+
+def test_the_versions_list_filters_by_an_explicit_language_only() -> None:
+    from app.modules.legal_documents.application.use_cases.list_versions import ListVersionsUseCase
+
+    class VersionsFake(QueryFake):
+        async def list_versions(self, **kwargs: object) -> tuple[list[DocumentSummaryRecord], int]:
+            self.calls.append(kwargs)
+            return [], 0
+
+    repository = VersionsFake()
+    use_case = ListVersionsUseCase(repository)
+    params = BaseListRequest.model_validate({"sort_key": "version"})
+
+    asyncio.run(use_case.execute(params, language="kk", document_type=None, status="superseded"))
+    asyncio.run(use_case.execute(params, language=None, document_type=None, status=None))
+
+    assert repository.calls[0]["language_filter"] is True
+    assert repository.calls[0]["status"] == "superseded"
+    assert repository.calls[1]["language_filter"] is False
+
+
+def test_the_versions_list_refuses_an_unknown_sort_key() -> None:
+    from app.modules.legal_documents.application.use_cases.list_versions import ListVersionsUseCase
+
+    with pytest.raises(InvalidSortKeyError):
+        asyncio.run(
+            ListVersionsUseCase(QueryFake()).execute(
+                _params(sort_key="document_type"), language=None, document_type=None, status=None
+            )
+        )

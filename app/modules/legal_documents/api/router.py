@@ -9,11 +9,13 @@ from app.core.security import guest_rate_limit
 from app.modules.legal_documents.api.dependencies import (
     GetDocumentUseCaseDep,
     ListCurrentDocumentsUseCaseDep,
+    ListVersionsUseCaseDep,
 )
 from app.modules.legal_documents.api.schemas import (
     Language,
     LegalDocumentPageResponse,
     LegalDocumentResponse,
+    LegalDocumentStatus,
     LegalDocumentType,
 )
 
@@ -98,6 +100,41 @@ async def legal_documents_list_current(
         params,
         language=None if language is None else language.value,
         document_type=None if document_type is None else document_type.value,
+    )
+    return LegalDocumentPageResponse.from_dto(result)
+
+
+@router.get(
+    "/versions",
+    operation_id="legal_documents_list_versions",
+    response_model=LegalDocumentPageResponse,
+    summary="Version history of legal documents.",
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def legal_documents_list_versions(
+    use_case: ListVersionsUseCaseDep,
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.DESC,
+    sort_key: SortKeyQuery = "effective_at",
+    document_type: Annotated[LegalDocumentType | None, Query()] = None,
+    language: Annotated[Language | None, Query()] = None,
+    status: Annotated[LegalDocumentStatus | None, Query()] = None,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> LegalDocumentPageResponse:
+    """Guest-callable (`security: []`). Never returns drafts. Allowed sort_key: effective_at,
+    version (numeric by major, minor)."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    result = await use_case.execute(
+        params,
+        language=None if language is None else language.value,
+        document_type=None if document_type is None else document_type.value,
+        status=None if status is None else status.value,
     )
     return LegalDocumentPageResponse.from_dto(result)
 

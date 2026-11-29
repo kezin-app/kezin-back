@@ -46,3 +46,20 @@ class LegalDocumentQueryRepository(Protocol):
         """The text with its version and the other languages; `None` for an unknown id or a
         draft."""
         ...
+
+    async def list_versions(
+        self,
+        *,
+        document_type: str | None,
+        language: str,
+        language_filter: bool,
+        status: str | None,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[DocumentSummaryRecord], int]:
+        """Announced, effective and superseded versions, never drafts, with the text in
+        `language` (else `ru`). With `language_filter` only versions that have a text in
+        `language` are returned. Sorted by `effective_at` or numerically by `version`."""
+        ...
