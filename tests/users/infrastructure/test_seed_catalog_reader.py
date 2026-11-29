@@ -90,7 +90,6 @@ def test_the_seed_files_are_read_once(tmp_path: Path) -> None:
     "call",
     [
         lambda reader: reader.get_districts([uuid4()], "ru"),
-        lambda reader: reader.get_city_bbox(ALMATY_ID),
         lambda reader: reader.get_district_center(uuid4()),
         lambda reader: reader.resolve_district(ALMATY_ID, 43.2, 76.9),
     ],
@@ -98,3 +97,24 @@ def test_the_seed_files_are_read_once(tmp_path: Path) -> None:
 def test_methods_users_does_not_call_name_the_catalogs_epic(call) -> None:
     with pytest.raises(NotImplementedError, match="catalogs epic"):
         asyncio.run(call(SeedCatalogReader(CATALOG_SEED_DIRECTORY)))
+
+
+def test_the_seeded_city_has_its_bbox_for_geo() -> None:
+    reader = SeedCatalogReader(CATALOG_SEED_DIRECTORY)
+
+    bbox = asyncio.run(reader.get_city_bbox(ALMATY_ID))
+
+    assert bbox == (76.742048, 43.032843, 77.166726, 43.403766)
+
+
+def test_an_unknown_city_has_no_bbox() -> None:
+    reader = SeedCatalogReader(CATALOG_SEED_DIRECTORY)
+
+    assert asyncio.run(reader.get_city_bbox(uuid4())) is None
+
+
+def test_a_seed_city_without_a_bbox_answers_none(tmp_path: Path) -> None:
+    _write_seed(tmp_path, [])
+    reader = SeedCatalogReader(tmp_path)
+
+    assert asyncio.run(reader.get_city_bbox(ALMATY_ID)) is None

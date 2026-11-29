@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.common.exceptions.registry import ContractErrorCode, ErrorRegistry, ErrorRegistryError
 from app.modules.auth.api.errors import ERROR_STATUS as AUTH_ERROR_STATUS
+from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
 from app.modules.users.api.errors import ERROR_STATUS as USERS_ERROR_STATUS
 
 CONTRACT_ERROR_REGISTRY_PATH = (
@@ -12,6 +13,7 @@ CONTRACT_ERROR_REGISTRY_PATH = (
 
 MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "auth": AUTH_ERROR_STATUS,
+    "geo": GEO_ERROR_STATUS,
     "users": USERS_ERROR_STATUS,
 }
 

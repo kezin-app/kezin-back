@@ -73,7 +73,7 @@ app/common/
     translations/
       en.json  ru.json  kk.json
   responses/
-    error_response.py  success_response.py  person_ref.py  catalog_item.py
+    error_response.py  success_response.py  person_ref.py  catalog_item.py  address.py
   pagination/
     exceptions.py  schemas.py  sqlalchemy.py  utils.py
   idempotency/
@@ -101,6 +101,7 @@ app/common/
 - A module is named with a plural business noun in `snake_case`: `events`, `participations`. An entity is named in the singular.
 - Modules never import each other. They meet only in `app/common/contracts` and `app/common/events`.
 - A module calls another module only through a port in `app/common/contracts` (AD-3). It imports the Protocol and the value types from there, never from `app.modules.<other>`, and receives the implementation from `app/core/dependencies.py`. The owner module implements the port.
+- `geo` (epic 7) has no tables, events or jobs: it serves address search and reverse geocoding through the `GeocodingProvider` port (`app/common/integrations`) with a Redis cache in `infrastructure/redis`; its city bias comes from `CatalogReader`.
 
 ## Tests
 
