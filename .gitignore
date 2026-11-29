@@ -76,7 +76,7 @@ logs/
 *.db
 *.db-journal
 staticfiles/
-media/
+/media/
 uploads/
 
 # Test, coverage, and reports
