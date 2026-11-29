@@ -83,6 +83,26 @@ def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
         )
 
 
+LEGAL_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
+LEGAL_OPERATOR_EMAIL_PLACEHOLDER = "contact@kezin.invalid"
+
+
+def check_legal_operator(*, name: str, contact_email: str, environment: str) -> None:
+    """The operator named in every legal document (BRQ-14 R5, D-E6-5): the local placeholders
+    are refused outside development and test."""
+    if environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    for setting, value, placeholder in (
+        ("LEGAL_OPERATOR_NAME", name, LEGAL_OPERATOR_NAME_PLACEHOLDER),
+        ("LEGAL_OPERATOR_CONTACT_EMAIL", contact_email, LEGAL_OPERATOR_EMAIL_PLACEHOLDER),
+    ):
+        if not value.strip() or value == placeholder:
+            raise IntegrationSettingsError(
+                f"{setting} still holds the placeholder; set the real value when ENVIRONMENT "
+                f"is {environment!r}"
+            )
+
+
 def check_sign_in_provider_ids(
     *,
     apple_bundle_id: str,
@@ -217,6 +237,8 @@ class Settings(BaseSettings):
     otp_expire_seconds: int
     otp_max_attempts: int
     dev_otp_code: str | None
+    legal_operator_name: str = LEGAL_OPERATOR_NAME_PLACEHOLDER
+    legal_operator_contact_email: str = LEGAL_OPERATOR_EMAIL_PLACEHOLDER
     otp_email_enabled: bool
     smtp_host: str | None
     smtp_port: int
@@ -283,6 +305,11 @@ class Settings(BaseSettings):
         check_hmac_keys(
             otp_key=self.auth_otp_hmac_key,
             identifier_key=self.auth_identifier_hmac_key,
+            environment=self.environment,
+        )
+        check_legal_operator(
+            name=self.legal_operator_name,
+            contact_email=self.legal_operator_contact_email,
             environment=self.environment,
         )
         check_sign_in_provider_ids(

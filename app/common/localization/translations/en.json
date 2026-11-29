@@ -41,6 +41,7 @@
   "language_kk": "Kazakh",
   "language_other": "Other",
   "language_ru": "Russian",
+  "legal_document_not_found": "Legal document not found",
   "link_token_invalid": "The link confirmation has expired. Verify the phone number again",
   "map_provider_unavailable": "The map is temporarily unavailable. Enter the address manually",
   "method_not_allowed": "Method not allowed",
