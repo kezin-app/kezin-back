@@ -54,6 +54,7 @@ app/core/
 ```text
 app/common/
   clock.py               # utc_now() and the Clock type; the only clock function
+  client_limits.py       # CLIENT_LIMITS: the BRQ-confirmed AppConfigLimits constants (D-29)
   after_commit.py        # after-commit callbacks; the authorization-version write after commit
   json_text.py
   contracts/             # ports between modules, one file per capability
