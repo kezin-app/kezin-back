@@ -1,4 +1,5 @@
 from collections.abc import Collection, Mapping
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from app.modules.legal_documents.domain.entities import (
     CurrentVersionRecord,
     DocumentDetailRecord,
     DocumentSummaryRecord,
+    VersionRow,
 )
 
 
@@ -63,3 +65,18 @@ class LegalDocumentQueryRepository(Protocol):
         `language` (else `ru`). With `language_filter` only versions that have a text in
         `language` are returned. Sorted by `effective_at` or numerically by `version`."""
         ...
+
+
+class LegalDocumentActivationRepository(Protocol):
+    async def list_due_types(self, now: datetime) -> list[str]:
+        """Document types with an `announced` version whose `effective_at` is reached."""
+        ...
+
+    async def lock_type(self, document_type: str) -> list[VersionRow]:
+        """The `effective` and `announced` versions of a type, locked `FOR UPDATE` in ascending
+        `version` order."""
+        ...
+
+    async def supersede(self, version_id: UUID, at: datetime) -> None: ...
+
+    async def make_effective(self, version_id: UUID) -> None: ...

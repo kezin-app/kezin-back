@@ -99,7 +99,9 @@ from app.modules.auth.public.registration_identity_service import (
 )
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyLegalDocumentActivationRepository,
     SqlAlchemyLegalDocumentRepository,
 )
 from app.modules.legal_documents.public.legal_document_version_reader import (
@@ -441,10 +443,10 @@ def get_active_user_count_reader(
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
-# `legal_documents` is not built yet: its `document.took_effect` v1 is a consumed-event
-# placeholder declared in `app/common/contracts/legal_documents.py` (users story 3-6), so users
-# can subscribe; the legal_documents epic takes the declaration over. The same holds for the five
-# `reports` events users consumes (`app/common/contracts/reports_events.py`, users story 3-10).
+# `legal_documents` emits `document.took_effect` v1, declared in
+# `app/common/contracts/legal_documents.py` next to its port. The five
+# `reports` events users consumes are consumed-event placeholders until the reports epic
+#  (`app/common/contracts/reports_events.py`, users story 3-10).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "users": USERS_EVENTS,
@@ -579,6 +581,11 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
+        activate_due_versions_job(
+            repository_for=SqlAlchemyLegalDocumentActivationRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+        ),
         expire_identity_flags_job(SqlAlchemyIdentityFlagRepository),
         process_account_deletions_job(
             holds_for=SqlAlchemyAccountHoldRepository,

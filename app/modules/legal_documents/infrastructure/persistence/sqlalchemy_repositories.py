@@ -1,8 +1,9 @@
 from collections import defaultdict
 from collections.abc import Collection, Mapping
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Integer, cast, func, select
+from sqlalchemy import ColumnElement, Integer, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
@@ -12,6 +13,7 @@ from app.modules.legal_documents.domain.entities import (
     DocumentSummaryRecord,
     TranslationRecord,
     UpcomingRecord,
+    VersionRow,
 )
 from app.modules.legal_documents.domain.rules.documents import PUBLIC_STATUSES
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models import (
@@ -310,3 +312,59 @@ class SqlAlchemyLegalDocumentQueryRepository:
             if row.id in texts
         ]
         return items, int(total or 0)
+
+
+class SqlAlchemyLegalDocumentActivationRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_due_types(self, now: datetime) -> list[str]:
+        version = LegalDocumentVersionModel
+        rows = await self._session.scalars(
+            select(version.document_type)
+            .where(version.status == "announced", version.effective_at <= now)
+            .order_by(version.document_type)
+        )
+        return list(rows)
+
+    async def lock_type(self, document_type: str) -> list[VersionRow]:
+        version = LegalDocumentVersionModel
+        rows = await self._session.scalars(
+            select(version)
+            .where(
+                version.document_type == document_type,
+                version.status.in_(["effective", "announced"]),
+            )
+            .order_by(
+                cast(func.split_part(version.version, ".", 1), Integer),
+                cast(func.split_part(version.version, ".", 2), Integer),
+            )
+            .with_for_update()
+        )
+        return [
+            VersionRow(
+                id=row.id,
+                document_type=row.document_type,
+                version=row.version,
+                status=row.status,
+                requires_reconsent=row.requires_reconsent,
+                effective_at=row.effective_at,
+            )
+            for row in rows
+        ]
+
+    async def supersede(self, version_id: UUID, at: datetime) -> None:
+        await self._session.execute(
+            update(LegalDocumentVersionModel)
+            .where(LegalDocumentVersionModel.id == version_id)
+            .values(status="superseded", superseded_at=at)
+        )
+        await self._session.flush()
+
+    async def make_effective(self, version_id: UUID) -> None:
+        await self._session.execute(
+            update(LegalDocumentVersionModel)
+            .where(LegalDocumentVersionModel.id == version_id)
+            .values(status="effective")
+        )
+        await self._session.flush()

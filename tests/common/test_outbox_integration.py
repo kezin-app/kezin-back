@@ -43,6 +43,10 @@ from app.modules.auth.application.jobs import (
     PURGE_EXPIRED_SESSIONS_CRON,
     PURGE_EXPIRED_SESSIONS_JOB_NAME,
 )
+from app.modules.legal_documents.application.jobs import (
+    ACTIVATE_DUE_VERSIONS_CRON,
+    ACTIVATE_DUE_VERSIONS_JOB_NAME,
+)
 from app.modules.users.application.jobs import (
     EXPIRE_DATA_EXPORTS_CRON,
     EXPIRE_DATA_EXPORTS_JOB_NAME,
@@ -880,6 +884,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         EXPIRE_DATA_EXPORTS_JOB_NAME: EXPIRE_DATA_EXPORTS_CRON,
         EXPIRE_IDENTITY_FLAGS_JOB_NAME: EXPIRE_IDENTITY_FLAGS_CRON,
         PROCESS_ACCOUNT_DELETIONS_JOB_NAME: PROCESS_ACCOUNT_DELETIONS_CRON,
+        ACTIVATE_DUE_VERSIONS_JOB_NAME: ACTIVATE_DUE_VERSIONS_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

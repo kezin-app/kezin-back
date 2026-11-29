@@ -62,3 +62,15 @@ class DocumentDetailRecord:
     requires_reconsent: bool
     is_authoritative: bool
     translations: tuple[TranslationRecord, ...]
+
+
+@dataclass(frozen=True)
+class VersionRow:
+    """A `legal_document_versions` row as the lifecycle operations read it."""
+
+    id: UUID
+    document_type: str
+    version: str
+    status: str
+    requires_reconsent: bool
+    effective_at: datetime | None
