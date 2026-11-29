@@ -195,6 +195,10 @@
     "status": 404,
     "owner": "app_configs"
   },
+  "APP_CONFIG_MAINTENANCE_WINDOW_INVALID": {
+    "status": 422,
+    "owner": "app_configs"
+  },
   "APP_CONFIG_TILE_URL_INVALID": {
     "status": 422,
     "owner": "app_configs"

@@ -2,7 +2,11 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Protocol
 
-from app.modules.app_configs.domain.entities import AppVersionRecord, MapConfigRecord
+from app.modules.app_configs.domain.entities import (
+    AppVersionRecord,
+    MaintenanceWindowRecord,
+    MapConfigRecord,
+)
 
 
 class WorkingCalendarRepository(Protocol):
@@ -22,4 +26,8 @@ class AppConfigRepository(Protocol):
 
     async def get_map_config(self) -> MapConfigRecord:
         """The single map row; a missing row is a defect (the seed guarantees it)."""
+        ...
+
+    async def get_maintenance_window(self) -> MaintenanceWindowRecord:
+        """The single maintenance row; both times are `None` when no window is set."""
         ...

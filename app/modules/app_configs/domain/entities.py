@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 
@@ -8,6 +9,12 @@ class AppVersionRecord:
     latest_version: str
     minimum_version: str
     store_url: str | None
+
+
+@dataclass(frozen=True)
+class MaintenanceWindowRecord:
+    starts_at: datetime | None
+    ends_at: datetime | None
 
 
 @dataclass(frozen=True)

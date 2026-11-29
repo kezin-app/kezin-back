@@ -80,6 +80,16 @@ class AppConfigLimits(BaseModel):
     data_export_link_days: int
 
 
+class AppConfigMaintenance(BaseModel):
+    """Planned maintenance window. Times are instants; clients show Asia/Almaty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: datetime
+    ends_at: datetime
+    is_active: bool = Field(..., description="True while starts_at <= now < ends_at.")
+
+
 class AppConfigResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +98,13 @@ class AppConfigResponse(BaseModel):
     )
     map: AppConfigMap
     limits: AppConfigLimits
+    maintenance: AppConfigMaintenance | None = Field(
+        ...,
+        description=(
+            "The planned maintenance window, present from 24 hours before starts_at until "
+            "ends_at, otherwise null."
+        ),
+    )
     fetched_at: datetime = Field(..., description="Server time of this response.")
 
     @classmethod
@@ -118,6 +135,13 @@ class AppConfigResponse(BaseModel):
                     **dto.limits.__dict__,
                     "image_content_types": list(dto.limits.image_content_types),
                 }
+            ),
+            maintenance=None
+            if dto.maintenance is None
+            else AppConfigMaintenance(
+                starts_at=dto.maintenance.starts_at,
+                ends_at=dto.maintenance.ends_at,
+                is_active=dto.maintenance.is_active,
             ),
             fetched_at=dto.fetched_at,
         )

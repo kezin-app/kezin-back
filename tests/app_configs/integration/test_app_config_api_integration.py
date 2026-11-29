@@ -1,7 +1,7 @@
 """`GET /v1/app-config` against the stack (BRQ-01 S9, R15, AC16, AC17; BRQ-14 S3.4, R7, AC7, AC8)."""
 
 from collections.abc import Generator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.client_limits import CLIENT_LIMITS
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
+    AppMaintenanceWindowModel,
     AppMapConfigModel,
     AppVersionModel,
 )
@@ -53,6 +54,7 @@ def _seed(minimum: str = "1.2.0", latest: str = "1.4.0") -> None:
                 default_center_lng=Decimal("76.945728"),
             )
         )
+        session.add(AppMaintenanceWindowModel(id=1))
         await session.commit()
 
     run_db_operation(run)
@@ -167,3 +169,46 @@ def test_the_repository_reads_the_seeded_rows(client: TestClient) -> None:
 
     assert ios is not None and ios.latest_version == "1.4.0"
     assert missing is None
+
+
+def _set_window(starts_at: datetime | None, ends_at: datetime | None) -> None:
+    async def run(session: AsyncSession) -> None:
+        row = await session.get(AppMaintenanceWindowModel, 1)
+        assert row is not None
+        row.starts_at, row.ends_at = starts_at, ends_at
+        await session.commit()
+
+    run_db_operation(run)
+
+
+def test_no_window_shows_null_maintenance(client: TestClient) -> None:
+    assert _get(client).json()["maintenance"] is None
+
+
+def test_a_window_inside_24_hours_is_shown_and_becomes_active(client: TestClient) -> None:
+    now = datetime.now(UTC)
+    _set_window(now + timedelta(hours=3), now + timedelta(hours=6))
+    upcoming = _get(client).json()["maintenance"]
+
+    _set_window(now - timedelta(hours=1), now + timedelta(hours=2))
+    running = _get(client).json()["maintenance"]
+
+    assert upcoming["is_active"] is False
+    assert running["is_active"] is True
+    assert datetime.fromisoformat(running["ends_at"]) > now
+
+
+def test_a_window_further_away_or_already_over_is_hidden_and_clearing_hides_it(
+    client: TestClient,
+) -> None:
+    now = datetime.now(UTC)
+    _set_window(now + timedelta(days=2), now + timedelta(days=2, hours=2))
+    assert _get(client).json()["maintenance"] is None
+    _set_window(now - timedelta(hours=5), now - timedelta(hours=1))
+    assert _get(client).json()["maintenance"] is None
+    _set_window(now - timedelta(hours=1), now + timedelta(hours=1))
+    assert _get(client).json()["maintenance"] is not None
+
+    _set_window(None, None)
+
+    assert _get(client).json()["maintenance"] is None
