@@ -52,7 +52,6 @@ from app.modules.users.infrastructure.integrations.empty_event_membership_reader
     EmptyEventMembershipReader,
 )
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
-from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -83,7 +82,7 @@ from tests.integration_helpers import (
     run_db_operation,
 )
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
-from tests.users.fakes import WeekdayWorkingDayCalendarReader
+from tests.users.fakes import MediaReaderFake, WeekdayWorkingDayCalendarReader
 from tests.users.integration.test_account_holds_integration import Stack
 from tests.users.integration.test_account_holds_integration import _run as run_with_stack
 from tests.users.integration.test_register_user_api_integration import _body, _register
@@ -594,7 +593,7 @@ def test_others_see_a_deleted_user_right_after_the_request(
     assert "Seed User" not in response.text
 
     async def read(session: AsyncSession) -> Any:
-        reader = UsersPersonReader(SqlAlchemyPeopleRepository(session), EmptyMediaReader())
+        reader = UsersPersonReader(SqlAlchemyPeopleRepository(session), MediaReaderFake())
         return await reader.get_person_refs([user.id])
 
     assert run_db_operation(read)[user.id].is_deleted is True

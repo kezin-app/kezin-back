@@ -61,7 +61,7 @@ from app.core.integrations.providers import (
 from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
-from app.core.storage import WorkerObjectStorage
+from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -105,6 +105,11 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
+from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
+    SqlAlchemyMediaObjectRepository,
+)
+from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -131,7 +136,6 @@ from app.modules.users.infrastructure.integrations.empty_event_membership_reader
     EmptyEventMembershipReader,
 )
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
-from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
 )
@@ -268,8 +272,15 @@ def get_attendance_stats_reader() -> AttendanceStatsReader:
     return EmptyAttendanceStatsReader()
 
 
-def get_media_reader() -> MediaReader:
-    return EmptyMediaReader()
+def get_media_reader(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> MediaReader:
+    return MediaImageReader(
+        SqlAlchemyMediaObjectRepository(session),
+        S3ImageUrlSigner(storage),
+        get_settings().media_cdn_base_url,
+    )
 
 
 # The users `PersonReader` resolves the avatars of its person references through `MediaReader`.

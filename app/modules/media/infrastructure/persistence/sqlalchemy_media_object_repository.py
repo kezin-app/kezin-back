@@ -1,0 +1,74 @@
+from collections.abc import Collection, Sequence
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.media.domain.entities import MediaRecord
+from app.modules.media.domain.enums import (
+    ImagePurpose,
+    MediaStatus,
+    MediaVisibility,
+    RejectionReason,
+)
+from app.modules.media.domain.interfaces.repositories import MediaObjectRepository
+from app.modules.media.infrastructure.persistence.sqlalchemy_models import MediaObjectModel
+
+_RECORD_COLUMNS = (
+    MediaObjectModel.id,
+    MediaObjectModel.owner_user_id,
+    MediaObjectModel.purpose,
+    MediaObjectModel.status,
+    MediaObjectModel.rejection_reason,
+    MediaObjectModel.visibility,
+    MediaObjectModel.alt_text,
+    MediaObjectModel.object_key,
+    MediaObjectModel.width,
+    MediaObjectModel.height,
+    MediaObjectModel.created_at,
+    MediaObjectModel.file_deleted_at,
+)
+
+
+def _record(row: object) -> MediaRecord:
+    values = row._mapping  # type: ignore[attr-defined]
+    return MediaRecord(
+        id=values["id"],
+        owner_user_id=values["owner_user_id"],
+        purpose=ImagePurpose(values["purpose"]),
+        status=MediaStatus(values["status"]),
+        rejection_reason=(
+            None
+            if values["rejection_reason"] is None
+            else RejectionReason(values["rejection_reason"])
+        ),
+        visibility=MediaVisibility(values["visibility"]),
+        alt_text=values["alt_text"],
+        object_key=values["object_key"],
+        width=values["width"],
+        height=values["height"],
+        created_at=values["created_at"],
+        file_deleted_at=values["file_deleted_at"],
+    )
+
+
+class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_owned(self, media_id: UUID, owner_id: UUID) -> MediaRecord | None:
+        result = await self._session.execute(
+            select(*_RECORD_COLUMNS).where(
+                MediaObjectModel.id == media_id, MediaObjectModel.owner_user_id == owner_id
+            )
+        )
+        row = result.first()
+        return None if row is None else _record(row)
+
+    async def list_by_ids(self, media_ids: Collection[UUID]) -> Sequence[MediaRecord]:
+        if not media_ids:
+            return []
+        result = await self._session.execute(
+            select(*_RECORD_COLUMNS).where(MediaObjectModel.id.in_(set(media_ids)))
+        )
+        return [_record(row) for row in result.all()]

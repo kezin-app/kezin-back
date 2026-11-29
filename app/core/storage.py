@@ -148,11 +148,14 @@ class ObjectStorage:
             )
             raise DependencyUnavailableError(S3_DEPENDENCY) from exc
 
-    async def presign_get(self, key: str, *, expires_in_seconds: int) -> tuple[str, datetime]:
+    async def presign_get(
+        self, key: str, *, expires_in_seconds: int, inline: bool = False
+    ) -> tuple[str, datetime]:
         """A GET URL on the public endpoint for one private object, with the time it stops
-        working. It asks the store to serve the object as a JSON download. The lifetime is
-        not tied to `S3_PRESIGN_EXPIRE_SECONDS`; it is at most the 7 days S3 allows. Nothing is
-        requested."""
+        working. It asks the store to serve the object as a JSON download, unless `inline` is
+        set: then the store serves the object as stored (an image shown in place). The lifetime
+        is not tied to `S3_PRESIGN_EXPIRE_SECONDS`; it is at most the 7 days S3 allows. Nothing
+        is requested."""
         _validate_object_key(key)
         if not 0 < expires_in_seconds <= S3_MAX_PRESIGN_SECONDS:
             raise ValueError(
@@ -162,12 +165,16 @@ class ObjectStorage:
         try:
             url = await self._presign_client.generate_presigned_url(
                 "get_object",
-                Params={
-                    "Bucket": self.bucket,
-                    "Key": key,
-                    "ResponseContentDisposition": DOWNLOAD_CONTENT_DISPOSITION,
-                    "ResponseContentType": DOWNLOAD_CONTENT_TYPE,
-                },
+                Params=(
+                    {"Bucket": self.bucket, "Key": key}
+                    if inline
+                    else {
+                        "Bucket": self.bucket,
+                        "Key": key,
+                        "ResponseContentDisposition": DOWNLOAD_CONTENT_DISPOSITION,
+                        "ResponseContentType": DOWNLOAD_CONTENT_TYPE,
+                    }
+                ),
                 ExpiresIn=expires_in_seconds,
                 HttpMethod="GET",
             )

@@ -44,6 +44,7 @@
   "legal_document_not_found": "Legal document not found",
   "link_token_invalid": "The link confirmation has expired. Verify the phone number again",
   "map_provider_unavailable": "The map is temporarily unavailable. Enter the address manually",
+  "media_not_found": "This image was not found",
   "method_not_allowed": "Method not allowed",
   "otp_code_expired": "The code has expired. Request a new code",
   "otp_code_invalid": "Wrong code. Try again",
