@@ -9,18 +9,18 @@ from collections.abc import Callable, Mapping
 from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
-from app.core.config import FAKE_PROVIDER
+from app.core.config import DEFAULT_MAPTILER_BASE_URL, FAKE_PROVIDER, MAPTILER_PROVIDER
 from app.core.integrations.fakes import (
     FakeGeocodingProvider,
     LoggingPushProvider,
     LoggingSmsProvider,
 )
+from app.modules.geo.infrastructure.integrations.maptiler_geocoding_provider import (
+    MapTilerGeocodingProvider,
+)
 
 _SMS_PROVIDERS: Mapping[str, Callable[[], SmsProvider]] = {FAKE_PROVIDER: LoggingSmsProvider}
 _PUSH_PROVIDERS: Mapping[str, Callable[[], PushProvider]] = {FAKE_PROVIDER: LoggingPushProvider}
-_GEOCODING_PROVIDERS: Mapping[str, Callable[[], GeocodingProvider]] = {
-    FAKE_PROVIDER: FakeGeocodingProvider,
-}
 
 
 def build_sms_provider(name: str) -> SmsProvider:
@@ -31,5 +31,13 @@ def build_push_provider(name: str) -> PushProvider:
     return _PUSH_PROVIDERS[name]()
 
 
-def build_geocoding_provider(name: str) -> GeocodingProvider:
-    return _GEOCODING_PROVIDERS[name]()
+def build_geocoding_provider(
+    name: str,
+    *,
+    maptiler_api_key: str = "",
+    maptiler_base_url: str = DEFAULT_MAPTILER_BASE_URL,
+) -> GeocodingProvider:
+    """`maptiler_*` apply to `maptiler` only; settings checked the key at startup."""
+    if name == MAPTILER_PROVIDER:
+        return MapTilerGeocodingProvider(api_key=maptiler_api_key, base_url=maptiler_base_url)
+    return {FAKE_PROVIDER: FakeGeocodingProvider}[name]()
