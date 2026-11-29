@@ -91,9 +91,7 @@ class MediaObjectModel(Base):
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
     ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    file_deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    file_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class MediaAttachmentModel(Base):
@@ -127,4 +125,3 @@ class MediaAttachmentModel(Base):
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
     )
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-

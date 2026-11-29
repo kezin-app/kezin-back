@@ -143,9 +143,7 @@ def test_a_released_attachment_does_not_block_a_new_one(
 def test_an_attachment_of_an_unknown_media_object_is_refused(
     integration_session_maker: async_sessionmaker[AsyncSession],
 ) -> None:
-    assert asyncio.run(
-        _insert_fails(integration_session_maker, _attachment(uuid4(), uuid4()))
-    )
+    assert asyncio.run(_insert_fails(integration_session_maker, _attachment(uuid4(), uuid4())))
 
 
 def test_an_unknown_owner_module_is_refused(

@@ -24,7 +24,9 @@ def staging_key(staging_prefix: str, media_id: UUID) -> str:
     return f"{staging_prefix}/{media_id}"
 
 
-def public_key(public_prefix: str, purpose: ImagePurpose, token: str, stored_content_type: str) -> str:
+def public_key(
+    public_prefix: str, purpose: ImagePurpose, token: str, stored_content_type: str
+) -> str:
     return f"{public_prefix}/{purpose.value}/{token}.{STORED_EXTENSIONS[stored_content_type]}"
 
 
