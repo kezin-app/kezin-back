@@ -39,6 +39,7 @@ APP_CONFIGS_TABLES = {
     "app_working_calendar",
     "app_maintenance_window",
 }
+LEGAL_DOCUMENTS_TABLES = {"legal_document_versions", "legal_document_texts"}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -46,6 +47,7 @@ MODEL_TABLES = (
     | AUTH_TABLES
     | CATALOGS_TABLES
     | APP_CONFIGS_TABLES
+    | LEGAL_DOCUMENTS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -67,7 +69,8 @@ _KEY_CONSTRAINT_NAMES = """
           'auth_identities', 'auth_sessions', 'auth_user_activity_days',
           'catalog_categories', 'catalog_cities', 'catalog_districts',
           'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
-          'app_maintenance_window'
+          'app_maintenance_window',
+          'legal_document_versions', 'legal_document_texts'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
