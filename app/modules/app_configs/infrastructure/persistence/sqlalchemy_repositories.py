@@ -4,8 +4,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.app_configs.domain.entities import AppVersionRecord, MapConfigRecord
+from app.modules.app_configs.domain.entities import (
+    AppVersionRecord,
+    MaintenanceWindowRecord,
+    MapConfigRecord,
+)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
+    AppMaintenanceWindowModel,
     AppMapConfigModel,
     AppParameterModel,
     AppVersionModel,
@@ -79,3 +84,9 @@ class SqlAlchemyAppConfigRepository:
             default_center_lat=row.default_center_lat,
             default_center_lng=row.default_center_lng,
         )
+
+    async def get_maintenance_window(self) -> MaintenanceWindowRecord:
+        row = await self._session.get(AppMaintenanceWindowModel, 1)
+        if row is None:
+            raise LookupError("app_maintenance_window has no row")
+        return MaintenanceWindowRecord(starts_at=row.starts_at, ends_at=row.ends_at)

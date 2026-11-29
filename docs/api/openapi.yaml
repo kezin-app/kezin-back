@@ -600,6 +600,71 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /v1/admin/app-config/maintenance:
+    get:
+      operationId: admin_app_configs_get_maintenance
+      tags:
+      - admin_app_configs
+      summary: The planned maintenance window.
+      description: 'Both times are null when no window is set (CA-1).
+
+        Roles: super_admin, admin, moderator, support (read-only).
+
+        Errors: FORBIDDEN (403).
+
+        Trace: BRQ-01 S9 step 5, R19; PRD NFR-05.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Maintenance window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAppMaintenance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: admin_app_configs_update_maintenance
+      tags:
+      - admin_app_configs
+      summary: Set or clear the planned maintenance window.
+      description: '`starts_at` < `ends_at`, `ends_at` in the future and a window of at most 7 days; both
+
+        null clears the window. Clients see the change within the 5-minute cache (CA-1).
+
+        Roles: super_admin, admin.
+
+        Errors: APP_CONFIG_MAINTENANCE_WINDOW_INVALID (422), FORBIDDEN (403).
+
+        Trace: BRQ-01 S9 step 5, R19; BRQ-13 R6; PRD NFR-05.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppMaintenanceUpdateRequest'
+      responses:
+        '200':
+          description: Window saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAppMaintenance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /v1/admin/app-config/map:
     get:
       operationId: admin_app_configs_get_map_config
@@ -11471,6 +11536,49 @@ components:
           - string
           - 'null'
           maxLength: 200
+    AdminAppMaintenance:
+      type: object
+      additionalProperties: false
+      required:
+      - starts_at
+      - ends_at
+      - updated_at
+      properties:
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AdminAppMaintenanceUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - starts_at
+      - ends_at
+      - reason
+      properties:
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 1000
     AdminAppMapConfig:
       type: object
       additionalProperties: false
@@ -16587,6 +16695,24 @@ components:
         data_export_link_days:
           type: integer
           description: 7. Trace BRQ-02 S6.3.
+    AppConfigMaintenance:
+      type: object
+      additionalProperties: false
+      required:
+      - starts_at
+      - ends_at
+      - is_active
+      description: Planned maintenance window (CA-1). Times are instants; clients show Asia/Almaty.
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        is_active:
+          type: boolean
+          description: True while `starts_at <= now < ends_at`.
     AppConfigMap:
       type: object
       additionalProperties: false
@@ -16627,6 +16753,7 @@ components:
       - version_gate
       - map
       - limits
+      - maintenance
       - fetched_at
       properties:
         version_gate:
@@ -16638,6 +16765,12 @@ components:
           $ref: '#/components/schemas/AppConfigMap'
         limits:
           $ref: '#/components/schemas/AppConfigLimits'
+        maintenance:
+          oneOf:
+          - $ref: '#/components/schemas/AppConfigMaintenance'
+          - type: 'null'
+          description: The planned maintenance window, present from 24 hours before `starts_at` until
+            `ends_at`, otherwise null (CA-1). Trace BRQ-01 S9 step 5, R19, AC23; PRD NFR-05.
         fetched_at:
           type: string
           format: date-time

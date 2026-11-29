@@ -2,6 +2,7 @@ from app.common.client_limits import CLIENT_LIMITS
 from app.common.clock import Clock, utc_now
 from app.modules.app_configs.application.dto import AppConfigDto, VersionGateDto
 from app.modules.app_configs.domain.interfaces.repositories import AppConfigRepository
+from app.modules.app_configs.domain.rules.maintenance_window import visible_maintenance
 from app.modules.app_configs.domain.rules.version_gate import (
     parse_version,
     parse_version_or_none,
@@ -12,8 +13,9 @@ from app.modules.app_configs.domain.rules.version_gate import (
 class GetConfigUseCase:
     """`app_configs_get_config` (BRQ-01 S9.1-S9.4; BRQ-14 S3.4).
 
-    Design notes: read-only; reads the clock once (`fetched_at`); reads the platform's version
-    row and the map row, no lock, no commit. A missing platform header gives no version gate; a
+    Design notes: read-only; reads the clock once (`fetched_at`, also the instant the
+    maintenance window is judged against); reads the platform's version row, the map row and the
+    maintenance row, no lock, no commit. A missing platform header gives no version gate; a
     missing app version gives `none`. The server never refuses an old client (Q-APPCONFIG-1).
     """
 
@@ -34,9 +36,11 @@ class GetConfigUseCase:
                     parse_version(record.latest_version),
                 )
                 gate = VersionGateDto(version=record, update=state)
+        window = await self._repository.get_maintenance_window()
         return AppConfigDto(
             version_gate=gate,
             map=await self._repository.get_map_config(),
             limits=CLIENT_LIMITS,
+            maintenance=visible_maintenance(window.starts_at, window.ends_at, fetched_at),
             fetched_at=fetched_at,
         )
