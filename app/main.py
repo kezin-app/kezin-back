@@ -18,6 +18,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
+from app.modules.app_configs.api.router import router as app_configs_router
 from app.modules.auth.api.router import router as auth_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.users.api.router import router as users_router
@@ -74,6 +75,7 @@ def create_app() -> FastAPI:
     api_router.include_router(auth_router)
     api_router.include_router(users_router)
     api_router.include_router(geo_router)
+    api_router.include_router(app_configs_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     configure_openapi(application)
