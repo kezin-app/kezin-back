@@ -609,4 +609,9 @@ def get_push_provider() -> PushProvider:
 
 
 def get_geocoding_provider() -> GeocodingProvider:
-    return build_geocoding_provider(get_settings().geocoding_provider)
+    settings = get_settings()
+    return build_geocoding_provider(
+        settings.geocoding_provider,
+        maptiler_api_key=settings.maptiler_api_key,
+        maptiler_base_url=settings.maptiler_base_url,
+    )

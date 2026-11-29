@@ -19,6 +19,10 @@ from app.core.integrations.fakes import (
     LoggingPushProvider,
     LoggingSmsProvider,
 )
+from app.core.integrations.providers import build_geocoding_provider
+from app.modules.geo.infrastructure.integrations.maptiler_geocoding_provider import (
+    MapTilerGeocodingProvider,
+)
 
 PROVIDER_SETTINGS = ("SMS_PROVIDER", "PUSH_PROVIDER", "GEOCODING_PROVIDER")
 
@@ -70,7 +74,7 @@ def test_each_fake_is_refused_in_production(setting: str) -> None:
 
 @pytest.mark.parametrize(
     ("setting", "value"),
-    [("SMS_PROVIDER", "mobizon"), ("PUSH_PROVIDER", "fcm"), ("GEOCODING_PROVIDER", "maptiler")],
+    [("SMS_PROVIDER", "mobizon"), ("PUSH_PROVIDER", "fcm"), ("GEOCODING_PROVIDER", "nominatim")],
 )
 def test_an_unknown_provider_fails_startup_as_not_available_yet(
     monkeypatch: pytest.MonkeyPatch,
@@ -80,7 +84,45 @@ def test_an_unknown_provider_fails_startup_as_not_available_yet(
     with pytest.raises(ValidationError) as error:
         _settings(monkeypatch, **{setting: value})
 
-    assert f"{setting}={value!r} is not available yet; available: fake" in str(error.value)
+    available = "fake, maptiler" if setting == "GEOCODING_PROVIDER" else "fake"
+    assert f"{setting}={value!r} is not available yet; available: {available}" in str(error.value)
+
+
+def test_maptiler_without_its_key_fails_startup_without_naming_a_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        _settings(monkeypatch, GEOCODING_PROVIDER="maptiler", MAPTILER_API_KEY="  ")
+
+    assert "MAPTILER_API_KEY must be set when GEOCODING_PROVIDER='maptiler'" in str(error.value)
+
+
+def test_maptiler_with_a_key_is_selected_in_production_and_the_fake_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    check_provider_setting("GEOCODING_PROVIDER", "maptiler", "production")
+    with pytest.raises(IntegrationSettingsError):
+        check_provider_setting("GEOCODING_PROVIDER", "fake", "production")
+    settings = _settings(
+        monkeypatch,
+        GEOCODING_PROVIDER="maptiler",
+        MAPTILER_API_KEY=" synthetic-key ",
+        MAPTILER_BASE_URL="https://geo.example.test/",
+    )
+
+    assert settings.maptiler_api_key == "synthetic-key"
+    assert settings.maptiler_base_url == "https://geo.example.test"
+    provider = build_geocoding_provider(
+        "maptiler",
+        maptiler_api_key=settings.maptiler_api_key,
+        maptiler_base_url=settings.maptiler_base_url,
+    )
+    assert isinstance(provider, MapTilerGeocodingProvider)
+
+
+def test_the_maptiler_base_url_must_be_an_http_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError):
+        _settings(monkeypatch, MAPTILER_BASE_URL="ftp://geo.example.test")
 
 
 def test_a_dev_otp_outside_development_and_test_is_refused() -> None:

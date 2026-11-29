@@ -11,13 +11,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # AWS SigV4 caps a presigned URL at 7 days.
 _MAX_PRESIGN_EXPIRE_SECONDS = 7 * 24 * 60 * 60
 
-# Vendor implementations each `*_PROVIDER` setting may name (CAP-13). Only the logging fakes exist;
-# `app/core/integrations/providers.py` resolves a name to its implementation.
+# Vendor implementations each `*_PROVIDER` setting may name (CAP-13). SMS and push have only the
+# logging fakes; geocoding also has MapTiler. `app/core/integrations/providers.py` resolves a name
+# to its implementation.
 FAKE_PROVIDER = "fake"
+MAPTILER_PROVIDER = "maptiler"
+DEFAULT_MAPTILER_BASE_URL = "https://api.maptiler.com"
 AVAILABLE_PROVIDERS: dict[str, frozenset[str]] = {
     "SMS_PROVIDER": frozenset({FAKE_PROVIDER}),
     "PUSH_PROVIDER": frozenset({FAKE_PROVIDER}),
-    "GEOCODING_PROVIDER": frozenset({FAKE_PROVIDER}),
+    "GEOCODING_PROVIDER": frozenset({FAKE_PROVIDER, MAPTILER_PROVIDER}),
 }
 DEV_ONLY_ENVIRONMENTS = frozenset({"development", "test"})
 
@@ -36,6 +39,14 @@ def check_provider_setting(setting: str, value: str, environment: str) -> None:
         raise IntegrationSettingsError(
             f"{setting}={FAKE_PROVIDER!r} is allowed only when ENVIRONMENT is development or "
             f"test, not {environment!r}"
+        )
+
+
+def check_maptiler_api_key(geocoding_provider: str, maptiler_api_key: str) -> None:
+    """`GEOCODING_PROVIDER=maptiler` needs its vendor key; the key is never part of the message."""
+    if geocoding_provider == MAPTILER_PROVIDER and not maptiler_api_key:
+        raise IntegrationSettingsError(
+            f"MAPTILER_API_KEY must be set when GEOCODING_PROVIDER={MAPTILER_PROVIDER!r}"
         )
 
 
@@ -98,11 +109,13 @@ def check_integration_settings(
     push_provider: str,
     geocoding_provider: str,
     dev_otp_code: str | None,
+    maptiler_api_key: str = "",
 ) -> None:
     check_dev_otp_code(dev_otp_code, environment)
     check_provider_setting("SMS_PROVIDER", sms_provider, environment)
     check_provider_setting("PUSH_PROVIDER", push_provider, environment)
     check_provider_setting("GEOCODING_PROVIDER", geocoding_provider, environment)
+    check_maptiler_api_key(geocoding_provider, maptiler_api_key)
 
 
 def _resolve_environment() -> str:
@@ -158,6 +171,10 @@ class Settings(BaseSettings):
     sms_provider: str
     push_provider: str
     geocoding_provider: str
+    # MapTiler geocoding (D-7, Q-GEO-1): the vendor key, required when GEOCODING_PROVIDER=maptiler,
+    # and the API base URL (a setting so tests point at a mocked transport). Never logged.
+    maptiler_api_key: str = ""
+    maptiler_base_url: str = DEFAULT_MAPTILER_BASE_URL
 
     database_connect_timeout: float
     max_request_body_bytes: int = Field(default=6 * 1024 * 1024, gt=0)
@@ -209,7 +226,7 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("s3_endpoint_url", "s3_public_endpoint_url_value")
+    @field_validator("s3_endpoint_url", "s3_public_endpoint_url_value", "maptiler_base_url")
     @classmethod
     def _require_http_url(cls, value: str | None) -> str | None:
         if value is None:
@@ -222,6 +239,7 @@ class Settings(BaseSettings):
     @field_validator(
         "sms_autofill_domain",
         "sms_android_app_hash",
+        "maptiler_api_key",
         "apple_bundle_id",
         "google_ios_client_id",
         "google_android_client_id",
@@ -247,6 +265,7 @@ class Settings(BaseSettings):
             push_provider=self.push_provider,
             geocoding_provider=self.geocoding_provider,
             dev_otp_code=self.dev_otp_code,
+            maptiler_api_key=self.maptiler_api_key,
         )
         check_hmac_keys(
             otp_key=self.auth_otp_hmac_key,
