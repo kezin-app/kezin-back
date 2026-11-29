@@ -83,6 +83,9 @@ def _migrate_database_to_head() -> None:
     command.upgrade(alembic_config(), "head")
 
 
+REFERENCE_DATA_TABLES = frozenset({"catalog_categories", "catalog_cities", "catalog_districts"})
+
+
 async def _truncate_tables(database_url_async: str, connect_timeout: float) -> None:
     from app.core.database import Base, create_engine, load_model_metadata
     from migrations.third_party import THIRD_PARTY_TABLES
@@ -90,10 +93,16 @@ async def _truncate_tables(database_url_async: str, connect_timeout: float) -> N
     load_model_metadata()
     # The job queue's tables are reset with the model tables: a job left by one test must not
     # run in the next one.
+    # The catalog tables are reference data loaded by migrations (Almaty and its districts): they
+    # keep their rows, and a test that adds a catalog row removes it again.
     table_names = ", ".join(
         f'"{name}"'
         for name in [
-            *(table.name for table in Base.metadata.sorted_tables),
+            *(
+                table.name
+                for table in Base.metadata.sorted_tables
+                if table.name not in REFERENCE_DATA_TABLES
+            ),
             *sorted(THIRD_PARTY_TABLES),
         ]
     )
