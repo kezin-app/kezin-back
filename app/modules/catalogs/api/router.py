@@ -1,14 +1,21 @@
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Path
 
 from app.core.security import guest_rate_limit
 from app.modules.catalogs.api.dependencies import (
     CatalogListDep,
+    DistrictListDep,
     ListCitiesUseCaseDep,
+    ListDistrictsUseCaseDep,
     ListLanguagesUseCaseDep,
 )
-from app.modules.catalogs.api.schemas import CatalogCityPageResponse, CatalogLanguagePageResponse
+from app.modules.catalogs.api.schemas import (
+    CatalogCityPageResponse,
+    CatalogDistrictPageResponse,
+    CatalogLanguagePageResponse,
+)
 
 # Every operation carries the guest rate limit (BRQ-01 R3), counted per IP and per
 # `X-Client-Instance`.
@@ -76,6 +83,27 @@ async def catalogs_list_cities(
     """Active cities with the default flag and map centre; sort keys `position` (default) and
     `name`. Never a boundary, bounding box or state."""
     return CatalogCityPageResponse.from_dto(await use_case.execute(request))
+
+
+@router.get(
+    "/cities/{city_id}/districts",
+    operation_id="catalogs_list_districts",
+    response_model=CatalogDistrictPageResponse,
+    summary="List districts of a city",
+    openapi_extra=OPTIONAL_BEARER,
+)
+async def catalogs_list_districts(
+    city_id: Annotated[UUID, Path(description="City id.")],
+    use_case: ListDistrictsUseCaseDep,
+    request: DistrictListDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> CatalogDistrictPageResponse:
+    """Active districts of an active city with slug and map centre, never the boundary; sort
+    keys `name` (default) and `position`. An unknown or archived city is CITY_NOT_FOUND."""
+    return CatalogDistrictPageResponse.from_dto(await use_case.execute(city_id, request))
 
 
 @router.get(

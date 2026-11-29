@@ -2,3 +2,4 @@
 
 CITY_SORT_KEYS: tuple[str, ...] = ("position", "name")
 LANGUAGE_SORT_KEYS: tuple[str, ...] = ("position",)
+DISTRICT_SORT_KEYS: tuple[str, ...] = ("name", "position")

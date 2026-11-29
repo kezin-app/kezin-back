@@ -12,3 +12,16 @@ class City:
     is_default: bool
     center_lat: float
     center_lng: float
+
+
+@dataclass(frozen=True, slots=True)
+class District:
+    """An active district with its name in the request language and its centre; the boundary
+    never leaves the repository."""
+
+    id: UUID
+    city_id: UUID
+    slug: str
+    name: str
+    center_lat: float
+    center_lng: float
