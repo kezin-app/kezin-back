@@ -40,6 +40,10 @@ SUBFOLDERS: dict[tuple[str, ...], frozenset[str]] = {
     ("infrastructure",): frozenset({"persistence", "redis", "integrations"}),
 }
 
+# `infrastructure/persistence` may hold one `sqlalchemy_<aggregate>_repository.py` per aggregate
+# instead of the single `sqlalchemy_repositories.py` once that file grows too large.
+AGGREGATE_REPOSITORY_FILE = re.compile(r"^sqlalchemy_[a-z0-9]+(?:_[a-z0-9]+)*_repository\.py$")
+
 WORDS = r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*"
 SNAKE_CASE = re.compile(rf"^_?{WORDS}$")
 
@@ -136,7 +140,10 @@ def _layout_violations(module_dir: Path) -> list[str]:
                 pattern, reading = PATTERN_FOLDERS[folder]
                 if not entry.stem.startswith("_") and not pattern.fullmatch(entry.stem):
                     violations.append(f"{entry}: file name must be {reading}")
-            elif entry.name not in FIXED_FILES.get(folder, frozenset()):
+            elif entry.name not in FIXED_FILES.get(folder, frozenset()) and not (
+                folder == ("infrastructure", "persistence")
+                and AGGREGATE_REPOSITORY_FILE.fullmatch(entry.name)
+            ):
                 violations.append(f"{entry}: file is not part of the module layout")
     return violations
 

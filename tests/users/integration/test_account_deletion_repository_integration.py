@@ -26,15 +26,19 @@ from app.modules.users.infrastructure.integrations.empty_open_matters_reader imp
 from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
     WeekdayWorkingDayCalendarReader,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
+    SqlAlchemyAccountDeletionRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
+    SqlAlchemyAccountHoldRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
+    SqlAlchemyDataExportRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserDeletionModel,
     UserModel,
-)
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyAccountDeletionRepository,
-    SqlAlchemyAccountHoldRepository,
-    SqlAlchemyDataExportRepository,
 )
 from tests.access_state import AccessStateStoreSpy
 from tests.integration_helpers import app_profile_fields

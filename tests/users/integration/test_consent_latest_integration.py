@@ -1,4 +1,4 @@
-"""`SqlAlchemyAccountRepository` over PostgreSQL: the newest consent record and acknowledgment
+"""`SqlAlchemyConsentRepository` over PostgreSQL: the newest consent record and acknowledgment
 per type (users.md §2.2, §2.3)."""
 
 import asyncio
@@ -11,13 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.users.domain.entities import Acknowledgment, ConsentRecord, DocumentVersion
 from app.modules.users.domain.enums import AcknowledgmentType, ConsentType
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
+    SqlAlchemyConsentRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAcknowledgmentModel,
     UserConsentRecordModel,
     UserModel,
-)
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyAccountRepository,
 )
 from tests.integration_helpers import app_profile_fields
 
@@ -88,12 +88,13 @@ def test_the_newest_consent_record_and_acknowledgment_per_type_are_returned(
             )
             await session.commit()
         async with integration_session_maker() as session:
-            accounts = SqlAlchemyAccountRepository(session)
+            consents = SqlAlchemyConsentRepository(session)
+            latest = await consents.get_latest_consent_records(user_id)
             return (
-                await accounts.get_latest_consent_record(user_id, ConsentType.C1),
-                await accounts.get_latest_consent_record(user_id, ConsentType.C5),
-                dict(await accounts.get_latest_acknowledgments(user_id)),
-                dict(await accounts.get_latest_acknowledgments(uuid4())),
+                latest.get(ConsentType.C1),
+                latest.get(ConsentType.C5),
+                dict(await consents.get_latest_acknowledgments(user_id)),
+                dict(await consents.get_latest_acknowledgments(uuid4())),
             )
 
     c1, c5, acknowledgments, unknown = asyncio.run(scenario())

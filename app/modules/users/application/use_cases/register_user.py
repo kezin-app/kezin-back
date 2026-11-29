@@ -47,6 +47,7 @@ from app.modules.users.domain.exceptions import (
     UnderMinimumAgeError,
 )
 from app.modules.users.domain.interfaces.repositories import (
+    ConsentRepository,
     IdentityFlagRepository,
     RegistrationRepository,
     UnitOfWork,
@@ -88,6 +89,7 @@ class RegisterUserUseCase:
     def __init__(
         self,
         registrations: RegistrationRepository,
+        consents: ConsentRepository,
         flags: IdentityFlagRepository,
         identities: RegistrationIdentityService,
         sessions: SessionService,
@@ -101,6 +103,7 @@ class RegisterUserUseCase:
         clock: Clock = utc_now,
     ) -> None:
         self._registrations = registrations
+        self._consents = consents
         self._flags = flags
         self._identities = identities
         self._sessions = sessions
@@ -270,7 +273,7 @@ class RegisterUserUseCase:
         documents: tuple[DocumentVersion, ...],
         now: datetime,
     ) -> None:
-        record = await self._registrations.insert_consent_record(
+        record = await self._consents.insert_consent_record(
             user_id,
             NewConsentRecord(
                 consent_type=consent_type,

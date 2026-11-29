@@ -28,7 +28,7 @@ from app.core.outbox.models import OutboxEventModel
 from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
 from app.modules.users.infrastructure.integrations.seed_catalog_reader import SeedCatalogReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
 )
 from app.modules.users.public.person_reader import UsersPersonReader

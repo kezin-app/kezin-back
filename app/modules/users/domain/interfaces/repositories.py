@@ -138,17 +138,12 @@ class AccountDeletionRepository(Protocol):
 
 
 class RegistrationRepository(Protocol):
-    """The rows registration writes for a new account (users.md §2.1, §2.2)."""
+    """The users row registration writes for a new account (users.md §2.1); its consent
+    records go through `ConsentRepository.insert_consent_record` (§2.2)."""
 
     async def insert_app_user(self, user: NewAppUser, now: datetime) -> UUID:
         """Inserts a role-`user` row with `interface_language = system`; the status keeps its
         column default. Returns the new id."""
-        ...
-
-    async def insert_consent_record(
-        self, user_id: UUID, record: NewConsentRecord, now: datetime
-    ) -> ConsentRecord:
-        """Appends a consent record recorded at `now`; records are never updated."""
         ...
 
 
@@ -182,22 +177,10 @@ class IdentityFlagRepository(Protocol):
 
 
 class AccountRepository(Protocol):
-    """The account row, its settings and profile, its latest consent records and
-    acknowledgments (users.md §2.1–§2.3)."""
+    """The account row, its settings and profile (users.md §2.1, §2.3). Consent records and
+    acknowledgments are read through `ConsentRepository`."""
 
     async def get_account(self, user_id: UUID) -> AppAccount | None: ...
-
-    async def get_latest_consent_record(
-        self, user_id: UUID, consent_type: ConsentType
-    ) -> ConsentRecord | None:
-        """The latest record of the type by `recorded_at`, or `None`."""
-        ...
-
-    async def get_latest_acknowledgments(
-        self, user_id: UUID
-    ) -> Mapping[AcknowledgmentType, Acknowledgment]:
-        """The latest row of each type by `accepted_at`; a type without a row is left out."""
-        ...
 
     async def update_settings(self, user_id: UUID, change: SettingsChange, now: datetime) -> None:
         """Writes the non-`None` fields of `change` and `updated_at`; writes nothing when every

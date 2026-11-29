@@ -47,16 +47,22 @@ from app.modules.users.infrastructure.integrations.empty_media_reader import Emp
 from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
     WeekdayWorkingDayCalendarReader,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
+    SqlAlchemyAccountDeletionRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
+    SqlAlchemyAccountHoldRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
+    SqlAlchemyConsentRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserConsentRecordModel,
     UserDeletionModel,
     UserModel,
 )
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyAccountDeletionRepository,
-    SqlAlchemyAccountHoldRepository,
-    SqlAlchemyConsentRepository,
+from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
 )
 from app.modules.users.public.person_reader import UsersPersonReader

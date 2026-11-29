@@ -15,7 +15,7 @@ from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.modules.users.domain.enums import ConsentType
 from app.modules.users.domain.rules.legal_document_versions import pending_c1_document_types
 from app.modules.users.domain.rules.registration_documents import C1_DOCUMENT_TYPES
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
     SqlAlchemyConsentRepository,
 )
 

@@ -17,7 +17,9 @@ APP_DIRECTORY = BACKEND_ROOT / "app"
 STATUS_COLUMNS = frozenset({"status", "status_until", "status_reason_code", "status_case_id"})
 USERS_MODEL = "UserModel"
 WRITER_METHOD = "write_derived_status"
-WRITER_FILE = Path("app/modules/users/infrastructure/persistence/sqlalchemy_repositories.py")
+WRITER_FILE = Path(
+    "app/modules/users/infrastructure/persistence/sqlalchemy_account_hold_repository.py"
+)
 CALLER_FILE = Path("app/modules/users/application/operations/apply_account_hold_operation.py")
 RAW_STATUS_UPDATE = re.compile(r"\bupdate\s+users\b[^;]*\bstatus", re.IGNORECASE | re.DOTALL)
 

@@ -22,7 +22,12 @@ from app.modules.users.domain.enums import (
     UserStatus,
 )
 from app.modules.users.domain.exceptions import AppAccountMissingError
-from tests.users.fakes import AccountRepositoryFake, UnitOfWorkSpy, make_app_account
+from tests.users.fakes import (
+    AccountRepositoryFake,
+    ConsentRepositoryFake,
+    UnitOfWorkSpy,
+    make_app_account,
+)
 
 EFFECTIVE_AT = datetime(2026, 11, 1, tzinfo=UTC)
 PHONE = "+77010000001"
@@ -100,6 +105,7 @@ def _c1_record(user_id: UUID, version: str, minutes: int = 0) -> ConsentRecord:
 def _run(
     accounts: AccountRepositoryFake,
     *,
+    consents: ConsentRepositoryFake | None = None,
     identities: IdentityReaderStub | None = None,
     legal_documents: LegalDocumentsStub | None = None,
     unit_of_work: UnitOfWorkSpy | None = None,
@@ -108,6 +114,7 @@ def _run(
     assert accounts.account is not None
     use_case = GetCurrentUserUseCase(
         accounts,
+        consents or ConsentRepositoryFake(),
         identities or IdentityReaderStub(PHONE, ("phone",)),
         legal_documents or LegalDocumentsStub(),
         unit_of_work or UnitOfWorkSpy(),
@@ -117,10 +124,11 @@ def _run(
 
 def test_a_fresh_account_reads_its_phone_methods_and_unacknowledged_states() -> None:
     account = make_app_account()
-    accounts = AccountRepositoryFake(account, c1_records=[_c1_record(account.user_id, "1.0")])
+    accounts = AccountRepositoryFake(account)
+    consents = ConsentRepositoryFake(_c1_record(account.user_id, "1.0"))
     unit_of_work = UnitOfWorkSpy()
 
-    result = _run(accounts, unit_of_work=unit_of_work)
+    result = _run(accounts, consents=consents, unit_of_work=unit_of_work)
 
     assert (result.user_id, result.status, result.display_name) == (
         account.user_id,
@@ -176,30 +184,30 @@ def test_the_language_is_synced_and_committed_before_the_read() -> None:
 def test_acknowledgments_are_current_against_the_baselines() -> None:
     account = make_app_account()
     accepted_at = EFFECTIVE_AT
-    accounts = AccountRepositoryFake(
-        account,
-        acknowledgments={
-            AcknowledgmentType.PARTICIPANT: Acknowledgment(
-                type=AcknowledgmentType.PARTICIPANT,
-                documents=_documents(("terms_of_service", "1.1"), ("community_rules", "1.0")),
-                accepted_at=accepted_at,
+    accounts = AccountRepositoryFake(account)
+    consents = ConsentRepositoryFake()
+    for acknowledgment in (
+        Acknowledgment(
+            type=AcknowledgmentType.PARTICIPANT,
+            documents=_documents(("terms_of_service", "1.1"), ("community_rules", "1.0")),
+            accepted_at=accepted_at,
+        ),
+        Acknowledgment(
+            type=AcknowledgmentType.ORGANIZER,
+            documents=_documents(
+                ("terms_of_service", "1.0"),
+                ("community_rules", "1.0"),
+                ("organizer_terms", "1.0"),
             ),
-            AcknowledgmentType.ORGANIZER: Acknowledgment(
-                type=AcknowledgmentType.ORGANIZER,
-                documents=_documents(
-                    ("terms_of_service", "1.0"),
-                    ("community_rules", "1.0"),
-                    ("organizer_terms", "1.0"),
-                ),
-                accepted_at=accepted_at,
-            ),
-        },
-    )
+            accepted_at=accepted_at,
+        ),
+    ):
+        consents.acknowledgments[(account.user_id, acknowledgment.type, "key")] = acknowledgment
     legal_documents = LegalDocumentsStub(
         current={"terms_of_service": "1.1"}, baselines={"terms_of_service": "1.1"}
     )
 
-    result = _run(accounts, legal_documents=legal_documents)
+    result = _run(accounts, consents=consents, legal_documents=legal_documents)
 
     assert result.participant_acknowledgment.is_current is True
     assert result.organizer_acknowledgment.is_current is False
@@ -210,16 +218,18 @@ def test_acknowledgments_are_current_against_the_baselines() -> None:
 
 def test_pending_consents_use_the_latest_c1_record_and_the_localized_current_version() -> None:
     account = make_app_account()
-    accounts = AccountRepositoryFake(
-        account,
-        c1_records=[_c1_record(account.user_id, "1.0"), _c1_record(account.user_id, "1.1", 5)],
+    accounts = AccountRepositoryFake(account)
+    consents = ConsentRepositoryFake(
+        _c1_record(account.user_id, "1.0"), _c1_record(account.user_id, "1.1", 5)
     )
     legal_documents = LegalDocumentsStub(
         current={"privacy_policy": "1.2", "terms_of_service": "1.1"},
         baselines={"privacy_policy": "1.2", "terms_of_service": "1.1"},
     )
 
-    result = _run(accounts, legal_documents=legal_documents, request_language="en")
+    result = _run(
+        accounts, consents=consents, legal_documents=legal_documents, request_language="en"
+    )
 
     assert [
         (item.consent_type, item.document, item.title, item.effective_at)
@@ -239,7 +249,11 @@ def test_an_account_without_an_app_profile_is_a_defect(missing_row: bool) -> Non
     account = make_app_account(display_name=None)
     accounts = AccountRepositoryFake(None if missing_row else account)
     use_case = GetCurrentUserUseCase(
-        accounts, IdentityReaderStub(PHONE, ("phone",)), LegalDocumentsStub(), UnitOfWorkSpy()
+        accounts,
+        ConsentRepositoryFake(),
+        IdentityReaderStub(PHONE, ("phone",)),
+        LegalDocumentsStub(),
+        UnitOfWorkSpy(),
     )
 
     with pytest.raises(AppAccountMissingError):

@@ -42,14 +42,14 @@ from app.modules.users.domain.rules.data_export import BUILD_DATA_EXPORT_JOB_NAM
 from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
     WeekdayWorkingDayCalendarReader,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
+    SqlAlchemyDataExportRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserAcknowledgmentModel,
     UserDataExportModel,
     UserModel,
-)
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyDataExportRepository,
 )
 from tests.common.test_storage_integration import _delete_object, _object_exists, _read_object
 from tests.contract_bodies import assert_matches_contract_schema

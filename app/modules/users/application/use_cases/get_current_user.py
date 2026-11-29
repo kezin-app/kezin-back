@@ -17,7 +17,11 @@ from app.modules.users.application.operations.sync_effective_language_operation 
 from app.modules.users.domain.entities import Acknowledgment, DocumentVersion
 from app.modules.users.domain.enums import AcknowledgmentType, ConsentType
 from app.modules.users.domain.exceptions import AppAccountMissingError
-from app.modules.users.domain.interfaces.repositories import AccountRepository, UnitOfWork
+from app.modules.users.domain.interfaces.repositories import (
+    AccountRepository,
+    ConsentRepository,
+    UnitOfWork,
+)
 from app.modules.users.domain.rules.acknowledgments import (
     ORGANIZER_DOCUMENT_TYPES,
     is_acknowledgment_current,
@@ -38,12 +42,14 @@ class GetCurrentUserUseCase:
     def __init__(
         self,
         accounts: AccountRepository,
+        consents: ConsentRepository,
         identities: IdentityReader,
         legal_documents: LegalDocumentVersionReader,
         unit_of_work: UnitOfWork,
         clock: Clock = utc_now,
     ) -> None:
         self._accounts = accounts
+        self._consents = consents
         self._identities = identities
         self._legal_documents = legal_documents
         self._unit_of_work = unit_of_work
@@ -65,14 +71,14 @@ class GetCurrentUserUseCase:
 
         phone_status = (await self._identities.get_phone_status([user_id]))[user_id]
         sign_in_methods = await self._identities.get_sign_in_methods(user_id)
-        latest_c1 = await self._accounts.get_latest_consent_record(user_id, ConsentType.C1)
+        latest_c1 = (await self._consents.get_latest_consent_records(user_id)).get(ConsentType.C1)
         pending_consents = await compute_pending_consents(
             self._legal_documents,
             latest_c1_documents=None if latest_c1 is None else latest_c1.documents,
             language=request_language,
         )
         baselines = await self._legal_documents.get_reconsent_baselines(ORGANIZER_DOCUMENT_TYPES)
-        acknowledgments = await self._accounts.get_latest_acknowledgments(user_id)
+        acknowledgments = await self._consents.get_latest_acknowledgments(user_id)
         current_versions = await self._legal_documents.get_current_versions(
             ORGANIZER_DOCUMENT_TYPES, request_language
         )

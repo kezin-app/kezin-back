@@ -23,10 +23,10 @@ from app.modules.users.domain.rules.acknowledgments import (
     required_document_types,
 )
 from app.modules.users.domain.rules.age import age_in_years
-from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
+from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository import (
     SqlAlchemyConsentRepository,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 
 
 class UsersParticipantEligibilityReader:

@@ -39,12 +39,12 @@ from app.modules.users.domain.enums import (
     HoldReleaseCause,
     StatusChangeCause,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_repository import (
+    SqlAlchemyAccountHoldRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAccountHoldModel,
     UserModel,
-)
-from app.modules.users.infrastructure.persistence.sqlalchemy_repositories import (
-    SqlAlchemyAccountHoldRepository,
 )
 from app.modules.users.public.account_reader import UsersAccountReader
 from tests.integration_helpers import INTEGRATION_DEVICE, app_profile_fields
