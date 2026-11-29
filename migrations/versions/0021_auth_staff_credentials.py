@@ -4,7 +4,7 @@ The staff e-mail and password credentials of the Web Admin (auth.md §2.3; BRQ-1
 `user_id` points at users without a foreign key (AD-1). The e-mail is unique and lower-cased
 (checked), and a partial index serves the lookup of a setup token by its hash.
 
-Revision ID: 0014_auth_staff_credentials
+Revision ID: 0021_auth_staff_credentials
 Revises: 0013_users_template_retirement
 Create Date: 2026-11-29 10:00:00.000000
 """
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0014_auth_staff_credentials"
-down_revision: str | Sequence[str] | None = "0013_users_template_retirement"
+revision: str = "0021_auth_staff_credentials"
+down_revision: str | Sequence[str] | None = "0020_legal_documents_seed"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
