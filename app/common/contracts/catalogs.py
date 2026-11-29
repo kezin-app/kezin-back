@@ -1,7 +1,4 @@
-"""Catalog port. Owner: catalogs. Consumers: events, places, users, geo, analytics.
-
-Until the catalogs epic, users binds it to an interim adapter over the catalog seed files.
-"""
+"""Catalog port. Owner: catalogs. Consumers: events, places, users, geo, analytics."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass

@@ -7,16 +7,12 @@ COMMON_OWNER = "common"
 # Codes the contract registry assigns to one module that the platform or another module emits,
 # mapped to that owner; the platform registers them, so the emitters share one status. The
 # restricted-session gate in `app.common.authorization` answers every route without
-# `RestrictedSessionAllowed` with the account codes (AD-18), and users raises
-# `CATALOG_ITEM_INVALID` for the catalogs it validates before that module exists; geo raises
-# `CITY_INVALID` for the same reason (catalogs story 2 registers both). The owner
-# module never registers them. The startup owner check allows exactly these codes and owners.
+# `RestrictedSessionAllowed` with the account codes (AD-18). The owner module never registers
+# them. The startup owner check allows exactly these codes and owners.
 FRAMEWORK_EMITTED_MODULE_CODES: Mapping[str, str] = MappingProxyType(
     {
         "ACCOUNT_BANNED": "auth",
         "ACCOUNT_SUSPENDED": "auth",
-        "CATALOG_ITEM_INVALID": "catalogs",
-        "CITY_INVALID": "catalogs",
     }
 )
 
@@ -28,8 +24,6 @@ FRAMEWORK_ERROR_STATUS: Mapping[str, int] = MappingProxyType(
         "ACCOUNT_BANNED": 403,
         "ACCOUNT_SUSPENDED": 403,
         "ADMIN_CASE_LINK_INVALID": 422,
-        "CATALOG_ITEM_INVALID": 422,
-        "CITY_INVALID": 422,
         "DEPENDENCY_UNAVAILABLE": 503,
         "FORBIDDEN": 403,
         "IDEMPOTENCY_KEY_IN_PROGRESS": 409,

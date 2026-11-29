@@ -1,6 +1,4 @@
 from collections.abc import Iterable, Mapping
-from functools import cache
-from pathlib import Path
 from types import MappingProxyType
 
 from fastapi import Depends, Request
@@ -98,6 +96,7 @@ from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -135,7 +134,6 @@ from app.modules.users.infrastructure.integrations.empty_reliability_reader impo
     EmptyReliabilityReader,
 )
 from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
-from app.modules.users.infrastructure.integrations.seed_catalog_reader import SeedCatalogReader
 from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
     StaticLegalDocumentVersionReader,
 )
@@ -206,15 +204,14 @@ def get_feed_preferences_reader(session: AsyncSession = Depends(get_db)) -> Feed
     return UsersFeedPreferencesReader(session)
 
 
+# Owner: catalogs. Consumers: users, geo, and later places and events (read per request).
+def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader:
+    return CatalogsCatalogReader(session)
+
+
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
 # adapters). Each is bound to an `INTERIM (epic 3)` adapter in the users module that answers
 # truthfully for a module that does not exist; the owner's epic rebinds the port here.
-CATALOG_SEED_DIRECTORY = Path(__file__).resolve().parents[2] / "seed" / "catalogs"
-
-
-@cache
-def get_catalog_reader() -> CatalogReader:
-    return SeedCatalogReader(CATALOG_SEED_DIRECTORY)
 
 
 def get_legal_document_version_reader() -> LegalDocumentVersionReader:

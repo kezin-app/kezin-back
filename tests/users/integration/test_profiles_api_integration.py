@@ -2,8 +2,9 @@
 the users `PersonReader` over the same rows (users story 3-5 I/O matrix; BRQ-02 S1-S3, S4.1, S7,
 A1, A2, A13, R1, R3, R9-R11, R15, AC1-AC3, AC11, AC13).
 
-The consumed ports are the interim adapters, except where a test overrides one with a fake
-through `app.dependency_overrides`.
+The consumed ports are the interim adapters, except `CatalogReader`, which is the real catalogs
+reader over the migrated tables, and where a test overrides one with a fake through
+`app.dependency_overrides`.
 """
 
 from collections.abc import Generator
@@ -13,20 +14,17 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.organizer_event_stats import OrganizerEventStats
 from app.common.exceptions.base import DependencyUnavailableError
 from app.core.dependencies import (
-    CATALOG_SEED_DIRECTORY,
     get_block_reader,
-    get_catalog_reader,
     get_organizer_event_stats_reader,
 )
 from app.core.outbox.models import OutboxEventModel
+from app.modules.catalogs.infrastructure.persistence.sqlalchemy_models import CategoryModel
 from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
-from app.modules.users.infrastructure.integrations.seed_catalog_reader import SeedCatalogReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
 from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
@@ -60,7 +58,7 @@ PRIVATE_KEYS = {
 def client(integration_client: TestClient) -> Generator[TestClient]:
     application: Any = integration_client.app
     yield integration_client
-    for dependency in (get_block_reader, get_organizer_event_stats_reader, get_catalog_reader):
+    for dependency in (get_block_reader, get_organizer_event_stats_reader):
         application.dependency_overrides.pop(dependency, None)
 
 
@@ -362,37 +360,51 @@ def test_the_edit_stores_the_trimmed_name_and_answers_the_own_profile(
 SYNTHETIC_CATEGORY_ID = UUID("0c5d9d4e-6a51-4f43-9d0c-5b1f4a2e7c11")
 
 
-class SeedCatalogWithOneCategory(SeedCatalogReader):
-    """The seed catalog plus one synthetic active category: `categories.json` ships empty
-    (Q-E3-1)."""
+def _add_category() -> None:
+    """One active category row: `categories.json` ships empty (Q-E3-1); the tables are exempt
+    from the per-test reset, so the test removes it."""
 
-    async def get_categories(self, ids: Any, language: str) -> dict[UUID, CatalogItemValue]:
-        return {
-            item_id: CatalogItemValue(
-                id=item_id, name=f"Hiking-{language}", slug="hiking", is_active=True
+    async def command(session: Any) -> None:
+        session.add(
+            CategoryModel(
+                id=SYNTHETIC_CATEGORY_ID,
+                slug="hiking",
+                name_ru="Хайкинг",
+                name_kk="Хайкинг-kk",
+                name_en="Hiking",
             )
-            for item_id in ids
-            if item_id == SYNTHETIC_CATEGORY_ID
-        }
+        )
+        await session.commit()
+
+    run_db_operation(command)
+
+
+def _remove_category() -> None:
+    async def command(session: Any) -> None:
+        await session.execute(
+            delete(CategoryModel).where(CategoryModel.id == SYNTHETIC_CATEGORY_ID)
+        )
+        await session.commit()
+
+    run_db_operation(command)
 
 
 def test_the_edit_stores_valid_interests(client: TestClient, integration_settings: Any) -> None:
     viewer = _viewer(client, integration_settings)
-    application: Any = client.app
-    application.dependency_overrides[get_catalog_reader] = lambda: SeedCatalogWithOneCategory(
-        CATALOG_SEED_DIRECTORY
-    )
-
-    response = _patch(
-        client,
-        viewer,
-        {"interest_ids": [str(SYNTHETIC_CATEGORY_ID)], "spoken_languages": ["kk"]},
-    )
+    _add_category()
+    try:
+        response = _patch(
+            client,
+            viewer,
+            {"interest_ids": [str(SYNTHETIC_CATEGORY_ID)], "spoken_languages": ["kk"]},
+        )
+    finally:
+        _remove_category()
 
     assert response.status_code == 200, response.text
     body = response.json()
     assert_matches_contract_schema(body, "UserOwnProfileResponse")
-    assert body["interests"] == [{"id": str(SYNTHETIC_CATEGORY_ID), "name": "Hiking-ru"}]
+    assert body["interests"] == [{"id": str(SYNTHETIC_CATEGORY_ID), "name": "Хайкинг"}]
     assert body["spoken_languages"] == ["kk"]
     stored = _stored(viewer.id)
     assert stored.interest_ids == [SYNTHETIC_CATEGORY_ID]

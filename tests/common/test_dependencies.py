@@ -1,7 +1,7 @@
 import inspect
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -18,10 +18,10 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.text_screening import TextScreeningService
 from app.core import dependencies
+from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_catalog_reader, CatalogReader, "catalogs"),
     (dependencies.get_legal_document_version_reader, LegalDocumentVersionReader, "legal_documents"),
     (dependencies.get_text_screening_service, TextScreeningService, "reports"),
     (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
@@ -79,9 +79,15 @@ def test_interim_adapter_implements_every_port_method_with_its_signature(
         )
 
 
-def test_the_catalog_reader_reads_the_backend_seed_directory() -> None:
-    assert (dependencies.CATALOG_SEED_DIRECTORY / "city.json").is_file()
-    assert (dependencies.CATALOG_SEED_DIRECTORY / "categories.json").is_file()
+def test_the_catalog_reader_is_the_catalogs_reader_over_the_request_session() -> None:
+    reader = dependencies.get_catalog_reader(session=cast(Any, object()))
+
+    assert isinstance(reader, CatalogsCatalogReader)
+    assert not type(reader).__module__.startswith(INTERIM_ADAPTER_PACKAGE)
+    for name, signature in _port_methods(CatalogReader).items():
+        implementation = getattr(type(reader), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters)
 
 
 class _ExportProvider:
