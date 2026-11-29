@@ -1,7 +1,13 @@
 from collections.abc import Collection, Mapping
 from typing import Protocol
+from uuid import UUID
 
-from app.modules.legal_documents.domain.entities import CurrentVersionRecord
+from app.common.pagination.schemas import SortingMethod
+from app.modules.legal_documents.domain.entities import (
+    CurrentVersionRecord,
+    DocumentDetailRecord,
+    DocumentSummaryRecord,
+)
 
 
 class LegalDocumentRepository(Protocol):
@@ -19,3 +25,24 @@ class LegalDocumentRepository(Protocol):
         ...
 
     async def get_effective_version(self, document_type: str) -> str | None: ...
+
+
+class LegalDocumentQueryRepository(Protocol):
+    async def list_current_documents(
+        self,
+        *,
+        document_type: str | None,
+        language: str,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[DocumentSummaryRecord], int]:
+        """One row per type with an effective version, in `language` else `ru`, with the
+        announced version as `upcoming`; and the total count."""
+        ...
+
+    async def get_document(self, document_id: UUID) -> DocumentDetailRecord | None:
+        """The text with its version and the other languages; `None` for an unknown id or a
+        draft."""
+        ...

@@ -41,6 +41,7 @@
   "language_kk": "Казахский",
   "language_other": "Другой",
   "language_ru": "Русский",
+  "legal_document_not_found": "Юридический документ не найден",
   "link_token_invalid": "Время подтверждения истекло. Подтвердите номер телефона ещё раз",
   "map_provider_unavailable": "Карта временно недоступна. Введите адрес вручную",
   "method_not_allowed": "Метод не поддерживается",

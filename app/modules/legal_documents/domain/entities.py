@@ -13,3 +13,52 @@ class CurrentVersionRecord:
     requires_reconsent: bool
     text_id: UUID
     title: str
+
+
+@dataclass(frozen=True)
+class UpcomingRecord:
+    """The announced next version of a type, with its text id in the answered language."""
+
+    document_id: UUID
+    version: str
+    announced_at: datetime
+    effective_at: datetime
+    requires_reconsent: bool
+
+
+@dataclass(frozen=True)
+class DocumentSummaryRecord:
+    document_id: UUID  # the text id
+    document_type: str
+    language: str  # the language of the text answered (ru when the requested one is missing)
+    version: str
+    status: str
+    title: str
+    effective_at: datetime
+    is_authoritative: bool
+    upcoming: UpcomingRecord | None
+
+
+@dataclass(frozen=True)
+class TranslationRecord:
+    language: str
+    document_id: UUID
+    is_authoritative: bool
+
+
+@dataclass(frozen=True)
+class DocumentDetailRecord:
+    document_id: UUID
+    document_type: str
+    language: str
+    version: str
+    status: str
+    title: str
+    summary: str
+    body: str
+    announced_at: datetime | None
+    effective_at: datetime
+    superseded_at: datetime | None
+    requires_reconsent: bool
+    is_authoritative: bool
+    translations: tuple[TranslationRecord, ...]

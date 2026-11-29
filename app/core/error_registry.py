@@ -7,6 +7,7 @@ from app.modules.app_configs.api.errors import ERROR_STATUS as APP_CONFIGS_ERROR
 from app.modules.auth.api.errors import ERROR_STATUS as AUTH_ERROR_STATUS
 from app.modules.catalogs.api.errors import ERROR_STATUS as CATALOGS_ERROR_STATUS
 from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
+from app.modules.legal_documents.api.errors import ERROR_STATUS as LEGAL_DOCUMENTS_ERROR_STATUS
 from app.modules.users.api.errors import ERROR_STATUS as USERS_ERROR_STATUS
 
 CONTRACT_ERROR_REGISTRY_PATH = (
@@ -18,6 +19,7 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "auth": AUTH_ERROR_STATUS,
     "catalogs": CATALOGS_ERROR_STATUS,
     "geo": GEO_ERROR_STATUS,
+    "legal_documents": LEGAL_DOCUMENTS_ERROR_STATUS,
     "users": USERS_ERROR_STATUS,
 }
 
