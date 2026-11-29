@@ -25,6 +25,7 @@ SEED_DIR = Path(__file__).resolve().parents[3] / "seed" / "catalogs"
 ALMATY_ID = "2a28dc09-fb56-53ec-ad97-5bca5d84256a"
 SCHEMA_REVISION = "0014_catalogs_schema"
 BEFORE_CATALOGS = "0013_users_template_retirement"
+LAST_CATALOG_REVISION = "0016_catalogs_seed_categories"
 CATALOG_TABLES = {"catalog_categories", "catalog_cities", "catalog_districts"}
 _POINT = "CAST(ST_SetSRID(ST_MakePoint(76.9, 43.2), 4326) AS geography)"
 _BBOX = "CAST(ST_MakeEnvelope(76.7, 43.0, 77.1, 43.4, 4326) AS geography)"
@@ -183,7 +184,9 @@ def test_rerunning_the_data_revisions_changes_nothing(migrated_database_url: str
     before = _run(migrated_database_url, counts)
 
     command.stamp(config, SCHEMA_REVISION)
-    command.upgrade(config, "head")
+    command.upgrade(config, LAST_CATALOG_REVISION)
+    # Later epics' revisions were applied before the stamp and are still in place.
+    command.stamp(config, "head")
 
     assert _run(migrated_database_url, counts) == before == [108]
 
