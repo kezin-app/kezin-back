@@ -83,7 +83,15 @@ def _migrate_database_to_head() -> None:
     command.upgrade(alembic_config(), "head")
 
 
-REFERENCE_DATA_TABLES = frozenset({"catalog_categories", "catalog_cities", "catalog_districts"})
+REFERENCE_DATA_TABLES = frozenset(
+    {
+        "catalog_categories",
+        "catalog_cities",
+        "catalog_districts",
+        "legal_document_versions",
+        "legal_document_texts",
+    }
+)
 
 
 async def _truncate_tables(database_url_async: str, connect_timeout: float) -> None:
@@ -94,7 +102,8 @@ async def _truncate_tables(database_url_async: str, connect_timeout: float) -> N
     # The job queue's tables are reset with the model tables: a job left by one test must not
     # run in the next one.
     # The catalog tables are reference data loaded by migrations (Almaty and its districts): they
-    # keep their rows, and a test that adds a catalog row removes it again.
+    # keep their rows, and a test that adds a catalog row removes it again. The legal document
+    # tables hold the seeded first versions the same way.
     table_names = ", ".join(
         f'"{name}"'
         for name in [

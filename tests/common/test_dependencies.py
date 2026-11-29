@@ -11,7 +11,6 @@ from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
-from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.media import MediaReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
@@ -22,7 +21,6 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_legal_document_version_reader, LegalDocumentVersionReader, "legal_documents"),
     (dependencies.get_text_screening_service, TextScreeningService, "reports"),
     (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
     (dependencies.get_automated_decision_reader, AutomatedDecisionReader, "reports"),

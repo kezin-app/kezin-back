@@ -1,7 +1,6 @@
 """Legal document version port. Owner: legal_documents. Consumer: users.
 
-Until the legal_documents epic, users binds it to an interim adapter (every first version is
-`1.0`).
+Implemented by `app/modules/legal_documents/public/legal_document_version_reader.py`.
 
 `legal_documents.document.took_effect` v1 (`_events.md`) is declared here as a consumed-event
 placeholder so that users can subscribe to it (users story 3-6 decision, 2026-11-27); nothing

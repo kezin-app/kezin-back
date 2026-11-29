@@ -18,9 +18,6 @@ from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumen
 from app.core.dependencies import get_legal_document_version_reader
 from app.core.outbox.models import OutboxEventModel
 from app.modules.users.domain.enums import UserStatus
-from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
-    StaticLegalDocumentVersionReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserAcknowledgmentModel,
     UserConsentRecordModel,
@@ -30,6 +27,7 @@ from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
 from tests.sms_sign_in import SmsSignIn, discard_sms, restore_sms
+from tests.users.fakes import StaticLegalDocumentVersionReader
 from tests.users.integration.test_register_user_api_integration import _body, _register
 
 pytestmark = pytest.mark.integration

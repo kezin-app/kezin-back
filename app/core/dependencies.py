@@ -97,6 +97,12 @@ from app.modules.auth.public.registration_identity_service import (
 )
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyLegalDocumentRepository,
+)
+from app.modules.legal_documents.public.legal_document_version_reader import (
+    LegalDocumentsVersionReader,
+)
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -134,9 +140,6 @@ from app.modules.users.infrastructure.integrations.empty_reliability_reader impo
     EmptyReliabilityReader,
 )
 from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
-from app.modules.users.infrastructure.integrations.static_legal_document_version_reader import (
-    StaticLegalDocumentVersionReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -214,8 +217,11 @@ def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader
 # truthfully for a module that does not exist; the owner's epic rebinds the port here.
 
 
-def get_legal_document_version_reader() -> LegalDocumentVersionReader:
-    return StaticLegalDocumentVersionReader()
+# Owner: legal_documents. Built per request over the request session.
+def get_legal_document_version_reader(
+    session: AsyncSession = Depends(get_db),
+) -> LegalDocumentVersionReader:
+    return LegalDocumentsVersionReader(SqlAlchemyLegalDocumentRepository(session))
 
 
 def get_text_screening_service() -> TextScreeningService:
