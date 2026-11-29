@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
     AuthIdentityModel,
     AuthSessionModel,
+    AuthStaffCredentialModel,
 )
 
 pytestmark = pytest.mark.integration
@@ -309,3 +310,91 @@ def test_session_accepts_every_contract_revoke_reason(
     ]
 
     assert _violated_constraint(integration_session_maker, *rows) is None
+
+
+# auth.md §2.3
+STAFF_CREDENTIAL_COLUMNS = {
+    "user_id": ("uuid", None, "NO"),
+    "email": ("character varying", 320, "NO"),
+    "password_hash": ("character varying", 255, "YES"),
+    "password_set_at": ("timestamp with time zone", None, "YES"),
+    "setup_token_hash": ("character", 64, "YES"),
+    "setup_token_expires_at": ("timestamp with time zone", None, "YES"),
+    "failed_attempts": ("smallint", None, "NO"),
+    "locked_until": ("timestamp with time zone", None, "YES"),
+    "is_emergency": ("boolean", None, "NO"),
+    "disabled_at": ("timestamp with time zone", None, "YES"),
+    "last_sign_in_at": ("timestamp with time zone", None, "YES"),
+    "created_at": ("timestamp with time zone", None, "NO"),
+}
+
+
+def _staff_row(email: str, **overrides: Any) -> AuthStaffCredentialModel:
+    return AuthStaffCredentialModel(user_id=uuid4(), email=email, **overrides)
+
+
+def test_auth_staff_credentials_matches_the_contract(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    columns = _columns(integration_session_maker, "auth_staff_credentials")
+    constraints = _constraints(integration_session_maker, "auth_staff_credentials")
+    indexes = _indexes(integration_session_maker, "auth_staff_credentials")
+
+    _assert_columns(columns, STAFF_CREDENTIAL_COLUMNS)
+    assert columns["created_at"][4] == "now()"
+    assert columns["failed_attempts"][4] == "0"
+    assert columns["is_emergency"][4] == "false"
+    assert {name: kind for name, (kind, _) in constraints.items()} == {
+        "pk_auth_staff_credentials": "p",
+        "uq_auth_staff_credentials_email": "u",
+        "ck_auth_staff_credentials_email_lower": "c",
+    }
+    assert constraints["pk_auth_staff_credentials"][1] == "PRIMARY KEY (user_id)"
+    assert constraints["uq_auth_staff_credentials_email"][1] == "UNIQUE (email)"
+    assert indexes["ix_auth_staff_credentials_setup_token"].endswith(
+        "USING btree (setup_token_hash) WHERE (setup_token_hash IS NOT NULL)"
+    )
+
+
+def test_staff_credentials_reference_no_other_table(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    constraints = _constraints(integration_session_maker, "auth_staff_credentials")
+
+    assert [name for name, (kind, _) in constraints.items() if kind == "f"] == []
+
+
+def test_staff_credentials_take_the_contract_defaults(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    row = _staff_row("defaults@example.com")
+    assert _violated_constraint(integration_session_maker, row) is None
+
+    async def scenario() -> tuple[int, bool, Any]:
+        try:
+            async with integration_session_maker() as session:
+                stored = await session.get(AuthStaffCredentialModel, row.user_id)
+                assert stored is not None
+                return stored.failed_attempts, stored.is_emergency, stored.password_hash
+        finally:
+            await _release_connections(integration_session_maker)
+
+    assert asyncio.run(scenario()) == (0, False, None)
+
+
+def test_staff_email_is_unique(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    assert _violated_constraint(integration_session_maker, _staff_row("same@example.com")) is None
+
+    violated = _violated_constraint(integration_session_maker, _staff_row("same@example.com"))
+
+    assert violated == "uq_auth_staff_credentials_email"
+
+
+def test_staff_email_must_be_lower_cased(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    violated = _violated_constraint(integration_session_maker, _staff_row("Mixed@Example.com"))
+
+    assert violated == "ck_auth_staff_credentials_email_lower"

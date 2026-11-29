@@ -30,7 +30,12 @@ USERS_TABLES = {
 RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
 PLATFORM_TABLES = {"idempotency_keys", "outbox_events", "event_inbox", "outbox_dead_letters"}
-AUTH_TABLES = {"auth_identities", "auth_sessions", "auth_user_activity_days"}
+AUTH_TABLES = {
+    "auth_identities",
+    "auth_sessions",
+    "auth_staff_credentials",
+    "auth_user_activity_days",
+}
 CATALOGS_TABLES = {"catalog_categories", "catalog_cities", "catalog_districts"}
 APP_CONFIGS_TABLES = {
     "app_versions",
@@ -68,7 +73,8 @@ _KEY_CONSTRAINT_NAMES = """
           'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
           'user_data_exports',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
-          'auth_identities', 'auth_sessions', 'auth_user_activity_days',
+          'auth_identities', 'auth_sessions', 'auth_staff_credentials',
+          'auth_user_activity_days',
           'catalog_categories', 'catalog_cities', 'catalog_districts',
           'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
           'app_maintenance_window',
