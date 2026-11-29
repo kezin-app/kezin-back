@@ -36,9 +36,6 @@ from app.modules.users.domain.enums import (
     UserStatus,
 )
 from app.modules.users.domain.exceptions import AccountDeletionHoldNotAppliedError
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from tests.access_state import AccessStateStoreSpy
 from tests.users.fakes import (
     AccountDeletionRepositoryFake,
@@ -47,6 +44,7 @@ from tests.users.fakes import (
     OutboxSpy,
     SessionServiceSpy,
     SessionWithInfo,
+    WeekdayWorkingDayCalendarReader,
 )
 
 # A Saturday: fifteen weekdays later is Friday 18 December.

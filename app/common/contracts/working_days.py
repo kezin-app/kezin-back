@@ -1,6 +1,7 @@
 """Working-day calendar port. Owner: app_configs. Consumers: users, reports, incidents.
 
-Until the app_configs epic, users binds it to an interim Monday-Friday adapter.
+Bound to the app_configs reader over `app_working_calendar`: Monday to Friday are working days
+in Asia/Almaty unless a calendar row says otherwise.
 """
 
 from datetime import date, datetime

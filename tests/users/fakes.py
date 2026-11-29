@@ -3,9 +3,10 @@
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -920,3 +921,22 @@ class DataExportStorageFake:
             f"https://store.example.test/{key}?signature=synthetic",
             datetime(2026, 11, 27, 12, 5, tzinfo=UTC),
         )
+
+
+class WeekdayWorkingDayCalendarReader:
+    """Test double of `WorkingDayCalendarReader`: Monday to Friday, no holidays, Asia/Almaty,
+    time of day kept."""
+
+    async def add_working_days(self, start: datetime, days: int) -> datetime:
+        if days < 0:
+            raise ValueError("days must not be negative")
+        current = start.astimezone(ZoneInfo("Asia/Almaty"))
+        remaining = days
+        while remaining > 0:
+            current += timedelta(days=1)
+            if current.weekday() < 5:
+                remaining -= 1
+        return current
+
+    async def is_working_day(self, day: date) -> bool:
+        return day.weekday() < 5

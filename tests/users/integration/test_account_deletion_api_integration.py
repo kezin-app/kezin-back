@@ -33,6 +33,15 @@ from app.core.dependencies import (
 )
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
+    AppWorkingCalendarModel,
+)
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyWorkingCalendarRepository,
+)
+from app.modules.app_configs.public.working_day_calendar_reader import (
+    AppConfigsWorkingDayCalendarReader,
+)
 from app.modules.users.application.dto import RequestAccountDeletionCommand
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
@@ -44,9 +53,6 @@ from app.modules.users.infrastructure.integrations.empty_event_membership_reader
 )
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_media_reader import EmptyMediaReader
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -77,6 +83,7 @@ from tests.integration_helpers import (
     run_db_operation,
 )
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
+from tests.users.fakes import WeekdayWorkingDayCalendarReader
 from tests.users.integration.test_account_holds_integration import Stack
 from tests.users.integration.test_account_holds_integration import _run as run_with_stack
 from tests.users.integration.test_register_user_api_integration import _body, _register
@@ -812,3 +819,42 @@ def test_a_granted_c5_is_withdrawn_by_the_deletion_request(
         return await SqlAlchemyConsentRepository(session).get_marketing_consents([user_id])
 
     assert run_db_operation(read) == {user_id: False}
+
+
+def test_the_deletion_due_date_skips_a_calendar_holiday(
+    integration_client: TestClient,
+    integration_settings: Any,
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    user = create_authenticated_user(integration_client, integration_settings)
+    open_session(integration_settings, user.id)
+    requested_at = datetime(2031, 3, 3, 10, 0, tzinfo=ALMATY)
+
+    async def request(stack: Stack, redis: Redis) -> Any:
+        async with integration_session_maker() as session:
+            session.add(
+                AppWorkingCalendarModel(
+                    day=date(2031, 3, 10), is_working_day=False, note="synthetic holiday"
+                )
+            )
+            await session.flush()
+            use_case = RequestAccountDeletionUseCase(
+                SqlAlchemyAccountHoldRepository(session),
+                SqlAlchemyAccountDeletionRepository(session),
+                SqlAlchemyConsentRepository(session),
+                AppConfigsWorkingDayCalendarReader(SqlAlchemyWorkingCalendarRepository(session)),
+                OutboxStore(session, stack.events),
+                stack.sessions,
+                stack.access_state,
+                session,
+                SqlAlchemyUnitOfWork(session),
+                clock=lambda: requested_at,
+            )
+            return await use_case.execute(
+                user.id, RequestAccountDeletionCommand(reason=DeletionReason.USER_REQUEST)
+            )
+
+    result = run_with_stack(integration_settings, request)
+
+    # Fifteen weekdays after Monday 2031-03-03 end on 2031-03-24; the holiday moves it a day.
+    assert result.deletion_due_on == date(2031, 3, 25)

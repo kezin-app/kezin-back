@@ -33,9 +33,6 @@ from app.modules.users.domain.exceptions import (
     AppAccountMissingError,
     DeletionAlreadyRequestedError,
 )
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from tests.access_state import AccessStateStoreSpy
 from tests.users.fakes import (
     AccountDeletionRepositoryFake,
@@ -45,6 +42,7 @@ from tests.users.fakes import (
     SessionServiceSpy,
     SessionWithInfo,
     UnitOfWorkSpy,
+    WeekdayWorkingDayCalendarReader,
 )
 
 # A Friday, 17:00 in Asia/Almaty: fifteen weekdays later is Friday 18 December.

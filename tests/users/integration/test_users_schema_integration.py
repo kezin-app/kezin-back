@@ -11,11 +11,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from tests.integration_helpers import SEED_CITY_ID
 from tests.migration_helpers import BEFORE_USERS_RETIREMENT, alembic_config
+from tests.users.fakes import WeekdayWorkingDayCalendarReader
 
 pytestmark = pytest.mark.integration
 

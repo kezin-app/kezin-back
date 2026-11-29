@@ -17,7 +17,6 @@ from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.text_screening import TextScreeningService
-from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.core import dependencies
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
@@ -34,7 +33,6 @@ CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     (dependencies.get_reliability_reader, ReliabilityReader, "participations"),
     (dependencies.get_attendance_stats_reader, AttendanceStatsReader, "attendances"),
     (dependencies.get_media_reader, MediaReader, "media"),
-    (dependencies.get_working_day_calendar_reader, WorkingDayCalendarReader, "app_configs"),
 ]
 
 

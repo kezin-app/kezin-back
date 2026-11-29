@@ -8,10 +8,13 @@ import pytest
 from app.common.exceptions.base import DependencyUnavailableError
 from app.modules.users.application.use_cases.request_data_export import RequestDataExportUseCase
 from app.modules.users.domain.enums import DataExportSource, DataExportStatus
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
+from tests.users.fakes import (
+    DataExportRepositoryFake,
+    OutboxSpy,
+    UnitOfWorkSpy,
     WeekdayWorkingDayCalendarReader,
+    make_data_export,
 )
-from tests.users.fakes import DataExportRepositoryFake, OutboxSpy, UnitOfWorkSpy, make_data_export
 
 # A Friday, 17:00 in Asia/Almaty: fifteen weekdays later is Friday 18 December.
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)

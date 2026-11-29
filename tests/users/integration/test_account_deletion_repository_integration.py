@@ -23,9 +23,6 @@ from app.modules.users.domain.enums import DeletionStatus
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
 )
-from app.modules.users.infrastructure.integrations.weekday_working_day_calendar_reader import (
-    WeekdayWorkingDayCalendarReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -42,7 +39,11 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
 )
 from tests.access_state import AccessStateStoreSpy
 from tests.integration_helpers import app_profile_fields
-from tests.users.fakes import DataExportStorageFake, SessionServiceSpy
+from tests.users.fakes import (
+    DataExportStorageFake,
+    SessionServiceSpy,
+    WeekdayWorkingDayCalendarReader,
+)
 
 pytestmark = pytest.mark.integration
 
