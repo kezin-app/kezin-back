@@ -40,6 +40,7 @@ APP_CONFIGS_TABLES = {
     "app_maintenance_window",
 }
 LEGAL_DOCUMENTS_TABLES = {"legal_document_versions", "legal_document_texts"}
+MEDIA_TABLES = {"media_objects", "media_attachments"}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -48,6 +49,7 @@ MODEL_TABLES = (
     | CATALOGS_TABLES
     | APP_CONFIGS_TABLES
     | LEGAL_DOCUMENTS_TABLES
+    | MEDIA_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -70,7 +72,8 @@ _KEY_CONSTRAINT_NAMES = """
           'catalog_categories', 'catalog_cities', 'catalog_districts',
           'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
           'app_maintenance_window',
-          'legal_document_versions', 'legal_document_texts'
+          'legal_document_versions', 'legal_document_texts',
+          'media_objects', 'media_attachments'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """

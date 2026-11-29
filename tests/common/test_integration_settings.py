@@ -293,3 +293,26 @@ def test_google_client_ids_are_keyed_by_platform(monkeypatch: pytest.MonkeyPatch
     )
 
     assert settings.google_client_ids == {"ios": "ios-id", "android": "android-id", "web": "web-id"}
+
+
+def test_media_cdn_base_url_defaults_to_the_public_endpoint_and_bucket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings(
+        monkeypatch,
+        S3_PUBLIC_ENDPOINT_URL="http://127.0.0.1:18333",
+        S3_BUCKET="kezin-media",
+        MEDIA_CDN_BASE_URL="",
+    )
+
+    assert settings.media_cdn_base_url == "http://127.0.0.1:18333/kezin-media"
+
+
+def test_media_cdn_base_url_setting_wins_and_loses_its_trailing_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings(monkeypatch, MEDIA_CDN_BASE_URL="https://cdn.example/")
+
+    assert settings.media_cdn_base_url == "https://cdn.example"
+    assert (settings.media_public_prefix, settings.media_staging_prefix) == ("public", "staging")
+    assert settings.media_restricted_prefix == "restricted"
