@@ -4,6 +4,7 @@
 integration tests write to; it gets the same CORS rule.
 """
 
+import json
 import os
 import sys
 from typing import Any
@@ -19,6 +20,7 @@ CORS_MAX_AGE_SECONDS = 3600
 
 _MISSING_BUCKET_CODES = {"404", "NoSuchBucket", "NotFound"}
 _MISSING_CORS_CODES = {"NoSuchCORSConfiguration"}
+_MISSING_POLICY_CODES = {"NoSuchBucketPolicy", "NoSuchPolicy"}
 
 
 def required_setting(name: str) -> str:
@@ -84,6 +86,36 @@ def ensure_cors_rule(client: Any, bucket: str, rule: dict[str, Any]) -> bool:
     return True
 
 
+def public_read_policy(bucket: str, public_prefix: str) -> dict[str, Any]:
+    """Anonymous GET on the public media prefix only; every other prefix stays private."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Sid": "PublicReadMediaPrefix",
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": ["s3:GetObject"],
+                "Resource": [f"arn:aws:s3:::{bucket}/{public_prefix}/*"],
+            }
+        ],
+    }
+
+
+def ensure_public_prefix_policy(client: Any, bucket: str, public_prefix: str) -> bool:
+    policy = public_read_policy(bucket, public_prefix)
+    try:
+        current = json.loads(client.get_bucket_policy(Bucket=bucket)["Policy"])
+    except ClientError as error:
+        if _error_code(error) not in _MISSING_POLICY_CODES:
+            raise
+        current = None
+    if current == policy:
+        return False
+    client.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
+    return True
+
+
 def create_client() -> Any:
     return botocore.session.get_session().create_client(
         "s3",
@@ -113,14 +145,17 @@ def buckets_to_provision() -> list[str]:
 def main() -> int:
     buckets = buckets_to_provision()
     rule = cors_rule(parse_allowed_origins(required_setting("CORS_ALLOWED_ORIGINS")))
+    public_prefix = os.environ.get("MEDIA_PUBLIC_PREFIX", "").strip() or "public"
     client = create_client()
     for bucket in buckets:
         bucket_created = ensure_bucket(client, bucket)
         cors_applied = ensure_cors_rule(client, bucket, rule)
+        policy_applied = ensure_public_prefix_policy(client, bucket, public_prefix)
         print(
             f"s3_init bucket={bucket} "
             f"bucket_state={'created' if bucket_created else 'present'} "
-            f"cors_state={'applied' if cors_applied else 'present'}"
+            f"cors_state={'applied' if cors_applied else 'present'} "
+            f"public_prefix_state={'applied' if policy_applied else 'present'}"
         )
     return 0
 

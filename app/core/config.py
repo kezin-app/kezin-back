@@ -155,6 +155,19 @@ class Settings(BaseSettings):
     # Presigned PUT lifetime (Decision D-24: 15 minutes).
     s3_presign_expire_seconds: int = Field(default=15 * 60, gt=0, le=_MAX_PRESIGN_EXPIRE_SECONDS)
 
+    # Media storage layout (media-design.md "Storage layout"). The CDN base URL defaults to the
+    # public S3 endpoint plus the bucket, which serves the public-read prefix in the local stack.
+    # Optional settings (MEDIA_CDN_BASE_URL, MEDIA_*_PREFIX): not in config.example.env, so an
+    # existing local env file stays valid.
+    media_cdn_base_url_value: str | None = Field(
+        default=None, validation_alias="MEDIA_CDN_BASE_URL"
+    )
+    media_public_prefix: str = Field(default="public", min_length=1, pattern=r"^[a-z0-9_-]+$")
+    media_staging_prefix: str = Field(default="staging", min_length=1, pattern=r"^[a-z0-9_-]+$")
+    media_restricted_prefix: str = Field(
+        default="restricted", min_length=1, pattern=r"^[a-z0-9_-]+$"
+    )
+
     sms_provider: str
     push_provider: str
     geocoding_provider: str
@@ -280,6 +293,11 @@ class Settings(BaseSettings):
     @property
     def s3_public_endpoint_url(self) -> str:
         return self.s3_public_endpoint_url_value or self.s3_endpoint_url
+
+    @property
+    def media_cdn_base_url(self) -> str:
+        base = self.media_cdn_base_url_value or f"{self.s3_public_endpoint_url}/{self.s3_bucket}"
+        return base.rstrip("/")
 
     @property
     def database_url(self) -> str:

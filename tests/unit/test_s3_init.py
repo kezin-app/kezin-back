@@ -135,3 +135,44 @@ def test_allowed_origins_are_split_and_trimmed() -> None:
 def test_origins_holding_only_separators_stop_the_script() -> None:
     with pytest.raises(SystemExit, match="at least one origin"):
         s3_init.parse_allowed_origins(" , ,")
+
+
+class PolicyClient:
+    def __init__(self, policy: str | None) -> None:
+        self.policy = policy
+        self.puts: list[str] = []
+
+    def get_bucket_policy(self, *, Bucket: str) -> dict[str, Any]:
+        if self.policy is None:
+            raise client_error("NoSuchBucketPolicy", "GetBucketPolicy")
+        return {"Policy": self.policy}
+
+    def put_bucket_policy(self, *, Bucket: str, Policy: str) -> dict[str, Any]:
+        self.puts.append(Policy)
+        self.policy = Policy
+        return {}
+
+
+def test_public_policy_allows_only_get_on_the_public_prefix() -> None:
+    policy = s3_init.public_read_policy(BUCKET, "public")
+
+    (statement,) = policy["Statement"]
+    assert statement["Action"] == ["s3:GetObject"]
+    assert statement["Resource"] == [f"arn:aws:s3:::{BUCKET}/public/*"]
+
+
+def test_missing_public_policy_is_applied_once() -> None:
+    client = PolicyClient(None)
+
+    assert s3_init.ensure_public_prefix_policy(client, BUCKET, "public") is True
+    assert s3_init.ensure_public_prefix_policy(client, BUCKET, "public") is False
+    assert len(client.puts) == 1
+
+
+def test_policy_check_failure_other_than_missing_is_raised() -> None:
+    class Denied(PolicyClient):
+        def get_bucket_policy(self, *, Bucket: str) -> dict[str, Any]:
+            raise client_error("AccessDenied", "GetBucketPolicy")
+
+    with pytest.raises(ClientError):
+        s3_init.ensure_public_prefix_policy(Denied(None), BUCKET, "public")
