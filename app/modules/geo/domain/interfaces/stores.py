@@ -1,6 +1,14 @@
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.common.integrations.geocoding import GeocodingMatch
+
+
+@dataclass(frozen=True, slots=True)
+class ReverseCacheEntry:
+    """A cached reverse answer; `address_text` is `None` when the provider found no address."""
+
+    address_text: str | None
 
 
 class GeoCacheStore(Protocol):
@@ -15,3 +23,7 @@ class GeoCacheStore(Protocol):
     async def put_search(
         self, key: str, matches: list[GeocodingMatch], ttl_seconds: int
     ) -> None: ...
+
+    async def get_reverse(self, key: str) -> ReverseCacheEntry | None: ...
+
+    async def put_reverse(self, key: str, entry: ReverseCacheEntry, ttl_seconds: int) -> None: ...

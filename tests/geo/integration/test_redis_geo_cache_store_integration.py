@@ -8,6 +8,7 @@ import pytest
 from redis.asyncio import Redis
 
 from app.common.integrations.geocoding import GeocodingMatch, GeocodingMatchKind
+from app.modules.geo.domain.interfaces.stores import ReverseCacheEntry
 from app.modules.geo.infrastructure.redis.redis_geo_cache_store import RedisGeoCacheStore
 
 pytestmark = pytest.mark.integration
@@ -78,5 +79,62 @@ def test_an_unreadable_value_is_a_miss(integration_settings: Any, raw: bytes) ->
         await redis.set(KEY, raw)
 
         assert await RedisGeoCacheStore(redis).get_search(KEY) is None
+
+    _run(integration_settings, scenario)
+
+
+REVERSE_KEY = "geo:reverse:43.23810:76.94520:en"
+
+
+def test_a_reverse_address_round_trips_with_its_ttl(integration_settings: Any) -> None:
+    async def scenario(redis: Redis) -> None:
+        store = RedisGeoCacheStore(redis)
+
+        await store.put_reverse(REVERSE_KEY, ReverseCacheEntry("Республика алаңы, Алматы"), 86400)
+
+        assert await store.get_reverse(REVERSE_KEY) == ReverseCacheEntry("Республика алаңы, Алматы")
+        assert 86000 < await redis.ttl(REVERSE_KEY) <= 86400
+
+    _run(integration_settings, scenario)
+
+
+def test_no_address_is_stored_as_the_none_marker_and_read_back_as_none(
+    integration_settings: Any,
+) -> None:
+    async def scenario(redis: Redis) -> None:
+        store = RedisGeoCacheStore(redis)
+
+        await store.put_reverse(REVERSE_KEY, ReverseCacheEntry(None), 60)
+
+        assert await redis.get(REVERSE_KEY) == b"none"
+        assert await store.get_reverse(REVERSE_KEY) == ReverseCacheEntry(None)
+
+    _run(integration_settings, scenario)
+
+
+def test_an_address_spelled_none_is_not_the_marker(integration_settings: Any) -> None:
+    async def scenario(redis: Redis) -> None:
+        store = RedisGeoCacheStore(redis)
+
+        await store.put_reverse(REVERSE_KEY, ReverseCacheEntry("none"), 60)
+
+        assert await store.get_reverse(REVERSE_KEY) == ReverseCacheEntry("none")
+
+    _run(integration_settings, scenario)
+
+
+def test_a_missing_reverse_key_is_a_miss(integration_settings: Any) -> None:
+    async def scenario(redis: Redis) -> None:
+        assert await RedisGeoCacheStore(redis).get_reverse(REVERSE_KEY) is None
+
+    _run(integration_settings, scenario)
+
+
+@pytest.mark.parametrize("raw", [b"not json", b"12", b'["x"]', b"{}"])
+def test_an_unreadable_reverse_value_is_a_miss(integration_settings: Any, raw: bytes) -> None:
+    async def scenario(redis: Redis) -> None:
+        await redis.set(REVERSE_KEY, raw)
+
+        assert await RedisGeoCacheStore(redis).get_reverse(REVERSE_KEY) is None
 
     _run(integration_settings, scenario)
