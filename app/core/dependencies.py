@@ -202,7 +202,12 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
-from app.modules.media.application.jobs import restrict_file_job
+from app.modules.media.application.jobs import (
+    purge_abandoned_uploads_job,
+    purge_orphans_job,
+    purge_removed_job,
+    restrict_file_job,
+)
 from app.modules.media.application.subscribers import (
     erase_user_media_subscriber,
     hide_on_moderation_subscriber,
@@ -221,6 +226,9 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_re
 )
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
+)
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_purge_repository import (
+    SqlAlchemyMediaPurgeRepository,
 )
 from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
@@ -954,6 +962,21 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             providers=build_export_providers(),
             storage=export_storage,
+        ),
+        purge_abandoned_uploads_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
+        ),
+        purge_orphans_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
+        ),
+        purge_removed_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
         ),
         restrict_file_job(
             media_for=SqlAlchemyMediaObjectRepository,
