@@ -1,14 +1,24 @@
+from uuid import UUID
+
 from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import SortColumns, apply_sorting
-from app.modules.catalogs.domain.entities import City
-from app.modules.catalogs.infrastructure.persistence.sqlalchemy_models import CityModel
+from app.modules.catalogs.domain.entities import City, District
+from app.modules.catalogs.infrastructure.persistence.sqlalchemy_models import (
+    CityModel,
+    DistrictModel,
+)
 
 _ACTIVE = "active"
 _NAME_COLUMNS = {"ru": CityModel.name_ru, "kk": CityModel.name_kk, "en": CityModel.name_en}
+_DISTRICT_NAME_COLUMNS = {
+    "ru": DistrictModel.name_ru,
+    "kk": DistrictModel.name_kk,
+    "en": DistrictModel.name_en,
+}
 
 
 class SqlAlchemyCatalogRepository:
@@ -57,5 +67,59 @@ class SqlAlchemyCatalogRepository:
         return (
             await self._session.execute(
                 select(func.count()).select_from(CityModel).where(CityModel.state == _ACTIVE)
+            )
+        ).scalar_one()
+
+    async def is_active_city(self, city_id: UUID) -> bool:
+        found = await self._session.execute(
+            select(CityModel.id).where(CityModel.id == city_id, CityModel.state == _ACTIVE)
+        )
+        return found.scalar_one_or_none() is not None
+
+    async def list_active_districts(
+        self,
+        *,
+        city_id: UUID,
+        language: str,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> list[District]:
+        name = _DISTRICT_NAME_COLUMNS.get(language, DistrictModel.name_ru)
+        center = cast(DistrictModel.center, Geometry())
+        sort_columns: SortColumns = {"position": DistrictModel.position, "name": name}
+        statement = select(
+            DistrictModel.id,
+            DistrictModel.city_id,
+            DistrictModel.slug,
+            name.label("name"),
+            func.ST_Y(center).label("lat"),
+            func.ST_X(center).label("lng"),
+        ).where(DistrictModel.city_id == city_id, DistrictModel.state == _ACTIVE)
+        statement = apply_sorting(
+            statement, sort_key=sort_key, sorting_method=sorting_method, sort_columns=sort_columns
+        )
+        rows = await self._session.execute(
+            statement.order_by(DistrictModel.slug).offset(offset).limit(limit)
+        )
+        return [
+            District(
+                id=row.id,
+                city_id=row.city_id,
+                slug=row.slug,
+                name=row.name,
+                center_lat=float(row.lat),
+                center_lng=float(row.lng),
+            )
+            for row in rows
+        ]
+
+    async def count_active_districts(self, city_id: UUID) -> int:
+        return (
+            await self._session.execute(
+                select(func.count())
+                .select_from(DistrictModel)
+                .where(DistrictModel.city_id == city_id, DistrictModel.state == _ACTIVE)
             )
         ).scalar_one()

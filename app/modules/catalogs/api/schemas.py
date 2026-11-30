@@ -7,8 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
-from app.modules.catalogs.application.dto import CityPageDto, LanguageDto, LanguagePageDto
-from app.modules.catalogs.domain.entities import City
+from app.modules.catalogs.application.dto import (
+    CityPageDto,
+    DistrictPageDto,
+    LanguageDto,
+    LanguagePageDto,
+)
+from app.modules.catalogs.domain.entities import City, District
 
 # Contract schemas of catalogs.yaml; class names match the component names.
 
@@ -93,5 +98,51 @@ class CatalogLanguagePageResponse(BaseModel):
     def from_dto(cls, dto: LanguagePageDto) -> CatalogLanguagePageResponse:
         return cls(
             items=[CatalogLanguage.from_dto(language) for language in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class CatalogDistrict(BaseModel):
+    """A district of a city; the polygon stays server-side (Decision Q-DISTRICT)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    city_id: UUID
+    slug: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        pattern=SLUG_PATTERN,
+        description="URL segment of web district pages (`/{lang}/{city}/{category}/{district}`).",
+    )
+    name: str = Field(
+        ..., min_length=1, max_length=80, description="Localized for Accept-Language."
+    )
+    center: GeoPoint
+
+    @classmethod
+    def from_entity(cls, district: District) -> CatalogDistrict:
+        return cls(
+            id=district.id,
+            city_id=district.city_id,
+            slug=district.slug,
+            name=district.name,
+            center=GeoPoint(lat=district.center_lat, lng=district.center_lng),
+        )
+
+
+class CatalogDistrictPageResponse(BaseModel):
+    """Page of districts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CatalogDistrict]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: DistrictPageDto) -> CatalogDistrictPageResponse:
+        return cls(
+            items=[CatalogDistrict.from_entity(district) for district in dto.items],
             pagination=dto.pagination,
         )

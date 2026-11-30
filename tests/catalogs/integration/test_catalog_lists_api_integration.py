@@ -216,3 +216,207 @@ def test_the_openapi_document_declares_anonymous_and_bearer_access(
 
     for path in (CITIES, LANGUAGES):
         assert paths[path]["get"]["security"] == [{}, {"UserBearer": []}]
+
+
+def _districts(city_id: str | UUID = ALMATY_ID) -> str:
+    return f"/v1/catalogs/cities/{city_id}/districts"
+
+
+@pytest.fixture()
+def extra_districts() -> Generator[dict[str, UUID]]:
+    """An archived and an extra active district in Almaty, plus an archived city with one
+    district; catalog tables are exempt from the per-test reset, so they are removed."""
+    ids = {"archived": uuid4(), "extra": uuid4(), "city": uuid4(), "in_city": uuid4()}
+    boundary = (
+        "CAST(ST_Multi(ST_MakeEnvelope(10, 20, 11, 21, 4326)) AS geography), "
+        "CAST(ST_SetSRID(ST_MakePoint(10.5, 20.5), 4326) AS geography)"
+    )
+    _insert_city(ids["city"], "test-gone", "Gone", position=9, state="archived")
+    for key, city, slug, state, position in (
+        ("archived", UUID(ALMATY_ID), "test-archived-district", "archived", 0),
+        ("extra", UUID(ALMATY_ID), "test-zzz", "active", 99),
+        ("in_city", ids["city"], "test-in-gone", "active", 0),
+    ):
+        _execute(
+            "INSERT INTO catalog_districts (id, city_id, slug, name_ru, name_kk, name_en, boundary, "
+            f"center, position, state) VALUES (:id, :city, :slug, :slug, :slug, :slug, {boundary}, "
+            ":position, :state)",
+            id=ids[key],
+            city=city,
+            slug=slug,
+            position=position,
+            state=state,
+        )
+    try:
+        yield ids
+    finally:
+        _execute(
+            "DELETE FROM catalog_districts WHERE id IN (:a, :b, :c)",
+            a=ids["archived"],
+            b=ids["extra"],
+            c=ids["in_city"],
+        )
+        _execute("DELETE FROM catalog_cities WHERE id = :id", id=ids["city"])
+
+
+def test_a_guest_reads_the_districts_of_almaty_by_name(integration_client: TestClient) -> None:
+    response = integration_client.get(_districts(), headers={"Accept-Language": "en"})
+
+    assert response.status_code == 200
+    body = response.json()
+    names = [district["name"] for district in body["items"]]
+    assert len(names) == 8
+    assert names == sorted(names)
+    first = body["items"][0]
+    assert set(first) == {"id", "city_id", "slug", "name", "center"}
+    assert first["city_id"] == ALMATY_ID
+    assert set(first["center"]) == {"lat", "lng"}
+    assert 43.0 < first["center"]["lat"] < 43.5 and 76.7 < first["center"]["lng"] < 77.2
+    assert body["pagination"]["total_items"] == 8
+
+
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [
+        ("ru", "Алмалинский район"),
+        ("kk", "Алмалы ауданы"),
+        ("en", "Almaly District"),
+        ("de", "Алмалинский район"),
+        (None, "Алмалинский район"),
+    ],
+)
+def test_the_district_name_follows_accept_language(
+    integration_client: TestClient, language: str | None, name: str
+) -> None:
+    headers = {} if language is None else {"Accept-Language": language}
+
+    items = integration_client.get(_districts(), headers=headers).json()["items"]
+
+    assert {district["slug"]: district["name"] for district in items}["almaly"] == name
+
+
+def test_districts_sort_by_position_and_reverse(integration_client: TestClient) -> None:
+    ascending = integration_client.get(_districts(), params={"sort_key": "position"}).json()
+    descending = integration_client.get(
+        _districts(), params={"sort_key": "position", "sorting_method": "desc"}
+    ).json()
+
+    slugs = [district["slug"] for district in ascending["items"]]
+    assert slugs[:3] == ["alatau", "almaly", "auezov"]
+    assert [district["slug"] for district in descending["items"]] == slugs[::-1]
+
+
+def test_archived_districts_are_not_listed_or_counted(
+    integration_client: TestClient, extra_districts: dict[str, UUID]
+) -> None:
+    body = integration_client.get(_districts(), params={"sort_key": "position"}).json()
+
+    slugs = [district["slug"] for district in body["items"]]
+    assert "test-archived-district" not in slugs
+    assert slugs[-1] == "test-zzz"
+    assert body["pagination"]["total_items"] == 9
+
+
+def test_districts_are_paginated(integration_client: TestClient) -> None:
+    second = integration_client.get(_districts(), params={"limit": 3, "page_number": 3}).json()
+
+    assert len(second["items"]) == 2
+    assert second["pagination"] == {
+        "page": 3,
+        "limit": 3,
+        "total_items": 8,
+        "total_pages": 3,
+        "has_next": False,
+        "has_previous": True,
+    }
+
+
+def test_an_unknown_city_is_city_not_found(integration_client: TestClient) -> None:
+    assert_error_response(
+        integration_client.get(_districts(uuid4())), status=404, error_code="CITY_NOT_FOUND"
+    )
+
+
+def test_an_archived_city_is_city_not_found(
+    integration_client: TestClient, extra_districts: dict[str, UUID]
+) -> None:
+    assert_error_response(
+        integration_client.get(_districts(extra_districts["city"])),
+        status=404,
+        error_code="CITY_NOT_FOUND",
+    )
+
+
+def test_a_district_list_with_an_unknown_sort_key_is_invalid_sort_key(
+    integration_client: TestClient,
+) -> None:
+    assert_error_response(
+        integration_client.get(_districts(), params={"sort_key": "created_at"}),
+        status=422,
+        error_code="INVALID_SORT_KEY",
+    )
+
+
+def test_a_malformed_city_id_is_a_validation_error(integration_client: TestClient) -> None:
+    assert_error_response(
+        integration_client.get(_districts("not-a-uuid")),
+        status=422,
+        error_code="VALIDATION_FAILED",
+    )
+
+
+def test_a_bearer_token_is_accepted_on_the_district_list(integration_client: TestClient) -> None:
+    response = integration_client.get(_districts(), headers={"Authorization": "Bearer not-a-token"})
+
+    assert response.status_code == 200
+
+
+def test_the_district_list_is_guest_rate_limited(integration_client: TestClient) -> None:
+    headers = {"X-Client-Instance": "synthetic-instance-0002"}
+    statuses = [
+        integration_client.get(_districts(), headers=headers).status_code for _ in range(60)
+    ]
+
+    rejected = integration_client.get(_districts(), headers=headers)
+
+    assert statuses == [200] * 60
+    assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
+
+
+def test_the_openapi_document_declares_the_district_operation(
+    integration_client: TestClient,
+) -> None:
+    operation = integration_client.get("/openapi.json").json()["paths"][
+        "/v1/catalogs/cities/{city_id}/districts"
+    ]["get"]
+
+    assert operation["operationId"] == "catalogs_list_districts"
+    assert operation["security"] == [{}, {"UserBearer": []}]
+    sort_key = next(p for p in operation["parameters"] if p["name"] == "sort_key")
+    assert sort_key["schema"]["default"] == "name"
+
+
+@pytest.mark.parametrize("language", ["ru", "kk", "en"])
+def test_name_sorting_reverses_in_every_language(
+    integration_client: TestClient, language: str
+) -> None:
+    headers = {"Accept-Language": language}
+
+    ascending = integration_client.get(_districts(), headers=headers).json()["items"]
+    descending = integration_client.get(
+        _districts(), params={"sorting_method": "desc"}, headers=headers
+    ).json()["items"]
+
+    assert [d["slug"] for d in descending] == [d["slug"] for d in ascending][::-1]
+
+
+def test_the_openapi_city_id_is_a_required_uuid_path_parameter(
+    integration_client: TestClient,
+) -> None:
+    operation = integration_client.get("/openapi.json").json()["paths"][
+        "/v1/catalogs/cities/{city_id}/districts"
+    ]["get"]
+
+    city_id = next(p for p in operation["parameters"] if p["name"] == "city_id")
+    assert city_id["in"] == "path" and city_id["required"] is True
+    assert city_id["schema"]["format"] == "uuid"
