@@ -7,6 +7,7 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -47,6 +48,19 @@ APP_CONFIGS_TABLES = {
 LEGAL_DOCUMENTS_TABLES = {"legal_document_versions", "legal_document_texts"}
 MEDIA_TABLES = {"media_objects", "media_attachments"}
 AUDITS_TABLES = {"audit_action_entries", "audit_access_entries"}
+REPORTS_TABLES = {
+    "report_case",
+    "report_case_status_history",
+    "report_case_group",
+    "report_target_snapshot",
+    "report_case_evidence",
+    "report_case_counter",
+    "moderation_action",
+    "automated_decision",
+    "stop_word",
+    "report_case_police_reports",
+    "report_reply_template",
+}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -57,6 +71,7 @@ MODEL_TABLES = (
     | LEGAL_DOCUMENTS_TABLES
     | MEDIA_TABLES
     | AUDITS_TABLES
+    | REPORTS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -82,7 +97,11 @@ _KEY_CONSTRAINT_NAMES = """
           'app_maintenance_window',
           'legal_document_versions', 'legal_document_texts',
           'media_objects', 'media_attachments',
-          'audit_action_entries', 'audit_access_entries'
+          'audit_action_entries', 'audit_access_entries',
+          'report_case', 'report_case_status_history', 'report_case_group',
+          'report_target_snapshot', 'report_case_evidence', 'report_case_counter',
+          'moderation_action', 'automated_decision', 'stop_word',
+          'report_case_police_reports', 'report_reply_template'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -187,6 +206,9 @@ def test_downgrading_the_template_auth_drop_recreates_its_tables(
     assert RETIRED_TEMPLATE_AUTH_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
 
 
+_POSTGRESQL = postgresql.dialect()
+
+
 def test_migrated_keys_follow_the_naming_convention(empty_database_url: str) -> None:
     from app.core.database import Base, load_model_metadata
 
@@ -195,9 +217,8 @@ def test_migrated_keys_follow_the_naming_convention(empty_database_url: str) -> 
     for table in Base.metadata.tables.values():
         expected_names.add(f"pk_{table.name}")
         for foreign_key in table.foreign_key_constraints:
-            expected_names.add(
-                f"fk_{table.name}_{foreign_key.column_keys[0]}_{foreign_key.referred_table.name}"
-            )
+            # PostgreSQL shortens a name over 63 characters with a hash; the dialect knows how.
+            expected_names.add(_POSTGRESQL.identifier_preparer.format_constraint(foreign_key))
 
     command.upgrade(alembic_config(empty_database_url), "head")
 
@@ -249,6 +270,21 @@ def test_audits_downgrade_drops_tables_and_trigger_functions_and_allows_a_new_up
     command.upgrade(config, "head")
 
     assert AUDITS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_reports_downgrade_drops_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0024_reports_schema")
+
+    command.downgrade(config, "0023_audits_schema")
+
+    assert REPORTS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert REPORTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(
