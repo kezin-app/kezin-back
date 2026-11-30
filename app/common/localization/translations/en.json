@@ -80,6 +80,7 @@
   "session_revoked": "Session revoked",
   "setup_token_invalid": "This setup link is no longer valid. Ask a super admin for a new one",
   "signed_out": "You have signed out",
+  "sms_phone_challenge_code": "Kezin code: {code}. Read it to the Kezin team to confirm your data request. Do not share it with anyone else.",
   "sms_sign_in_code": "Kezin code: {code}. Do not share it with anyone.",
   "staff_account_disabled": "This account is disabled",
   "staff_account_locked": "Too many failed attempts. Try again later",

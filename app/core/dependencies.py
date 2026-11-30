@@ -37,10 +37,12 @@ from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
+from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.reports_events import REPORTS_EVENTS
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
+from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
 from app.common.contracts.text_screening import TextScreeningService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.envelope import EventDefinition
@@ -71,12 +73,17 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
-from app.modules.auth.application.jobs import purge_activity_days_job, purge_expired_sessions_job
+from app.modules.auth.application.jobs import (
+    expire_staff_setup_tokens_job,
+    purge_activity_days_job,
+    purge_expired_sessions_job,
+)
 from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
 from app.modules.auth.domain.events import AUTH_EVENTS
 from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
-from app.modules.auth.domain.interfaces.stores import RegistrationTokenStore
+from app.modules.auth.domain.interfaces.stores import PhoneChallengeStore, RegistrationTokenStore
+from app.modules.auth.infrastructure.integrations.hmac_otp_code_hasher import HmacOtpCodeHasher
 from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
     JwtAccessTokenSigner,
 )
@@ -86,8 +93,17 @@ from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator
 from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
     OpaqueRegistrationTokenGenerator,
 )
+from app.modules.auth.infrastructure.integrations.opaque_setup_token_generator import (
+    OpaqueSetupTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.secrets_otp_code_generator import (
+    generate_otp_code,
+)
 from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAuthRepository,
+)
+from app.modules.auth.infrastructure.redis.redis_phone_challenge_store import (
+    RedisPhoneChallengeStore,
 )
 from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
     RedisRegistrationTokenStore,
@@ -95,10 +111,13 @@ from app.modules.auth.infrastructure.redis.redis_registration_token_store import
 from app.modules.auth.public.access_token_service import AuthAccessTokenService
 from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
 from app.modules.auth.public.identity_reader import AuthIdentityReader
+from app.modules.auth.public.phone_challenge_service import AuthPhoneChallengeService
 from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
+from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -450,6 +469,46 @@ def get_active_user_count_reader(
     return AuthActiveUserCountReader(session)
 
 
+# Staff credentials (BRQ-13 4.3, A12, A16, A17; admin foundation story 13-2). `StaffCredentialService`
+# is a writing port on the caller's session (consumer: users staff accounts), `StaffCredentialReader`
+# reads per request (consumers: users, notifications staff e-mails), and `PhoneChallengeService`
+# keeps its challenge in Redis and sends the SMS (consumer: users data-subject requests).
+def get_staff_credential_service(
+    request: Request,
+    access_state: AccessStateStore = Depends(get_access_state_store),
+) -> StaffCredentialService:
+    events: EventRegistry = request.app.state.event_registry
+    return AuthStaffCredentialService(
+        repository_for=SqlAlchemyAuthRepository,
+        outbox_for=lambda session: OutboxStore(session, events),
+        access_state=access_state,
+        setup_tokens=OpaqueSetupTokenGenerator(),
+    )
+
+
+def get_staff_credential_reader(session: AsyncSession = Depends(get_db)) -> StaffCredentialReader:
+    return AuthStaffCredentialReader(SqlAlchemyAuthRepository(session))
+
+
+def get_phone_challenge_store(redis: Redis = Depends(get_redis)) -> PhoneChallengeStore:
+    return RedisPhoneChallengeStore(redis)
+
+
+def get_phone_challenge_service(
+    store: PhoneChallengeStore = Depends(get_phone_challenge_store),
+) -> PhoneChallengeService:
+    settings = get_settings()
+    return AuthPhoneChallengeService(
+        repository_for=SqlAlchemyAuthRepository,
+        account_reader_for=UsersAccountReader,
+        store=store,
+        code_hasher=HmacOtpCodeHasher(settings.auth_otp_hmac_key),
+        sms_provider=get_sms_provider(),
+        code_generator=generate_otp_code,
+        dev_otp_code=settings.dev_otp_code,
+    )
+
+
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
@@ -596,6 +655,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             unit_of_work_for=SqlAlchemyUnitOfWork,
         ),
+        expire_staff_setup_tokens_job(SqlAlchemyAuthRepository),
         expire_identity_flags_job(SqlAlchemyIdentityFlagRepository),
         process_account_deletions_job(
             holds_for=SqlAlchemyAccountHoldRepository,

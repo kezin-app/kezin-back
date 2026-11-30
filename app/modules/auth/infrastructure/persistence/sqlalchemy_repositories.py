@@ -8,12 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import apply_sorting
-from app.modules.auth.domain.entities import AuthIdentity, AuthSession
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession, StaffCredentials
 from app.modules.auth.domain.enums import AuthIdentityProvider, SessionKind
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
     AuthIdentityModel,
     AuthSessionModel,
+    AuthStaffCredentialModel,
     UserActivityDayModel,
 )
 
@@ -35,6 +36,23 @@ def _session_entity(model: AuthSessionModel) -> AuthSession:
         revoked_at=model.revoked_at,
         revoke_reason=model.revoke_reason,
         revoked_by_session_id=model.revoked_by_session_id,
+    )
+
+
+def _staff_credentials_entity(model: AuthStaffCredentialModel) -> StaffCredentials:
+    return StaffCredentials(
+        user_id=model.user_id,
+        email=model.email,
+        password_hash=model.password_hash,
+        password_set_at=model.password_set_at,
+        setup_token_hash=model.setup_token_hash,
+        setup_token_expires_at=model.setup_token_expires_at,
+        failed_attempts=model.failed_attempts,
+        locked_until=model.locked_until,
+        is_emergency=model.is_emergency,
+        disabled_at=model.disabled_at,
+        last_sign_in_at=model.last_sign_in_at,
+        created_at=model.created_at,
     )
 
 
@@ -355,6 +373,98 @@ class SqlAlchemyAuthRepository(AuthRepository):
             delete(AuthSessionModel)
             .where(AuthSessionModel.id.in_(batch))
             .returning(AuthSessionModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.all())
+
+    async def add_staff_credentials(
+        self,
+        *,
+        user_id: UUID,
+        email: str,
+        setup_token_hash: str,
+        setup_token_expires_at: datetime,
+        is_emergency: bool,
+    ) -> bool:
+        result = await self._session.execute(
+            insert(AuthStaffCredentialModel)
+            .values(
+                user_id=user_id,
+                email=email,
+                setup_token_hash=setup_token_hash,
+                setup_token_expires_at=setup_token_expires_at,
+                is_emergency=is_emergency,
+                failed_attempts=0,
+            )
+            .on_conflict_do_nothing()
+            .returning(AuthStaffCredentialModel.user_id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def lock_staff_credentials(self, user_id: UUID) -> StaffCredentials | None:
+        result = await self._session.execute(
+            select(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        row = result.scalar_one_or_none()
+        return _staff_credentials_entity(row) if row is not None else None
+
+    async def replace_setup_link(
+        self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .values(
+                setup_token_hash=setup_token_hash,
+                setup_token_expires_at=setup_token_expires_at,
+                password_hash=None,
+                password_set_at=None,
+                failed_attempts=0,
+                locked_until=None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+    async def set_staff_disabled_at(self, user_id: UUID, disabled_at: datetime | None) -> None:
+        await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .values(disabled_at=disabled_at)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def list_staff_credentials(self, user_ids: Sequence[UUID]) -> list[StaffCredentials]:
+        if not user_ids:
+            return []
+        result = await self._session.execute(
+            select(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id.in_(user_ids))
+            .order_by(AuthStaffCredentialModel.user_id)
+            .execution_options(populate_existing=True)
+        )
+        return [_staff_credentials_entity(row) for row in result.scalars()]
+
+    async def clear_expired_setup_tokens(self, now: datetime) -> int:
+        result = await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(
+                AuthStaffCredentialModel.setup_token_hash.is_not(None),
+                AuthStaffCredentialModel.setup_token_expires_at <= now,
+            )
+            .values(setup_token_hash=None, setup_token_expires_at=None)
+            .returning(AuthStaffCredentialModel.user_id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.all())
+
+    async def delete_staff_credentials(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .returning(AuthStaffCredentialModel.user_id)
             .execution_options(synchronize_session=False)
         )
         return len(result.all())

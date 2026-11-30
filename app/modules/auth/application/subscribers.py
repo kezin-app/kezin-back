@@ -36,11 +36,12 @@ class _EraseDeletedUserSubscriber(Subscriber):
             deletion
         )
         logger.info(
-            "auth_deleted_user_erased user_id=%s outbox_id=%s identities=%s sessions=%s kept=%s",
+            "auth_deleted_user_erased user_id=%s outbox_id=%s identities=%s sessions=%s staff_credentials=%s kept=%s",
             deletion.user_id,
             event.outbox_id,
             removed.identities,
             removed.sessions,
+            removed.staff_credentials,
             len(deletion.kept_object_ids),
         )
 

@@ -31,3 +31,22 @@ class AuthIdentity:
     user_id: UUID
     provider: str
     subject: str
+
+
+@dataclass(frozen=True, slots=True)
+class StaffCredentials:
+    """A row of `auth_staff_credentials` (auth.md §2.3). The password hash and the setup token
+    hash are read only to be checked or replaced and are never logged."""
+
+    user_id: UUID
+    email: str
+    password_hash: str | None
+    password_set_at: datetime | None
+    setup_token_hash: str | None
+    setup_token_expires_at: datetime | None
+    failed_attempts: int
+    locked_until: datetime | None
+    is_emergency: bool
+    disabled_at: datetime | None
+    last_sign_in_at: datetime | None
+    created_at: datetime

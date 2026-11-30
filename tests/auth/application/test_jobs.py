@@ -10,14 +10,17 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.application.jobs import (
+    EXPIRE_STAFF_SETUP_TOKENS_CRON,
+    EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME,
     PURGE_ACTIVITY_DAYS_CRON,
     PURGE_ACTIVITY_DAYS_JOB_NAME,
     PURGE_EXPIRED_SESSIONS_CRON,
     PURGE_EXPIRED_SESSIONS_JOB_NAME,
+    expire_staff_setup_tokens_job,
     purge_activity_days_job,
     purge_expired_sessions_job,
 )
-from tests.auth.fakes import InMemoryAuthRepository, auth_session
+from tests.auth.fakes import InMemoryAuthRepository, auth_session, staff_credentials
 
 # 09:30 UTC is 14:30 in Almaty.
 NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
@@ -106,3 +109,39 @@ def test_a_periodic_session_purge_uses_its_tick_not_the_clock() -> None:
     assert [session.revoked_at for session in repository.sessions.values()] == [
         tick - timedelta(days=29)
     ]
+
+
+def test_the_staff_setup_token_job_is_hourly_and_logs_only_the_count(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user_id = uuid4()
+    repository = InMemoryAuthRepository()
+    repository.staff_credentials[user_id] = staff_credentials(
+        user_id, setup_token_hash="a" * 64, setup_token_expires_at=NOW - timedelta(minutes=1)
+    )
+    job = expire_staff_setup_tokens_job(lambda session: repository, clock=lambda: NOW)
+
+    with caplog.at_level(logging.INFO, logger="app.modules.auth.application.jobs"):
+        asyncio.run(job.handler(DB_SESSION, {}))
+
+    assert job.name == EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME == "auth.expire_staff_setup_tokens"
+    assert job.cron == EXPIRE_STAFF_SETUP_TOKENS_CRON == "5 * * * *"
+    assert repository.staff_credentials[user_id].setup_token_hash is None
+    assert [record.getMessage() for record in caplog.records] == [
+        "auth_staff_setup_tokens_expired cleared=1"
+    ]
+
+
+def test_a_periodic_staff_setup_run_expires_against_its_tick() -> None:
+    user_id = uuid4()
+    repository = InMemoryAuthRepository()
+    repository.staff_credentials[user_id] = staff_credentials(
+        user_id, setup_token_hash="a" * 64, setup_token_expires_at=NOW + timedelta(minutes=30)
+    )
+    job = expire_staff_setup_tokens_job(
+        lambda session: repository, clock=lambda: NOW + timedelta(hours=2)
+    )
+
+    asyncio.run(job.handler(DB_SESSION, {"timestamp": int(NOW.timestamp())}))
+
+    assert repository.staff_credentials[user_id].setup_token_hash == "a" * 64

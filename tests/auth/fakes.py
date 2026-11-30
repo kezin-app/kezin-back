@@ -1,6 +1,6 @@
 """In-memory doubles for auth application tests."""
 
-from collections.abc import Sequence, Set
+from collections.abc import Callable, Sequence, Set
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
@@ -8,9 +8,16 @@ from uuid import UUID, uuid4
 from app.common.contracts.accounts import AccountSummary
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
+from app.common.exceptions.base import DependencyUnavailableError
+from app.common.integrations.sms import SmsMessage, SmsReceipt
 from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.entities import AuthIdentity, AuthSession
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession, StaffCredentials
+from app.modules.auth.domain.rules.phone_challenge import (
+    ChallengeAttemptDecision,
+    PhoneChallengeRecord,
+    decide_challenge_attempt,
+)
 from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
     JwtAccessTokenSigner,
 )
@@ -88,6 +95,8 @@ class InMemoryAuthRepository:
         self.identities: dict[tuple[str, str], tuple[UUID, str | None, datetime]] = {}
         self.identity_change_locks: list[UUID] = []
         self.purge_batches: list[int] = []
+        self.staff_credentials: dict[UUID, StaffCredentials] = {}
+        self.locked_staff: list[UUID] = []
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -297,6 +306,104 @@ class InMemoryAuthRepository:
         self.purge_batches.append(len(ended))
         return len(ended)
 
+    async def add_staff_credentials(
+        self,
+        *,
+        user_id: UUID,
+        email: str,
+        setup_token_hash: str,
+        setup_token_expires_at: datetime,
+        is_emergency: bool,
+    ) -> bool:
+        if user_id in self.staff_credentials or any(
+            credentials.email == email for credentials in self.staff_credentials.values()
+        ):
+            return False
+        self.staff_credentials[user_id] = staff_credentials(
+            user_id,
+            email=email,
+            password_hash=None,
+            setup_token_hash=setup_token_hash,
+            setup_token_expires_at=setup_token_expires_at,
+            is_emergency=is_emergency,
+        )
+        return True
+
+    async def lock_staff_credentials(self, user_id: UUID) -> StaffCredentials | None:
+        self.locked_staff.append(user_id)
+        return self.staff_credentials.get(user_id)
+
+    async def replace_setup_link(
+        self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
+    ) -> None:
+        self.staff_credentials[user_id] = replace(
+            self.staff_credentials[user_id],
+            setup_token_hash=setup_token_hash,
+            setup_token_expires_at=setup_token_expires_at,
+            password_hash=None,
+            password_set_at=None,
+            failed_attempts=0,
+            locked_until=None,
+        )
+
+    async def set_staff_disabled_at(self, user_id: UUID, disabled_at: datetime | None) -> None:
+        self.staff_credentials[user_id] = replace(
+            self.staff_credentials[user_id], disabled_at=disabled_at
+        )
+
+    async def list_staff_credentials(self, user_ids: Sequence[UUID]) -> list[StaffCredentials]:
+        return [
+            self.staff_credentials[user_id]
+            for user_id in sorted(set(user_ids))
+            if user_id in self.staff_credentials
+        ]
+
+    async def clear_expired_setup_tokens(self, now: datetime) -> int:
+        cleared = 0
+        for user_id, credentials in list(self.staff_credentials.items()):
+            if (
+                credentials.setup_token_hash is not None
+                and credentials.setup_token_expires_at is not None
+                and credentials.setup_token_expires_at <= now
+            ):
+                self.staff_credentials[user_id] = replace(
+                    credentials, setup_token_hash=None, setup_token_expires_at=None
+                )
+                cleared += 1
+        return cleared
+
+    async def delete_staff_credentials(self, user_id: UUID) -> int:
+        return 1 if self.staff_credentials.pop(user_id, None) is not None else 0
+
+
+def staff_credentials(
+    user_id: UUID | None = None,
+    *,
+    email: str = "staff@example.com",
+    password_hash: str | None = "$2b$12$synthetic",
+    setup_token_hash: str | None = None,
+    setup_token_expires_at: datetime | None = None,
+    failed_attempts: int = 0,
+    locked_until: datetime | None = None,
+    is_emergency: bool = False,
+    disabled_at: datetime | None = None,
+    last_sign_in_at: datetime | None = None,
+) -> StaffCredentials:
+    return StaffCredentials(
+        user_id=user_id or uuid4(),
+        email=email,
+        password_hash=password_hash,
+        password_set_at=None if password_hash is None else datetime(2026, 11, 1, tzinfo=UTC),
+        setup_token_hash=setup_token_hash,
+        setup_token_expires_at=setup_token_expires_at,
+        failed_attempts=failed_attempts,
+        locked_until=locked_until,
+        is_emergency=is_emergency,
+        disabled_at=disabled_at,
+        last_sign_in_at=last_sign_in_at,
+        created_at=datetime(2026, 11, 1, tzinfo=UTC),
+    )
+
 
 class AccountReaderStub:
     def __init__(self, *accounts: AccountSummary) -> None:
@@ -349,3 +456,43 @@ class UnitOfWorkSpy:
 
     async def rollback(self) -> None:
         self.rollbacks += 1
+
+
+class InMemoryPhoneChallengeStore:
+    """`PhoneChallengeStore` over a dict, applying the real attempt rule."""
+
+    def __init__(self) -> None:
+        self.records: dict[UUID, PhoneChallengeRecord] = {}
+        self.fail = False
+
+    async def save(self, record: PhoneChallengeRecord, *, now: datetime) -> None:
+        if self.fail:
+            raise DependencyUnavailableError("redis")
+        self.records[record.challenge_id] = record
+
+    async def delete(self, challenge_id: UUID) -> None:
+        self.records.pop(challenge_id, None)
+
+    async def attempt(
+        self, challenge_id: UUID, *, code_matches: Callable[[str], bool], now: datetime
+    ) -> ChallengeAttemptDecision:
+        decision = decide_challenge_attempt(
+            self.records.get(challenge_id), code_matches=code_matches, now=now
+        )
+        if decision.deletes_record:
+            self.records.pop(challenge_id, None)
+        elif decision.replacement is not None:
+            self.records[challenge_id] = decision.replacement
+        return decision
+
+
+class SmsProviderSpy:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.messages: list[SmsMessage] = []
+        self.error = error
+
+    async def send(self, message: SmsMessage) -> SmsReceipt:
+        if self.error is not None:
+            raise self.error
+        self.messages.append(message)
+        return SmsReceipt(message_id="synthetic")

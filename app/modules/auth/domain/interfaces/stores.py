@@ -10,6 +10,10 @@ from app.modules.auth.domain.rules.otp import (
     OtpPurpose,
     OtpRecord,
 )
+from app.modules.auth.domain.rules.phone_challenge import (
+    ChallengeAttemptDecision,
+    PhoneChallengeRecord,
+)
 from app.modules.auth.domain.rules.registration import PendingRegistration
 
 
@@ -74,4 +78,27 @@ class AccountLinkStore(Protocol):
     async def take(self, token_hash: str) -> PendingAccountLink | None:
         """Read and delete in one atomic step (GETDEL): single use; None when unknown, used or
         expired."""
+        ...
+
+
+class PhoneChallengeStore(Protocol):
+    """`auth:phone_challenge:{challenge_id}` in Redis (auth.md §2.5). A Redis failure or an entry
+    that cannot be read raises DEPENDENCY_UNAVAILABLE."""
+
+    async def save(self, record: PhoneChallengeRecord, *, now: datetime) -> None:
+        """Keep `record` until `record.expires_at`."""
+        ...
+
+    async def delete(self, challenge_id: UUID) -> None: ...
+
+    async def attempt(
+        self,
+        challenge_id: UUID,
+        *,
+        code_matches: Callable[[str], bool],
+        now: datetime,
+    ) -> ChallengeAttemptDecision:
+        """Apply `decide_challenge_attempt` to the stored record atomically: the attempt
+        decrement and the deletion on success, exhaustion or expiry happen in one Redis
+        transaction, so two concurrent attempts never both use one attempt or one code."""
         ...

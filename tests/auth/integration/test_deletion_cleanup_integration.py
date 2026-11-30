@@ -37,6 +37,7 @@ from app.modules.auth.application.use_cases.purge_expired_sessions import (
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
     AuthIdentityModel,
     AuthSessionModel,
+    AuthStaffCredentialModel,
 )
 from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAuthRepository,
@@ -214,9 +215,42 @@ def test_deleted_user_loses_every_identity_and_session(
         messages = [record.getMessage() for record in caplog.records]
         assert (
             f"auth_deleted_user_erased user_id={deleted} outbox_id={event.outbox_id} "
-            "identities=2 sessions=2 kept=0"
+            "identities=2 sessions=2 staff_credentials=0 kept=0"
         ) in messages
         assert phone not in caplog.text
+
+    asyncio.run(scenario())
+
+
+def test_deleted_staff_member_loses_the_credentials_and_the_email_is_free_again(
+    integration_settings: Any,
+    integration_session_maker: async_sessionmaker[AsyncSession],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    seed = Seeder(integration_session_maker)
+
+    async def scenario() -> None:
+        staff = await seed.user(status="deleted")
+        other = await seed.user()
+        async with integration_session_maker() as session:
+            for user_id, email in ((staff, "gone@example.com"), (other, "stays@example.com")):
+                session.add(AuthStaffCredentialModel(user_id=user_id, email=email))
+            await session.commit()
+        await seed.session(staff, kind="staff")
+
+        async with _harness(integration_settings) as harness:
+            event = await _emit_deleted(harness, staff)
+            with caplog.at_level(logging.INFO, logger=SUBSCRIBERS_LOGGER):
+                await harness.run_until_idle()
+
+            rows = await harness.rows("SELECT user_id FROM auth_staff_credentials")
+            assert {row.user_id for row in rows} == {other}
+            assert await _session_ids(harness, staff) == set()
+            assert await _inbox(harness, event.outbox_id) == 1
+            assert await harness.count("outbox_dead_letters") == 0
+
+        assert any("staff_credentials=1" in record.getMessage() for record in caplog.records)
+        assert "gone@example.com" not in caplog.text
 
     asyncio.run(scenario())
 

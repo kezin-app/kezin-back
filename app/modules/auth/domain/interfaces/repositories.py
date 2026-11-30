@@ -4,7 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
-from app.modules.auth.domain.entities import AuthIdentity, AuthSession
+from app.modules.auth.domain.entities import AuthIdentity, AuthSession, StaffCredentials
 from app.modules.auth.domain.enums import AuthIdentityProvider
 
 
@@ -15,8 +15,8 @@ class UnitOfWork(Protocol):
 
 
 class AuthRepository(Protocol):
-    """Auth tables (`auth_sessions`, `auth_identities`, `auth_user_activity_days`) on one
-    SQLAlchemy session; never commits."""
+    """Auth tables (`auth_sessions`, `auth_identities`, `auth_staff_credentials`,
+    `auth_user_activity_days`) on one SQLAlchemy session; never commits."""
 
     async def add_session(self, session: AuthSession) -> None: ...
 
@@ -158,4 +158,45 @@ class AuthRepository(Protocol):
     async def delete_sessions_ended_before(self, cutoff: datetime, *, limit: int) -> int:
         """Delete at most `limit` sessions whose `expires_at` or `revoked_at` is before `cutoff`,
         skipping rows another transaction holds; return how many."""
+        ...
+
+    async def add_staff_credentials(
+        self,
+        *,
+        user_id: UUID,
+        email: str,
+        setup_token_hash: str,
+        setup_token_expires_at: datetime,
+        is_emergency: bool,
+    ) -> bool:
+        """Insert the staff credentials of `user_id` with a setup link and no password; False,
+        with nothing written and the transaction still usable, when the e-mail is taken or the
+        account has credentials already (a concurrent insert waits for the other transaction
+        and then answers False)."""
+        ...
+
+    async def lock_staff_credentials(self, user_id: UUID) -> StaffCredentials | None:
+        """Lock and read the credentials row of the user, or None without one."""
+        ...
+
+    async def replace_setup_link(
+        self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
+    ) -> None:
+        """Store a new setup link and clear the password, the password time, the failed-attempt
+        counter and the lock (Decision D-33). The disabled state stays."""
+        ...
+
+    async def set_staff_disabled_at(self, user_id: UUID, disabled_at: datetime | None) -> None: ...
+
+    async def list_staff_credentials(self, user_ids: Sequence[UUID]) -> list[StaffCredentials]:
+        """The credentials of the users that have any; no lock."""
+        ...
+
+    async def clear_expired_setup_tokens(self, now: datetime) -> int:
+        """Clear the setup token hash and expiry of every row whose link expired at or before
+        `now`; return how many rows changed."""
+        ...
+
+    async def delete_staff_credentials(self, user_id: UUID) -> int:
+        """Delete the user's credentials row; return how many rows were deleted (0 or 1)."""
         ...
