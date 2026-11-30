@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Mapping
+from functools import cache
 from types import MappingProxyType
 
 from fastapi import Depends, Request
@@ -80,9 +81,26 @@ from app.modules.auth.application.jobs import (
 )
 from app.modules.auth.application.subscribers import erase_deleted_user_subscriber
 from app.modules.auth.domain.events import AUTH_EVENTS
-from app.modules.auth.domain.interfaces.integrations import AccessTokenSigner, RefreshTokenGenerator
+from app.modules.auth.domain.interfaces.integrations import (
+    AccessTokenSigner,
+    CommonPasswordProvider,
+    RefreshTokenGenerator,
+    StaffPasswordHasher,
+)
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
-from app.modules.auth.domain.interfaces.stores import PhoneChallengeStore, RegistrationTokenStore
+from app.modules.auth.domain.interfaces.stores import (
+    PhoneChallengeStore,
+    RegistrationTokenStore,
+    StaffActivityStore,
+)
+from app.modules.auth.domain.rules.staff_sign_in import STAFF_ACCESS_TOKEN_MINUTES
+from app.modules.auth.infrastructure.integrations.bcrypt_staff_password_hasher import (
+    BcryptStaffPasswordHasher,
+)
+from app.modules.auth.infrastructure.integrations.file_common_password_provider import (
+    FileCommonPasswordProvider,
+    read_common_passwords,
+)
 from app.modules.auth.infrastructure.integrations.hmac_otp_code_hasher import HmacOtpCodeHasher
 from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
     JwtAccessTokenSigner,
@@ -107,6 +125,9 @@ from app.modules.auth.infrastructure.redis.redis_phone_challenge_store import (
 )
 from app.modules.auth.infrastructure.redis.redis_registration_token_store import (
     RedisRegistrationTokenStore,
+)
+from app.modules.auth.infrastructure.redis.redis_staff_activity_store import (
+    RedisStaffActivityStore,
 )
 from app.modules.auth.public.access_token_service import AuthAccessTokenService
 from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
@@ -507,6 +528,32 @@ def get_phone_challenge_service(
         code_generator=generate_otp_code,
         dev_otp_code=settings.dev_otp_code,
     )
+
+
+# Staff sign-in (BRQ-13 A16, R11; admin foundation story 13-3). The staff access token lives 5
+# minutes (D-10); the bcrypt hasher keeps a dummy hash made once per process and the common-password
+# list is read once, so both are process-wide.
+def get_staff_access_token_signer() -> AccessTokenSigner:
+    settings = get_settings()
+    return JwtAccessTokenSigner(
+        secret=settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+        access_expire_minutes=STAFF_ACCESS_TOKEN_MINUTES,
+    )
+
+
+@cache
+def get_staff_password_hasher() -> StaffPasswordHasher:
+    return BcryptStaffPasswordHasher()
+
+
+@cache
+def get_common_password_provider() -> CommonPasswordProvider:
+    return FileCommonPasswordProvider(read_common_passwords())
+
+
+def get_staff_activity_store(redis: Redis = Depends(get_redis)) -> StaffActivityStore:
+    return RedisStaffActivityStore(redis)
 
 
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its

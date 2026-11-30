@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
@@ -161,3 +161,26 @@ class RemovedUserAccessDto:
     identities: int
     sessions: int
     staff_credentials: int
+
+
+@dataclass(frozen=True, slots=True)
+class StaffIdentityDto:
+    """`AuthStaffIdentity` of auth.yaml: who signed in, never the credentials."""
+
+    user_id: UUID
+    email: str
+    display_name: str
+    role: str
+    is_emergency: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StaffSignedInDto:
+    """A staff sign-in. `refresh_token` travels only in the httpOnly cookie (Decision D-8), never
+    in the response body."""
+
+    access_token: str = field(repr=False)
+    refresh_token: str = field(repr=False)
+    access_expires_at: datetime
+    idle_expires_at: datetime
+    staff: StaffIdentityDto

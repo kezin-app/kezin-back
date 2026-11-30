@@ -222,6 +222,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("auth.session.revoked"),
             EventDefinition("auth.phone.verified"),
             EventDefinition("auth.identity.linked"),
+            EventDefinition("auth.staff.signed_in"),
+            EventDefinition("auth.staff.locked"),
             EventDefinition("users.user.deleted", 2),
             EventDefinition("users.user.status_changed", 2),
             EventDefinition("users.user.merged"),

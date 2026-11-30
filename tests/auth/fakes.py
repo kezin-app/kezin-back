@@ -333,6 +333,52 @@ class InMemoryAuthRepository:
         self.locked_staff.append(user_id)
         return self.staff_credentials.get(user_id)
 
+    async def lock_staff_credentials_by_email(self, email: str) -> StaffCredentials | None:
+        for credentials in self.staff_credentials.values():
+            if credentials.email == email:
+                self.locked_staff.append(credentials.user_id)
+                return credentials
+        return None
+
+    async def lock_staff_credentials_by_setup_token_hash(
+        self, setup_token_hash: str
+    ) -> StaffCredentials | None:
+        for credentials in self.staff_credentials.values():
+            if credentials.setup_token_hash == setup_token_hash:
+                self.locked_staff.append(credentials.user_id)
+                return credentials
+        return None
+
+    async def record_staff_sign_in_failure(
+        self, user_id: UUID, *, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        self.staff_credentials[user_id] = replace(
+            self.staff_credentials[user_id],
+            failed_attempts=failed_attempts,
+            locked_until=locked_until,
+        )
+
+    async def record_staff_sign_in_success(self, user_id: UUID, *, signed_in_at: datetime) -> None:
+        self.staff_credentials[user_id] = replace(
+            self.staff_credentials[user_id],
+            failed_attempts=0,
+            locked_until=None,
+            last_sign_in_at=signed_in_at,
+        )
+
+    async def set_staff_password(
+        self, user_id: UUID, *, password_hash: str, password_set_at: datetime
+    ) -> None:
+        self.staff_credentials[user_id] = replace(
+            self.staff_credentials[user_id],
+            password_hash=password_hash,
+            password_set_at=password_set_at,
+            setup_token_hash=None,
+            setup_token_expires_at=None,
+            failed_attempts=0,
+            locked_until=None,
+        )
+
     async def replace_setup_link(
         self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
     ) -> None:
@@ -496,3 +542,28 @@ class SmsProviderSpy:
             raise self.error
         self.messages.append(message)
         return SmsReceipt(message_id="synthetic")
+
+
+class FakeStaffPasswordHasher:
+    """A reversible stand-in for bcrypt; counts comparisons, dummy ones included."""
+
+    def __init__(self) -> None:
+        self.verifications: list[str | None] = []
+
+    async def hash(self, password: str) -> str:
+        return f"fake-hash:{password}"
+
+    async def verify(self, password: str, password_hash: str | None) -> bool:
+        self.verifications.append(password_hash)
+        return password_hash is not None and password_hash == f"fake-hash:{password}"
+
+
+class StaffActivityStoreSpy:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.recorded: dict[UUID, datetime] = {}
+        self.fail = fail
+
+    async def record(self, session_id: UUID, *, at: datetime) -> None:
+        if self.fail:
+            raise DependencyUnavailableError("redis")
+        self.recorded[session_id] = at

@@ -85,6 +85,7 @@
   "staff_account_disabled": "Тіркелгі өшірілген",
   "staff_account_locked": "Сәтсіз әрекет тым көп. Кейінірек қайталап көріңіз",
   "staff_credentials_invalid": "Электрондық пошта немесе құпиясөз қате",
+  "staff_password_set": "Құпиясөз орнатылды. Енді кіруге болады",
   "status_reason_generic": "Kezin ережелері бұзылды",
   "string_too_long": "Мәтін тым ұзын",
   "string_too_short": "Мәтін тым қысқа",

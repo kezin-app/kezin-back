@@ -85,6 +85,7 @@
   "staff_account_disabled": "Учётная запись отключена",
   "staff_account_locked": "Слишком много неудачных попыток. Попробуйте позже",
   "staff_credentials_invalid": "Неверный адрес электронной почты или пароль",
+  "staff_password_set": "Пароль задан. Теперь можно войти",
   "status_reason_generic": "Нарушены правила Kezin",
   "string_too_long": "Текст слишком длинный",
   "string_too_short": "Текст слишком короткий",

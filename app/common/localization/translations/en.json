@@ -85,6 +85,7 @@
   "staff_account_disabled": "This account is disabled",
   "staff_account_locked": "Too many failed attempts. Try again later",
   "staff_credentials_invalid": "Wrong e-mail or password",
+  "staff_password_set": "Password set. You can now sign in",
   "status_reason_generic": "Kezin rules were violated",
   "string_too_long": "Text is too long",
   "string_too_short": "Text is too short",

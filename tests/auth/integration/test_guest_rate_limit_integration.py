@@ -26,6 +26,8 @@ GUEST_OPERATIONS = {
     "auth_sign_in_with_apple": True,
     "auth_sign_in_with_google": True,
     "auth_refresh_token": False,
+    "admin_auth_sign_in": False,
+    "admin_auth_set_up_password": False,
 }
 
 
@@ -170,6 +172,8 @@ def test_every_served_auth_guest_operation_declares_the_guest_limit(
 
     assert "auth_request_sms_code" in served
     assert "auth_refresh_token" in served
+    assert "admin_auth_sign_in" in served
+    assert "admin_auth_set_up_password" in served
     for operation_id, route in served.items():
         limits = [
             dependency.call

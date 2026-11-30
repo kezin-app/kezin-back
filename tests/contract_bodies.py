@@ -3,7 +3,7 @@
 A small validator for the keywords the contract's response schemas use: `$ref`, `type` (also
 as a list), `enum`, `const`, `oneOf`, `required`, `properties`, `additionalProperties: false`,
 `items`, `maxLength`, `minLength`, `minimum`, `maximum`, `pattern` (searched, as JSON Schema
-does) and the `uuid`, `date-time` (with an offset), `date` and `uri` (absolute) formats, plus
+does) and the `uuid`, `date-time` (with an offset), `date`, `uri` (absolute) and `email` formats, plus
 the annotations `description`, `title`, `default` and `example`. Any other keyword (`allOf`, `anyOf`, ...)
 raises, so a schema it cannot check never passes silently.
 """
@@ -58,7 +58,7 @@ _SUPPORTED_KEYWORDS = frozenset(
         "example",
     }
 )
-_FORMATS = frozenset({"uuid", "date-time", "date", "uri"})
+_FORMATS = frozenset({"uuid", "date-time", "date", "uri", "email"})
 
 
 class UnsupportedSchemaError(AssertionError):
@@ -87,6 +87,13 @@ def _absolute_uri(text: str) -> str:
     parsed = urlparse(text)
     if not parsed.scheme or not parsed.netloc:
         raise ValueError("a uri needs a scheme and a host")
+    return text
+
+
+def _email(text: str) -> str:
+    local, _, domain = text.partition("@")
+    if not local or "." not in domain or " " in text:
+        raise ValueError("an e-mail needs a local part and a dotted domain")
     return text
 
 
@@ -157,6 +164,7 @@ def _string_errors(value: str, schema: Mapping[str, Any], path: str) -> list[str
         "date-time": _date_time,
         "date": date.fromisoformat,
         "uri": _absolute_uri,
+        "email": _email,
     }
     parser = parsers.get(str(schema.get("format")))
     if parser is not None:

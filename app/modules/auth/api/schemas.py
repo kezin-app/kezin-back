@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.authorization.exceptions import localized_status_reason
 from app.common.contracts.sessions import SessionDevice
@@ -23,8 +23,15 @@ from app.modules.auth.application.dto import (
     SignInResultDto,
     SignOutScope,
     SmsCodeRequestedDto,
+    StaffIdentityDto,
+    StaffSignedInDto,
 )
 from app.modules.auth.domain.rules.otp import E164_PATTERN
+from app.modules.auth.domain.rules.staff_sign_in import (
+    MAX_PASSWORD_BYTES,
+    MIN_PASSWORD_CHARACTERS,
+    password_fits_bcrypt,
+)
 
 # Contract schemas of auth.yaml (`auth_refresh_token`, `auth_sign_out`, `auth_list_sessions`,
 # `auth_revoke_session`). Class names match the contract component names.
@@ -373,3 +380,90 @@ class AuthConfirmLinkRequest(BaseModel):
 
     link_token: str = Field(..., min_length=32, max_length=128)
     device: AuthDeviceInfo
+
+
+# Contract schemas of auth.yaml (`admin_auth_sign_in`, `admin_auth_set_up_password`).
+
+
+def _password_within_bcrypt_limit(password: str) -> str:
+    if not password_fits_bcrypt(password):
+        raise ValueError("password_too_long")
+    return password
+
+
+class AuthStaffSignInRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(..., max_length=320, json_schema_extra={"format": "email"})
+    password: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_PASSWORD_BYTES,
+        description=(
+            "At most 72 bytes UTF-8 (bcrypt input limit); longer input is refused with "
+            "VALIDATION_FAILED."
+        ),
+    )
+
+    _password_fits = field_validator("password")(_password_within_bcrypt_limit)
+
+    @field_validator("email")
+    @classmethod
+    def _email_has_no_control_characters(cls, email: str) -> str:
+        if any(ord(char) < 32 or ord(char) == 127 for char in email):
+            raise ValueError("invalid_email")
+        return email
+
+
+class AuthStaffPasswordSetupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    setup_token: str = Field(..., min_length=32, max_length=128)
+    password: str = Field(
+        ...,
+        min_length=MIN_PASSWORD_CHARACTERS,
+        max_length=MAX_PASSWORD_BYTES,
+        description=(
+            "At most 72 bytes UTF-8 (bcrypt input limit), checked in bytes server-side; longer "
+            "input is refused with VALIDATION_FAILED."
+        ),
+    )
+
+    _password_fits = field_validator("password")(_password_within_bcrypt_limit)
+
+
+class AuthStaffIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    email: str = Field(..., json_schema_extra={"format": "email"})
+    display_name: str = Field(..., min_length=1, max_length=80)
+    role: Literal["super_admin", "admin", "moderator", "support"]
+    is_emergency: bool = Field(..., description="The emergency admin account (BRQ-13 A17).")
+
+    @classmethod
+    def from_dto(cls, dto: StaffIdentityDto) -> AuthStaffIdentity:
+        return cls.model_validate(dto, from_attributes=True)
+
+
+class AuthStaffSessionResponse(BaseModel):
+    """The refresh token is never in the body: it travels only in the httpOnly cookie
+    `kezin_staff_refresh` (Decision D-8)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    access_token: str
+    token_type: Literal["bearer"]
+    access_expires_at: datetime
+    idle_expires_at: datetime
+    staff: AuthStaffIdentity
+
+    @classmethod
+    def from_dto(cls, dto: StaffSignedInDto) -> AuthStaffSessionResponse:
+        return cls(
+            access_token=dto.access_token,
+            token_type="bearer",
+            access_expires_at=dto.access_expires_at,
+            idle_expires_at=dto.idle_expires_at,
+            staff=AuthStaffIdentity.from_dto(dto.staff),
+        )
