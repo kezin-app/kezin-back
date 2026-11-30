@@ -79,6 +79,11 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.audits.application.subscribers import (
+    record_staff_lockout_subscriber,
+    record_staff_sign_in_subscriber,
+    record_system_moderation_action_subscriber,
+)
 from app.modules.audits.domain.events import AUDITS_EVENTS
 from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_access_repository import (
     SqlAlchemyAuditAccessRepository,
@@ -698,6 +703,8 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     def outbox_for(session: AsyncSession) -> EventOutbox:
         return OutboxStore(session, events)
 
+    audit = build_audit_service(events)
+
     return (
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
         reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
@@ -734,6 +741,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             sessions=sessions,
             access_state=access_state,
         ),
+        record_staff_sign_in_subscriber(audit, UsersAccountReader),
+        record_staff_lockout_subscriber(audit),
+        record_system_moderation_action_subscriber(audit),
     )
 
 

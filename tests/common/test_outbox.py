@@ -260,6 +260,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     )
     subscribers = build_subscriber_registry(events)
     assert set(subscribers.by_name) == {
+        "audits.record_staff_lockout",
+        "audits.record_staff_sign_in",
+        "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
         "users.apply_moderation_hold",
         "users.delete_on_age_check_confirmed",
