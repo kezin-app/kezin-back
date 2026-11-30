@@ -1,10 +1,11 @@
 from collections.abc import Collection, Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.media.domain.entities import MediaRecord, NewMediaObject
+from app.modules.media.domain.entities import MediaRecord, NewMediaObject, ProcessedImage
 from app.modules.media.domain.enums import (
     ImagePurpose,
     MediaStatus,
@@ -27,6 +28,8 @@ _RECORD_COLUMNS = (
     MediaObjectModel.height,
     MediaObjectModel.created_at,
     MediaObjectModel.file_deleted_at,
+    MediaObjectModel.staging_key,
+    MediaObjectModel.declared_size_bytes,
 )
 
 
@@ -49,6 +52,8 @@ def _record(row: object) -> MediaRecord:
         height=values["height"],
         created_at=values["created_at"],
         file_deleted_at=values["file_deleted_at"],
+        staging_key=values["staging_key"],
+        declared_size_bytes=values["declared_size_bytes"],
     )
 
 
@@ -86,3 +91,37 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
             )
         )
         await self._session.flush()
+
+    async def get_owned_for_update(self, media_id: UUID, owner_id: UUID) -> MediaRecord | None:
+        result = await self._session.execute(
+            select(*_RECORD_COLUMNS)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.owner_user_id == owner_id)
+            .with_for_update()
+        )
+        row = result.first()
+        return None if row is None else _record(row)
+
+    async def mark_ready(
+        self, media_id: UUID, *, image: ProcessedImage, object_key: str, ready_at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.status == "uploading")
+            .values(
+                status="ready",
+                stored_content_type=image.content_type,
+                size_bytes=len(image.body),
+                width=image.width,
+                height=image.height,
+                sha256=image.sha256,
+                object_key=object_key,
+                ready_at=ready_at,
+            )
+        )
+
+    async def mark_rejected(self, media_id: UUID, reason: RejectionReason) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.status == "uploading")
+            .values(status="rejected", rejection_reason=reason.value)
+        )

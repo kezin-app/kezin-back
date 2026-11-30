@@ -4,7 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Path, status
 
 from app.core.authentication import CurrentUserIdDep
-from app.modules.media.api.dependencies import CreateUploadUseCaseDep, GetMediaUseCaseDep
+from app.modules.media.api.dependencies import (
+    CompleteUploadUseCaseDep,
+    CreateUploadUseCaseDep,
+    GetMediaUseCaseDep,
+)
 from app.modules.media.api.schemas import (
     MediaObjectResponse,
     MediaUploadRequest,
@@ -79,3 +83,27 @@ async def media_create_upload(
     MEDIA_TOO_LARGE (422), MEDIA_UNSUPPORTED_FORMAT (422), DEPENDENCY_UNAVAILABLE (503).
     Trace: BRQ-02 S9.2-S9.3, R12, R14, A14, A19, AC16; BRQ-04 R7; BRQ-11 S1.2, 4.7."""
     return MediaUploadResponse.from_dto(await use_case.execute(user_id, body.to_command()))
+
+
+@router.post(
+    "/{media_id}/complete",
+    operation_id="media_complete_upload",
+    response_model=MediaObjectResponse,
+    summary="Finish an upload; the server checks and processes the file.",
+)
+async def media_complete_upload(
+    media_id: Annotated[UUID, Path()],
+    user_id: CurrentUserIdDep,
+    use_case: CompleteUploadUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> MediaObjectResponse:
+    """Called after the PUT succeeds. The server checks the stored object (real size, magic bytes,
+    decodable image), strips metadata (GPS included), converts HEIC to JPEG, records width and
+    height and marks the object `ready`. A file that fails the checks is `rejected` and deleted;
+    nothing is attached, so the previous photo stays. Idempotent for a ready object.
+    Errors: MEDIA_NOT_FOUND (404), MEDIA_UPLOAD_MISSING (409), MEDIA_TOO_LARGE,
+    MEDIA_UNSUPPORTED_FORMAT, MEDIA_UNREADABLE (422), DEPENDENCY_UNAVAILABLE (503).
+    Trace: BRQ-02 S9.3, A14, A19, R12, AC16; BRQ-04 R7; BRQ-11 4.7; BRQ-14 R8."""
+    return MediaObjectResponse.from_dto(await use_case.execute(media_id=media_id, user_id=user_id))
