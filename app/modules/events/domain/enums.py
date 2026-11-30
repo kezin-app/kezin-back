@@ -1,0 +1,69 @@
+from enum import StrEnum
+
+
+class EventType(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class EventState(StrEnum):
+    DRAFT = "draft"
+    UNDER_REVIEW = "under_review"
+    PUBLISHED = "published"
+    HIDDEN = "hidden"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+
+
+class EventLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+    OTHER = "other"
+
+
+class JoinPolicy(StrEnum):
+    OPEN = "open"
+    APPROVAL = "approval"
+
+
+class RestrictionGender(StrEnum):
+    FEMALE = "female"
+    MALE = "male"
+
+
+class RestrictionJustification(StrEnum):
+    COMFORT_AND_TRUST_IN_GROUP = "comfort_and_trust_in_group"
+    AGE_APPROPRIATE_ACTIVITY = "age_appropriate_activity"
+    VENUE_OR_LEGAL_REQUIREMENT = "venue_or_legal_requirement"
+
+
+class SkillLevel(StrEnum):
+    ANY = "any"
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class ReviewReason(StrEnum):
+    PILOT = "pilot"
+    TWO_PERSON = "two_person"
+    GENDER_RESTRICTED = "gender_restricted"
+    STOP_WORD_AMBIGUOUS = "stop_word_ambiguous"
+    STOP_WORD_AUTO_HIDDEN = "stop_word_auto_hidden"
+
+
+class CancelReasonCode(StrEnum):
+    WEATHER_OR_FORCE_MAJEURE = "weather_or_force_majeure"
+    NOT_ENOUGH_PARTICIPANTS = "not_enough_participants"
+    ORGANIZER_CANNOT_ATTEND = "organizer_cannot_attend"
+    VENUE_UNAVAILABLE = "venue_unavailable"
+    OTHER = "other"
+    ACCOUNT_DELETED = "account_deleted"
+    MODERATOR_DECISION = "moderator_decision"
+
+
+class ActorKind(StrEnum):
+    ORGANIZER = "organizer"
+    MODERATOR = "moderator"
+    SYSTEM = "system"

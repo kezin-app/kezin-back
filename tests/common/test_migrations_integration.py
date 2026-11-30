@@ -61,6 +61,13 @@ REPORTS_TABLES = {
     "report_case_police_reports",
     "report_reply_template",
 }
+EVENTS_TABLES = {
+    "events",
+    "event_photos",
+    "event_changes",
+    "event_state_transitions",
+    "event_saves",
+}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -72,6 +79,7 @@ MODEL_TABLES = (
     | MEDIA_TABLES
     | AUDITS_TABLES
     | REPORTS_TABLES
+    | EVENTS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -101,7 +109,8 @@ _KEY_CONSTRAINT_NAMES = """
           'report_case', 'report_case_status_history', 'report_case_group',
           'report_target_snapshot', 'report_case_evidence', 'report_case_counter',
           'moderation_action', 'automated_decision', 'stop_word',
-          'report_case_police_reports', 'report_reply_template'
+          'report_case_police_reports', 'report_reply_template',
+          'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -285,6 +294,22 @@ def test_reports_downgrade_drops_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert REPORTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_events_downgrade_drops_the_five_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0025_events_schema")
+    assert EVENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0024_reports_schema")
+
+    assert EVENTS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert EVENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(
