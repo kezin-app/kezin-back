@@ -30,6 +30,7 @@ RECORD_COLUMNS = (
     MediaObjectModel.file_deleted_at,
     MediaObjectModel.staging_key,
     MediaObjectModel.declared_size_bytes,
+    MediaObjectModel.retain_until,
 )
 
 
@@ -54,6 +55,7 @@ def record_from_row(row: object) -> MediaRecord:
         file_deleted_at=values["file_deleted_at"],
         staging_key=values["staging_key"],
         declared_size_bytes=values["declared_size_bytes"],
+        retain_until=values["retain_until"],
     )
 
 
@@ -124,4 +126,18 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
             update(MediaObjectModel)
             .where(MediaObjectModel.id == media_id, MediaObjectModel.status == "uploading")
             .values(status="rejected", rejection_reason=reason.value)
+        )
+
+    async def update_alt_text(self, media_id: UUID, alt_text: str | None) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id)
+            .values(alt_text=alt_text)
+        )
+
+    async def mark_file_deleted(self, media_id: UUID, deleted_at: datetime) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.file_deleted_at.is_(None))
+            .values(file_deleted_at=deleted_at)
         )

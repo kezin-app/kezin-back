@@ -1,4 +1,5 @@
 ERROR_STATUS: dict[str, int] = {
+    "MEDIA_IN_USE": 409,
     "MEDIA_NOT_FOUND": 404,
     "MEDIA_PURPOSE_NOT_ALLOWED": 403,
     "MEDIA_TOO_LARGE": 422,

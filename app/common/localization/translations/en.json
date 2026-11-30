@@ -47,6 +47,8 @@
   "legal_document_not_found": "Legal document not found",
   "link_token_invalid": "The link confirmation has expired. Verify the phone number again",
   "map_provider_unavailable": "The map is temporarily unavailable. Enter the address manually",
+  "media_discarded": "The image was discarded",
+  "media_in_use": "This image is in use and cannot be discarded",
   "media_not_found": "This image was not found",
   "media_purpose_not_allowed": "This image type cannot be uploaded from the app",
   "media_too_large": "The image is too large. The limit is 10 MB",

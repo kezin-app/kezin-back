@@ -30,6 +30,14 @@ class MediaObjectRepository(Protocol):
         """`uploading` to `rejected`; the caller commits."""
         ...
 
+    async def update_alt_text(self, media_id: UUID, alt_text: str | None) -> None:
+        """Set or clear the alt text; the caller commits."""
+        ...
+
+    async def mark_file_deleted(self, media_id: UUID, deleted_at: datetime) -> None:
+        """Record that the stored files are discarded; the row stays so the id answers 404."""
+        ...
+
     async def add(self, media: NewMediaObject) -> None:
         """Insert an `uploading` object and flush; the caller commits."""
         ...
@@ -40,6 +48,8 @@ class UnitOfWork(Protocol):
 
 
 class MediaAttachmentRepository(Protocol):
+    async def has_active_attachment(self, media_id: UUID) -> bool: ...
+
     async def lock_media(self, media_ids: Collection[UUID]) -> Sequence[MediaRecord]:
         """The existing objects, row-locked in ascending id order (the documented lock order)."""
         ...

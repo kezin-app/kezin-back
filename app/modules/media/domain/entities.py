@@ -29,6 +29,7 @@ class MediaRecord:
     file_deleted_at: datetime | None
     staging_key: str = ""
     declared_size_bytes: int = 0
+    retain_until: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

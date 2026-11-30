@@ -10,13 +10,20 @@ from app.core.dependencies import get_event_outbox
 from app.core.storage import ObjectStorage, get_object_storage
 from app.modules.media.application.use_cases.complete_upload import CompleteUploadUseCase
 from app.modules.media.application.use_cases.create_upload import CreateUploadUseCase
+from app.modules.media.application.use_cases.delete_media import DeleteMediaUseCase
 from app.modules.media.application.use_cases.get_media import GetMediaUseCase
+from app.modules.media.application.use_cases.update_alt_description import (
+    UpdateAltDescriptionUseCase,
+)
 from app.modules.media.infrastructure.integrations.pillow_image_processor import (
     PillowImageProcessor,
 )
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
 from app.modules.media.infrastructure.integrations.s3_media_file_storage import S3MediaFileStorage
 from app.modules.media.infrastructure.integrations.s3_upload_url_signer import S3UploadUrlSigner
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_repository import (
+    SqlAlchemyMediaAttachmentRepository,
+)
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
 )
@@ -76,3 +83,35 @@ def complete_upload_use_case(
 
 
 CompleteUploadUseCaseDep = Annotated[CompleteUploadUseCase, Depends(complete_upload_use_case)]
+
+
+def update_alt_text_use_case(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> UpdateAltDescriptionUseCase:
+    return UpdateAltDescriptionUseCase(
+        SqlAlchemyMediaObjectRepository(session),
+        S3ImageUrlSigner(storage),
+        SqlAlchemyUnitOfWork(session),
+        get_settings().media_cdn_base_url,
+    )
+
+
+UpdateAltDescriptionUseCaseDep = Annotated[
+    UpdateAltDescriptionUseCase, Depends(update_alt_text_use_case)
+]
+
+
+def delete_media_use_case(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> DeleteMediaUseCase:
+    return DeleteMediaUseCase(
+        SqlAlchemyMediaObjectRepository(session),
+        SqlAlchemyMediaAttachmentRepository(session),
+        S3MediaFileStorage(storage),
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+DeleteMediaUseCaseDep = Annotated[DeleteMediaUseCase, Depends(delete_media_use_case)]
