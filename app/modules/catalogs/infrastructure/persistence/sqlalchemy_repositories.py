@@ -1,13 +1,15 @@
+from typing import Any
 from uuid import UUID
 
 from geoalchemy2 import Geometry
-from sqlalchemy import cast, func, select
+from sqlalchemy import Select, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import SortingMethod
 from app.common.pagination.sqlalchemy import SortColumns, apply_sorting
-from app.modules.catalogs.domain.entities import City, District
+from app.modules.catalogs.domain.entities import Category, City, District
 from app.modules.catalogs.infrastructure.persistence.sqlalchemy_models import (
+    CategoryModel,
     CityModel,
     DistrictModel,
 )
@@ -18,6 +20,11 @@ _DISTRICT_NAME_COLUMNS = {
     "ru": DistrictModel.name_ru,
     "kk": DistrictModel.name_kk,
     "en": DistrictModel.name_en,
+}
+_CATEGORY_NAME_COLUMNS = {
+    "ru": CategoryModel.name_ru,
+    "kk": CategoryModel.name_kk,
+    "en": CategoryModel.name_en,
 }
 
 
@@ -123,3 +130,54 @@ class SqlAlchemyCatalogRepository:
                 .where(DistrictModel.city_id == city_id, DistrictModel.state == _ACTIVE)
             )
         ).scalar_one()
+
+    async def list_active_categories(
+        self,
+        *,
+        language: str,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int | None,
+    ) -> list[Category]:
+        name = _CATEGORY_NAME_COLUMNS.get(language, CategoryModel.name_ru)
+        sort_columns: SortColumns = {"position": CategoryModel.position, "name": name}
+        columns: tuple[Any, ...] = (
+            CategoryModel.id,
+            CategoryModel.slug,
+            name.label("name"),
+            CategoryModel.position,
+        )
+        statement: Select[Any] = select(*columns).where(CategoryModel.state == _ACTIVE)
+        statement = apply_sorting(
+            statement, sort_key=sort_key, sorting_method=sorting_method, sort_columns=sort_columns
+        )
+        ties = (
+            (name, CategoryModel.slug)
+            if sort_key == "position"
+            else (CategoryModel.position, CategoryModel.slug)
+        )
+        statement = statement.order_by(*ties).offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+        return [
+            Category(id=row.id, slug=row.slug, name=row.name, position=row.position)
+            for row in await self._session.execute(statement)
+        ]
+
+    async def count_active_categories(self) -> int:
+        return (
+            await self._session.execute(
+                select(func.count())
+                .select_from(CategoryModel)
+                .where(CategoryModel.state == _ACTIVE)
+            )
+        ).scalar_one()
+
+    async def get_default_city_id(self) -> UUID:
+        city_id = (
+            await self._session.execute(select(CityModel.id).where(CityModel.is_default.is_(True)))
+        ).scalar_one_or_none()
+        if city_id is None:
+            raise LookupError("no default catalog city")
+        return city_id

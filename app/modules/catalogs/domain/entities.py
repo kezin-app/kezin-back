@@ -25,3 +25,13 @@ class District:
     name: str
     center_lat: float
     center_lng: float
+
+
+@dataclass(frozen=True, slots=True)
+class Category:
+    """An active event category with its name in the request language."""
+
+    id: UUID
+    slug: str
+    name: str
+    position: int

@@ -9,6 +9,7 @@ from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
+from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.open_matters import OpenMattersReader
@@ -170,3 +171,18 @@ def test_a_users_provider_stops_the_worker_jobs_from_being_built(
 
     with pytest.raises(dependencies.ExportProviderRegistryError):
         dependencies.build_module_jobs()
+
+
+def test_event_activity_reader_resolves_to_the_interim_epic_4_adapter() -> None:
+    adapter_class = type(dependencies.get_event_activity_reader())
+    module = sys.modules[adapter_class.__module__]
+
+    assert adapter_class.__module__.startswith("app.modules.catalogs.infrastructure.integrations.")
+    assert (module.__doc__ or "").startswith(
+        "INTERIM (epic 4): stands in for events `EventActivityReader`"
+    )
+    assert (adapter_class.__doc__ or "").startswith("INTERIM (epic 4):")
+    for name, signature in _port_methods(EventActivityReader).items():
+        implementation = getattr(adapter_class, name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters)
