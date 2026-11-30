@@ -5,6 +5,8 @@
   "account_suspended": "Ваш аккаунт временно приостановлен",
   "acknowledgment_documents_incomplete": "Примите все перечисленные документы, чтобы продолжить",
   "admin_case_link_invalid": "Указанное обращение недействительно",
+  "audit_entry_not_found": "Запись журнала не найдена",
+  "audit_write_failed": "Не удалось записать действие в журнал аудита",
   "catalog_item_invalid": "Выберите город или интерес из списка",
   "city_invalid": "Выберите город из списка",
   "city_not_found": "Город не найден",

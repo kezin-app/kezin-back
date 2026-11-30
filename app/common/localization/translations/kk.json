@@ -5,6 +5,8 @@
   "account_suspended": "Сіздің аккаунтыңыз уақытша тоқтатылған",
   "acknowledgment_documents_incomplete": "Жалғастыру үшін барлық көрсетілген құжаттарды қабылдаңыз",
   "admin_case_link_invalid": "Көрсетілген өтініш жарамсыз",
+  "audit_entry_not_found": "Журнал жазбасы табылмады",
+  "audit_write_failed": "Әрекетті аудит журналына жазу мүмкін болмады",
   "catalog_item_invalid": "Тізімнен қаланы немесе қызығушылықты таңдаңыз",
   "city_invalid": "Қаланы тізімнен таңдаңыз",
   "city_not_found": "Қала табылмады",
