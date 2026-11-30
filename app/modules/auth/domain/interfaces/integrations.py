@@ -66,6 +66,15 @@ class LinkTokenGenerator(Protocol):
     def hash(self, token: str) -> str: ...
 
 
+class SetupTokenGenerator(Protocol):
+    """Opaque, random, single-use staff setup tokens (BRQ-13 4.3); only their SHA-256 is stored
+    (`auth_staff_credentials.setup_token_hash`)."""
+
+    def generate(self) -> str: ...
+
+    def hash(self, token: str) -> str: ...
+
+
 @dataclass(frozen=True, slots=True)
 class VerifiedProviderIdentity:
     """What a verified Apple or Google identity token proves: the provider `sub` and the

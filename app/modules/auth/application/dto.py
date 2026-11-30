@@ -160,3 +160,4 @@ class UserDeletionDto:
 class RemovedUserAccessDto:
     identities: int
     sessions: int
+    staff_credentials: int

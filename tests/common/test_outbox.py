@@ -260,6 +260,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "legal_documents.activate_due_versions",
@@ -274,6 +275,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "legal_documents.activate_due_versions",
+        "auth.expire_staff_setup_tokens",
         "users.expire_identity_flags",
         "users.process_account_deletions",
         "users.build_data_export",

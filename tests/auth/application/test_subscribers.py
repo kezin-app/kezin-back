@@ -70,7 +70,7 @@ def test_handle_removes_the_users_rows_on_the_given_session(
     assert repository.identities == {}
     assert [record.getMessage() for record in caplog.records] == [
         f"auth_deleted_user_erased user_id={user_id} outbox_id={event.outbox_id} "
-        "identities=1 sessions=1 kept=0"
+        "identities=1 sessions=1 staff_credentials=0 kept=0"
     ]
     assert "+77010000001" not in caplog.text
 
