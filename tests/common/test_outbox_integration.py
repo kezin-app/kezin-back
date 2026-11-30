@@ -38,6 +38,8 @@ from app.core.outbox.delivery import ATTEMPT_LIMIT_REASON, DeliveryOutcome, Even
 from app.core.outbox.dispatcher import DISPATCHER_SUBSCRIBER, JobDeferrer, OutboxDispatcher
 from app.core.outbox.store import JOB_REQUEST_AGGREGATE_TYPE, OutboxStore
 from app.modules.auth.application.jobs import (
+    EXPIRE_STAFF_SETUP_TOKENS_CRON,
+    EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME,
     PURGE_ACTIVITY_DAYS_CRON,
     PURGE_ACTIVITY_DAYS_JOB_NAME,
     PURGE_EXPIRED_SESSIONS_CRON,
@@ -885,6 +887,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         EXPIRE_IDENTITY_FLAGS_JOB_NAME: EXPIRE_IDENTITY_FLAGS_CRON,
         PROCESS_ACCOUNT_DELETIONS_JOB_NAME: PROCESS_ACCOUNT_DELETIONS_CRON,
         ACTIVATE_DUE_VERSIONS_JOB_NAME: ACTIVATE_DUE_VERSIONS_CRON,
+        EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME: EXPIRE_STAFF_SETUP_TOKENS_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks
