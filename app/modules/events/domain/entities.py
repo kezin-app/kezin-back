@@ -1,0 +1,146 @@
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from app.modules.events.domain.enums import (
+    ActorKind,
+    CancelReasonCode,
+    EventLanguage,
+    EventState,
+    EventType,
+    JoinPolicy,
+    RestrictionGender,
+    RestrictionJustification,
+    ReviewReason,
+    SkillLevel,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class GeoPoint:
+    """A WGS84 point (events.md §2: `geography(Point,4326)`)."""
+
+    latitude: float
+    longitude: float
+
+
+@dataclass(frozen=True, slots=True)
+class EventRestriction:
+    age_min: int | None
+    age_max: int | None
+    gender: RestrictionGender | None
+    justification: RestrictionJustification | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCost:
+    amount_kzt: int
+    covers: str
+    how_paid: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MeetingPoint:
+    address: str
+    point: GeoPoint
+    note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCancellation:
+    cancelled_at: datetime
+    reason_code: CancelReasonCode
+    reason_text: str | None
+    cancelled_by: ActorKind
+    counted: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """One event as the module stores it (events.md §2 `events`)."""
+
+    id: UUID
+    organizer_id: UUID
+    client_draft_id: UUID
+    type: EventType
+    state: EventState
+    title: str
+    description: str
+    category_id: UUID
+    languages: tuple[EventLanguage, ...]
+    city_id: UUID
+    district_id: UUID | None
+    start_at: datetime
+    end_at: datetime
+    location_place_id: UUID | None
+    location_address: str
+    location_point: GeoPoint
+    meeting_point: MeetingPoint | None
+    capacity: int
+    join_policy: JoinPolicy
+    join_policy_adjusted: bool
+    restriction: EventRestriction | None
+    skill_level: SkillLevel | None
+    equipment: str | None
+    cost: EventCost | None
+    review_reasons: tuple[ReviewReason, ...] | None
+    always_review: bool
+    review_requested_at: datetime | None
+    review_target_due_at: datetime | None
+    review_due_at: datetime | None
+    post_review_flagged: bool
+    return_reason: str | None
+    hidden_reason: str | None
+    removed_at: datetime | None
+    first_published_at: datetime | None
+    review_round: int
+    unpublished_by_account_status: bool
+    published_at: datetime | None
+    started_emitted_at: datetime | None
+    cancellation: EventCancellation | None
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    deleted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventPhoto:
+    id: UUID
+    event_id: UUID
+    media_id: UUID
+    alt_text: str
+    position: int
+
+
+@dataclass(frozen=True, slots=True)
+class EventChange:
+    id: UUID
+    event_id: UUID
+    changed_fields: tuple[str, ...]
+    old_values: dict[str, object]
+    changed_at: datetime
+    within_two_hours_of_start: bool
+    confirmed_count_at_change: int
+    left_after_change_count: int
+    counted_as_cancellation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EventStateTransition:
+    id: UUID
+    event_id: UUID
+    from_state: EventState | None
+    to_state: EventState
+    actor_kind: ActorKind
+    actor_id: UUID | None
+    case_id: UUID | None
+    reason: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class EventSave:
+    user_id: UUID
+    event_id: UUID
+    created_at: datetime

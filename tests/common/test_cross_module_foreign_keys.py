@@ -88,6 +88,11 @@ def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
         "auth_sessions": "auth",
         "auth_staff_credentials": "auth",
         "auth_user_activity_days": "auth",
+        "events": "events",
+        "event_photos": "events",
+        "event_changes": "events",
+        "event_state_transitions": "events",
+        "event_saves": "events",
     }.items() <= owners.items()
     assert describe_foreign_keys(crossing - CROSS_OWNER_FOREIGN_KEY_ALLOWLIST, owners) == []
     assert describe_foreign_keys(CROSS_OWNER_FOREIGN_KEY_ALLOWLIST - crossing, owners) == []
