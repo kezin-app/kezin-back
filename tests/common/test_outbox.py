@@ -218,6 +218,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
 
     assert events.definitions == frozenset(
         {
+            EventDefinition("audits.emergency_action.recorded"),
             EventDefinition("auth.session.created"),
             EventDefinition("auth.session.revoked"),
             EventDefinition("auth.phone.verified"),

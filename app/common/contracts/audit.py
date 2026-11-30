@@ -1,8 +1,7 @@
 """Audit port. Owner: audits (epic 9). Consumers: every module's `/v1/admin` writes and
 access-logged reads (BRQ-13 R6, R7).
 
-Until the audits epic, users binds it to an `INTERIM (epic 13)` adapter that logs a structured
-line only.
+Implemented by `app/modules/audits/public/audit_service.py`.
 """
 
 from collections.abc import Mapping
