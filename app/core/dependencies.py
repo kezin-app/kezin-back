@@ -18,6 +18,7 @@ from app.common.contracts.audit import AuditService
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
+from app.common.contracts.chat_messages import ChatMessageReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -26,20 +27,22 @@ from app.common.contracts.eligibility import (
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.events_events import EVENTS_EVENTS
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
+from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
     LEGAL_DOCUMENTS_EVENTS,
     LegalDocumentVersionReader,
 )
-from app.common.contracts.media import MediaReader
+from app.common.contracts.media import MediaAttachmentService, MediaReader
+from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.reliability import ReliabilityReader
-from app.common.contracts.reports_events import REPORTS_EVENTS
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
@@ -135,6 +138,25 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_reposi
     SqlAlchemyMediaObjectRepository,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.reports.domain.events import REPORTS_EVENTS
+from app.modules.reports.infrastructure.integrations.empty_chat_message_reader import (
+    EmptyChatMessageReader,
+)
+from app.modules.reports.infrastructure.integrations.empty_event_target_reader import (
+    EmptyEventTargetReader,
+)
+from app.modules.reports.infrastructure.integrations.empty_invitation_admin_reader import (
+    EmptyInvitationAdminReader,
+)
+from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
+    EmptyInvitationTargetReader,
+)
+from app.modules.reports.infrastructure.integrations.empty_media_attachments import (
+    InterimMediaAttachments,
+)
+from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
+    EmptyMessageTargetReader,
+)
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -348,6 +370,36 @@ def get_staff_alert_service() -> StaffAlertService:
     return LoggingStaffAlertSender()
 
 
+# Ports reports consumes from owners that are not built yet (reports-design.md, story 10-2).
+# Each is bound to an `INTERIM (epic 10)` adapter in the reports module; the owner's epic
+# rebinds the port here and deletes the adapter: events (epic 14) `event` and `photo` targets,
+# chats (epic 19) `message` target and `ChatMessageReader`, invitations (epic 16) `invitation`
+# target and `InvitationAdminReader`, media (epic 8) `MediaAttachmentService`. The
+# `ModerationTargetReader` registry keyed by target type is built by story 10-3.
+def get_event_moderation_target_reader() -> ModerationTargetReader:
+    return EmptyEventTargetReader()
+
+
+def get_message_moderation_target_reader() -> ModerationTargetReader:
+    return EmptyMessageTargetReader()
+
+
+def get_invitation_moderation_target_reader() -> ModerationTargetReader:
+    return EmptyInvitationTargetReader()
+
+
+def get_media_attachment_service() -> MediaAttachmentService:
+    return InterimMediaAttachments()
+
+
+def get_invitation_admin_reader() -> InvitationAdminReader:
+    return EmptyInvitationAdminReader()
+
+
+def get_chat_message_reader() -> ChatMessageReader:
+    return EmptyChatMessageReader()
+
+
 def _build_session_service(
     events: EventRegistry,
     tokens: AccessTokenSigner,
@@ -513,14 +565,15 @@ def get_phone_challenge_service(
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
 # `legal_documents` emits `document.took_effect` v1, declared in
-# `app/common/contracts/legal_documents.py` next to its port. The five
-# `reports` events users consumes are consumed-event placeholders until the reports epic
-#  (`app/common/contracts/reports_events.py`, users story 3-10).
+# `app/common/contracts/legal_documents.py` next to its port. `reports` declares the events it
+# emits in its own module; the five `events` events it consumes are consumed-event placeholders
+# until the events epic (`app/common/contracts/events_events.py`).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "users": USERS_EVENTS,
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,
+    "events": EVENTS_EVENTS,
 }
 
 

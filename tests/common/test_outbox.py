@@ -235,12 +235,24 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
-            # Consumed-event placeholders until the reports epic (users story 3-10).
+            EventDefinition("reports.case.created"),
+            EventDefinition("reports.case.status_changed"),
             EventDefinition("reports.moderation_action.applied", 3),
             EventDefinition("reports.moderation_action.reverted", 2),
             EventDefinition("reports.moderation_action.ended", 2),
+            EventDefinition("reports.moderation_action.finalized"),
+            EventDefinition("reports.automated_decision.applied"),
+            EventDefinition("reports.automated_decision.lifted", 2),
             EventDefinition("reports.age_check.expired"),
             EventDefinition("reports.age_check.confirmed"),
+            EventDefinition("reports.stop_word.changed"),
+            EventDefinition("reports.case.purged"),
+            # Consumed-event placeholders until the events epic.
+            EventDefinition("events.event.published", 2),
+            EventDefinition("events.event.review_requested", 2),
+            EventDefinition("events.event.hidden", 2),
+            EventDefinition("events.event.unpublished", 2),
+            EventDefinition("events.moderation_action.rejected"),
         }
     )
     subscribers = build_subscriber_registry(events)
