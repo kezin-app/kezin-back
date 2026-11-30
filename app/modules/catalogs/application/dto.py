@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.catalogs.domain.entities import City, District
+from app.modules.catalogs.domain.entities import Category, City, District
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,4 +27,10 @@ class LanguagePageDto:
 @dataclass(frozen=True, slots=True)
 class DistrictPageDto:
     items: tuple[District, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryPageDto:
+    items: tuple[Category, ...]
     pagination: PaginationMeta

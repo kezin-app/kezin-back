@@ -1,17 +1,19 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path
+from fastapi import APIRouter, Depends, Header, Path, Query
 
 from app.core.security import guest_rate_limit
 from app.modules.catalogs.api.dependencies import (
     CatalogListDep,
     DistrictListDep,
+    ListCategoriesUseCaseDep,
     ListCitiesUseCaseDep,
     ListDistrictsUseCaseDep,
     ListLanguagesUseCaseDep,
 )
 from app.modules.catalogs.api.schemas import (
+    CatalogCategoryPageResponse,
     CatalogCityPageResponse,
     CatalogDistrictPageResponse,
     CatalogLanguagePageResponse,
@@ -63,6 +65,30 @@ ClientInstanceHeader = Annotated[
         ),
     ),
 ]
+
+
+@router.get(
+    "/categories",
+    operation_id="catalogs_list_categories",
+    response_model=CatalogCategoryPageResponse,
+    summary="List event categories (interests)",
+    openapi_extra=OPTIONAL_BEARER,
+)
+async def catalogs_list_categories(
+    use_case: ListCategoriesUseCaseDep,
+    request: CatalogListDep,
+    city_id: Annotated[
+        UUID | None,
+        Query(description="City for `popularity`; default city when omitted."),
+    ] = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> CatalogCategoryPageResponse:
+    """Active categories; sort keys `position` (default), `popularity` (upcoming Published
+    Public Events in `city_id`) and `name`."""
+    return CatalogCategoryPageResponse.from_dto(await use_case.execute(request, city_id))
 
 
 @router.get(

@@ -2,7 +2,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
-from app.modules.catalogs.domain.entities import City, District
+from app.modules.catalogs.domain.entities import Category, City, District
 
 
 class CatalogRepository(Protocol):
@@ -40,3 +40,23 @@ class CatalogRepository(Protocol):
         ...
 
     async def count_active_districts(self, city_id: UUID) -> int: ...
+
+    async def list_active_categories(
+        self,
+        *,
+        language: str,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int | None,
+    ) -> list[Category]:
+        """Active categories named in `language` (ru when it has no column), sorted by
+        `position` (ties by name, then slug) or by the localized `name` (ties by position, then
+        slug); `limit=None` returns them all."""
+        ...
+
+    async def count_active_categories(self) -> int: ...
+
+    async def get_default_city_id(self) -> UUID:
+        """The default city, whatever its state; `LookupError` when none exists."""
+        ...

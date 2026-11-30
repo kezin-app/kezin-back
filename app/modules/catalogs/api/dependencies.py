@@ -4,8 +4,11 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.event_activity import EventActivityReader
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import get_db
+from app.core.dependencies import get_event_activity_reader
+from app.modules.catalogs.application.use_cases.list_categories import ListCategoriesUseCase
 from app.modules.catalogs.application.use_cases.list_cities import ListCitiesUseCase
 from app.modules.catalogs.application.use_cases.list_districts import ListDistrictsUseCase
 from app.modules.catalogs.application.use_cases.list_languages import ListLanguagesUseCase
@@ -69,3 +72,13 @@ def list_districts_use_case(session: AsyncSession = Depends(get_db)) -> ListDist
 
 
 ListDistrictsUseCaseDep = Annotated[ListDistrictsUseCase, Depends(list_districts_use_case)]
+
+
+def list_categories_use_case(
+    session: AsyncSession = Depends(get_db),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+) -> ListCategoriesUseCase:
+    return ListCategoriesUseCase(SqlAlchemyCatalogRepository(session), activity)
+
+
+ListCategoriesUseCaseDep = Annotated[ListCategoriesUseCase, Depends(list_categories_use_case)]

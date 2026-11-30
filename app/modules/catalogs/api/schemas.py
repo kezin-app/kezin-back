@@ -8,12 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
 from app.modules.catalogs.application.dto import (
+    CategoryPageDto,
     CityPageDto,
     DistrictPageDto,
     LanguageDto,
     LanguagePageDto,
 )
-from app.modules.catalogs.domain.entities import City, District
+from app.modules.catalogs.domain.entities import Category, City, District
 
 # Contract schemas of catalogs.yaml; class names match the component names.
 
@@ -144,5 +145,46 @@ class CatalogDistrictPageResponse(BaseModel):
     def from_dto(cls, dto: DistrictPageDto) -> CatalogDistrictPageResponse:
         return cls(
             items=[CatalogDistrict.from_entity(district) for district in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class CatalogCategory(BaseModel):
+    """An event category, also a profile interest (BRQ-02 4.7, BRQ-03 S3, BRQ-04 4.7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    slug: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        pattern=SLUG_PATTERN,
+        description="Stable URL segment for web category pages (`/{lang}/{city}/{category}`).",
+    )
+    name: str = Field(
+        ..., min_length=1, max_length=80, description="Localized for Accept-Language."
+    )
+    position: int = Field(..., ge=0)
+
+    @classmethod
+    def from_entity(cls, category: Category) -> CatalogCategory:
+        return cls(
+            id=category.id, slug=category.slug, name=category.name, position=category.position
+        )
+
+
+class CatalogCategoryPageResponse(BaseModel):
+    """Page of categories."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CatalogCategory]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: CategoryPageDto) -> CatalogCategoryPageResponse:
+        return cls(
+            items=[CatalogCategory.from_entity(category) for category in dto.items],
             pagination=dto.pagination,
         )

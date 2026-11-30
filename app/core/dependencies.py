@@ -23,6 +23,7 @@ from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
     ParticipantEligibilityReader,
 )
+from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
@@ -98,6 +99,9 @@ from app.modules.auth.public.registration_identity_service import (
     AuthRegistrationIdentityService,
 )
 from app.modules.auth.public.session_service import AuthSessionService
+from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
+    EmptyEventActivityReader,
+)
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -224,6 +228,12 @@ def get_feed_preferences_reader(session: AsyncSession = Depends(get_db)) -> Feed
 # Owner: catalogs. Consumers: users, geo, and later places and events (read per request).
 def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader:
     return CatalogsCatalogReader(session)
+
+
+# Owner: events (epic 14). Consumers: catalogs (popular categories), later places. Bound to the
+# `INTERIM (epic 4)` adapter that reports no events; the events epic rebinds it and deletes it.
+def get_event_activity_reader() -> EventActivityReader:
+    return EmptyEventActivityReader()
 
 
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
