@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -26,3 +27,26 @@ class MediaRecord:
     height: int | None
     created_at: datetime
     file_deleted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class NewMediaObject:
+    """A reserved upload: the row is written `uploading` with its staging key."""
+
+    id: UUID
+    owner_user_id: UUID
+    purpose: ImagePurpose
+    declared_content_type: str
+    declared_size_bytes: int
+    staging_key: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UploadTarget:
+    """What a client needs to upload one object: `method url` with exactly `headers`."""
+
+    url: str
+    method: str
+    headers: Mapping[str, str]
+    expires_at: datetime

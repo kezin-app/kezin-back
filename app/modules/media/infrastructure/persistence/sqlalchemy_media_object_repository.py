@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.media.domain.entities import MediaRecord
+from app.modules.media.domain.entities import MediaRecord, NewMediaObject
 from app.modules.media.domain.enums import (
     ImagePurpose,
     MediaStatus,
@@ -72,3 +72,17 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
             select(*_RECORD_COLUMNS).where(MediaObjectModel.id.in_(set(media_ids)))
         )
         return [_record(row) for row in result.all()]
+
+    async def add(self, media: NewMediaObject) -> None:
+        self._session.add(
+            MediaObjectModel(
+                id=media.id,
+                owner_user_id=media.owner_user_id,
+                purpose=media.purpose.value,
+                declared_content_type=media.declared_content_type,
+                declared_size_bytes=media.declared_size_bytes,
+                staging_key=media.staging_key,
+                created_at=media.created_at,
+            )
+        )
+        await self._session.flush()

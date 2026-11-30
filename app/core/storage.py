@@ -80,10 +80,13 @@ class ObjectStorage:
         content_type: str,
         *,
         expires_in_seconds: int | None = None,
+        content_length: int | None = None,
     ) -> PresignedUpload:
         """A PUT URL on the public endpoint bound to `content_type`, valid for the given time.
 
-        The store refuses an upload with another `Content-Type` and any upload after expiry.
+        The store refuses an upload with another `Content-Type` and any upload after expiry. With
+        `content_length` the length is signed too: the store refuses a body of another size, and
+        the client must send `Content-Length` with that value.
         """
         _validate_object_key(key)
         if not content_type.strip():
@@ -96,11 +99,18 @@ class ObjectStorage:
                 f"presigned URL lifetime must be between 1 and {self._presign_expire_seconds} "
                 "seconds (S3_PRESIGN_EXPIRE_SECONDS)"
             )
+        if content_length is not None and content_length < 1:
+            raise ValueError("content length must be at least 1")
+        params: dict[str, Any] = {"Bucket": self.bucket, "Key": key, "ContentType": content_type}
+        headers = {"Content-Type": content_type}
+        if content_length is not None:
+            params["ContentLength"] = content_length
+            headers["Content-Length"] = str(content_length)
         issued_at = datetime.now(UTC)
         try:
             url = await self._presign_client.generate_presigned_url(
                 "put_object",
-                Params={"Bucket": self.bucket, "Key": key, "ContentType": content_type},
+                Params=params,
                 ExpiresIn=expires_in,
                 HttpMethod="PUT",
             )
@@ -113,7 +123,7 @@ class ObjectStorage:
             raise DependencyUnavailableError(S3_DEPENDENCY) from exc
         return PresignedUpload(
             url=url,
-            headers=MappingProxyType({"Content-Type": content_type}),
+            headers=MappingProxyType(headers),
             expires_at=issued_at + timedelta(seconds=expires_in),
         )
 

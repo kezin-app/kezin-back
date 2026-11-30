@@ -5,10 +5,14 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.responses.person_ref import MediaImage
-from app.modules.media.application.dto import MediaObjectDto
+from app.modules.media.application.dto import (
+    CreateUploadCommand,
+    MediaObjectDto,
+    UploadReservationDto,
+)
 from app.modules.media.domain.enums import (
     ImagePurpose,
     MediaStatus,
@@ -52,4 +56,48 @@ class MediaObjectResponse(BaseModel):
             visibility=dto.visibility,
             image=None if dto.image is None else MediaImage.from_value(dto.image),
             created_at=dto.created_at,
+        )
+
+
+class MediaUploadRequest(BaseModel):
+    """What to reserve. The type and the upper size limit are checked by the use case so the
+    answer is `MEDIA_UNSUPPORTED_FORMAT` or `MEDIA_TOO_LARGE`, not a generic validation error."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: MediaPurpose
+    content_type: str
+    size_bytes: int = Field(
+        ...,
+        ge=1,
+        description="At most 10 MB; 5 MB (5242880) for report_evidence. Trace BRQ-02 R12, BRQ-11 4.7.",
+    )
+
+    def to_command(self) -> CreateUploadCommand:
+        return CreateUploadCommand(
+            purpose=ImagePurpose(self.purpose.value),
+            content_type=self.content_type,
+            size_bytes=self.size_bytes,
+        )
+
+
+class MediaUploadResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    upload_url: str = Field(..., json_schema_extra={"format": "uri"})
+    upload_method: Literal["PUT"]
+    upload_headers: dict[str, str] = Field(
+        ..., description="Headers the client must send with the PUT (Content-Type, Content-Length)."
+    )
+    upload_expires_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: UploadReservationDto) -> MediaUploadResponse:
+        return cls(
+            media_id=dto.media_id,
+            upload_url=dto.upload_url,
+            upload_method="PUT",
+            upload_headers=dict(dto.upload_headers),
+            upload_expires_at=dto.upload_expires_at,
         )
