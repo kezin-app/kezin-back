@@ -24,6 +24,7 @@ from app.modules.auth.application.dto import (
     SignOutScope,
     SmsCodeRequestedDto,
     StaffIdentityDto,
+    StaffMeDto,
     StaffSignedInDto,
 )
 from app.modules.auth.domain.rules.otp import E164_PATTERN
@@ -467,3 +468,14 @@ class AuthStaffSessionResponse(BaseModel):
             idle_expires_at=dto.idle_expires_at,
             staff=AuthStaffIdentity.from_dto(dto.staff),
         )
+
+
+class AuthStaffMeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    staff: AuthStaffIdentity
+    idle_expires_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: StaffMeDto) -> AuthStaffMeResponse:
+        return cls(staff=AuthStaffIdentity.from_dto(dto.staff), idle_expires_at=dto.idle_expires_at)

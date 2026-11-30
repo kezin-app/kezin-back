@@ -35,6 +35,7 @@ from tests.auth.fakes import (
 NOW = datetime(2026, 11, 25, 9, 30, tzinfo=UTC)
 REFRESH_TOKENS = OpaqueRefreshTokenGenerator()
 REFRESH_LOGGER = "app.modules.auth.application.use_cases.refresh_token"
+REUSE_LOGGER = "app.modules.auth.application.operations.revoke_reused_refresh_token_operation"
 CASE_ID = UUID("8f0b8a51-3c1e-4a53-9a8e-0d6a8f8b3c21")
 
 
@@ -147,12 +148,12 @@ def test_reuse_of_the_previous_token_revokes_the_session(
     world.refresh(world.refresh_token)
 
     with (
-        caplog.at_level(logging.WARNING, logger=REFRESH_LOGGER),
+        caplog.at_level(logging.WARNING, logger=REUSE_LOGGER),
         pytest.raises(RefreshTokenInvalidError),
     ):
         world.refresh(world.refresh_token)
 
-    (record,) = [r for r in caplog.records if r.name == REFRESH_LOGGER]
+    (record,) = [r for r in caplog.records if r.name == REUSE_LOGGER]
     assert record.levelno == logging.WARNING
     assert str(world.session.id) in record.getMessage()
     assert world.refresh_token not in caplog.text
@@ -332,10 +333,10 @@ def test_previous_token_of_a_revoked_session_is_session_revoked_without_a_reuse(
     world.repository.sessions[world.session.id] = replace(world.row, revoked_at=NOW)
 
     with (
-        caplog.at_level(logging.WARNING, logger=REFRESH_LOGGER),
+        caplog.at_level(logging.WARNING, logger=REUSE_LOGGER),
         pytest.raises(SessionRevokedError),
     ):
         world.refresh(world.refresh_token)
 
     assert world.outbox.events == []
-    assert [r for r in caplog.records if r.name == REFRESH_LOGGER] == []
+    assert [r for r in caplog.records if r.name == REUSE_LOGGER] == []

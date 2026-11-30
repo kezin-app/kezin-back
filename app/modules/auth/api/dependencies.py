@@ -36,7 +36,9 @@ from app.core.dependencies import (
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
 from app.modules.auth.application.use_cases.confirm_account_link import ConfirmAccountLinkUseCase
+from app.modules.auth.application.use_cases.get_current_staff import GetCurrentStaffUseCase
 from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
+from app.modules.auth.application.use_cases.refresh_staff_session import RefreshStaffSessionUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
 from app.modules.auth.application.use_cases.request_phone_verification_code import (
     RequestPhoneVerificationCodeUseCase,
@@ -51,6 +53,7 @@ from app.modules.auth.application.use_cases.sign_in_with_provider import (
     SignInWithProviderUseCase,
 )
 from app.modules.auth.application.use_cases.sign_out import SignOutUseCase
+from app.modules.auth.application.use_cases.sign_out_staff import SignOutStaffUseCase
 from app.modules.auth.application.use_cases.verify_phone import VerifyPhoneUseCase
 from app.modules.auth.application.use_cases.verify_sms_code import VerifySmsCodeUseCase
 from app.modules.auth.domain.interfaces.integrations import (
@@ -380,6 +383,48 @@ def set_up_staff_password_use_case(
     )
 
 
+def refresh_staff_session_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    access_token_signer: AccessTokenSigner = Depends(get_staff_access_token_signer),
+    refresh_token_generator: RefreshTokenGenerator = Depends(get_refresh_token_generator),
+    activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+    access_state_store: AccessStateStore = Depends(get_access_state_store),
+) -> RefreshStaffSessionUseCase:
+    return RefreshStaffSessionUseCase(
+        auth_repo,
+        account_reader,
+        person_reader,
+        outbox,
+        access_token_signer,
+        refresh_token_generator,
+        activity_store,
+        access_state_store,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def sign_out_staff_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    access_state_store: AccessStateStore = Depends(get_access_state_store),
+) -> SignOutStaffUseCase:
+    return SignOutStaffUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
+
+
+def get_current_staff_use_case(
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+) -> GetCurrentStaffUseCase:
+    return GetCurrentStaffUseCase(auth_repo, account_reader, person_reader, activity_store)
+
+
 RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_code_use_case)]
 VerifySmsCodeUseCaseDep = Annotated[VerifySmsCodeUseCase, Depends(verify_sms_code_use_case)]
 SignInWithProviderUseCaseDep = Annotated[
@@ -400,3 +445,8 @@ SignInStaffUseCaseDep = Annotated[SignInStaffUseCase, Depends(sign_in_staff_use_
 SetUpStaffPasswordUseCaseDep = Annotated[
     SetUpStaffPasswordUseCase, Depends(set_up_staff_password_use_case)
 ]
+RefreshStaffSessionUseCaseDep = Annotated[
+    RefreshStaffSessionUseCase, Depends(refresh_staff_session_use_case)
+]
+SignOutStaffUseCaseDep = Annotated[SignOutStaffUseCase, Depends(sign_out_staff_use_case)]
+GetCurrentStaffUseCaseDep = Annotated[GetCurrentStaffUseCase, Depends(get_current_staff_use_case)]

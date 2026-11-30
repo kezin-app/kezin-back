@@ -9,7 +9,9 @@ from app.modules.auth.domain.rules.staff_sign_in import (
     STAFF_IDLE_TTL,
     active_lock_end,
     after_failed_attempt,
+    idle_expires_at,
     is_acceptable_password,
+    is_idle,
     normalize_common_password,
     password_fits_bcrypt,
 )
@@ -75,3 +77,24 @@ def test_the_bcrypt_limit_counts_bytes() -> None:
 
 def test_common_passwords_are_compared_case_folded() -> None:
     assert normalize_common_password("PassWORD") == normalize_common_password("password")
+
+
+def test_a_session_without_an_activity_key_is_idle() -> None:
+    assert is_idle(None, NOW) is True
+
+
+@pytest.mark.parametrize(
+    ("age", "idle"),
+    [
+        (timedelta(0), False),
+        (timedelta(minutes=29, seconds=59), False),
+        (timedelta(minutes=30), True),
+        (timedelta(hours=2), True),
+    ],
+)
+def test_a_session_is_idle_after_30_minutes_without_activity(age: timedelta, idle: bool) -> None:
+    assert is_idle(NOW - age, NOW) is idle
+
+
+def test_the_idle_expiry_is_the_last_activity_plus_30_minutes() -> None:
+    assert idle_expires_at(NOW) == NOW + timedelta(minutes=30)

@@ -184,3 +184,11 @@ class StaffSignedInDto:
     access_expires_at: datetime
     idle_expires_at: datetime
     staff: StaffIdentityDto
+
+
+@dataclass(frozen=True, slots=True)
+class StaffMeDto:
+    """`AuthStaffMeResponse` of auth.yaml: the signed-in staff member and the idle expiry."""
+
+    staff: StaffIdentityDto
+    idle_expires_at: datetime

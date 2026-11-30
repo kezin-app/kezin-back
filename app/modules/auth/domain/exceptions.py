@@ -41,6 +41,14 @@ class SessionExpiredError(ApplicationError):
         super().__init__("SESSION_EXPIRED")
 
 
+class SessionIdleExpiredError(ApplicationError):
+    """A staff session had no authenticated request for 30 minutes (BRQ-13 A16); the staff member
+    signs in again."""
+
+    def __init__(self) -> None:
+        super().__init__("SESSION_IDLE_EXPIRED")
+
+
 class AccountDeletionPendingError(ApplicationError):
     """The account waits for deletion (BRQ-01 A19); no session is usable or issued."""
 

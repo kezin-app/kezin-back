@@ -112,3 +112,13 @@ class StaffActivityStore(Protocol):
     async def record(self, session_id: UUID, *, at: datetime) -> None:
         """Set the activity time of the session and restart the 30-minute lifetime."""
         ...
+
+    async def get(self, session_id: UUID) -> datetime | None:
+        """The last activity time, or None when the key is absent (the session is idle). An
+        entry that cannot be read raises, it is never None."""
+        ...
+
+    async def touch(self, session_id: UUID, *, at: datetime) -> bool:
+        """Record activity only while the key still exists, so an idle session is never
+        revived by a late request. False when the key is absent."""
+        ...

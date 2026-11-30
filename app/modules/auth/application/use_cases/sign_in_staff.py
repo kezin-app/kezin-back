@@ -10,6 +10,9 @@ from app.common.contracts.accounts import AccountReader, AccountSummary
 from app.common.contracts.people import PersonReader
 from app.common.events.outbox import EventOutbox
 from app.modules.auth.application.dto import StaffIdentityDto, StaffSignedInDto
+from app.modules.auth.application.operations.get_staff_display_name_operation import (
+    get_staff_display_name,
+)
 from app.modules.auth.application.operations.sign_access_token_operation import sign_access_token
 from app.modules.auth.domain.entities import AuthSession, StaffCredentials
 from app.modules.auth.domain.enums import ClientPlatform, SessionKind
@@ -40,7 +43,6 @@ from app.modules.auth.domain.rules.staff_sign_in import (
 logger = logging.getLogger(__name__)
 
 STAFF_ROLES = frozenset({"super_admin", "admin", "moderator", "support"})
-_DISPLAY_NAME_MAX_LENGTH = 80
 
 
 class SignInStaffUseCase:
@@ -176,7 +178,9 @@ class SignInStaffUseCase:
     async def _open_session(
         self, credentials: StaffCredentials, summary: AccountSummary, now: datetime
     ) -> StaffSignedInDto:
-        display_name = await self._display_name(credentials)
+        display_name = await get_staff_display_name(self._people, credentials)
+        if display_name is None:
+            raise StaffCredentialsInvalidError()
         refresh_token = self._refresh_tokens.generate()
         idle_expires_at = now + STAFF_IDLE_TTL
         auth_session = AuthSession(
@@ -231,13 +235,3 @@ class SignInStaffUseCase:
                 is_emergency=credentials.is_emergency,
             ),
         )
-
-    async def _display_name(self, credentials: StaffCredentials) -> str:
-        people = await self._people.get_person_refs([credentials.user_id])
-        person = people.get(credentials.user_id)
-        if person is None or person.is_deleted:
-            logger.warning(
-                "staff_sign_in_failed user_id=%s reason=person_unavailable", credentials.user_id
-            )
-            raise StaffCredentialsInvalidError()
-        return (person.display_name.strip() or credentials.email)[:_DISPLAY_NAME_MAX_LENGTH]

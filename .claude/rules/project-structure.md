@@ -67,7 +67,7 @@ app/common/
     feed_preferences.py  personal_data_export.py
   authorization/
     entities.py  enums.py  exceptions.py  repositories.py
-    redis_store.py  restricted_session.py  restriction.py
+    redis_store.py  restricted_session.py  restriction.py  staff_guard.py
   exceptions/
     base.py  handlers.py  registry.py
   localization/

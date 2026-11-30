@@ -11,15 +11,22 @@ from app.common.authorization.entities import (
     CachedAccessState,
     CachedSessionState,
     CurrentPrincipal,
+    StaffPrincipal,
 )
-from app.common.authorization.enums import UserRole
+from app.common.authorization.enums import StaffRole, UserRole
+from app.common.authorization.exceptions import AccountBannedError, AccountSuspendedError
 from app.common.authorization.restriction import RestrictionKind, SessionRestriction, SessionScope
 from app.common.contracts.access_tokens import AccessTokenClaims
-from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
+from app.common.exceptions.base import (
+    DependencyUnavailableError,
+    ForbiddenError,
+    InvalidDependencyStateError,
+)
 from app.modules.auth.domain.exceptions import (
     AccountDeletionPendingError,
     InvalidTokenError,
     SessionExpiredError,
+    SessionIdleExpiredError,
     SessionRevokedError,
     TokenExpiredError,
 )
@@ -31,6 +38,7 @@ from tests.auth.fakes import (
     JWT_SECRET,
     AccountReaderStub,
     InMemoryAuthRepository,
+    StaffActivityStoreSpy,
     access_token_signer,
     account,
     auth_session,
@@ -49,21 +57,25 @@ class World:
         role: str = "user",
         version: int = 1,
         scope: str = "full",
+        kind: str = "app",
         **account_fields: object,
     ) -> None:
+        self.kind = kind
         self.user_id = uuid4()
         self.account = account(
             self.user_id, role=role, status=status, version=version, **account_fields
         )
-        self.session = auth_session(self.user_id, scope=scope)
+        self.session = auth_session(self.user_id, scope=scope, kind=kind)
         self.repository = InMemoryAuthRepository(self.session)
         self.accounts = AccountReaderStub(self.account)
         self.access_state = AccessStateStoreSpy()
+        self.activity = StaffActivityStoreSpy()
         self.service = AuthAccessTokenService(
             tokens=access_token_signer(),
             repository=self.repository,
             account_reader=self.accounts,
             access_state=self.access_state,
+            staff_activity=self.activity,
         )
 
     def token(
@@ -75,7 +87,7 @@ class World:
                 AccessTokenPayload(
                     user_id=self.user_id,
                     session_id=self.session.id,
-                    kind="app",
+                    kind=self.kind,
                     role=role or self.account.role,
                     scope=scope,
                     authorization_version=(
@@ -91,6 +103,9 @@ class World:
 
     def validate(self, token: str) -> AccessTokenClaims:
         return asyncio.run(self.service.validate(token))
+
+    def authenticate_staff(self, token: str) -> StaffPrincipal:
+        return asyncio.run(self.service.authenticate_staff(token))
 
 
 def _forged(**claims: object) -> str:
@@ -410,3 +425,125 @@ def test_old_token_with_a_restriction_claim_is_invalid_before_any_state_read(
         world.authenticate(token)
     assert world.access_state.reads == 0
     assert token not in caplog.text
+
+
+# --- token kinds and the staff session (epic-2 X9, DEC-C10, CAP-4) -----------------------------
+
+
+def staff_world(*, idle_for: timedelta | None = timedelta(minutes=5), **fields: object) -> World:
+    world = World(role="moderator", kind="staff", **fields)  # type: ignore[arg-type]
+    if idle_for is not None:
+        world.activity.recorded[world.session.id] = datetime.now(UTC) - idle_for
+    return world
+
+
+def test_a_valid_staff_token_is_forbidden_on_an_app_route() -> None:
+    world = staff_world()
+
+    with pytest.raises(ForbiddenError):
+        world.authenticate(world.token())
+
+
+def test_a_valid_app_token_is_forbidden_on_a_staff_route() -> None:
+    world = World()
+
+    with pytest.raises(ForbiddenError):
+        world.authenticate_staff(world.token())
+
+    assert world.activity.recorded == {}
+
+
+def test_a_staff_token_of_an_account_without_a_staff_role_is_forbidden() -> None:
+    world = World(role="user", kind="staff")
+    world.activity.recorded[world.session.id] = datetime.now(UTC)
+
+    with pytest.raises(ForbiddenError):
+        world.authenticate_staff(world.token())
+
+
+def test_a_staff_principal_carries_the_role_and_records_activity() -> None:
+    world = staff_world(idle_for=timedelta(minutes=20))
+    before = datetime.now(UTC)
+
+    principal = world.authenticate_staff(world.token())
+
+    assert principal == StaffPrincipal(world.user_id, world.session.id, StaffRole.MODERATOR, 1)
+    assert world.activity.recorded[world.session.id] >= before
+
+
+def test_the_row_expiry_does_not_end_a_staff_session_the_activity_key_does() -> None:
+    world = staff_world()
+    world.access_state.sessions[world.session.id] = CachedSessionState(
+        world.user_id, "staff", datetime.now(UTC) - timedelta(hours=1), False
+    )
+
+    assert world.authenticate_staff(world.token()).role is StaffRole.MODERATOR
+
+
+@pytest.mark.parametrize("idle_for", [timedelta(minutes=30), timedelta(hours=2), None])
+def test_an_idle_staff_session_is_refused_and_not_revived(idle_for: timedelta | None) -> None:
+    world = staff_world(idle_for=idle_for)
+    before = dict(world.activity.recorded)
+
+    with pytest.raises(SessionIdleExpiredError):
+        world.authenticate_staff(world.token())
+    with pytest.raises(SessionIdleExpiredError):
+        world.validate(world.token())
+
+    assert world.activity.recorded == before
+
+
+def test_a_key_that_expires_between_the_check_and_the_touch_is_idle() -> None:
+    world = staff_world()
+
+    async def expired(session_id, *, at):  # type: ignore[no-untyped-def]
+        return False
+
+    world.activity.touch = expired  # type: ignore[method-assign]
+
+    with pytest.raises(SessionIdleExpiredError):
+        world.authenticate_staff(world.token())
+
+
+@pytest.mark.parametrize("failing", ["get", "touch"])
+def test_a_redis_error_on_the_activity_key_is_a_failure_not_a_miss(failing: str) -> None:
+    world = staff_world()
+
+    async def broken(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise DependencyUnavailableError("redis")
+
+    setattr(world.activity, failing, broken)
+
+    with pytest.raises(DependencyUnavailableError):
+        world.authenticate_staff(world.token())
+
+
+def test_a_revoked_staff_session_is_revoked_before_it_is_idle() -> None:
+    world = staff_world(idle_for=None)
+    world.access_state.revoked_sessions.add(world.session.id)
+
+    with pytest.raises(SessionRevokedError):
+        world.authenticate_staff(world.token())
+
+
+@pytest.mark.parametrize(
+    ("status", "error"), [("suspended", AccountSuspendedError), ("banned", AccountBannedError)]
+)
+def test_a_restricted_staff_account_is_refused_and_records_nothing(
+    status: str, error: type
+) -> None:
+    world = staff_world(status=status)
+    before = dict(world.activity.recorded)
+
+    with pytest.raises(error):
+        world.authenticate_staff(world.token())
+
+    assert world.activity.recorded == before
+
+
+def test_the_port_validates_a_live_staff_token() -> None:
+    world = staff_world()
+
+    claims = world.validate(world.token())
+
+    assert (claims.kind, claims.role) == ("staff", "moderator")

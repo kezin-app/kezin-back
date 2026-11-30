@@ -35,7 +35,7 @@ from tests.integration_helpers import (
 
 pytestmark = pytest.mark.integration
 
-REFRESH_LOGGER = "app.modules.auth.application.use_cases.refresh_token"
+REUSE_LOGGER = "app.modules.auth.application.operations.revoke_reused_refresh_token_operation"
 SESSION_ITEM_FIELDS = {
     "session_id",
     "platform",
@@ -245,7 +245,7 @@ def test_reused_refresh_token_revokes_the_session_and_logs_it(
     device = account.devices[0]
     rotated = account.refresh(device.refresh_token).json()["tokens"]
 
-    with caplog.at_level(logging.WARNING, logger=REFRESH_LOGGER):
+    with caplog.at_level(logging.WARNING, logger=REUSE_LOGGER):
         reused = account.refresh(device.refresh_token)
 
     assert_error_response(reused, status=401, error_code="REFRESH_TOKEN_INVALID")
@@ -255,7 +255,7 @@ def test_reused_refresh_token_revokes_the_session_and_logs_it(
     (event,) = _revoked_events(account.user_id)
     assert event["reason"] == "token_reuse"
     assert event["session_id"] == str(device.session_id)
-    (record,) = [r for r in caplog.records if r.name == REFRESH_LOGGER]
+    (record,) = [r for r in caplog.records if r.name == REUSE_LOGGER]
     assert record.levelno == logging.WARNING
     assert str(device.session_id) in record.getMessage()
     assert device.refresh_token not in caplog.text

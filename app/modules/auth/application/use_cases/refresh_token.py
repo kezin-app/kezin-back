@@ -16,11 +16,11 @@ from app.modules.auth.application.mappers.account_mapper import (
 from app.modules.auth.application.operations.record_activity_day_operation import (
     record_activity_day,
 )
-from app.modules.auth.application.operations.revoke_account_sessions_operation import (
-    revoke_account_sessions,
+from app.modules.auth.application.operations.revoke_reused_refresh_token_operation import (
+    revoke_reused_refresh_token,
 )
 from app.modules.auth.application.operations.sign_access_token_operation import sign_access_token
-from app.modules.auth.domain.enums import RevokeReason, SessionKind
+from app.modules.auth.domain.enums import SessionKind
 from app.modules.auth.domain.exceptions import (
     AccountNotAvailableError,
     RefreshTokenInvalidError,
@@ -44,7 +44,8 @@ class RefreshTokenUseCase:
     for the day in the same transaction (auth.md §2.4).
 
     A token equal to a session's previous hash is a reuse: that session is revoked
-    (`token_reuse`, D-10) and the answer is REFRESH_TOKEN_INVALID, like an unknown token. Two
+    (`token_reuse`, D-10) and the answer is REFRESH_TOKEN_INVALID, like an unknown token. A token
+    of a `staff` session is unknown here (REFRESH_TOKEN_INVALID, nothing revoked; epic-2 X9). Two
     concurrent refreshes with one token queue on the row lock; the second no longer matches the
     current hash after the first commits, so it is handled as a reuse.
     """
@@ -79,7 +80,18 @@ class RefreshTokenUseCase:
         try:
             session = await self._auth.get_session_by_refresh_hash_for_update(token_hash)
             if session is None:
-                await self._revoke_on_reuse(token_hash)
+                if await revoke_reused_refresh_token(
+                    self._auth,
+                    self._outbox,
+                    self._access_state,
+                    token_hash=token_hash,
+                    kind=SessionKind.APP,
+                    at=self._clock(),
+                ):
+                    await self._unit_of_work.commit()
+                raise RefreshTokenInvalidError()
+            if session.kind != SessionKind.APP.value:
+                # A staff session refreshes only through `admin_auth_refresh_token` (epic-2 X9).
                 raise RefreshTokenInvalidError()
             now = self._clock()
             if session.revoked_at is not None:
@@ -135,35 +147,3 @@ class RefreshTokenUseCase:
             session_scope=scope,
             account_restriction=account_restriction_for(summary),
         )
-
-    async def _revoke_on_reuse(self, token_hash: str) -> None:
-        """A rotated token presented again: revoke its session and commit the revocation.
-
-        The previous token of a session that is revoked already is SESSION_REVOKED, not a
-        reuse. As in every revocation, the tombstone is written before the commit (fail
-        closed): a Redis failure rolls the revocation back and answers DEPENDENCY_UNAVAILABLE,
-        and the next presentation of the token is detected as a reuse again.
-        """
-        reused = await self._auth.get_session_by_previous_refresh_hash_for_update(token_hash)
-        if reused is None:
-            return
-        if reused.revoked_at is not None:
-            raise SessionRevokedError()
-        logger.warning("refresh_token_reused session_id=%s", reused.id)
-        revoked = await revoke_account_sessions(
-            self._auth,
-            self._outbox,
-            user_id=reused.user_id,
-            session_ids=[reused.id],
-            reason=RevokeReason.TOKEN_REUSE.value,
-            revoked_by_session_id=None,
-            at=self._clock(),
-        )
-        try:
-            await self._access_state.mark_sessions_revoked(revoked)
-        except DependencyUnavailableError:
-            logger.error(
-                "refresh_reuse_revocation_rolled_back session_id=%s", reused.id, exc_info=True
-            )
-            raise
-        await self._unit_of_work.commit()

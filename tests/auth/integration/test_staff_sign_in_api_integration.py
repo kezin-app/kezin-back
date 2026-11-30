@@ -6,7 +6,6 @@ import hashlib
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from functools import cache
 from http.cookies import SimpleCookie
 from threading import Barrier
 from typing import Any
@@ -16,118 +15,28 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 from redis.asyncio import Redis
-from sqlalchemy import select, update
 
 from app.common.authorization.enums import UserRole, UserStatus
 from app.common.exceptions.base import DependencyUnavailableError
 from app.core.dependencies import build_event_registry, get_staff_activity_store
-from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
-from app.modules.auth.infrastructure.integrations.bcrypt_staff_password_hasher import (
-    BcryptStaffPasswordHasher,
-)
 from app.modules.auth.infrastructure.integrations.opaque_setup_token_generator import (
     OpaqueSetupTokenGenerator,
-)
-from app.modules.auth.infrastructure.persistence.sqlalchemy_models import (
-    AuthSessionModel,
-    AuthStaffCredentialModel,
 )
 from app.modules.auth.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAuthRepository,
 )
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from tests.auth.staff_harness import SIGN_IN, Staff
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import app_profile_fields, run_db_operation, set_user_role_and_status
 
 pytestmark = pytest.mark.integration
 
-SIGN_IN = "/v1/admin/auth/sign-in"
 SETUP = "/v1/admin/auth/password-setup"
-PASSWORD = "synthetic-staff-password-1"
 NEW_PASSWORD = "synthetic-new-password-2"
-
-
-@cache
-def _stored_hash() -> str:
-    return asyncio.run(BcryptStaffPasswordHasher().hash(PASSWORD))
-
-
-class Staff:
-    """A staff account seeded with a users row and credentials that already hold a password."""
-
-    def __init__(self, role: str = "admin", **credentials: Any) -> None:
-        self.user_id = uuid4()
-        self.email = f"staff-{self.user_id.hex[:8]}@example.com"
-        self.role = role
-        self.display_name = "Anna Admin"
-        values: dict[str, Any] = {
-            "password_hash": _stored_hash(),
-            "password_set_at": datetime.now(UTC),
-            "failed_attempts": 0,
-        }
-        values.update(credentials)
-
-        async def command(session) -> None:
-            session.add(
-                UserModel(
-                    **{**app_profile_fields(), "display_name": self.display_name},
-                    id=self.user_id,
-                    role=role,
-                    status="active",
-                    authorization_version=1,
-                    created_at=datetime.now(UTC),
-                )
-            )
-            await session.flush()
-            session.add(AuthStaffCredentialModel(user_id=self.user_id, email=self.email, **values))
-            await session.commit()
-
-        run_db_operation(command)
-
-    def credentials(self) -> AuthStaffCredentialModel:
-        async def query(session) -> AuthStaffCredentialModel:
-            return await session.get(AuthStaffCredentialModel, self.user_id)
-
-        return run_db_operation(query)
-
-    def update_credentials(self, **values: Any) -> None:
-        async def command(session) -> None:
-            await session.execute(
-                update(AuthStaffCredentialModel)
-                .where(AuthStaffCredentialModel.user_id == self.user_id)
-                .values(**values)
-            )
-            await session.commit()
-
-        run_db_operation(command)
-
-    def sessions(self) -> list[AuthSessionModel]:
-        async def query(session) -> list[AuthSessionModel]:
-            result = await session.execute(
-                select(AuthSessionModel).where(AuthSessionModel.user_id == self.user_id)
-            )
-            return list(result.scalars())
-
-        return run_db_operation(query)
-
-    def events(self, name: str) -> list[dict[str, Any]]:
-        async def query(session) -> list[dict[str, Any]]:
-            result = await session.execute(
-                select(OutboxEventModel.payload).where(OutboxEventModel.name == name)
-            )
-            return [dict(p) for p in result.scalars() if p["user_id"] == str(self.user_id)]
-
-        return run_db_operation(query)
-
-    def sign_in(self, client: TestClient, password: str = PASSWORD, *, email: str | None = None):  # type: ignore[no-untyped-def]
-        return client.post(
-            SIGN_IN,
-            headers={"Accept-Language": "en"},
-            json={"email": email or self.email, "password": password},
-        )
 
 
 @pytest.fixture()

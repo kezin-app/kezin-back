@@ -433,17 +433,25 @@ def get_registration_identity_service(
     )
 
 
+# `auth:staff_activity:{session_id}` (auth.md §2.5): written by staff sign-in, read by the refresh and
+# by the staff token validation, which also records every authenticated staff request.
+def get_staff_activity_store(redis: Redis = Depends(get_redis)) -> StaffActivityStore:
+    return RedisStaffActivityStore(redis)
+
+
 def get_access_token_service(
     tokens: AccessTokenSigner = Depends(get_access_token_signer),
     repository: AuthRepository = Depends(get_auth_repository),
     account_reader: AccountReader = Depends(get_account_reader),
     access_state: AccessStateStore = Depends(get_access_state_store),
+    staff_activity: StaffActivityStore = Depends(get_staff_activity_store),
 ) -> AuthAccessTokenService:
     return AuthAccessTokenService(
         tokens=tokens,
         repository=repository,
         account_reader=account_reader,
         access_state=access_state,
+        staff_activity=staff_activity,
     )
 
 
@@ -550,10 +558,6 @@ def get_staff_password_hasher() -> StaffPasswordHasher:
 @cache
 def get_common_password_provider() -> CommonPasswordProvider:
     return FileCommonPasswordProvider(read_common_passwords())
-
-
-def get_staff_activity_store(redis: Redis = Depends(get_redis)) -> StaffActivityStore:
-    return RedisStaffActivityStore(redis)
 
 
 # Outbox composition (AD-4). A module declares the events it emits as `EventDefinition`s and its

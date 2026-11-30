@@ -567,3 +567,16 @@ class StaffActivityStoreSpy:
         if self.fail:
             raise DependencyUnavailableError("redis")
         self.recorded[session_id] = at
+
+    async def get(self, session_id: UUID) -> datetime | None:
+        if self.fail:
+            raise DependencyUnavailableError("redis")
+        return self.recorded.get(session_id)
+
+    async def touch(self, session_id: UUID, *, at: datetime) -> bool:
+        if self.fail:
+            raise DependencyUnavailableError("redis")
+        if session_id not in self.recorded:
+            return False
+        self.recorded[session_id] = at
+        return True

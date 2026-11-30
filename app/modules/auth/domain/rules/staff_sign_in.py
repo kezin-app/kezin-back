@@ -44,6 +44,17 @@ def after_failed_attempt(credentials: StaffCredentials, now: datetime) -> Failed
     return FailedAttemptOutcome(failed_attempts=attempts, locked_until=None)
 
 
+def is_idle(last_activity: datetime | None, now: datetime) -> bool:
+    """A staff session is idle when it has no activity key or its last activity is 30 minutes
+    old (the key's own lifetime is the same 30 minutes)."""
+    return last_activity is None or now - last_activity >= STAFF_IDLE_TTL
+
+
+def idle_expires_at(last_activity: datetime) -> datetime:
+    """Last activity + 30 minutes (BRQ-13 A16)."""
+    return last_activity + STAFF_IDLE_TTL
+
+
 def password_fits_bcrypt(password: str) -> bool:
     return len(password.encode("utf-8")) <= MAX_PASSWORD_BYTES
 
