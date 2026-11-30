@@ -38,6 +38,18 @@ class MediaObjectRepository(Protocol):
         """Record that the stored files are discarded; the row stays so the id answers 404."""
         ...
 
+    async def lock_owned(self, owner_id: UUID) -> Sequence[MediaRecord]:
+        """Every object of one uploader, row-locked in ascending id order."""
+        ...
+
+    async def hold(self, media_ids: Collection[UUID]) -> None:
+        """Mark the objects as legally held: `retain_until` becomes the hold marker."""
+        ...
+
+    async def release_hold(self, media_ids: Collection[UUID]) -> None:
+        """Clear `retain_until` of the objects that carry exactly the hold marker."""
+        ...
+
     async def get_for_update(self, media_id: UUID) -> MediaRecord | None:
         """Any object by id, row-locked until the transaction ends (moderation, jobs)."""
         ...
