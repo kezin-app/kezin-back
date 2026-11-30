@@ -118,6 +118,9 @@ async def _truncate_tables(database_url_async: str, connect_timeout: float) -> N
     engine = create_engine(database_url_async, connect_timeout=connect_timeout)
     try:
         async with engine.begin() as conn:
+            # The audit tables refuse TRUNCATE through triggers (migration 0014); the replica
+            # role (superuser only) skips them so the harness can still reset the database.
+            await conn.execute(text("SET LOCAL session_replication_role = replica"))
             await conn.execute(text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE"))
     finally:
         await engine.dispose()

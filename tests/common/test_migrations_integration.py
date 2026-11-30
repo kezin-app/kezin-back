@@ -46,6 +46,7 @@ APP_CONFIGS_TABLES = {
 }
 LEGAL_DOCUMENTS_TABLES = {"legal_document_versions", "legal_document_texts"}
 MEDIA_TABLES = {"media_objects", "media_attachments"}
+AUDITS_TABLES = {"audit_action_entries", "audit_access_entries"}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -55,6 +56,7 @@ MODEL_TABLES = (
     | APP_CONFIGS_TABLES
     | LEGAL_DOCUMENTS_TABLES
     | MEDIA_TABLES
+    | AUDITS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -79,7 +81,8 @@ _KEY_CONSTRAINT_NAMES = """
           'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
           'app_maintenance_window',
           'legal_document_versions', 'legal_document_texts',
-          'media_objects', 'media_attachments'
+          'media_objects', 'media_attachments',
+          'audit_action_entries', 'audit_access_entries'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -227,6 +230,25 @@ def test_downgrade_to_base_removes_the_template_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert MIGRATED_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_audits_downgrade_drops_tables_and_trigger_functions_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0023_audits_schema")
+
+    command.downgrade(config, "0013_users_template_retirement")
+
+    assert AUDITS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert (
+        _query(empty_database_url, "SELECT proname FROM pg_proc WHERE proname LIKE 'audit\\_%'")
+        == []
+    )
+
+    command.upgrade(config, "head")
+
+    assert AUDITS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

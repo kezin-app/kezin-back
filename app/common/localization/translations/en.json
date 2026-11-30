@@ -5,6 +5,8 @@
   "account_suspended": "Your account is temporarily suspended",
   "acknowledgment_documents_incomplete": "Accept all the listed documents to continue",
   "admin_case_link_invalid": "The linked case is not valid",
+  "audit_entry_not_found": "Audit entry not found",
+  "audit_write_failed": "The action could not be recorded in the audit log",
   "catalog_item_invalid": "Choose a city or interest from the list",
   "city_invalid": "Choose a city from the list",
   "city_not_found": "City not found",
