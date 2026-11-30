@@ -233,7 +233,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.requested"),
             EventDefinition("users.export.ready"),
             EventDefinition("users.export.expired"),
-            # Consumed-event placeholder until the legal_documents epic (users story 3-6).
+            # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
             # Consumed-event placeholders until the reports epic (users story 3-10).
             EventDefinition("reports.moderation_action.applied", 3),
@@ -262,6 +262,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert build_job_registry().names == (
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "legal_documents.activate_due_versions",
         "platform.purge_idempotency_keys",
         "users.build_data_export",
         "users.expire_data_exports",
@@ -272,6 +273,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "platform.purge_idempotency_keys",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "legal_documents.activate_due_versions",
         "users.expire_identity_flags",
         "users.process_account_deletions",
         "users.build_data_export",

@@ -2,9 +2,8 @@
 
 Implemented by `app/modules/legal_documents/public/legal_document_version_reader.py`.
 
-`legal_documents.document.took_effect` v1 (`_events.md`) is declared here as a consumed-event
-placeholder so that users can subscribe to it (users story 3-6 decision, 2026-11-27); nothing
-emits it yet. The legal_documents epic takes the declaration over into its own module.
+`legal_documents.document.took_effect` v1 (`_events.md`) is declared here so that users can
+subscribe to it; the legal_documents job `legal_documents.activate_due_versions` emits it.
 """
 
 from collections.abc import Collection, Mapping
