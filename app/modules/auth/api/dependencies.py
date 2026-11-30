@@ -21,6 +21,7 @@ from app.core.dependencies import (
     get_account_merge_service,
     get_account_reader,
     get_auth_repository,
+    get_common_password_provider,
     get_consent_status_reader,
     get_event_outbox,
     get_person_reader,
@@ -28,37 +29,51 @@ from app.core.dependencies import (
     get_registration_token_store,
     get_session_service,
     get_sms_provider,
+    get_staff_access_token_signer,
+    get_staff_activity_store,
+    get_staff_password_hasher,
 )
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
 from app.modules.auth.application.use_cases.confirm_account_link import ConfirmAccountLinkUseCase
+from app.modules.auth.application.use_cases.get_current_staff import GetCurrentStaffUseCase
 from app.modules.auth.application.use_cases.list_sessions import ListSessionsUseCase
+from app.modules.auth.application.use_cases.refresh_staff_session import RefreshStaffSessionUseCase
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
 from app.modules.auth.application.use_cases.request_phone_verification_code import (
     RequestPhoneVerificationCodeUseCase,
 )
 from app.modules.auth.application.use_cases.request_sms_code import RequestSmsCodeUseCase
 from app.modules.auth.application.use_cases.revoke_session import RevokeSessionUseCase
+from app.modules.auth.application.use_cases.set_up_staff_password import (
+    SetUpStaffPasswordUseCase,
+)
+from app.modules.auth.application.use_cases.sign_in_staff import SignInStaffUseCase
 from app.modules.auth.application.use_cases.sign_in_with_provider import (
     SignInWithProviderUseCase,
 )
 from app.modules.auth.application.use_cases.sign_out import SignOutUseCase
+from app.modules.auth.application.use_cases.sign_out_staff import SignOutStaffUseCase
 from app.modules.auth.application.use_cases.verify_phone import VerifyPhoneUseCase
 from app.modules.auth.application.use_cases.verify_sms_code import VerifySmsCodeUseCase
 from app.modules.auth.domain.interfaces.integrations import (
     AccessTokenSigner,
     AppleTokenVerifier,
+    CommonPasswordProvider,
     GoogleTokenVerifier,
     LinkTokenGenerator,
     OtpCodeHasher,
     RefreshTokenGenerator,
     RegistrationTokenGenerator,
+    SetupTokenGenerator,
+    StaffPasswordHasher,
 )
 from app.modules.auth.domain.interfaces.repositories import AuthRepository
 from app.modules.auth.domain.interfaces.stores import (
     AccountLinkStore,
     OtpStore,
     RegistrationTokenStore,
+    StaffActivityStore,
 )
 from app.modules.auth.infrastructure.integrations.apple_identity_token_verifier import (
     AppleIdentityTokenVerifier,
@@ -78,6 +93,9 @@ from app.modules.auth.infrastructure.integrations.opaque_link_token_generator im
 )
 from app.modules.auth.infrastructure.integrations.opaque_registration_token_generator import (
     OpaqueRegistrationTokenGenerator,
+)
+from app.modules.auth.infrastructure.integrations.opaque_setup_token_generator import (
+    OpaqueSetupTokenGenerator,
 )
 from app.modules.auth.infrastructure.integrations.secrets_otp_code_generator import (
     generate_otp_code,
@@ -321,6 +339,92 @@ def sign_out_use_case(
     return SignOutUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
 
 
+def get_setup_token_generator() -> SetupTokenGenerator:
+    return OpaqueSetupTokenGenerator()
+
+
+def sign_in_staff_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    password_hasher: StaffPasswordHasher = Depends(get_staff_password_hasher),
+    access_token_signer: AccessTokenSigner = Depends(get_staff_access_token_signer),
+    refresh_token_generator: RefreshTokenGenerator = Depends(get_refresh_token_generator),
+    activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+) -> SignInStaffUseCase:
+    return SignInStaffUseCase(
+        auth_repo,
+        account_reader,
+        person_reader,
+        outbox,
+        password_hasher,
+        access_token_signer,
+        refresh_token_generator,
+        activity_store,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def set_up_staff_password_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    setup_tokens: SetupTokenGenerator = Depends(get_setup_token_generator),
+    password_hasher: StaffPasswordHasher = Depends(get_staff_password_hasher),
+    common_passwords: CommonPasswordProvider = Depends(get_common_password_provider),
+) -> SetUpStaffPasswordUseCase:
+    return SetUpStaffPasswordUseCase(
+        auth_repo,
+        setup_tokens,
+        password_hasher,
+        common_passwords,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def refresh_staff_session_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    access_token_signer: AccessTokenSigner = Depends(get_staff_access_token_signer),
+    refresh_token_generator: RefreshTokenGenerator = Depends(get_refresh_token_generator),
+    activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+    access_state_store: AccessStateStore = Depends(get_access_state_store),
+) -> RefreshStaffSessionUseCase:
+    return RefreshStaffSessionUseCase(
+        auth_repo,
+        account_reader,
+        person_reader,
+        outbox,
+        access_token_signer,
+        refresh_token_generator,
+        activity_store,
+        access_state_store,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def sign_out_staff_use_case(
+    session: AsyncSession = Depends(get_db),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    access_state_store: AccessStateStore = Depends(get_access_state_store),
+) -> SignOutStaffUseCase:
+    return SignOutStaffUseCase(auth_repo, outbox, access_state_store, SqlAlchemyUnitOfWork(session))
+
+
+def get_current_staff_use_case(
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+    account_reader: AccountReader = Depends(get_account_reader),
+    person_reader: PersonReader = Depends(get_person_reader),
+    activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+) -> GetCurrentStaffUseCase:
+    return GetCurrentStaffUseCase(auth_repo, account_reader, person_reader, activity_store)
+
+
 RequestSmsCodeUseCaseDep = Annotated[RequestSmsCodeUseCase, Depends(request_sms_code_use_case)]
 VerifySmsCodeUseCaseDep = Annotated[VerifySmsCodeUseCase, Depends(verify_sms_code_use_case)]
 SignInWithProviderUseCaseDep = Annotated[
@@ -337,3 +441,12 @@ RefreshTokenUseCaseDep = Annotated[RefreshTokenUseCase, Depends(refresh_token_us
 ListSessionsUseCaseDep = Annotated[ListSessionsUseCase, Depends(list_sessions_use_case)]
 RevokeSessionUseCaseDep = Annotated[RevokeSessionUseCase, Depends(revoke_session_use_case)]
 SignOutUseCaseDep = Annotated[SignOutUseCase, Depends(sign_out_use_case)]
+SignInStaffUseCaseDep = Annotated[SignInStaffUseCase, Depends(sign_in_staff_use_case)]
+SetUpStaffPasswordUseCaseDep = Annotated[
+    SetUpStaffPasswordUseCase, Depends(set_up_staff_password_use_case)
+]
+RefreshStaffSessionUseCaseDep = Annotated[
+    RefreshStaffSessionUseCase, Depends(refresh_staff_session_use_case)
+]
+SignOutStaffUseCaseDep = Annotated[SignOutStaffUseCase, Depends(sign_out_staff_use_case)]
+GetCurrentStaffUseCaseDep = Annotated[GetCurrentStaffUseCase, Depends(get_current_staff_use_case)]

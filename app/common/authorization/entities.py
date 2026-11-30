@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from app.common.authorization.enums import UserRole
+from app.common.authorization.enums import StaffRole, UserRole
 from app.common.authorization.restriction import SessionRestriction, SessionScope
 from app.common.contracts.accounts import AccountSummary
 
@@ -30,6 +30,17 @@ class CurrentPrincipal:
     def is_restricted(self) -> bool:
         """Whether the session may reach only `RestrictedSessionAllowed` routes."""
         return self.restriction is not None
+
+
+@dataclass(frozen=True, slots=True)
+class StaffPrincipal:
+    """A validated staff access token (`kind = staff`) of a live, non-idle session whose account
+    has a staff role and is not restricted. Every authenticated request has recorded activity."""
+
+    user_id: UUID
+    session_id: UUID
+    role: StaffRole
+    authorization_version: int
 
 
 @dataclass(frozen=True, slots=True)

@@ -179,6 +179,33 @@ class AuthRepository(Protocol):
         """Lock and read the credentials row of the user, or None without one."""
         ...
 
+    async def lock_staff_credentials_by_email(self, email: str) -> StaffCredentials | None:
+        """Lock and read the credentials row of the lower-cased e-mail, or None without one."""
+        ...
+
+    async def lock_staff_credentials_by_setup_token_hash(
+        self, setup_token_hash: str
+    ) -> StaffCredentials | None:
+        """Lock and read the credentials row that holds the setup token hash, or None."""
+        ...
+
+    async def record_staff_sign_in_failure(
+        self, user_id: UUID, *, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        """Store the failed-attempt counter and the lock end (None keeps no lock)."""
+        ...
+
+    async def record_staff_sign_in_success(self, user_id: UUID, *, signed_in_at: datetime) -> None:
+        """Reset the failed-attempt counter and the lock, and set `last_sign_in_at`."""
+        ...
+
+    async def set_staff_password(
+        self, user_id: UUID, *, password_hash: str, password_set_at: datetime
+    ) -> None:
+        """Store the password, void the setup token, and clear the failed-attempt counter and the
+        lock."""
+        ...
+
     async def replace_setup_link(
         self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
     ) -> None:

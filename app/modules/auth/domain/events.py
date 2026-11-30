@@ -5,6 +5,13 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
+from app.common.contracts.auth_events import (
+    AUTH_STAFF_EVENTS,
+    STAFF_LOCKED,
+    STAFF_LOCKED_VERSION,
+    STAFF_SIGNED_IN,
+    STAFF_SIGNED_IN_VERSION,
+)
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.auth.domain.entities import AuthSession
 
@@ -18,6 +25,7 @@ AUTH_EVENTS: Final = (
     EventDefinition(SESSION_REVOKED),
     EventDefinition(PHONE_VERIFIED),
     EventDefinition(IDENTITY_LINKED),
+    *AUTH_STAFF_EVENTS,
 )
 
 
@@ -80,4 +88,31 @@ def identity_linked_event(
             "from_user_id": from_user_id,
             "linked_at": linked_at,
         },
+    )
+
+
+def staff_signed_in_event(
+    *, user_id: UUID, session_id: UUID, is_emergency: bool, at: datetime
+) -> DomainEvent:
+    """`auth.staff.signed_in` v1: a staff e-mail and password sign-in succeeded (Decision D-32)."""
+    return DomainEvent(
+        name=STAFF_SIGNED_IN,
+        version=STAFF_SIGNED_IN_VERSION,
+        aggregate_id=user_id,
+        payload={
+            "user_id": user_id,
+            "session_id": session_id,
+            "is_emergency": is_emergency,
+            "at": at,
+        },
+    )
+
+
+def staff_locked_event(*, user_id: UUID, locked_until: datetime, at: datetime) -> DomainEvent:
+    """`auth.staff.locked` v1: the fifth failed staff sign-in locked the account."""
+    return DomainEvent(
+        name=STAFF_LOCKED,
+        version=STAFF_LOCKED_VERSION,
+        aggregate_id=user_id,
+        payload={"user_id": user_id, "locked_until": locked_until, "at": at},
     )

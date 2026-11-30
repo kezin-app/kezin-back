@@ -17,6 +17,7 @@ COPY migrations ./migrations
 COPY seed/catalogs ./seed/catalogs
 COPY seed/app_configs ./seed/app_configs
 COPY seed/legal_documents ./seed/legal_documents
+COPY seed/auth/common_passwords.txt ./seed/auth/common_passwords.txt
 
 EXPOSE 8000
 

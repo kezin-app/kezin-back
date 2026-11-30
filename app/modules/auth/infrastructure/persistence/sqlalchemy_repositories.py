@@ -411,6 +411,51 @@ class SqlAlchemyAuthRepository(AuthRepository):
         row = result.scalar_one_or_none()
         return _staff_credentials_entity(row) if row is not None else None
 
+    async def lock_staff_credentials_by_email(self, email: str) -> StaffCredentials | None:
+        return await self._lock_staff_credentials_where(AuthStaffCredentialModel.email == email)
+
+    async def lock_staff_credentials_by_setup_token_hash(
+        self, setup_token_hash: str
+    ) -> StaffCredentials | None:
+        return await self._lock_staff_credentials_where(
+            AuthStaffCredentialModel.setup_token_hash == setup_token_hash
+        )
+
+    async def record_staff_sign_in_failure(
+        self, user_id: UUID, *, failed_attempts: int, locked_until: datetime | None
+    ) -> None:
+        await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .values(failed_attempts=failed_attempts, locked_until=locked_until)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def record_staff_sign_in_success(self, user_id: UUID, *, signed_in_at: datetime) -> None:
+        await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .values(failed_attempts=0, locked_until=None, last_sign_in_at=signed_in_at)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def set_staff_password(
+        self, user_id: UUID, *, password_hash: str, password_set_at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(AuthStaffCredentialModel)
+            .where(AuthStaffCredentialModel.user_id == user_id)
+            .values(
+                password_hash=password_hash,
+                password_set_at=password_set_at,
+                setup_token_hash=None,
+                setup_token_expires_at=None,
+                failed_attempts=0,
+                locked_until=None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
     async def replace_setup_link(
         self, user_id: UUID, *, setup_token_hash: str, setup_token_expires_at: datetime
     ) -> None:
@@ -468,6 +513,16 @@ class SqlAlchemyAuthRepository(AuthRepository):
             .execution_options(synchronize_session=False)
         )
         return len(result.all())
+
+    async def _lock_staff_credentials_where(self, condition) -> StaffCredentials | None:
+        result = await self._session.execute(
+            select(AuthStaffCredentialModel)
+            .where(condition)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        row = result.scalar_one_or_none()
+        return _staff_credentials_entity(row) if row is not None else None
 
     @staticmethod
     def _active_conditions(user_id: UUID, now: datetime) -> list:

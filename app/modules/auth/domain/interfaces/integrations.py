@@ -75,6 +75,25 @@ class SetupTokenGenerator(Protocol):
     def hash(self, token: str) -> str: ...
 
 
+class StaffPasswordHasher(Protocol):
+    """Salted, slow hashing of staff passwords (bcrypt, 12 characters to 72 bytes, D-10). The
+    work runs off the event loop. A password and its hash are never logged."""
+
+    async def hash(self, password: str) -> str: ...
+
+    async def verify(self, password: str, password_hash: str | None) -> bool:
+        """True when `password` matches `password_hash`. Without a hash (an unknown e-mail or an
+        account without a password) the password is compared with a dummy hash of the same cost
+        and the answer is False, so the time does not reveal the e-mail."""
+        ...
+
+
+class CommonPasswordProvider(Protocol):
+    """The bundled offline list of common passwords (DEC-C6); no external call."""
+
+    def is_common(self, password: str) -> bool: ...
+
+
 @dataclass(frozen=True, slots=True)
 class VerifiedProviderIdentity:
     """What a verified Apple or Google identity token proves: the provider `sub` and the

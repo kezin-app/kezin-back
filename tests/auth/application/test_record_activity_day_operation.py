@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.sessions import SessionDevice
 from app.modules.auth.application.use_cases.refresh_token import RefreshTokenUseCase
-from app.modules.auth.domain.exceptions import SessionRevokedError
+from app.modules.auth.domain.exceptions import RefreshTokenInvalidError, SessionRevokedError
 from app.modules.auth.infrastructure.integrations.opaque_refresh_token_generator import (
     OpaqueRefreshTokenGenerator,
 )
@@ -145,12 +145,14 @@ def test_refreshes_around_almaty_midnight_record_two_days() -> None:
     }
 
 
-def test_a_staff_session_refresh_records_nothing() -> None:
+def test_a_staff_session_token_is_refused_by_the_app_refresh_and_records_nothing() -> None:
     refresher = Refresher(kind="staff", phone="+77011234567")
 
-    refresher.refresh()
+    with pytest.raises(RefreshTokenInvalidError):
+        refresher.refresh()
 
     assert refresher.repository.activity_days == {}
+    assert refresher.repository.sessions[refresher.session.id].previous_refresh_token_hash is None
 
 
 def test_a_refused_refresh_records_nothing() -> None:

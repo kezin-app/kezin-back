@@ -4,12 +4,17 @@ from uuid import UUID
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.common.authorization.entities import CurrentPrincipal
-from app.common.authorization.enums import UserRole
+from app.common.authorization.entities import CurrentPrincipal, StaffPrincipal
+from app.common.authorization.enums import StaffRole, UserRole
 from app.common.authorization.restricted_session import (
     restricted_session_allowed,
     restricted_session_gate,
     session_authenticator,
+)
+from app.common.authorization.staff_guard import (
+    StaffPrincipalDependency,
+    staff_authenticator,
+    staff_role_guard,
 )
 from app.common.exceptions.base import ForbiddenError, UnauthorizedError
 from app.core.dependencies import get_access_token_service
@@ -24,6 +29,19 @@ http_bearer = HTTPBearer(
 )
 
 
+# The contract's `StaffBearer` of every `/v1/admin` operation except sign-in, password setup and
+# refresh (BRQ-13 R11, A16; Decision D-10).
+staff_http_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="StaffBearer",
+    bearerFormat="JWT",
+    description=(
+        "Access token of a staff account (role super_admin, admin, moderator or support), "
+        "issued after e-mail + password sign-in (no MFA, Decision D-32). Trace BRQ-13 R11, A16."
+    ),
+)
+
+
 @session_authenticator
 async def _authenticate_access_token(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(http_bearer)],
@@ -35,6 +53,27 @@ async def _authenticate_access_token(
         raise UnauthorizedError()
     return await service.authenticate(credentials.credentials)
 
+
+@staff_authenticator
+async def _authenticate_staff_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(staff_http_bearer)],
+    service: Annotated[AuthAccessTokenService, Depends(get_access_token_service)],
+) -> StaffPrincipal:
+    """Validate a `kind = staff` bearer token against its session, the idle expiry and the
+    account, and record the request as activity (CAP-4). Routes never declare it directly; they
+    name their roles with `require_staff_roles`."""
+    if credentials is None or not credentials.credentials:
+        raise UnauthorizedError()
+    return await service.authenticate_staff(credentials.credentials)
+
+
+def require_staff_roles(*allowed_roles: StaffRole) -> StaffPrincipalDependency:
+    """The only way a `/v1/admin` route declares access: the staff principal when its role is in
+    `allowed_roles`, else 403 FORBIDDEN (DEC-C10). A test fails for an admin route without it."""
+    return staff_role_guard(_authenticate_staff_token, allowed_roles)
+
+
+ALL_STAFF_ROLES = tuple(StaffRole)
 
 # Default user dependency: rejects a restricted session (a suspended or banned account, or scope
 # account_restricted) with ACCOUNT_SUSPENDED / ACCOUNT_BANNED (403), fail closed (AD-18).
@@ -87,3 +126,6 @@ CurrentPrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)
 RestrictedSessionAllowed = Annotated[CurrentPrincipal, Depends(get_restricted_session_principal)]
 RestrictedSessionUserIdDep = Annotated[UUID, Depends(get_restricted_session_user_id)]
 RestrictedSessionIdDep = Annotated[UUID, Depends(get_restricted_session_session_id)]
+
+# Any signed-in staff member (the operations whose contract lists all four roles).
+CurrentStaffDep = Annotated[StaffPrincipal, Depends(require_staff_roles(*ALL_STAFF_ROLES))]

@@ -1,25 +1,31 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Cookie, Depends, Header, Response, status
 from pydantic import BeforeValidator, StringConstraints
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import BaseListDep
 from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import (
+    CurrentStaffDep,
     CurrentUserIdDep,
     RestrictedSessionAllowed,
 )
 from app.core.security import guest_rate_limit
 from app.modules.auth.api.dependencies import (
     ConfirmAccountLinkUseCaseDep,
+    GetCurrentStaffUseCaseDep,
     ListSessionsUseCaseDep,
+    RefreshStaffSessionUseCaseDep,
     RefreshTokenUseCaseDep,
     RequestPhoneVerificationCodeUseCaseDep,
     RequestSmsCodeUseCaseDep,
     RevokeSessionUseCaseDep,
+    SetUpStaffPasswordUseCaseDep,
+    SignInStaffUseCaseDep,
     SignInWithProviderUseCaseDep,
+    SignOutStaffUseCaseDep,
     SignOutUseCaseDep,
     VerifyPhoneUseCaseDep,
     VerifySmsCodeUseCaseDep,
@@ -40,11 +46,16 @@ from app.modules.auth.api.schemas import (
     AuthSmsCodeRequest,
     AuthSmsCodeResponse,
     AuthSmsCodeVerifyRequest,
+    AuthStaffMeResponse,
+    AuthStaffPasswordSetupRequest,
+    AuthStaffSessionResponse,
+    AuthStaffSignInRequest,
     AuthTokensResponse,
     ClientPlatform,
     phone_verification_response,
     sign_in_response,
 )
+from app.modules.auth.domain.rules.staff_sign_in import STAFF_COOKIE_PATH, STAFF_REFRESH_COOKIE
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -311,3 +322,167 @@ async def auth_confirm_account_link(
         user_id, body.link_token, body.device.to_session_device(app_version)
     )
     return AuthTokensResponse.from_dto(result)
+
+
+# The staff operations of the Web Admin (`/v1/admin/auth`; BRQ-13 A16, R11; Decisions D-8, D-32):
+# sign-in, password setup and refresh are unauthenticated by necessity (`security: []`; the cookie
+# `kezin_staff_refresh` carries the refresh token), every other operation names its roles with
+# `require_staff_roles` (`StaffBearer`).
+staff_router = APIRouter(prefix="/admin/auth", tags=["admin_auth"])
+
+
+STAFF_REFRESH_SET_COOKIE_HEADER = {
+    "Set-Cookie": {
+        "description": (
+            "`kezin_staff_refresh=<token>; HttpOnly; Secure; SameSite=Strict; "
+            "Path=/v1/admin/auth`. A browser-session cookie (no Max-Age); the server enforces the "
+            "30-minute idle expiry (BRQ-13 A16). Decision D-8."
+        ),
+        "schema": {"type": "string"},
+    }
+}
+
+
+STAFF_REFRESH_CLEAR_COOKIE_HEADER = {
+    "Set-Cookie": {
+        "description": (
+            "`kezin_staff_refresh=; HttpOnly; Secure; SameSite=Strict; Path=/v1/admin/auth; "
+            "Max-Age=0`. Decision D-8."
+        ),
+        "schema": {"type": "string"},
+    }
+}
+
+StaffRefreshCookie = Annotated[
+    str | None,
+    Cookie(
+        alias=STAFF_REFRESH_COOKIE,
+        max_length=512,
+        description=(
+            "Staff refresh token, set by sign-in and refresh as an httpOnly, Secure, "
+            "SameSite=Strict cookie scoped to `/v1/admin/auth` (Decision D-8). Trace BRQ-13 A16, "
+            "R11."
+        ),
+    ),
+]
+
+
+def set_staff_refresh_cookie(response: Response, refresh_token: str) -> None:
+    """The refresh token leaves the server only here (Decision D-8): an httpOnly, Secure,
+    SameSite=Strict cookie scoped to `/v1/admin/auth`, without Max-Age."""
+    response.set_cookie(
+        STAFF_REFRESH_COOKIE,
+        refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path=STAFF_COOKIE_PATH,
+    )
+
+
+def clear_staff_refresh_cookie(response: Response) -> None:
+    """Sign-out clears the cookie with the attributes it was set with and Max-Age=0."""
+    response.delete_cookie(
+        STAFF_REFRESH_COOKIE,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path=STAFF_COOKIE_PATH,
+    )
+
+
+@staff_router.post(
+    "/sign-in",
+    operation_id="admin_auth_sign_in",
+    response_model=AuthStaffSessionResponse,
+    summary="Staff sign-in with e-mail and password.",
+    dependencies=[Depends(guest_rate_limit(by_instance=False))],
+    responses={200: {"headers": STAFF_REFRESH_SET_COOKIE_HEADER}},
+)
+async def admin_auth_sign_in(
+    body: AuthStaffSignInRequest,
+    response: Response,
+    use_case: SignInStaffUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthStaffSessionResponse:
+    """Unauthenticated by necessity (`security: []`). The access token is in the body; the
+    refresh token is only in the `kezin_staff_refresh` cookie."""
+    result = await use_case.execute(body.email, body.password)
+    set_staff_refresh_cookie(response, result.refresh_token)
+    response.headers["Cache-Control"] = "no-store"
+    return AuthStaffSessionResponse.from_dto(result)
+
+
+@staff_router.post(
+    "/password-setup",
+    operation_id="admin_auth_set_up_password",
+    response_model=SuccessResponse,
+    summary="Set the first password of a staff account from its setup link.",
+    dependencies=[Depends(guest_rate_limit(by_instance=False))],
+)
+async def admin_auth_set_up_password(
+    body: AuthStaffPasswordSetupRequest,
+    use_case: SetUpStaffPasswordUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> SuccessResponse:
+    """Unauthenticated (`security: []`): the setup token is the credential."""
+    await use_case.execute(body.setup_token, body.password)
+    return SuccessResponse(message=translate("staff_password_set"))
+
+
+@staff_router.post(
+    "/refresh",
+    operation_id="admin_auth_refresh_token",
+    response_model=AuthStaffSessionResponse,
+    summary="Refresh a staff session.",
+    dependencies=[Depends(guest_rate_limit(by_instance=False))],
+    responses={200: {"headers": STAFF_REFRESH_SET_COOKIE_HEADER}},
+)
+async def admin_auth_refresh_token(
+    response: Response,
+    use_case: RefreshStaffSessionUseCaseDep,
+    refresh_cookie: StaffRefreshCookie = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthStaffSessionResponse:
+    """Unauthenticated (`security: []`): the cookie is the credential. A missing cookie is
+    REFRESH_TOKEN_INVALID, not a validation error (the contract's wording)."""
+    result = await use_case.execute(refresh_cookie)
+    set_staff_refresh_cookie(response, result.refresh_token)
+    response.headers["Cache-Control"] = "no-store"
+    return AuthStaffSessionResponse.from_dto(result)
+
+
+@staff_router.post(
+    "/sign-out",
+    operation_id="admin_auth_sign_out",
+    response_model=SuccessResponse,
+    summary="End the current staff session.",
+    responses={200: {"headers": STAFF_REFRESH_CLEAR_COOKIE_HEADER}},
+)
+async def admin_auth_sign_out(
+    response: Response,
+    staff: CurrentStaffDep,
+    use_case: SignOutStaffUseCaseDep,
+    refresh_cookie: StaffRefreshCookie = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> SuccessResponse:
+    """Revokes the session of the bearer token (all four staff roles) and clears the cookie. The
+    cookie value is not read: it names the same session, and clearing it needs no token."""
+    await use_case.execute(staff.user_id, staff.session_id)
+    clear_staff_refresh_cookie(response)
+    return SuccessResponse(message=translate("signed_out"))
+
+
+@staff_router.get(
+    "/me",
+    operation_id="admin_auth_get_current_staff",
+    response_model=AuthStaffMeResponse,
+    summary="The signed-in staff member and session.",
+)
+async def admin_auth_get_current_staff(
+    staff: CurrentStaffDep,
+    use_case: GetCurrentStaffUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AuthStaffMeResponse:
+    """All four staff roles; the request itself counts as activity."""
+    return AuthStaffMeResponse.from_dto(await use_case.execute(staff.user_id, staff.session_id))

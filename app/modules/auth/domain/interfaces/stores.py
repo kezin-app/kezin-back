@@ -102,3 +102,23 @@ class PhoneChallengeStore(Protocol):
         decrement and the deletion on success, exhaustion or expiry happen in one Redis
         transaction, so two concurrent attempts never both use one attempt or one code."""
         ...
+
+
+class StaffActivityStore(Protocol):
+    """`auth:staff_activity:{session_id}` in Redis (auth.md §2.5): the time of the last
+    authenticated staff request, kept for 30 minutes. A Redis failure raises
+    DEPENDENCY_UNAVAILABLE."""
+
+    async def record(self, session_id: UUID, *, at: datetime) -> None:
+        """Set the activity time of the session and restart the 30-minute lifetime."""
+        ...
+
+    async def get(self, session_id: UUID) -> datetime | None:
+        """The last activity time, or None when the key is absent (the session is idle). An
+        entry that cannot be read raises, it is never None."""
+        ...
+
+    async def touch(self, session_id: UUID, *, at: datetime) -> bool:
+        """Record activity only while the key still exists, so an idle session is never
+        revived by a late request. False when the key is absent."""
+        ...

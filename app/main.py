@@ -20,6 +20,7 @@ from app.core.security import limiter
 from app.core.storage import open_object_storage
 from app.modules.app_configs.api.router import router as app_configs_router
 from app.modules.auth.api.router import router as auth_router
+from app.modules.auth.api.router import staff_router as staff_auth_router
 from app.modules.catalogs.api.router import router as catalogs_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     api_router = APIRouter(prefix=API_PREFIX)
     api_router.include_router(auth_router)
+    api_router.include_router(staff_auth_router)
     api_router.include_router(users_router)
     api_router.include_router(legal_documents_router)
     api_router.include_router(geo_router)

@@ -41,6 +41,14 @@ class SessionExpiredError(ApplicationError):
         super().__init__("SESSION_EXPIRED")
 
 
+class SessionIdleExpiredError(ApplicationError):
+    """A staff session had no authenticated request for 30 minutes (BRQ-13 A16); the staff member
+    signs in again."""
+
+    def __init__(self) -> None:
+        super().__init__("SESSION_IDLE_EXPIRED")
+
+
 class AccountDeletionPendingError(ApplicationError):
     """The account waits for deletion (BRQ-01 A19); no session is usable or issued."""
 
@@ -199,3 +207,48 @@ class AccountLinkNotAllowedError(ApplicationError):
 
     def __init__(self, *, reason: str) -> None:
         super().__init__("ACCOUNT_LINK_NOT_ALLOWED", log_context={"reason": reason})
+
+
+class StaffCredentialsInvalidError(ApplicationError):
+    """Wrong e-mail or wrong password: one answer for both, so the e-mail is not revealed
+    (BRQ-13 A16)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("STAFF_CREDENTIALS_INVALID")
+
+
+class StaffAccountLockedError(ApplicationError):
+    """Five failed sign-ins lock the account until `blocked_until` (BRQ-13 A16)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, *, blocked_until: datetime) -> None:
+        super().__init__("STAFF_ACCOUNT_LOCKED", {"blocked_until": blocked_until})
+
+
+class StaffAccountDisabledError(ApplicationError):
+    """The staff account is disabled (BRQ-13 4.3); answered only to the correct password."""
+
+    def __init__(self) -> None:
+        super().__init__("STAFF_ACCOUNT_DISABLED")
+
+
+class SetupTokenInvalidError(ApplicationError):
+    """The setup link is unknown, used, expired or replaced by a newer one (Decision D-33)."""
+
+    def __init__(self) -> None:
+        super().__init__("SETUP_TOKEN_INVALID")
+
+
+class PasswordTooWeakError(ApplicationError):
+    """The new password is on the common-password list or violates the length rules (D-10)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "PASSWORD_TOO_WEAK",
+            {"field_errors": [{"field_name": "password", "message": "password_too_weak"}]},
+        )

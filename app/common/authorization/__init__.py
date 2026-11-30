@@ -2,8 +2,9 @@ from app.common.authorization.entities import (
     CachedAccessState,
     CachedSessionState,
     CurrentPrincipal,
+    StaffPrincipal,
 )
-from app.common.authorization.enums import UserRole, UserStatus
+from app.common.authorization.enums import StaffRole, UserRole, UserStatus
 from app.common.authorization.exceptions import AccountBannedError, AccountSuspendedError
 from app.common.authorization.repositories import (
     AccessStateStore,
@@ -27,6 +28,8 @@ __all__ = [
     "RestrictionKind",
     "SessionRestriction",
     "SessionScope",
+    "StaffPrincipal",
+    "StaffRole",
     "UserRole",
     "UserStatus",
     "session_restriction",
