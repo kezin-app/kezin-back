@@ -1,6 +1,7 @@
 """`POST /v1/media/uploads` through the real app, database, auth and the local S3 store."""
 
 import asyncio
+import os
 from typing import Any
 
 import httpx
@@ -17,6 +18,11 @@ from tests.error_contract import assert_error_response
 from tests.geo.integration.geo_support import headers_for, new_user
 
 pytestmark = pytest.mark.integration
+
+needs_s3 = pytest.mark.skipif(
+    not os.environ.get("TEST_S3_ENDPOINT_URL"),
+    reason="No S3 endpoint configured: set TEST_S3_ENDPOINT_URL (CI has no S3 service)",
+)
 
 UPLOADS = "/v1/media/uploads"
 MB = 1024 * 1024
@@ -51,6 +57,7 @@ def test_a_guest_gets_401(integration_client: TestClient) -> None:
     assert_error_response(response, status=401, error_code="INVALID_TOKEN")
 
 
+@needs_s3
 def test_a_reservation_returns_a_presigned_put_bound_to_type_and_length(
     integration_client: TestClient, integration_settings: Any
 ) -> None:
@@ -74,6 +81,7 @@ def test_a_reservation_returns_a_presigned_put_bound_to_type_and_length(
     assert httpx.put(body["upload_url"], content=b"12345", headers=headers).status_code == 200
 
 
+@needs_s3
 def test_the_store_refuses_another_length_and_another_type(
     integration_client: TestClient, integration_settings: Any
 ) -> None:
