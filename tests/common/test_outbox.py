@@ -301,6 +301,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "legal_documents.activate_due_versions",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
+        "reports.dispatch_moderation_actions",
         "users.build_data_export",
         "users.expire_data_exports",
         "users.expire_identity_flags",
@@ -317,6 +318,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.build_data_export",
         "users.expire_data_exports",
         "reports.close_answered_cases",
+        "reports.dispatch_moderation_actions",
     ]
 
 

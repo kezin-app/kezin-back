@@ -15,13 +15,22 @@ from app.common.events.outbox import EventOutbox
 from app.modules.reports.application.use_cases.close_answered_cases import (
     CloseAnsweredCasesUseCase,
 )
-from app.modules.reports.domain.interfaces.repositories import CaseClosingRepository
+from app.modules.reports.application.use_cases.dispatch_moderation_actions import (
+    DispatchModerationActionsUseCase,
+)
+from app.modules.reports.domain.interfaces.repositories import (
+    CaseClosingRepository,
+    ModerationActionRepository,
+)
 
 logger = logging.getLogger(__name__)
 
 CLOSE_ANSWERED_CASES_JOB_NAME: Final = "reports.close_answered_cases"
 # Every 15 minutes (reports.md §7).
 CLOSE_ANSWERED_CASES_CRON: Final = "*/15 * * * *"
+DISPATCH_MODERATION_ACTIONS_JOB_NAME: Final = "reports.dispatch_moderation_actions"
+# Every minute (reports.md §7).
+DISPATCH_MODERATION_ACTIONS_CRON: Final = "* * * * *"
 
 
 def _run_clock(clock: Clock, args: Mapping[str, Any]) -> Clock:
@@ -50,4 +59,31 @@ def close_answered_cases_job(
 
     return JobDefinition(
         name=CLOSE_ANSWERED_CASES_JOB_NAME, handler=run, cron=CLOSE_ANSWERED_CASES_CRON
+    )
+
+
+def dispatch_moderation_actions_job(
+    *,
+    actions_for: Callable[[AsyncSession], ModerationActionRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        result = await DispatchModerationActionsUseCase(
+            actions_for(session), outbox_for(session), session, clock=_run_clock(clock, args)
+        ).execute()
+        if result.started or result.ended or result.age_checks_expired or result.failed:
+            logger.info(
+                "reports_moderation_actions_dispatched started=%s ended=%s "
+                "age_checks_expired=%s failed=%s",
+                result.started,
+                result.ended,
+                result.age_checks_expired,
+                result.failed,
+            )
+
+    return JobDefinition(
+        name=DISPATCH_MODERATION_ACTIONS_JOB_NAME,
+        handler=run,
+        cron=DISPATCH_MODERATION_ACTIONS_CRON,
     )

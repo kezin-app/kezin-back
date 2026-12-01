@@ -12,6 +12,7 @@ from app.core.security import guest_rate_limit
 from app.modules.reports.api.dependencies import (
     CreateReportUseCaseDep,
     GetReportCaseUseCaseDep,
+    GetReportDecisionUseCaseDep,
     ListReportCategoriesUseCaseDep,
     ReportCategoryListDep,
 )
@@ -20,6 +21,7 @@ from app.modules.reports.api.schemas import (
     ReportCaseResponse,
     ReportCategoryPageResponse,
     ReportCreateRequest,
+    ReportDecisionResponse,
     ReportTargetType,
 )
 from app.modules.reports.domain.enums import TargetType
@@ -150,3 +152,29 @@ async def reports_get_case(
     Trace: BRQ-11 S2, S4 step 2, step 4, R3, R4, A8, AC5, AC12; BRQ-02 S8 step 4, R5, AC14;
     BRQ-10 A10, AC11."""
     return ReportCaseResponse.from_dto(await use_case.execute(principal.user_id, case_id))
+
+
+@router.get(
+    "/decisions/{moderation_action_id}",
+    operation_id="reports_get_decision",
+    response_model=ReportDecisionResponse,
+    summary="Get a moderation decision addressed to the caller",
+)
+async def reports_get_decision(
+    moderation_action_id: Annotated[UUID, Path(description="Moderation action id.")],
+    principal: RestrictedSessionAllowed,
+    use_case: GetReportDecisionUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ReportDecisionResponse:
+    """The affected user's notice of a moderation action: the rule and the facts relied on, the
+    duration and the appeal path (14 days from the notice); never the reporter or the reporter's
+    text (R4, AC6), never the invitations reported (BRQ-10 R7). Callable by a suspended or banned
+    account so it can read the decision and appeal (Q-REPORTS-6). Only the subject user can read
+    it. Errors: REPORT_DECISION_NOT_FOUND (404).
+    Trace: BRQ-11 4.2, R3, R4, R10, A12, AC6, AC11; BRQ-02 A16; BRQ-01 A19; BRQ-13 S2 step 3,
+    A18, AC14."""
+    return ReportDecisionResponse.from_dto(
+        await use_case.execute(principal.user_id, moderation_action_id)
+    )

@@ -14,9 +14,11 @@ from app.modules.reports.application.dto import (
     CaseTargetDto,
     CaseTimelineEntryDto,
     CreateReportCommand,
+    DecisionRuleDto,
     ReportCaseDto,
     ReportCategoryDto,
     ReportCategoryPageDto,
+    ReportDecisionDto,
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
@@ -339,4 +341,100 @@ class ReportCaseResponse(BaseModel):
             appeal_of=None
             if dto.appeal_of is None
             else ReportAppealSubject.from_dto(dto.appeal_of),
+        )
+
+
+class ReportDecisionType(StrEnum):
+    """Moderation actions addressed to the affected user; approve and restore are not shown."""
+
+    HIDE_CONTENT = "hide_content"
+    REMOVE_CONTENT = "remove_content"
+    HIDE_PROFILE_PHOTO = "hide_profile_photo"
+    UNPUBLISH_EVENT = "unpublish_event"
+    CANCEL_EVENT = "cancel_event"
+    DECLINE_EVENT = "decline_event"
+    WARN = "warn"
+    RESTRICT = "restrict"
+    SUSPEND = "suspend"
+    BAN = "ban"
+
+
+class ReportRestrictionKind(StrEnum):
+    NO_PUBLIC_EVENT_CREATION = "no_public_event_creation"
+    APPROVAL_ONLY_JOINING = "approval_only_joining"
+    INVITATION_COOLDOWN = "invitation_cooldown"
+
+
+class ReportDecisionStatus(StrEnum):
+    SCHEDULED = "scheduled"
+    ACTIVE = "active"
+    ENDED = "ended"
+    REVERTED = "reverted"
+
+
+class ReportRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(
+        ...,
+        pattern=r"^(P|R)\d{1,2}$",
+        description="Community rule (P1-P19) or report category (R1-R17) the decision relies on.",
+    )
+    title: str = Field(..., description="Localized rule title.")
+
+    @classmethod
+    def from_dto(cls, dto: DecisionRuleDto) -> ReportRule:
+        return cls(code=dto.code, title=dto.title)
+
+
+class ReportDecisionResponse(BaseModel):
+    """Decision notice for the affected user. Never names the reporter (R4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    moderation_action_id: UUID
+    decision_type: ReportDecisionType
+    title: str = Field(..., description='Localized short description, e.g. "Cover photo hidden".')
+    restriction_kind: ReportRestrictionKind | None
+    target: ReportTargetSummary
+    rule: ReportRule
+    facts: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Facts relied on, written by the moderator; never the reporter.",
+    )
+    decided_at: datetime
+    starts_at: datetime
+    ends_at: datetime | None = Field(
+        ..., description="End of a temporary measure; null for permanent or one-off effects."
+    )
+    status: ReportDecisionStatus
+    appeal_until: datetime | None = Field(
+        ..., description="14 days after the notice; null when no longer appealable."
+    )
+    can_appeal: bool
+    appeal_case_id: UUID | None
+
+    @classmethod
+    def from_dto(cls, dto: ReportDecisionDto) -> ReportDecisionResponse:
+        return cls(
+            moderation_action_id=dto.moderation_action_id,
+            decision_type=ReportDecisionType(dto.decision_type.value),
+            title=dto.title,
+            restriction_kind=(
+                None
+                if dto.restriction_kind is None
+                else ReportRestrictionKind(dto.restriction_kind.value)
+            ),
+            target=ReportTargetSummary.from_dto(dto.target),
+            rule=ReportRule.from_dto(dto.rule),
+            facts=dto.facts,
+            decided_at=dto.decided_at,
+            starts_at=dto.starts_at,
+            ends_at=dto.ends_at,
+            status=ReportDecisionStatus(dto.status),
+            appeal_until=dto.appeal_until,
+            can_appeal=dto.can_appeal,
+            appeal_case_id=dto.appeal_case_id,
         )

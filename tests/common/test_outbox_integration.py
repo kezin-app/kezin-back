@@ -52,6 +52,8 @@ from app.modules.legal_documents.application.jobs import (
 from app.modules.reports.application.jobs import (
     CLOSE_ANSWERED_CASES_CRON,
     CLOSE_ANSWERED_CASES_JOB_NAME,
+    DISPATCH_MODERATION_ACTIONS_CRON,
+    DISPATCH_MODERATION_ACTIONS_JOB_NAME,
 )
 from app.modules.users.application.jobs import (
     EXPIRE_DATA_EXPORTS_CRON,
@@ -893,6 +895,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         ACTIVATE_DUE_VERSIONS_JOB_NAME: ACTIVATE_DUE_VERSIONS_CRON,
         EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME: EXPIRE_STAFF_SETUP_TOKENS_CRON,
         CLOSE_ANSWERED_CASES_JOB_NAME: CLOSE_ANSWERED_CASES_CRON,
+        DISPATCH_MODERATION_ACTIONS_JOB_NAME: DISPATCH_MODERATION_ACTIONS_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks
