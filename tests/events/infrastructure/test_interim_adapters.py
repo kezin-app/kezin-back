@@ -7,8 +7,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-import pytest
-
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_membership import (
     ConfirmationState,
@@ -16,7 +14,6 @@ from app.common.contracts.event_membership import (
     UserActiveParticipationCounts,
     ViewerRelation,
 )
-from app.common.contracts.media import MediaNotFound
 from app.common.contracts.participation_terms import EventAudienceSnapshot
 from app.common.contracts.place_catalog import PlaceAvailabilityStatus
 from app.modules.events.domain.entities import EventMembershipFacts
@@ -25,7 +22,6 @@ from app.modules.events.infrastructure.integrations.no_attendance_record_reader 
     NoAttendanceRecordReader,
 )
 from app.modules.events.infrastructure.integrations.no_join_right_reader import NoJoinRightReader
-from app.modules.events.infrastructure.integrations.no_media_attachments import NoMediaAttachments
 from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
     NoParticipationTermsApplier,
 )
@@ -152,17 +148,6 @@ def test_no_place_exists_and_availability_is_unknown() -> None:
         run(places.check_availability(place_id, datetime.now(UTC), datetime.now(UTC)))
         is PlaceAvailabilityStatus.UNKNOWN
     )
-
-
-def test_no_media_can_be_attached_and_release_and_retain_do_nothing() -> None:
-    media = NoMediaAttachments()
-    session = cast(Any, None)
-
-    with pytest.raises(MediaNotFound):
-        run(media.attach(session, uuid4(), [uuid4()], "event_photo", "events"))
-    assert run(media.attach(session, uuid4(), [], "event_photo", "events")) == {}
-    assert run(media.release(session, [uuid4()], "events")) is None
-    assert run(media.retain(session, [uuid4()], datetime.now(UTC), "report")) is None
 
 
 def test_nobody_is_restricted_holds_a_join_right_or_has_attendance_records() -> None:

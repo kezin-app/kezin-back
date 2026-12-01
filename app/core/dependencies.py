@@ -39,9 +39,9 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersionReader,
 )
 from app.common.contracts.media import MediaAttachmentService, MediaReader
+from app.common.contracts.media_events import MEDIA_EVENTS, MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
-from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
@@ -168,7 +168,6 @@ from app.modules.events.infrastructure.integrations.no_attendance_record_reader 
     NoAttendanceRecordReader,
 )
 from app.modules.events.infrastructure.integrations.no_join_right_reader import NoJoinRightReader
-from app.modules.events.infrastructure.integrations.no_media_attachments import NoMediaAttachments
 from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
     NoParticipationTermsApplier,
 )
@@ -433,11 +432,6 @@ def get_participation_terms_service() -> ParticipationTermsService:
 
 def get_place_catalog_reader() -> PlaceCatalogReader:
     return NoPlacesCatalogReader()
-
-
-# Writing port: takes the caller's session as an argument.
-def get_media_attachment_service() -> MediaAttachmentService:
-    return NoMediaAttachments()
 
 
 def get_moderation_restriction_reader() -> ModerationRestrictionReader:
@@ -736,7 +730,7 @@ def get_common_password_provider() -> CommonPasswordProvider:
 # build the registries at startup, and a defect in them stops the process.
 # `legal_documents` emits `document.took_effect` v1, declared in
 # `app/common/contracts/legal_documents.py` next to its port. `reports` and `events` declare the
-# events they emit in their own modules (`events.event.data_purged` is reserved and never emitted).
+# events they emit in their own modules (one of its 14 is reserved and never emitted).
 # `events` consumes `participations`, `media` and `places` events declared as placeholders in
 # `app/common/contracts/<owner>_events.py` until the owner's epic takes them over (events story 2).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {

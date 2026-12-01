@@ -51,13 +51,16 @@ def test_constants_users_imports_equal_the_module_declarations() -> None:
 def test_consumed_events_of_events_are_declared_by_the_events_module() -> None:
     declared = {d.name: d.version for d in events_domain.EVENTS_EVENTS}
 
-    assert declared.items() >= {
-        "events.event.published": 2,
-        "events.event.review_requested": 2,
-        "events.event.hidden": 2,
-        "events.event.unpublished": 2,
-        "events.moderation_action.rejected": 1,
-    }.items()
+    assert (
+        declared.items()
+        >= {
+            "events.event.published": 2,
+            "events.event.review_requested": 2,
+            "events.event.hidden": 2,
+            "events.event.unpublished": 2,
+            "events.moderation_action.rejected": 1,
+        }.items()
+    )
 
 
 def test_composition_registers_reports_events_and_the_events_events() -> None:
