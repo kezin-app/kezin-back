@@ -39,7 +39,7 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersionReader,
 )
 from app.common.contracts.media import MediaAttachmentService, MediaReader
-from app.common.contracts.media_events import MEDIA_EVENTS, MEDIA_PLACEHOLDER_EVENTS
+from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
