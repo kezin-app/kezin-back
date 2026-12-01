@@ -7,6 +7,8 @@ from fastapi import Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
+from app.common.admin.setup_link import SetupLinkBuilder
 from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
@@ -86,6 +88,7 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
     record_staff_sign_in_subscriber,
@@ -97,6 +100,9 @@ from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_access_repos
 )
 from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_action_repository import (
     SqlAlchemyAuditActionRepository,
+)
+from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_chain_repository import (
+    SqlAlchemyAuditChainRepository,
 )
 from app.modules.audits.public.audit_service import AuditsAuditService
 from app.modules.auth.application.jobs import (
@@ -961,6 +967,8 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             actions_for=SqlAlchemyModerationActionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
+        purge_access_log_job(SqlAlchemyAuditAccessRepository),
+        verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
     )
 
 
@@ -1001,3 +1009,19 @@ def get_geocoding_provider() -> GeocodingProvider:
         maptiler_api_key=settings.maptiler_api_key,
         maptiler_base_url=settings.maptiler_base_url,
     )
+
+
+def get_admin_audit_context(
+    request: Request,
+    audit: AuditService = Depends(get_audit_service),
+    credentials: StaffCredentialReader = Depends(get_staff_credential_reader),
+) -> AdminAuditContext:
+    return AdminAuditContext(
+        service=audit,
+        session_maker=request.app.state.session_maker,
+        credentials=credentials,
+    )
+
+
+def get_setup_link_builder() -> SetupLinkBuilder:
+    return SetupLinkBuilder(get_settings().admin_app_base_url)
