@@ -78,3 +78,14 @@ class AccessEntryFilter:
     access_kind: str | None = None
     occurred_from: datetime | None = None
     occurred_to: datetime | None = None
+
+
+@dataclass(frozen=True)
+class StoredActionEntry:
+    """An action entry as read back for verification: the hashed fields, the chain order and
+    the two stored hashes."""
+
+    fields: ActionEntryFields
+    seq: int
+    prev_hash: str | None
+    entry_hash: str

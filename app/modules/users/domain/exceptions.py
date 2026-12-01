@@ -247,3 +247,43 @@ class DataExportExpiredError(ApplicationError):
 class DataExportFileMissingError(Exception):
     """A `ready` export without its object key or size: a defect, answered 500
     `INTERNAL_ERROR`, not a contract case."""
+
+
+class PhotoMediaNotFoundError(ApplicationError):
+    """The media object does not exist or is not the caller's (MEDIA_NOT_FOUND, owned by media)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_NOT_FOUND")
+
+
+class PhotoMediaNotReadyError(ApplicationError):
+    """The media object is not ready or not visible (MEDIA_NOT_READY, owned by media)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_NOT_READY")
+
+
+class PhotoMediaPurposeMismatchError(ApplicationError):
+    """The media object has another purpose than the photo slot (MEDIA_PURPOSE_MISMATCH)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_PURPOSE_MISMATCH")
+
+
+class SearchQueryInvalidError(ApplicationError):
+    """The search text does not fit the chosen search mode (BRQ-13 S3 step 1)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("SEARCH_QUERY_INVALID")
+
+
+class AdminCaseLinkInvalidError(ApplicationError):
+    """The `case_id` is not a case in which the user is the reporter or the target's owner
+    (BRQ-13 R7, DEC-C11)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_CASE_LINK_INVALID")

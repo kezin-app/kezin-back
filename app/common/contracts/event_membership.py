@@ -1,7 +1,8 @@
 """Event membership port. Owner: participations. Consumers: events, chats, notifications,
 attendances, plans, invitations, users (deletion preview), analytics.
 
-Until the participations epic, users binds it to an interim adapter with no participations.
+Until the participations epic, events binds it to an `INTERIM (epic 14)` adapter with no
+participations.
 """
 
 from collections.abc import Mapping, Sequence

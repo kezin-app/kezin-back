@@ -5,29 +5,46 @@ from typing import Any, cast
 
 import pytest
 
+from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
-from app.common.contracts.automated_decisions import AutomatedDecisionReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
+from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.participation_terms import ParticipationTermsService
+from app.common.contracts.place_catalog import PlaceCatalogReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.text_screening import TextScreeningService
 from app.core import dependencies
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
+EVENTS_INTERIM_ADAPTER_PACKAGE = "app.modules.events.infrastructure.integrations."
+# Ports events consumes (events story 14-2); `EventMembershipReader` also replaces the users
+# epic-3 adapter. The getter of the membership reader takes the request session.
+EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
+    (
+        lambda: dependencies.get_event_membership_reader(session=cast(Any, object())),
+        EventMembershipReader,
+        "participations",
+    ),
+    (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
+    (dependencies.get_place_catalog_reader, PlaceCatalogReader, "places"),
+    (dependencies.get_moderation_restriction_reader, ModerationRestrictionReader, "reports"),
+    (dependencies.get_event_join_right_reader, EventJoinRightReader, "invitations"),
+    (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
+]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     (dependencies.get_text_screening_service, TextScreeningService, "reports"),
     (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
-    (dependencies.get_automated_decision_reader, AutomatedDecisionReader, "reports"),
     (dependencies.get_block_reader, BlockReader, "blocks"),
     (dependencies.get_organizer_event_stats_reader, OrganizerEventStatsReader, "events"),
     (dependencies.get_event_reader, EventReader, "events"),
-    (dependencies.get_event_membership_reader, EventMembershipReader, "participations"),
     (dependencies.get_reliability_reader, ReliabilityReader, "participations"),
     (dependencies.get_attendance_stats_reader, AttendanceStatsReader, "attendances"),
 ]
@@ -74,6 +91,46 @@ def test_interim_adapter_implements_every_port_method_with_its_signature(
         assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
             name
         )
+
+
+@pytest.mark.parametrize(
+    ("getter", "port", "owner"),
+    EVENTS_CONSUMED_PORT_BINDINGS,
+    ids=[port.__name__ for _, port, _ in EVENTS_CONSUMED_PORT_BINDINGS],
+)
+def test_events_consumed_port_resolves_to_an_interim_epic_14_adapter(
+    getter: Callable[[], Any], port: type, owner: str
+) -> None:
+    adapter_class = type(getter())
+    module_docstring = sys.modules[adapter_class.__module__].__doc__ or ""
+
+    assert adapter_class.__module__.startswith(EVENTS_INTERIM_ADAPTER_PACKAGE)
+    assert module_docstring.startswith(
+        f"INTERIM (epic 14): stands in for {owner} `{port.__name__}`"
+    )
+    assert (adapter_class.__doc__ or "").startswith("INTERIM (epic 14):")
+    for name, signature in _port_methods(port).items():
+        implementation = getattr(adapter_class, name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
+
+
+def test_a_port_consumed_by_events_has_one_binding() -> None:
+    getters = [
+        getter
+        for name, getter in vars(dependencies).items()
+        if name.startswith("get_") and callable(getter)
+    ]
+    annotations = [
+        getattr(inspect.signature(getter).return_annotation, "__name__", "")
+        for getter in getters
+        if inspect.isfunction(getter)
+    ]
+
+    for _, port, _ in EVENTS_CONSUMED_PORT_BINDINGS:
+        assert annotations.count(port.__name__) == 1, port.__name__
 
 
 def test_the_catalog_reader_is_the_catalogs_reader_over_the_request_session() -> None:

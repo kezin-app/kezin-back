@@ -13,6 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.attendance_stats import ProfileAttendanceStats
 from app.common.contracts.automated_decisions import AutomatedDecisionInfo
 from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.event_membership import (
+    EventParticipationCounts,
+    JoinAvailability,
+    ParticipantFact,
+    UserActiveParticipationCounts,
+    UserEventRelation,
+    ViewerRelation,
+)
 from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumentVersion
 from app.common.contracts.media import MediaImageValue
 from app.common.contracts.organizer_event_stats import OrganizerEventStats
@@ -62,6 +70,7 @@ from app.modules.users.domain.enums import (
     Gender,
     InterfaceLanguage,
     Language,
+    ProfilePhoto,
     SpokenLanguage,
     UserRole,
     UserStatus,
@@ -256,6 +265,7 @@ def make_app_account(
     interface_language: InterfaceLanguage = InterfaceLanguage.SYSTEM,
     effective_language: Language = Language.RU,
     feed_mode: FeedMode = FeedMode.PERSONALIZED,
+    avatar_media_id: UUID | None = None,
 ) -> AppAccount:
     return AppAccount(
         user_id=uuid4(),
@@ -268,6 +278,7 @@ def make_app_account(
         ),
         is_commercial=False,
         created_at=datetime(2026, 11, 20, 8, 0, tzinfo=UTC),
+        avatar_media_id=avatar_media_id,
     )
 
 
@@ -279,9 +290,15 @@ class ProfileRepositoryFake:
         self.locked: list[UUID] = []
         self.profile_writes: list[ProfileChange] = []
         self.commercial_writes: list[CommercialChange] = []
+        self.photo_writes: list[tuple[ProfilePhoto, UUID | None]] = []
 
     async def get_profile(self, user_id: UUID) -> AppProfile | None:
         return self.profiles.get(user_id)
+
+    async def set_photo(
+        self, user_id: UUID, photo: ProfilePhoto, media_id: UUID | None, now: datetime
+    ) -> None:
+        self.photo_writes.append((photo, media_id))
 
     async def lock_profile(self, user_id: UUID) -> AppProfile | None:
         self.locked.append(user_id)
@@ -377,6 +394,52 @@ class MediaReaderFake:
         self, media_ids: Collection[UUID], ttl_seconds: int = 300
     ) -> dict[UUID, MediaImageValue]:
         raise AssertionError("not used by users profiles")
+
+
+class EmptyMembershipsFake:
+    """An `EventMembershipReader` with no participations; tests override what they assert on."""
+
+    async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
+        return False
+
+    async def get_viewer_relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
+        return ViewerRelation.NONE
+
+    async def get_user_relations(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, UserEventRelation]:
+        return {}
+
+    async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return ()
+
+    async def list_waitlisted_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return ()
+
+    async def list_participants(self, event_id: UUID) -> Sequence[ParticipantFact]:
+        return ()
+
+    async def count_joined(self, event_id: UUID) -> int:
+        return 0
+
+    async def count_confirmations(self, event_id: UUID) -> int:
+        return 0
+
+    async def get_counts(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, EventParticipationCounts]:
+        return {}
+
+    async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
+        return UserActiveParticipationCounts(going_count=0, waitlist_count=0, pending_count=0)
+
+    async def get_going_counts_at_start(self, event_ids: Sequence[UUID]) -> Mapping[UUID, int]:
+        return {}
+
+    async def get_join_availability(
+        self, event_ids: Sequence[UUID], viewer_id: UUID
+    ) -> Mapping[UUID, JoinAvailability]:
+        return {}
 
 
 class OrganizerStatsFake:

@@ -1,0 +1,106 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.invitations.domain.entities import PrivateLink
+from app.modules.invitations.domain.enums import ExpiredReason, PrivateLinkStatus
+from app.modules.invitations.domain.exceptions import PrivateLinkAlreadyActiveError
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_models import PrivateLinkModel
+
+ACTIVE_LINK_INDEX = "uq_private_links_event_active"
+
+
+def link_from_model(model: PrivateLinkModel) -> PrivateLink:
+    return PrivateLink(
+        id=model.id,
+        event_id=model.event_id,
+        status=PrivateLinkStatus(model.status),
+        expires_at=model.expires_at,
+        max_uses=model.max_uses,
+        uses_count=model.uses_count,
+        created_by=model.created_by,
+        created_at=model.created_at,
+        ended_at=model.ended_at,
+        expired_reason=None
+        if model.expired_reason is None
+        else ExpiredReason(model.expired_reason),
+        replaced_by_id=model.replaced_by_id,
+    )
+
+
+class SqlAlchemyPrivateLinkRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_active_by_event(
+        self, event_id: UUID, *, for_update: bool = False
+    ) -> PrivateLink | None:
+        statement = select(PrivateLinkModel).where(
+            PrivateLinkModel.event_id == event_id,
+            PrivateLinkModel.status == PrivateLinkStatus.ACTIVE.value,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        model = (await self._session.execute(statement)).scalar_one_or_none()
+        return None if model is None else link_from_model(model)
+
+    async def create(
+        self,
+        *,
+        event_id: UUID,
+        created_by: UUID,
+        expires_at: datetime | None,
+        max_uses: int | None,
+        now: datetime,
+    ) -> PrivateLink:
+        model = PrivateLinkModel(
+            event_id=event_id,
+            created_by=created_by,
+            expires_at=expires_at,
+            max_uses=max_uses,
+            created_at=now,
+        )
+        try:
+            async with self._session.begin_nested():
+                self._session.add(model)
+                await self._session.flush()
+        except IntegrityError as error:
+            if ACTIVE_LINK_INDEX in str(error.orig):
+                raise PrivateLinkAlreadyActiveError from error
+            raise
+        await self._session.refresh(model)
+        return link_from_model(model)
+
+    async def update_limits(
+        self, link_id: UUID, *, expires_at: datetime | None, max_uses: int | None
+    ) -> PrivateLink:
+        await self._session.execute(
+            update(PrivateLinkModel)
+            .where(PrivateLinkModel.id == link_id)
+            .values(expires_at=expires_at, max_uses=max_uses)
+        )
+        model = await self._session.get_one(PrivateLinkModel, link_id, populate_existing=True)
+        return link_from_model(model)
+
+    async def end(
+        self,
+        link_id: UUID,
+        *,
+        status: PrivateLinkStatus,
+        ended_at: datetime,
+        expired_reason: ExpiredReason | None = None,
+        replaced_by_id: UUID | None = None,
+    ) -> None:
+        await self._session.execute(
+            update(PrivateLinkModel)
+            .where(PrivateLinkModel.id == link_id)
+            .values(
+                status=status.value,
+                ended_at=ended_at,
+                expired_reason=None if expired_reason is None else expired_reason.value,
+                replaced_by_id=replaced_by_id,
+            )
+        )

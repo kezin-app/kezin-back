@@ -4,10 +4,15 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
     AccountDeletion,
     AccountHold,
     Acknowledgment,
+    AdminLegalHoldRecord,
+    AdminUserRecord,
+    AdminUserRow,
+    AdminUserSearch,
     AgeReview,
     AppAccount,
     AppProfile,
@@ -32,11 +37,13 @@ from app.modules.users.domain.entities import (
     Person,
     ProfileChange,
     SettingsChange,
+    StaffRef,
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
     ConsentType,
     DeletionStatus,
+    ProfilePhoto,
 )
 
 
@@ -197,6 +204,12 @@ class AccountRepository(Protocol):
     async def update_profile(self, user_id: UUID, change: ProfileChange, now: datetime) -> None:
         """Writes the set fields of `change` and `updated_at`; writes nothing when no field is
         set. Avatar and cover are never written here."""
+        ...
+
+    async def set_photo(
+        self, user_id: UUID, photo: ProfilePhoto, media_id: UUID | None, now: datetime
+    ) -> None:
+        """Writes `avatar_media_id` or `cover_media_id` (`None` removes it) and `updated_at`."""
         ...
 
     async def update_commercial(
@@ -366,4 +379,36 @@ class DataExportRepository(Protocol):
 
     async def get_exported_account(self, user_id: UUID) -> ExportedAccount | None:
         """The users row as its owner's export shows it, or `None` for an unknown id."""
+        ...
+
+
+class AdminUserRepository(Protocol):
+    """Reads of the staff user search and the staff profile (BRQ-13 S3 steps 1-2; users.md
+    §2.1, §2.2, §2.7). Reads only; no lock."""
+
+    async def search_users(
+        self,
+        search: AdminUserSearch,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminUserRow], int]:
+        """A page of the rows that match `search` and the total count. Sort keys are
+        `created_at`, `display_name` and `status`, then the id in the same direction; any other
+        key raises INVALID_SORT_KEY. A `staff` search returns rows whose role is not `user`,
+        otherwise rows whose role is `user`."""
+        ...
+
+    async def get_user_record(self, user_id: UUID) -> AdminUserRecord | None:
+        """The users row of any role, or `None` for an unknown id."""
+        ...
+
+    async def list_legal_holds(self, user_id: UUID) -> Sequence[AdminLegalHoldRecord]:
+        """The user's legal holds, released ones included, newest placed first (then id)."""
+        ...
+
+    async def get_staff_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, StaffRef]:
+        """The users rows behind the ids, for the staff references; unknown ids are left out."""
         ...

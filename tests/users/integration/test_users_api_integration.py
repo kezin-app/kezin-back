@@ -37,8 +37,6 @@ def test_protected_user_endpoints_require_authorization(integration_client: Test
         ("POST", "/v1/users/me/delete-request", None),
         ("GET", "/v1/users/{user_id}/profile", None),
         ("GET", "/v1/users", None),
-        ("PUT", "/v1/users/me/avatar", None),
-        ("DELETE", "/v1/users/me/avatar", None),
     ],
 )
 def test_removed_template_routes_are_gone(

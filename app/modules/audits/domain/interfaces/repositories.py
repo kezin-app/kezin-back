@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from app.modules.audits.domain.entities import (
     ActionEntryFields,
     ActionEntryFilter,
     ActionEntryRecord,
+    StoredActionEntry,
 )
 
 
@@ -30,6 +32,11 @@ class AuditActionRepository(Protocol):
 
 class AuditAccessRepository(Protocol):
     async def add(self, entry: AccessEntryFields) -> None: ...
+
+    async def purge_expired(self, today: date) -> int:
+        """Delete the entries with `purge_after < today` under the purge setting and return the
+        count. The setting holds only inside the caller's transaction and is cleared again."""
+        ...
 
 
 class AuditReadRepository(Protocol):
@@ -61,3 +68,15 @@ class AuditReadRepository(Protocol):
     ) -> Sequence[AccessEntryFields]: ...
 
     async def count_access_entries(self, entry_filter: AccessEntryFilter) -> int: ...
+
+
+class AuditChainRepository(Protocol):
+    async def entries_in_window(
+        self, start: datetime, end: datetime, *, after_seq: int, limit: int
+    ) -> list[StoredActionEntry]:
+        """Entries with `start <= occurred_at < end` and `seq > after_seq`, in `seq` order."""
+        ...
+
+    async def entry_before(self, seq: int) -> StoredActionEntry | None:
+        """The entry with the highest `seq` below `seq`, or none."""
+        ...
