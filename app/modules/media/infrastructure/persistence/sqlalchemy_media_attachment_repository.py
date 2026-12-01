@@ -28,6 +28,17 @@ class SqlAlchemyMediaAttachmentRepository(MediaAttachmentRepository):
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def has_active_attachment(self, media_id: UUID) -> bool:
+        result = await self._session.execute(
+            select(MediaAttachmentModel.id)
+            .where(
+                MediaAttachmentModel.media_id == media_id,
+                MediaAttachmentModel.released_at.is_(None),
+            )
+            .limit(1)
+        )
+        return result.first() is not None
+
     async def lock_media(self, media_ids: Collection[UUID]) -> Sequence[MediaRecord]:
         if not media_ids:
             return []
