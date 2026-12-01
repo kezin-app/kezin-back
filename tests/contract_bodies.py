@@ -2,7 +2,7 @@
 
 A small validator for the keywords the contract's response schemas use: `$ref`, `type` (also
 as a list), `enum`, `const`, `oneOf`, `required`, `properties`, `additionalProperties: false`,
-`items`, `maxLength`, `minLength`, `minimum`, `maximum`, `pattern` (searched, as JSON Schema
+`items`, `maxItems`, `minItems`, `maxLength`, `minLength`, `minimum`, `maximum`, `pattern` (searched, as JSON Schema
 does) and the `uuid`, `date-time` (with an offset), `date`, `uri` (absolute) and `email` formats, plus
 the annotations `description`, `title`, `default` and `example`. Any other keyword (`allOf`, `anyOf`, ...)
 raises, so a schema it cannot check never passes silently.
@@ -46,6 +46,8 @@ _SUPPORTED_KEYWORDS = frozenset(
         "properties",
         "additionalProperties",
         "items",
+        "maxItems",
+        "minItems",
         "maxLength",
         "minLength",
         "minimum",
@@ -133,6 +135,11 @@ def _errors(value: Any, schema: Mapping[str, Any], path: str) -> list[str]:
             errors.append(f"{path}: {value!r} is below {schema['minimum']}")
         if "maximum" in schema and value > schema["maximum"]:
             errors.append(f"{path}: {value!r} is above {schema['maximum']}")
+    if isinstance(value, list):
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errors.append(f"{path}: more than {schema['maxItems']} items")
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            errors.append(f"{path}: fewer than {schema['minItems']} items")
     if isinstance(value, list) and "items" in schema:
         for index, item in enumerate(value):
             errors.extend(_errors(item, schema["items"], f"{path}[{index}]"))

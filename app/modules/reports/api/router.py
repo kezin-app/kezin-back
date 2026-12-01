@@ -1,28 +1,31 @@
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 
 from app.common.idempotency.dependency import IdempotentRequest
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.common.idempotency.responses import stored_http_response
-from app.core.authentication import CurrentUserIdDep
+from app.core.authentication import CurrentUserIdDep, RestrictedSessionAllowed
 from app.core.idempotency import idempotent
 from app.core.security import guest_rate_limit
 from app.modules.reports.api.dependencies import (
     CreateReportUseCaseDep,
+    GetReportCaseUseCaseDep,
     ListReportCategoriesUseCaseDep,
     ReportCategoryListDep,
 )
 from app.modules.reports.api.schemas import (
     ReportCaseCreatedResponse,
+    ReportCaseResponse,
     ReportCategoryPageResponse,
     ReportCreateRequest,
     ReportTargetType,
 )
 from app.modules.reports.domain.enums import TargetType
 
-# The `/v1/appeals` routes of story 10 and the other `/v1/reports` routes of stories 5 and 9 are
-# added to this router; it is registered in `app/main.py`.
+# The `/v1/appeals` routes of story 10 and the other `/v1/reports` routes of stories 6, 8 and 9
+# are added to this router; it is registered in `app/main.py`.
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 # `reports_list_categories` is guest-callable (`security: []`): no dependency reads the
@@ -123,3 +126,27 @@ async def reports_create_report(
     Trace: BRQ-11 S1, R1-R4, A2-A7, A12, AC1, AC2, AC4; BRQ-09 A9; BRQ-01 A15."""
     stored = await use_case.execute(user_id, body.to_command(), idempotency)
     return stored_http_response(stored)
+
+
+@router.get(
+    "/cases/{case_id}",
+    operation_id="reports_get_case",
+    response_model=ReportCaseResponse,
+    summary="Get one of the caller's own cases (report or appeal)",
+)
+async def reports_get_case(
+    case_id: Annotated[UUID, Path(description="Case id.")],
+    principal: RestrictedSessionAllowed,
+    use_case: GetReportCaseUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ReportCaseResponse:
+    """The reporter's (or appellant's) view of a case: case number, target summary, category,
+    status, timeline, fixed deadline, reasoned reply and, while the 14-day appeal window is open,
+    `can_appeal`. A reporter sees only "Action taken" or "No violation found" about another
+    user's sanction (A8). Only the caller's own cases are visible. Allowed in a restricted
+    session. Errors: REPORT_CASE_NOT_FOUND (404).
+    Trace: BRQ-11 S2, S4 step 2, step 4, R3, R4, A8, AC5, AC12; BRQ-02 S8 step 4, R5, AC14;
+    BRQ-10 A10, AC11."""
+    return ReportCaseResponse.from_dto(await use_case.execute(principal.user_id, case_id))
