@@ -27,6 +27,7 @@ USERS_TABLES = {
     "user_deletions",
     "user_legal_holds",
     "user_data_exports",
+    "user_data_subject_requests",
 }
 RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
@@ -103,7 +104,7 @@ _KEY_CONSTRAINT_NAMES = """
           'users',
           'user_account_holds', 'user_consent_records', 'user_acknowledgments',
           'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
-          'user_data_exports',
+          'user_data_exports', 'user_data_subject_requests',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
           'auth_identities', 'auth_sessions', 'auth_staff_credentials',
           'auth_user_activity_days',
