@@ -439,3 +439,72 @@ class DataExportsExpiry:
 
     expired: int
     failed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserSearch:
+    """The filters of the staff user list (BRQ-13 S3 step 1). `user_ids` is `None` for no id
+    restriction; `display_name` is a case-insensitive substring; `staff` selects staff rows
+    instead of app users."""
+
+    user_ids: tuple[UUID, ...] | None = None
+    display_name: str | None = None
+    statuses: tuple[UserStatus, ...] = ()
+    staff: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserRow:
+    """One row of the staff user list; the phone is read through `IdentityReader`."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    display_name: str | None
+    avatar_media_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserRecord:
+    """The users row behind the staff profile (users.md §2.1). `city_id` and the profile fields
+    are `None` for a staff row or after erasure."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    status_until: datetime | None
+    status_reason_code: str | None
+    status_case_id: UUID | None
+    display_name: str | None
+    avatar_media_id: UUID | None
+    cover_media_id: UUID | None
+    city_id: UUID | None
+    interface_language: InterfaceLanguage
+    is_commercial: bool
+    commercial_set_by: CommercialSetBy | None
+    deletion_due_on: date | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffRef:
+    """A staff member named in an admin view (`AdminStaffRef`)."""
+
+    user_id: UUID
+    display_name: str | None
+    role: UserRole
+
+
+@dataclass(frozen=True, slots=True)
+class AdminLegalHoldRecord:
+    """A legal hold as the staff profile shows it (users.md §2.7)."""
+
+    id: UUID
+    user_id: UUID
+    reason: str
+    case_id: UUID | None
+    placed_by: UUID
+    placed_at: datetime
+    released_at: datetime | None
+    released_by: UUID | None

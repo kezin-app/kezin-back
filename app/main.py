@@ -28,6 +28,7 @@ from app.modules.geo.api.router import router as geo_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
 from app.modules.media.api.router import router as media_router
 from app.modules.reports.api.router import router as reports_router
+from app.modules.users.api.admin_users_router import router as admin_users_router
 from app.modules.users.api.router import router as users_router
 
 API_PREFIX = "/v1"
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     api_router.include_router(auth_router)
     api_router.include_router(staff_auth_router)
     api_router.include_router(users_router)
+    api_router.include_router(admin_users_router)
     api_router.include_router(legal_documents_router)
     api_router.include_router(geo_router)
     api_router.include_router(media_router)

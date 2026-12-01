@@ -128,6 +128,7 @@
   "report_target_not_found": "Объект жалобы не найден",
   "risk_acknowledgment_required": "Примите условия участия, чтобы продолжить",
   "route_not_found": "Не найдено",
+  "search_query_invalid": "Текст поиска не подходит к выбранному виду поиска",
   "search_query_too_short": "Поисковый запрос слишком короткий",
   "session_ended": "Сессия завершена",
   "session_expired": "Сессия истекла. Войдите снова",

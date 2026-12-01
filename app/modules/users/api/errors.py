@@ -17,6 +17,7 @@ ERROR_STATUS: dict[str, int] = {
     # Registered by users (owner); returned by participations, which reads the participant
     # acknowledgment through `ParticipantEligibilityReader`.
     "RISK_ACKNOWLEDGMENT_REQUIRED": 403,
+    "SEARCH_QUERY_INVALID": 422,
     "UNDER_MINIMUM_AGE": 403,
     "USER_DELETED": 410,
     "USER_NOT_FOUND": 404,
