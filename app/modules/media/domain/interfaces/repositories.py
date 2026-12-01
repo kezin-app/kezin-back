@@ -38,6 +38,39 @@ class MediaObjectRepository(Protocol):
         """Record that the stored files are discarded; the row stays so the id answers 404."""
         ...
 
+    async def lock_owned(self, owner_id: UUID) -> Sequence[MediaRecord]:
+        """Every object of one uploader, row-locked in ascending id order."""
+        ...
+
+    async def hold(self, media_ids: Collection[UUID]) -> None:
+        """Mark the objects as legally held: `retain_until` becomes the hold marker."""
+        ...
+
+    async def release_hold(self, media_ids: Collection[UUID]) -> None:
+        """Clear `retain_until` of the objects that carry exactly the hold marker."""
+        ...
+
+    async def get_for_update(self, media_id: UUID) -> MediaRecord | None:
+        """Any object by id, row-locked until the transaction ends (moderation, jobs)."""
+        ...
+
+    async def mark_hidden(
+        self, media_id: UUID, *, action_id: UUID, hidden_at: datetime, retain_until: datetime | None
+    ) -> None:
+        """`visible` to `hidden`; `retain_until` becomes the later of the stored value and the
+        given one."""
+        ...
+
+    async def mark_visible(self, media_id: UUID) -> None:
+        """`hidden` to `visible`; clears `hidden_at` and `hidden_by_action_id`."""
+        ...
+
+    async def mark_removed(self, media_id: UUID) -> None:
+        """`hidden` to `removed`; `retain_until` is kept."""
+        ...
+
+    async def set_object_key(self, media_id: UUID, object_key: str) -> None: ...
+
     async def add(self, media: NewMediaObject) -> None:
         """Insert an `uploading` object and flush; the caller commits."""
         ...
@@ -74,6 +107,16 @@ class MediaAttachmentRepository(Protocol):
         released_at: datetime,
     ) -> int:
         """Set `released_at` on the matching active attachments; returns how many."""
+        ...
+
+    async def release_module(
+        self, media_ids: Collection[UUID], owner_module: str, released_at: datetime
+    ) -> int:
+        """Release every active attachment of `owner_module` of these objects, any reference."""
+        ...
+
+    async def clear_retention(self, media_ids: Collection[UUID]) -> int:
+        """Set `retain_until` to null for the existing objects; returns how many changed."""
         ...
 
     async def retain(self, media_ids: Collection[UUID], until: datetime) -> int:

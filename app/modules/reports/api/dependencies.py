@@ -4,22 +4,29 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts.media import MediaAttachmentService
+from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
+from app.common.contracts.people import PersonReader
 from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_event_outbox,
     get_media_attachment_service,
+    get_media_reader,
     get_moderation_target_readers,
+    get_person_reader,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.get_report_case import GetReportCaseUseCase
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
     SqlAlchemyCaseNumberRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_view_repository import (
+    SqlAlchemyCaseViewRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
@@ -81,3 +88,14 @@ def create_report_use_case(
 
 
 CreateReportUseCaseDep = Annotated[CreateReportUseCase, Depends(create_report_use_case)]
+
+
+def get_report_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    media: MediaReader = Depends(get_media_reader),
+) -> GetReportCaseUseCase:
+    return GetReportCaseUseCase(SqlAlchemyCaseViewRepository(session), people, media)
+
+
+GetReportCaseUseCaseDep = Annotated[GetReportCaseUseCase, Depends(get_report_case_use_case)]

@@ -55,3 +55,10 @@ class ReportImageRightsTargetInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("REPORT_IMAGE_RIGHTS_TARGET_INVALID")
+
+
+class ReportCaseNotFoundError(ApplicationError):
+    """The case does not exist or is not the caller's own (REPORT_CASE_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_CASE_NOT_FOUND")
