@@ -278,6 +278,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             # Emitted by media.
             EventDefinition("media.media.hidden"),
             EventDefinition("media.media.restored"),
+            # Consumed by media until the users admin stories (epic 13).
+            EventDefinition("users.legal_hold.released"),
         }
     )
     subscribers = build_subscriber_registry(events)
@@ -286,7 +288,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
+        "media.erase_user_media",
         "media.hide_on_moderation",
+        "media.purge_released_hold",
         "media.release_case_media",
         "media.remove_on_finalize",
         "media.restore_on_revert",
@@ -298,7 +302,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.reset_marketing_consents",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
-        "auth.erase_deleted_user"
+        "auth.erase_deleted_user",
+        "media.erase_user_media",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
@@ -312,6 +317,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "legal_documents.activate_due_versions",
         "media.restrict_file",
         "platform.purge_idempotency_keys",
+        "reports.close_answered_cases",
         "users.build_data_export",
         "users.expire_data_exports",
         "users.expire_identity_flags",
@@ -328,6 +334,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.build_data_export",
         "media.restrict_file",
         "users.expire_data_exports",
+        "reports.close_answered_cases",
         "audits.purge_access_log",
         "audits.verify_chain",
     ]

@@ -8,7 +8,7 @@ names and versions of the five events users consumes are also held by
 from typing import Final
 
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.reports.domain.entities import NewCase
+from app.modules.reports.domain.entities import CaseStatusChange, NewCase
 
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
@@ -79,5 +79,34 @@ def case_created_event(case: NewCase, *, target_title: str) -> DomainEvent:
             "review_due_at": case.review_due_at,
             "appeal_subject_type": None,
             "appeal_subject_id": None,
+        },
+    )
+
+
+def case_status_changed_event(change: CaseStatusChange) -> DomainEvent:
+    """`reports.case.status_changed` v1: the case left `previous_status` (reports.md §6.1).
+
+    Carries what the requests and notifications consumers show; never the reply text. For a
+    staff-opened case `notify_subject_user_id` is null.
+    """
+    return DomainEvent(
+        name=CASE_STATUS_CHANGED,
+        version=CASE_STATUS_CHANGED_VERSION,
+        aggregate_id=change.case_id,
+        payload={
+            "case_id": change.case_id,
+            "case_number": change.case_number,
+            "kind": change.kind.value,
+            "reporter_user_id": change.reporter_user_id,
+            "reporter_email": change.reporter_email,
+            "previous_status": change.previous_status.value,
+            "status": change.status.value,
+            "outcome": None if change.outcome is None else change.outcome.value,
+            "appeal_outcome": (
+                None if change.appeal_outcome is None else change.appeal_outcome.value
+            ),
+            "appeal_until": change.appeal_until,
+            "notify_subject_user_id": change.notify_subject_user_id,
+            "occurred_at": change.occurred_at,
         },
     )

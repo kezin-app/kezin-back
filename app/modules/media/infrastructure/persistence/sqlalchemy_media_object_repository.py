@@ -13,6 +13,7 @@ from app.modules.media.domain.enums import (
     RejectionReason,
 )
 from app.modules.media.domain.interfaces.repositories import MediaObjectRepository
+from app.modules.media.domain.rules.legal_holds import HELD_RETAIN_UNTIL
 from app.modules.media.infrastructure.persistence.sqlalchemy_models import MediaObjectModel
 
 RECORD_COLUMNS = (
@@ -190,4 +191,34 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
             update(MediaObjectModel)
             .where(MediaObjectModel.id == media_id)
             .values(object_key=object_key)
+        )
+
+    async def lock_owned(self, owner_id: UUID) -> Sequence[MediaRecord]:
+        result = await self._session.execute(
+            select(*RECORD_COLUMNS)
+            .where(MediaObjectModel.owner_user_id == owner_id)
+            .order_by(MediaObjectModel.id)
+            .with_for_update()
+        )
+        return [record_from_row(row) for row in result.all()]
+
+    async def hold(self, media_ids: Collection[UUID]) -> None:
+        if not media_ids:
+            return
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id.in_(set(media_ids)))
+            .values(retain_until=HELD_RETAIN_UNTIL)
+        )
+
+    async def release_hold(self, media_ids: Collection[UUID]) -> None:
+        if not media_ids:
+            return
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(
+                MediaObjectModel.id.in_(set(media_ids)),
+                MediaObjectModel.retain_until == HELD_RETAIN_UNTIL,
+            )
+            .values(retain_until=None)
         )

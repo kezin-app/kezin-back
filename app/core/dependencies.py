@@ -57,6 +57,7 @@ from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
 from app.common.contracts.text_screening import TextScreeningService
+from app.common.contracts.users_events import USERS_PLACEHOLDER_EVENTS
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.envelope import EventDefinition
 from app.common.events.jobs import JobDefinition
@@ -204,12 +205,15 @@ from app.modules.legal_documents.public.legal_document_version_reader import (
 )
 from app.modules.media.application.jobs import restrict_file_job
 from app.modules.media.application.subscribers import (
+    erase_user_media_subscriber,
     hide_on_moderation_subscriber,
+    purge_released_hold_subscriber,
     release_case_media_subscriber,
     remove_on_finalize_subscriber,
     restore_on_revert_subscriber,
 )
 from app.modules.media.domain.events import MEDIA_EVENTS
+from app.modules.media.domain.interfaces.integrations import MediaFileStorageSource
 from app.modules.media.infrastructure.integrations.logging_cdn_purger import LoggingCdnPurger
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
 from app.modules.media.infrastructure.integrations.s3_media_file_source import S3MediaFileSource
@@ -223,6 +227,7 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.reports.application.jobs import close_answered_cases_job
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -241,6 +246,9 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_target_rea
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
+    SqlAlchemyCaseClosingRepository,
 )
 from app.modules.users.application.jobs import (
     build_data_export_job,
@@ -765,7 +773,7 @@ def get_common_password_provider() -> CommonPasswordProvider:
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "audits": AUDITS_EVENTS,
-    "users": USERS_EVENTS,
+    "users": (*USERS_EVENTS, *USERS_PLACEHOLDER_EVENTS),
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
@@ -818,6 +826,16 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
         remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
         release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
+        erase_user_media_subscriber(
+            SqlAlchemyMediaObjectRepository,
+            SqlAlchemyMediaAttachmentRepository,
+            get_worker_media_file_source(),
+        ),
+        purge_released_hold_subscriber(
+            SqlAlchemyMediaObjectRepository,
+            SqlAlchemyMediaAttachmentRepository,
+            get_worker_media_file_source(),
+        ),
         *delete_on_age_check_subscribers(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
@@ -895,8 +913,29 @@ def build_export_providers(
 
 # The worker has no `app.state`: a job that writes or deletes export files opens one client from
 # the settings for its run.
+def get_worker_media_file_source() -> MediaFileStorageSource:
+    return S3MediaFileSource(WorkerObjectStorage())
+
+
 def get_worker_object_storage() -> DataExportStorageSource:
     return WorkerObjectStorage()
+
+
+class _WorkerImageUrlSigner:
+    """Jobs retain and release images; they never hand a URL to a client."""
+
+    async def sign_get(self, object_key: str, *, ttl_seconds: int) -> str:
+        raise RuntimeError("a job does not sign image URLs")
+
+
+# The worker has no `app.state` storage client: its `MediaAttachmentService` serves `retain` and
+# `release` only (reports closing and purge jobs).
+def get_worker_media_attachment_service() -> MediaAttachmentService:
+    return MediaAttachmentServiceImpl(
+        repository_for=SqlAlchemyMediaAttachmentRepository,
+        signer=_WorkerImageUrlSigner(),
+        cdn_base_url=get_settings().media_cdn_base_url,
+    )
 
 
 def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
@@ -942,7 +981,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         restrict_file_job(
             media_for=SqlAlchemyMediaObjectRepository,
             unit_of_work_for=SqlAlchemyUnitOfWork,
-            storage=S3MediaFileSource(WorkerObjectStorage()),
+            storage=get_worker_media_file_source(),
             purger=LoggingCdnPurger(),
             public_prefix=get_settings().media_public_prefix,
             restricted_prefix=get_settings().media_restricted_prefix,
@@ -952,6 +991,11 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             unit_of_work_for=SqlAlchemyUnitOfWork,
             storage=export_storage,
+        ),
+        close_answered_cases_job(
+            cases_for=SqlAlchemyCaseClosingRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            media=get_worker_media_attachment_service(),
         ),
         purge_access_log_job(SqlAlchemyAuditAccessRepository),
         verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),

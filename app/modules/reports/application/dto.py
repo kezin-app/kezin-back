@@ -1,9 +1,17 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.media import MediaImageValue
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.reports.domain.enums import Category, TargetType
+from app.modules.reports.domain.enums import (
+    AppealOutcome,
+    AppealSubjectType,
+    CaseKind,
+    CaseOutcome,
+    Category,
+    TargetType,
+)
 
 
 @dataclass(frozen=True)
@@ -31,3 +39,58 @@ class ReportCategoryDto:
 class ReportCategoryPageDto:
     items: tuple[ReportCategoryDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class CaseTargetDto:
+    target_type: TargetType
+    target_id: UUID | None
+    title: str
+
+
+@dataclass(frozen=True)
+class CaseTimelineEntryDto:
+    status: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class CaseReplyDto:
+    text: str
+    replied_at: datetime
+    outcome: CaseOutcome | None
+    appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class AppealSubjectDto:
+    subject_type: AppealSubjectType
+    subject_id: UUID
+    title: str
+
+
+@dataclass(frozen=True)
+class ReportCaseDto:
+    """The reporter's or appellant's view of an own case (reports.yaml `ReportCaseResponse`)."""
+
+    case_id: UUID
+    case_number: str
+    kind: CaseKind
+    target: CaseTargetDto
+    category_code: Category
+    category_label: str
+    description: str | None
+    evidence: tuple[MediaImageValue, ...]
+    happened_offline: bool
+    offline_date: date | None
+    contact_allowed: bool
+    status: str
+    created_at: datetime
+    due_at: datetime
+    review_due_at: datetime | None
+    timeline: tuple[CaseTimelineEntryDto, ...]
+    reply: CaseReplyDto | None
+    appeal_until: datetime | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
+    appeal_of: AppealSubjectDto | None
