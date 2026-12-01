@@ -112,3 +112,44 @@ def test_case_created_event_carries_the_acknowledgment_and_never_the_text() -> N
     assert event.payload["target_title"] == "Aigerim"
     assert event.payload["severity"] == "s2" and event.payload["status"] == "received"
     assert "description" not in event.payload and "evidence_media_ids" not in event.payload
+
+
+def test_status_changed_event_carries_the_move_and_never_the_reply_text() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.modules.reports.domain.entities import CaseStatusChange
+    from app.modules.reports.domain.enums import (
+        CaseKind,
+        CaseOutcome,
+        CaseStatus,
+    )
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    reporter = uuid4()
+    change = CaseStatusChange(
+        case_id=uuid4(),
+        case_number="KZ-2026-000001",
+        kind=CaseKind.REPORT,
+        reporter_user_id=reporter,
+        reporter_email=None,
+        previous_status=CaseStatus.ANSWERED,
+        status=CaseStatus.CLOSED,
+        outcome=CaseOutcome.ACTION_TAKEN,
+        appeal_outcome=None,
+        appeal_until=now,
+        notify_subject_user_id=reporter,
+        occurred_at=now,
+    )
+
+    event = events.case_status_changed_event(change)
+
+    assert (event.name, event.version, event.aggregate_id) == (
+        "reports.case.status_changed",
+        1,
+        change.case_id,
+    )
+    assert event.payload["previous_status"] == "answered" and event.payload["status"] == "closed"
+    assert event.payload["outcome"] == "action_taken" and event.payload["appeal_outcome"] is None
+    assert event.payload["notify_subject_user_id"] == reporter
+    assert "reply_text" not in event.payload

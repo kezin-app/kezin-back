@@ -3,8 +3,14 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.reports.domain.entities import CaseRecord, NewCase, NewCaseSnapshot
-from app.modules.reports.domain.enums import Category, TargetType
+from app.modules.reports.domain.entities import (
+    CaseRecord,
+    CaseToClose,
+    CaseViewRecord,
+    NewCase,
+    NewCaseSnapshot,
+)
+from app.modules.reports.domain.enums import Category, CloseReason, TargetType
 
 
 class UnitOfWork(Protocol):
@@ -49,4 +55,27 @@ class ReportCaseRepository(Protocol):
     ) -> None:
         """Group the case with the other open cases on the same target (BRQ-13 A3): join the open
         `target` group, or open one when another open case exists."""
+        ...
+
+
+class CaseViewRepository(Protocol):
+    async def get_own_case(self, user_id: UUID, case_id: UUID) -> CaseViewRecord | None:
+        """The caller's own `report` or `appeal` case; None for any other id (BRQ-11 S2)."""
+        ...
+
+
+class CaseClosingRepository(Protocol):
+    async def list_answered_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Ids of `answered` cases whose appeal window ended, oldest window first."""
+        ...
+
+    async def lock_case(self, case_id: UUID) -> CaseToClose | None:
+        """Lock the case row and read what closing needs; None when it is gone."""
+        ...
+
+    async def close(
+        self, case_id: UUID, reason: CloseReason, retention_until: datetime, closed_at: datetime
+    ) -> None:
+        """Write the closed state and the `closed` history row, and close the case group once
+        every member is closed."""
         ...

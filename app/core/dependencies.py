@@ -175,6 +175,7 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_reposi
     SqlAlchemyMediaObjectRepository,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.reports.application.jobs import close_answered_cases_job
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -196,6 +197,9 @@ from app.modules.reports.infrastructure.integrations.empty_media_attachments imp
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
+    SqlAlchemyCaseClosingRepository,
 )
 from app.modules.users.application.jobs import (
     build_data_export_job,
@@ -859,6 +863,11 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             unit_of_work_for=SqlAlchemyUnitOfWork,
             storage=export_storage,
+        ),
+        close_answered_cases_job(
+            cases_for=SqlAlchemyCaseClosingRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            media=get_media_attachment_service(),
         ),
     )
 
