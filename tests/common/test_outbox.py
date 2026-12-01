@@ -269,6 +269,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
+        "blocks.move_merged_blocks",
+        "blocks.remove_user_blocks",
         "users.apply_moderation_hold",
         "users.delete_on_age_check_confirmed",
         "users.delete_on_age_check_expired",
@@ -277,7 +279,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.reset_marketing_consents",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
-        "auth.erase_deleted_user"
+        "auth.erase_deleted_user",
+        "blocks.remove_user_blocks",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,3 +81,50 @@ class SqlAlchemyBlockRepository:
                 )
             ).scalar_one()
         )
+
+    async def delete_all_of_user(self, user_id: UUID) -> list[Block]:
+        rows = await self._session.execute(
+            delete(BlockModel)
+            .where(or_(BlockModel.blocker_id == user_id, BlockModel.blocked_id == user_id))
+            .returning(BlockModel)
+        )
+        return sorted(
+            (_to_entity(model) for model in rows.scalars()),
+            key=lambda block: (block.created_at, block.id),
+        )
+
+    async def move_user_blocks(self, from_user_id: UUID, to_user_id: UUID) -> int:
+        as_blocker = (
+            select(
+                func.gen_random_uuid(),
+                literal(to_user_id, BlockModel.blocker_id.type),
+                BlockModel.blocked_id,
+                BlockModel.created_at,
+            )
+            .where(BlockModel.blocker_id == from_user_id, BlockModel.blocked_id != to_user_id)
+            .order_by(BlockModel.created_at)
+        )
+        as_blocked = (
+            select(
+                func.gen_random_uuid(),
+                BlockModel.blocker_id,
+                literal(to_user_id, BlockModel.blocked_id.type),
+                BlockModel.created_at,
+            )
+            .where(BlockModel.blocked_id == from_user_id, BlockModel.blocker_id != to_user_id)
+            .order_by(BlockModel.created_at)
+        )
+        moved = 0
+        for source in (as_blocker, as_blocked):
+            result = await self._session.execute(
+                insert(BlockModel)
+                .from_select(["id", "blocker_id", "blocked_id", "created_at"], source)
+                .on_conflict_do_nothing(constraint="uq_block_pair")
+            )
+            moved += max(result.rowcount, 0)  # type: ignore[attr-defined]
+        await self._session.execute(
+            delete(BlockModel).where(
+                or_(BlockModel.blocker_id == from_user_id, BlockModel.blocked_id == from_user_id)
+            )
+        )
+        return moved

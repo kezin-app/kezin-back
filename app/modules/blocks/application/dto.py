@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
 
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
@@ -25,3 +27,19 @@ class CreatedBlockDto:
 class BlockEntryPageDto:
     items: tuple[BlockEntryDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class UserDeletedDto:
+    """`users.user.deleted` v2: the account is erased at `deleted_at`."""
+
+    user_id: UUID
+    deleted_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UserMergedDto:
+    """`users.user.merged` v1: the provisional `user_id` was closed into `merged_into_user_id`."""
+
+    user_id: UUID
+    merged_into_user_id: UUID
