@@ -70,6 +70,7 @@ from app.modules.users.domain.enums import (
     Gender,
     InterfaceLanguage,
     Language,
+    ProfilePhoto,
     SpokenLanguage,
     UserRole,
     UserStatus,
@@ -264,6 +265,7 @@ def make_app_account(
     interface_language: InterfaceLanguage = InterfaceLanguage.SYSTEM,
     effective_language: Language = Language.RU,
     feed_mode: FeedMode = FeedMode.PERSONALIZED,
+    avatar_media_id: UUID | None = None,
 ) -> AppAccount:
     return AppAccount(
         user_id=uuid4(),
@@ -276,6 +278,7 @@ def make_app_account(
         ),
         is_commercial=False,
         created_at=datetime(2026, 11, 20, 8, 0, tzinfo=UTC),
+        avatar_media_id=avatar_media_id,
     )
 
 
@@ -287,9 +290,15 @@ class ProfileRepositoryFake:
         self.locked: list[UUID] = []
         self.profile_writes: list[ProfileChange] = []
         self.commercial_writes: list[CommercialChange] = []
+        self.photo_writes: list[tuple[ProfilePhoto, UUID | None]] = []
 
     async def get_profile(self, user_id: UUID) -> AppProfile | None:
         return self.profiles.get(user_id)
+
+    async def set_photo(
+        self, user_id: UUID, photo: ProfilePhoto, media_id: UUID | None, now: datetime
+    ) -> None:
+        self.photo_writes.append((photo, media_id))
 
     async def lock_profile(self, user_id: UUID) -> AppProfile | None:
         self.locked.append(user_id)

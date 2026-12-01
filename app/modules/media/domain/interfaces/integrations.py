@@ -1,3 +1,4 @@
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 from app.modules.media.domain.entities import ProcessedImage, UploadTarget
@@ -39,3 +40,16 @@ class ImageProcessor(Protocol):
         JPEG, PNG to PNG). Raises `UnsupportedImageFormat` or `UnreadableImage`. CPU-bound: call
         it off the event loop."""
         ...
+
+
+class CdnPurger(Protocol):
+    async def purge(self, object_key: str) -> None:
+        """Ask the CDN to drop a public path (BRQ-11 AC11); a failure raises
+        `DependencyUnavailableError` so the job retries."""
+        ...
+
+
+class MediaFileStorageSource(Protocol):
+    """Opens the file storage for the duration of one job run (a worker has no request)."""
+
+    def open(self) -> AbstractAsyncContextManager[MediaFileStorage]: ...
