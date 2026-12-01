@@ -4,6 +4,8 @@ from typing import Any
 from uuid import UUID
 
 from app.modules.reports.domain.enums import (
+    ActionType,
+    ActorKind,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
@@ -11,6 +13,8 @@ from app.modules.reports.domain.enums import (
     CaseSource,
     CaseStatus,
     Category,
+    LiftReason,
+    RestrictionKind,
     Severity,
     TargetType,
 )
@@ -159,3 +163,91 @@ class CaseViewRecord:
     appeal_until: datetime | None
     appeal_case_id: UUID | None
     appeal_of: AppealSubjectRecord | None
+
+
+@dataclass(frozen=True)
+class NewModerationAction:
+    """One action to insert (reports.md §2.7). Business columns are never updated afterwards."""
+
+    id: UUID
+    case_id: UUID | None
+    group_id: UUID | None
+    actor_kind: ActorKind
+    actor_staff_id: UUID | None
+    action_type: ActionType
+    restriction_kind: RestrictionKind | None
+    target_type: TargetType
+    target_id: UUID
+    subject_user_id: UUID | None
+    rule_code: str | None
+    reason: str | None
+    severity: Severity | None
+    is_interim: bool
+    is_suspected_minor: bool
+    expected_target_state: str | None
+    review_round: int | None
+    restore_reason: LiftReason | None
+    age_check_due_at: datetime | None
+    starts_at: datetime
+    ends_at: datetime | None
+    appeal_until: datetime | None
+    reverts_action_id: UUID | None
+    automated_decision_id: UUID | None
+    evidence_ref: str | None
+    authority_order_ref: str | None
+    police_report_ref: str | None
+    created_at: datetime
+    applied_emitted_at: datetime | None
+
+
+@dataclass(frozen=True)
+class ModerationActionRecord:
+    """A stored action with what the dispatch job and the revert rules read."""
+
+    id: UUID
+    case_id: UUID | None
+    group_id: UUID | None
+    actor_kind: ActorKind
+    action_type: ActionType
+    restriction_kind: RestrictionKind | None
+    target_type: TargetType
+    target_id: UUID
+    subject_user_id: UUID | None
+    rule_code: str | None
+    severity: Severity | None
+    is_interim: bool
+    is_suspected_minor: bool
+    expected_target_state: str | None
+    review_round: int | None
+    starts_at: datetime
+    ends_at: datetime | None
+    appeal_until: datetime | None
+    age_check_due_at: datetime | None
+    age_check_outcome: str | None
+    applied_emitted_at: datetime | None
+    ended_emitted_at: datetime | None
+    is_reverted: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class DecisionRecord:
+    """An action addressed to its subject, with the case data of the notice (reports.md §2.7)."""
+
+    id: UUID
+    action_type: ActionType
+    restriction_kind: RestrictionKind | None
+    target_type: TargetType
+    target_id: UUID
+    subject_user_id: UUID
+    target_title: str | None
+    rule_code: str
+    reason: str
+    created_at: datetime
+    starts_at: datetime
+    ends_at: datetime | None
+    appeal_until: datetime | None
+    finalized: bool
+    ended: bool
+    is_reverted: bool
+    appeal_case_id: UUID | None

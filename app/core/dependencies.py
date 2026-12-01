@@ -226,7 +226,10 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
-from app.modules.reports.application.jobs import close_answered_cases_job
+from app.modules.reports.application.jobs import (
+    close_answered_cases_job,
+    dispatch_moderation_actions_job,
+)
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -248,6 +251,9 @@ from app.modules.reports.infrastructure.integrations.empty_message_target_reader
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
     SqlAlchemyCaseClosingRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+    SqlAlchemyModerationActionRepository,
 )
 from app.modules.users.application.jobs import (
     build_data_export_job,
@@ -994,6 +1000,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             cases_for=SqlAlchemyCaseClosingRepository,
             outbox_for=lambda session: OutboxStore(session, events),
             media=get_worker_media_attachment_service(),
+        ),
+        dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
         ),
         purge_access_log_job(SqlAlchemyAuditAccessRepository),
         verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),

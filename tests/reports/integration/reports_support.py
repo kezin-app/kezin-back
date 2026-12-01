@@ -134,3 +134,44 @@ def seed_permanent_ban(case_id: UUID, subject_user_id: UUID) -> UUID:
 
     run_db_operation(insert)
     return action_id
+
+
+def create_action(command: Any, *, now: datetime | None = None) -> UUID:
+    """Run `create_moderation_action` on the real repository and outbox, commit, return the id."""
+    from app.core.dependencies import build_event_registry
+    from app.core.outbox.store import OutboxStore
+    from app.modules.reports.application.operations.create_moderation_action_operation import (
+        create_moderation_action,
+    )
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+        SqlAlchemyModerationActionRepository,
+    )
+
+    events = build_event_registry()
+
+    async def run(session: AsyncSession) -> UUID:
+        created = await create_moderation_action(
+            command,
+            actions=SqlAlchemyModerationActionRepository(session),
+            outbox=OutboxStore(session, events),
+            now=now or datetime.now(UTC),
+        )
+        await session.commit()
+        return created.action.id
+
+    return run_db_operation(run)
+
+
+def shift_action(action_id: UUID, **columns: Any) -> None:
+    """Move a stored action's clocks into the past: the only way a test advances time. Business
+    columns are immutable in production code; a test rewrites them with plain SQL."""
+
+    async def write(session: AsyncSession) -> None:
+        await session.execute(
+            update(ModerationActionModel)
+            .where(ModerationActionModel.id == action_id)
+            .values(**columns)
+        )
+        await session.commit()
+
+    run_db_operation(write)

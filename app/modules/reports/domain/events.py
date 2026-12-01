@@ -5,10 +5,17 @@ names and versions of the five events users consumes are also held by
 `app/common/contracts/reports_events.py`, and a unit test compares them.
 """
 
+from datetime import datetime
 from typing import Final
 
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.reports.domain.entities import CaseStatusChange, NewCase
+from app.modules.reports.domain.entities import (
+    CaseStatusChange,
+    ModerationActionRecord,
+    NewCase,
+    NewModerationAction,
+)
+from app.modules.reports.domain.enums import LiftReason
 
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
@@ -108,5 +115,105 @@ def case_status_changed_event(change: CaseStatusChange) -> DomainEvent:
             "appeal_until": change.appeal_until,
             "notify_subject_user_id": change.notify_subject_user_id,
             "occurred_at": change.occurred_at,
+        },
+    )
+
+
+def moderation_action_applied_event(
+    action: NewModerationAction | ModerationActionRecord, *, occurred_at: datetime
+) -> DomainEvent:
+    """`reports.moderation_action.applied` v3: a staff or system action took effect, or a
+    scheduled ban started (reports.md §6.1). The reason text is never in the payload."""
+    return DomainEvent(
+        name=MODERATION_ACTION_APPLIED,
+        version=MODERATION_ACTION_APPLIED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "case_id": action.case_id,
+            "group_id": action.group_id,
+            "actor_kind": action.actor_kind.value,
+            "action_type": action.action_type.value,
+            "restriction_kind": (
+                None if action.restriction_kind is None else action.restriction_kind.value
+            ),
+            "target_type": action.target_type.value,
+            "target_id": action.target_id,
+            "subject_user_id": action.subject_user_id,
+            "expected_target_state": action.expected_target_state,
+            "review_round": action.review_round,
+            "rule_code": action.rule_code,
+            "severity": None if action.severity is None else action.severity.value,
+            "is_interim": action.is_interim,
+            "is_suspected_minor": action.is_suspected_minor,
+            "starts_at": action.starts_at,
+            "ends_at": action.ends_at,
+            "appeal_until": action.appeal_until,
+            "occurred_at": occurred_at,
+        },
+    )
+
+
+def moderation_action_reverted_event(
+    restore: NewModerationAction,
+    reverted: ModerationActionRecord,
+    *,
+    lift_reason: LiftReason,
+    occurred_at: datetime,
+) -> DomainEvent:
+    """`reports.moderation_action.reverted` v2: a `restore` row reversed `reverted`."""
+    return DomainEvent(
+        name=MODERATION_ACTION_REVERTED,
+        version=MODERATION_ACTION_REVERTED_VERSION,
+        aggregate_id=restore.id,
+        payload={
+            "action_id": restore.id,
+            "reverted_action_id": reverted.id,
+            "reverted_action_type": reverted.action_type.value,
+            "restriction_kind": (
+                None if reverted.restriction_kind is None else reverted.restriction_kind.value
+            ),
+            "target_type": reverted.target_type.value,
+            "target_id": reverted.target_id,
+            "subject_user_id": reverted.subject_user_id,
+            "lift_reason": lift_reason.value,
+            "occurred_at": occurred_at,
+        },
+    )
+
+
+def moderation_action_ended_event(
+    action: ModerationActionRecord, *, ended_at: datetime
+) -> DomainEvent:
+    """`reports.moderation_action.ended` v2: a timed action reached `ends_at` (AD-17)."""
+    return DomainEvent(
+        name=MODERATION_ACTION_ENDED,
+        version=MODERATION_ACTION_ENDED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "action_type": action.action_type.value,
+            "restriction_kind": (
+                None if action.restriction_kind is None else action.restriction_kind.value
+            ),
+            "target_type": action.target_type.value,
+            "target_id": action.target_id,
+            "subject_user_id": action.subject_user_id,
+            "lift_reason": LiftReason.EXPIRED.value,
+            "ended_at": ended_at,
+        },
+    )
+
+
+def age_check_expired_event(action: ModerationActionRecord, *, expired_at: datetime) -> DomainEvent:
+    """`reports.age_check.expired` v1: the suspected minor did not refute within 7 days."""
+    return DomainEvent(
+        name=AGE_CHECK_EXPIRED,
+        version=AGE_CHECK_EXPIRED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "user_id": action.subject_user_id,
+            "expired_at": expired_at,
         },
     )

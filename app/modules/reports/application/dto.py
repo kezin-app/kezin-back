@@ -5,11 +5,13 @@ from uuid import UUID
 from app.common.contracts.media import MediaImageValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.reports.domain.enums import (
+    ActionType,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
     CaseOutcome,
     Category,
+    RestrictionKind,
     TargetType,
 )
 
@@ -94,3 +96,30 @@ class ReportCaseDto:
     can_appeal: bool
     appeal_case_id: UUID | None
     appeal_of: AppealSubjectDto | None
+
+
+@dataclass(frozen=True)
+class DecisionRuleDto:
+    code: str
+    title: str
+
+
+@dataclass(frozen=True)
+class ReportDecisionDto:
+    """The affected user's notice of a moderation action (reports.yaml `ReportDecisionResponse`).
+    Never carries the reporter or the reporter's text (R4)."""
+
+    moderation_action_id: UUID
+    decision_type: ActionType
+    title: str
+    restriction_kind: RestrictionKind | None
+    target: CaseTargetDto
+    rule: DecisionRuleDto
+    facts: str
+    decided_at: datetime
+    starts_at: datetime
+    ends_at: datetime | None
+    status: str
+    appeal_until: datetime | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
