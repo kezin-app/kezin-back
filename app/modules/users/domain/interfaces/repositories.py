@@ -37,6 +37,7 @@ from app.modules.users.domain.enums import (
     AcknowledgmentType,
     ConsentType,
     DeletionStatus,
+    ProfilePhoto,
 )
 
 
@@ -197,6 +198,12 @@ class AccountRepository(Protocol):
     async def update_profile(self, user_id: UUID, change: ProfileChange, now: datetime) -> None:
         """Writes the set fields of `change` and `updated_at`; writes nothing when no field is
         set. Avatar and cover are never written here."""
+        ...
+
+    async def set_photo(
+        self, user_id: UUID, photo: ProfilePhoto, media_id: UUID | None, now: datetime
+    ) -> None:
+        """Writes `avatar_media_id` or `cover_media_id` (`None` removes it) and `updated_at`."""
         ...
 
     async def update_commercial(

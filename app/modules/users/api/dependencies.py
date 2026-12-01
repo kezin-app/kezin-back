@@ -12,7 +12,7 @@ from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.legal_documents import LegalDocumentVersionReader
-from app.common.contracts.media import MediaReader
+from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
@@ -31,6 +31,7 @@ from app.core.dependencies import (
     get_event_reader,
     get_identity_reader,
     get_legal_document_version_reader,
+    get_media_attachment_service,
     get_media_reader,
     get_organizer_event_stats_reader,
     get_registration_identity_service,
@@ -58,6 +59,7 @@ from app.modules.users.application.use_cases.preview_account_deletion import (
 )
 from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
+from app.modules.users.application.use_cases.remove_own_photo import RemoveOwnPhotoUseCase
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
@@ -65,8 +67,10 @@ from app.modules.users.application.use_cases.request_data_export import RequestD
 from app.modules.users.application.use_cases.set_commercial_status import (
     SetCommercialStatusUseCase,
 )
+from app.modules.users.application.use_cases.set_own_photo import SetOwnPhotoUseCase
 from app.modules.users.application.use_cases.update_own_profile import UpdateOwnProfileUseCase
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
+from app.modules.users.domain.enums import ProfilePhoto
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -94,6 +98,7 @@ def get_current_user_use_case(
     session: AsyncSession = Depends(get_db),
     identities: IdentityReader = Depends(get_identity_reader),
     legal_documents: LegalDocumentVersionReader = Depends(get_legal_document_version_reader),
+    media: MediaReader = Depends(get_media_reader),
 ) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(
         SqlAlchemyAccountRepository(session),
@@ -101,6 +106,7 @@ def get_current_user_use_case(
         identities,
         legal_documents,
         SqlAlchemyUnitOfWork(session),
+        media,
     )
 
 
@@ -179,6 +185,94 @@ def update_own_profile_use_case(
         reliabilities,
         decisions,
         SqlAlchemyUnitOfWork(session),
+    )
+
+
+def _set_photo_use_case(
+    photo: ProfilePhoto,
+    session: AsyncSession,
+    media: MediaAttachmentService,
+    sources: ProfileSources,
+    reliabilities: ReliabilityReader,
+    decisions: AutomatedDecisionReader,
+) -> SetOwnPhotoUseCase:
+    return SetOwnPhotoUseCase(
+        SqlAlchemyAccountRepository(session),
+        media,
+        session,
+        sources,
+        reliabilities,
+        decisions,
+        SqlAlchemyUnitOfWork(session),
+        photo,
+    )
+
+
+def _remove_photo_use_case(
+    photo: ProfilePhoto,
+    session: AsyncSession,
+    media: MediaAttachmentService,
+    sources: ProfileSources,
+    reliabilities: ReliabilityReader,
+    decisions: AutomatedDecisionReader,
+) -> RemoveOwnPhotoUseCase:
+    return RemoveOwnPhotoUseCase(
+        SqlAlchemyAccountRepository(session),
+        media,
+        session,
+        sources,
+        reliabilities,
+        decisions,
+        SqlAlchemyUnitOfWork(session),
+        photo,
+    )
+
+
+def set_avatar_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> SetOwnPhotoUseCase:
+    return _set_photo_use_case(
+        ProfilePhoto.AVATAR, session, media, sources, reliabilities, decisions
+    )
+
+
+def set_cover_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> SetOwnPhotoUseCase:
+    return _set_photo_use_case(
+        ProfilePhoto.COVER, session, media, sources, reliabilities, decisions
+    )
+
+
+def remove_avatar_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> RemoveOwnPhotoUseCase:
+    return _remove_photo_use_case(
+        ProfilePhoto.AVATAR, session, media, sources, reliabilities, decisions
+    )
+
+
+def remove_cover_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    sources: ProfileSources = Depends(get_profile_sources),
+    reliabilities: ReliabilityReader = Depends(get_reliability_reader),
+    decisions: AutomatedDecisionReader = Depends(get_automated_decision_reader),
+) -> RemoveOwnPhotoUseCase:
+    return _remove_photo_use_case(
+        ProfilePhoto.COVER, session, media, sources, reliabilities, decisions
     )
 
 
@@ -299,6 +393,10 @@ GetOwnProfileUseCaseDep = Annotated[GetOwnProfileUseCase, Depends(get_own_profil
 UpdateOwnProfileUseCaseDep = Annotated[
     UpdateOwnProfileUseCase, Depends(update_own_profile_use_case)
 ]
+SetAvatarUseCaseDep = Annotated[SetOwnPhotoUseCase, Depends(set_avatar_use_case)]
+SetCoverUseCaseDep = Annotated[SetOwnPhotoUseCase, Depends(set_cover_use_case)]
+RemoveAvatarUseCaseDep = Annotated[RemoveOwnPhotoUseCase, Depends(remove_avatar_use_case)]
+RemoveCoverUseCaseDep = Annotated[RemoveOwnPhotoUseCase, Depends(remove_cover_use_case)]
 SetCommercialStatusUseCaseDep = Annotated[
     SetCommercialStatusUseCase, Depends(set_commercial_status_use_case)
 ]

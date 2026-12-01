@@ -212,6 +212,7 @@ class AppAccount:
     settings: AccountSettings
     is_commercial: bool
     created_at: datetime
+    avatar_media_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
