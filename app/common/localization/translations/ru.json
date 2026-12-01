@@ -4,6 +4,8 @@
   "account_link_not_allowed": "Эти аккаунты нельзя объединить. Обратитесь в поддержку",
   "account_suspended": "Ваш аккаунт временно приостановлен",
   "acknowledgment_documents_incomplete": "Примите все перечисленные документы, чтобы продолжить",
+  "admin_age_review_already_decided": "По этой проверке возраста уже принято решение",
+  "admin_age_review_not_found": "Проверка возраста не найдена",
   "admin_case_link_invalid": "Указанное обращение недействительно",
   "audit_entry_not_found": "Запись журнала не найдена",
   "audit_write_failed": "Не удалось записать действие в журнал аудита",

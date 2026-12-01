@@ -253,6 +253,7 @@ class AppProfile:
     is_commercial: bool
     commercial_set_by: CommercialSetBy | None
     created_at: datetime
+    commercial_set_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -508,3 +509,30 @@ class AdminLegalHoldRecord:
     placed_at: datetime
     released_at: datetime | None
     released_by: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAgeReviewRecord:
+    """An age review with the dates of its flag, as staff see it (users.md §2.4, §2.5). The
+    dates exist only until the purge 30 days after the decision."""
+
+    id: UUID
+    flag_id: UUID
+    status: AgeReviewStatus
+    first_date_of_birth: date | None
+    attempted_date_of_birth: date
+    flagged_until: datetime
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: UUID | None
+    decision_note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class AgeReviewDecision:
+    """A staff decision on an open age review."""
+
+    status: AgeReviewStatus
+    decided_at: datetime
+    decided_by: UUID
+    note: str

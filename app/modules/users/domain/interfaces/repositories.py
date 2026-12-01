@@ -9,11 +9,13 @@ from app.modules.users.domain.entities import (
     AccountDeletion,
     AccountHold,
     Acknowledgment,
+    AdminAgeReviewRecord,
     AdminLegalHoldRecord,
     AdminUserRecord,
     AdminUserRow,
     AdminUserSearch,
     AgeReview,
+    AgeReviewDecision,
     AppAccount,
     AppProfile,
     CommercialChange,
@@ -41,6 +43,7 @@ from app.modules.users.domain.entities import (
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
+    AgeReviewStatus,
     ConsentType,
     DeletionStatus,
     ProfilePhoto,
@@ -216,6 +219,11 @@ class AccountRepository(Protocol):
         self, user_id: UUID, change: CommercialChange, now: datetime
     ) -> None:
         """Writes `is_commercial`, `commercial_set_by`, `commercial_set_at` and `updated_at`."""
+        ...
+
+    async def clear_commercial(self, user_id: UUID, now: datetime) -> None:
+        """Writes `is_commercial = false`, clears `commercial_set_by` and `commercial_set_at`,
+        and writes `updated_at` (a moderator took the badge off)."""
         ...
 
 
@@ -411,4 +419,34 @@ class AdminUserRepository(Protocol):
 
     async def get_staff_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, StaffRef]:
         """The users rows behind the ids, for the staff references; unknown ids are left out."""
+        ...
+
+
+class AdminAgeReviewRepository(Protocol):
+    """The age-review queue staff decide (users.md §2.4, §2.5; BRQ-01 A14, AC10)."""
+
+    async def list_age_reviews(
+        self,
+        status: AgeReviewStatus | None,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAgeReviewRecord], int]:
+        """A page of the reviews with their flag dates, optionally of one status, and the
+        total. The only sort key is `created_at`, then the id in the same direction; any other
+        key raises INVALID_SORT_KEY."""
+        ...
+
+    async def lock_age_review(self, review_id: UUID) -> AdminAgeReviewRecord | None:
+        """The review read under `FOR UPDATE`, or `None` for an unknown id."""
+        ...
+
+    async def decide_age_review(self, review_id: UUID, decision: AgeReviewDecision) -> None:
+        """Writes `status`, `decided_at`, `decided_by` and `decision_note`."""
+        ...
+
+    async def end_flag(self, flag_id: UUID, now: datetime) -> None:
+        """Sets `flagged_until` of the flag to `now`, so the identity may register again."""
         ...
