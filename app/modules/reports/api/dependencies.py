@@ -18,15 +18,27 @@ from app.core.dependencies import (
     get_person_reader,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.get_automated_decision import (
+    GetAutomatedDecisionUseCase,
+)
 from app.modules.reports.application.use_cases.get_report_case import GetReportCaseUseCase
+from app.modules.reports.application.use_cases.get_report_decision import (
+    GetReportDecisionUseCase,
+)
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
+    SqlAlchemyAutomatedDecisionRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
     SqlAlchemyCaseNumberRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_view_repository import (
     SqlAlchemyCaseViewRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_decision_repository import (
+    SqlAlchemyDecisionRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
@@ -99,3 +111,26 @@ def get_report_case_use_case(
 
 
 GetReportCaseUseCaseDep = Annotated[GetReportCaseUseCase, Depends(get_report_case_use_case)]
+
+
+def get_report_decision_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+) -> GetReportDecisionUseCase:
+    return GetReportDecisionUseCase(SqlAlchemyDecisionRepository(session), people)
+
+
+GetReportDecisionUseCaseDep = Annotated[
+    GetReportDecisionUseCase, Depends(get_report_decision_use_case)
+]
+
+
+def get_automated_decision_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> GetAutomatedDecisionUseCase:
+    return GetAutomatedDecisionUseCase(SqlAlchemyAutomatedDecisionRepository(session))
+
+
+GetAutomatedDecisionUseCaseDep = Annotated[
+    GetAutomatedDecisionUseCase, Depends(get_automated_decision_use_case)
+]

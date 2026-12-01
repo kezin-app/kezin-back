@@ -4,13 +4,24 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.reports.domain.entities import (
+    AutomatedDecisionRecord,
     CaseRecord,
     CaseToClose,
     CaseViewRecord,
+    DecisionRecord,
+    ModerationActionRecord,
+    NewAutomatedDecision,
     NewCase,
     NewCaseSnapshot,
+    NewModerationAction,
 )
-from app.modules.reports.domain.enums import Category, CloseReason, TargetType
+from app.modules.reports.domain.enums import (
+    AppealOutcome,
+    Category,
+    CloseReason,
+    LiftReason,
+    TargetType,
+)
 
 
 class UnitOfWork(Protocol):
@@ -74,8 +85,86 @@ class CaseClosingRepository(Protocol):
         ...
 
     async def close(
-        self, case_id: UUID, reason: CloseReason, retention_until: datetime, closed_at: datetime
+        self,
+        case_id: UUID,
+        reason: CloseReason,
+        retention_until: datetime,
+        closed_at: datetime,
+        appeal_outcome: AppealOutcome | None = None,
     ) -> None:
-        """Write the closed state and the `closed` history row, and close the case group once
-        every member is closed."""
+        """Write the closed state (and the appeal outcome, for an appeal) and the `closed`
+        history row, and close the case group once every member is closed."""
+        ...
+
+
+class ModerationActionRepository(Protocol):
+    async def case_exists(self, case_id: UUID) -> bool:
+        """Lock the case row; False when it does not exist."""
+        ...
+
+    async def lock_action(self, action_id: UUID) -> ModerationActionRecord | None:
+        """Lock the action row and read it with its derived `is_reverted`."""
+        ...
+
+    async def add(self, action: NewModerationAction) -> None: ...
+
+    async def list_due_starts(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Actions whose `starts_at` passed and whose `applied` was never emitted."""
+        ...
+
+    async def list_due_ends(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Applied actions whose `ends_at` passed and whose `ended` was never emitted."""
+        ...
+
+    async def list_due_age_checks(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Suspected-minor actions whose age check is due and undecided."""
+        ...
+
+    async def mark_applied_emitted(self, action_id: UUID, at: datetime) -> None: ...
+
+    async def mark_ended_emitted(self, action_id: UUID, at: datetime) -> None: ...
+
+    async def expire_age_check(self, action_id: UUID, at: datetime) -> None:
+        """Set `age_check_outcome = expired` and `age_check_decided_at`."""
+        ...
+
+
+class DecisionRepository(Protocol):
+    async def get_decision(self, subject_user_id: UUID, action_id: UUID) -> DecisionRecord | None:
+        """The action when it is addressed to `subject_user_id`, is a decision (not approve,
+        restore or lift) and was not rejected by its owner; else None."""
+        ...
+
+
+class AutomatedDecisionRepository(Protocol):
+    async def find_applied(
+        self, user_id: UUID, decision_type: str, subject_id: UUID | None
+    ) -> AutomatedDecisionRecord | None:
+        """The applied decision the unique indexes allow: one per user and type, one per event
+        for `event_auto_hide`."""
+        ...
+
+    async def add(self, decision: NewAutomatedDecision) -> bool:
+        """Insert in a savepoint. False when a unique index rejected it: the decision already
+        exists and the caller reads it with `find_applied`."""
+        ...
+
+    async def lock(self, decision_id: UUID) -> AutomatedDecisionRecord | None: ...
+
+    async def lift(self, decision_id: UUID, reason: LiftReason, at: datetime) -> None: ...
+
+    async def list_expired(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Applied decisions whose `ends_at` passed."""
+        ...
+
+    async def get_for_user(
+        self, user_id: UUID, decision_id: UUID
+    ) -> AutomatedDecisionRecord | None: ...
+
+    async def get_active(
+        self, user_id: UUID, decision_type: str
+    ) -> AutomatedDecisionRecord | None: ...
+
+    async def find_open_appeal(self, decision_id: UUID) -> UUID | None:
+        """The appeal case of the decision that is not closed."""
         ...
