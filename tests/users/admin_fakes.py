@@ -22,10 +22,19 @@ from app.modules.users.domain.entities import (
     AdminUserRow,
     AdminUserSearch,
     AgeReviewDecision,
+    DataSubjectRequest,
     StaffRef,
     StaffRow,
 )
-from app.modules.users.domain.enums import AgeReviewStatus, InterfaceLanguage, UserRole, UserStatus
+from app.modules.users.domain.enums import (
+    AgeReviewStatus,
+    DataSubjectRequestKind,
+    DataSubjectRequestStatus,
+    InterfaceLanguage,
+    ReceivedVia,
+    UserRole,
+    UserStatus,
+)
 from tests.users.fakes import SYNTHETIC_CITY_ID
 
 NOW = datetime(2026, 12, 1, 6, 0, tzinfo=UTC)
@@ -409,3 +418,153 @@ class StaffCredentialsFake:
     async def revoke_staff_sessions(self, session: Any, user_id: UUID) -> int:
         await self._existing("revoke", user_id)
         return 3
+
+
+def make_request(
+    user_id: UUID | None = None,
+    *,
+    kind: DataSubjectRequestKind = DataSubjectRequestKind.EXPORT,
+    status: DataSubjectRequestStatus = DataSubjectRequestStatus.AWAITING_VERIFICATION,
+    created_by: UUID | None = None,
+    expires_in: timedelta | None = timedelta(minutes=30),
+    failed_attempts: int = 0,
+    challenge_id: UUID | None = None,
+) -> DataSubjectRequest:
+    return DataSubjectRequest(
+        id=uuid4(),
+        user_id=user_id or uuid4(),
+        kind=kind,
+        status=status,
+        received_via=ReceivedVia.EMAIL,
+        received_at=NOW - timedelta(hours=2),
+        note="Letter of 28 November",
+        challenge_id=challenge_id or uuid4(),
+        verification_sent_at=NOW,
+        verification_expires_at=None if expires_in is None else NOW + expires_in,
+        verified_at=NOW if status is DataSubjectRequestStatus.VERIFIED else None,
+        executed_at=None,
+        export_id=None,
+        deletion_id=None,
+        failed_attempts=failed_attempts,
+        created_by=created_by or uuid4(),
+        created_at=NOW - timedelta(minutes=1),
+    )
+
+
+@dataclass
+class DataSubjectRequestRepositoryFake:
+    """In-memory `DataSubjectRequestRepository`."""
+
+    requests: dict[UUID, DataSubjectRequest] = field(default_factory=dict)
+    open_conflict: bool = False
+    steps: list[str] = field(default_factory=list)
+
+    def add(self, request: DataSubjectRequest) -> DataSubjectRequest:
+        self.requests[request.id] = request
+        return request
+
+    async def insert_request(self, user_id: UUID, request: Any) -> DataSubjectRequest | None:
+        if self.open_conflict:
+            return None
+        stored = make_request(
+            user_id,
+            kind=request.kind,
+            created_by=request.created_by,
+            expires_in=None,
+            challenge_id=None,
+        )
+        stored = replace(
+            stored,
+            challenge_id=None,
+            verification_sent_at=None,
+            received_via=request.received_via,
+            received_at=request.received_at,
+            note=request.note,
+            created_at=request.created_at,
+        )
+        self.requests[stored.id] = stored
+        return stored
+
+    async def set_challenge(
+        self, request_id: UUID, *, challenge_id: UUID, sent_at: datetime, expires_at: datetime
+    ) -> None:
+        self.steps.append("challenge")
+        self.requests[request_id] = replace(
+            self.requests[request_id],
+            challenge_id=challenge_id,
+            verification_sent_at=sent_at,
+            verification_expires_at=expires_at,
+        )
+
+    async def lock_request(self, user_id: UUID, request_id: UUID) -> DataSubjectRequest | None:
+        request = self.requests.get(request_id)
+        return request if request is not None and request.user_id == user_id else None
+
+    async def record_failed_attempt(self, request_id: UUID) -> int:
+        request = self.requests[request_id]
+        self.requests[request_id] = replace(request, failed_attempts=request.failed_attempts + 1)
+        return self.requests[request_id].failed_attempts
+
+    async def mark_verified(self, request_id: UUID, now: datetime) -> None:
+        self.requests[request_id] = replace(
+            self.requests[request_id], status=DataSubjectRequestStatus.VERIFIED, verified_at=now
+        )
+
+    async def mark_rejected(self, request_id: UUID) -> None:
+        self.requests[request_id] = replace(
+            self.requests[request_id], status=DataSubjectRequestStatus.REJECTED
+        )
+
+    async def mark_executed(
+        self,
+        request_id: UUID,
+        *,
+        executed_at: datetime,
+        export_id: UUID | None,
+        deletion_id: UUID | None,
+    ) -> None:
+        self.requests[request_id] = replace(
+            self.requests[request_id],
+            status=DataSubjectRequestStatus.EXECUTED,
+            executed_at=executed_at,
+            export_id=export_id,
+            deletion_id=deletion_id,
+        )
+
+    async def list_requests(
+        self,
+        user_id: UUID,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[DataSubjectRequest], int]:
+        rows = [r for r in self.requests.values() if r.user_id == user_id]
+        return rows[offset : offset + limit], len(rows)
+
+
+class PhoneChallengeFake:
+    """`PhoneChallengeService`: `send_code` is scripted, `verify` answers from `outcomes`."""
+
+    def __init__(self) -> None:
+        self.send_error: Exception | None = None
+        self.outcomes: list[Any] = []
+        self.sent: list[UUID] = []
+        self.verified: list[tuple[UUID, str]] = []
+        self.challenge_id = uuid4()
+
+    async def send_code(self, session: Any, user_id: UUID) -> Any:
+        from app.common.contracts.phone_challenge import PhoneChallenge
+
+        if self.send_error is not None:
+            raise self.send_error
+        self.sent.append(user_id)
+        return PhoneChallenge(self.challenge_id, NOW + timedelta(minutes=30))
+
+    async def verify(self, session: Any, challenge_id: UUID, code: str) -> bool:
+        self.verified.append((challenge_id, code))
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return bool(outcome)

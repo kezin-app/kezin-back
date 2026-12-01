@@ -15,6 +15,7 @@ from app.common.contracts.identity import IdentityReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
@@ -94,6 +95,7 @@ def process_account_deletions_job(
     working_days_for: Callable[[AsyncSession], WorkingDayCalendarReader],
     sessions: SessionService,
     access_state: AccessStateStore,
+    alerts: StaffAlertService | None = None,
     clock: Clock = utc_now,
 ) -> JobDefinition:
     """The erasure job. Its own session only lists the requests; every request is erased in a
@@ -124,6 +126,7 @@ def process_account_deletions_job(
                 working_days=working_days_for(session),
                 sessions=sessions,
                 access_state=access_state,
+                alerts=alerts,
                 clock=clock,
             ).execute()
 

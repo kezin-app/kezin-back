@@ -374,3 +374,62 @@ class UserDataExportModel(Base):
     attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     actor_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserDataSubjectRequestModel(Base):
+    """A data-subject request received outside the app and run by staff (users.md §2.9).
+    `failed_attempts` counts wrong verification codes; the fifth one rejects the request."""
+
+    __tablename__ = "user_data_subject_requests"
+    __table_args__ = (
+        CheckConstraint("kind IN ('export', 'deletion')", name="kind"),
+        CheckConstraint(
+            "status IN ('awaiting_verification', 'verified', 'executed', 'rejected')",
+            name="status",
+        ),
+        CheckConstraint(
+            "received_via IN ('email', 'letter', 'phone_call', 'other')", name="received_via"
+        ),
+        Index(
+            "uq_user_data_subject_requests_open",
+            "user_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("status IN ('awaiting_verification', 'verified')"),
+        ),
+        Index(
+            "ix_user_data_subject_requests_user_created",
+            "user_id",
+            text("created_at DESC"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    received_via: Mapped[str] = mapped_column(String(16), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    challenge_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    verification_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    verification_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    export_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_data_exports.id"), nullable=True
+    )
+    deletion_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_deletions.id"), nullable=True
+    )
+    failed_attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

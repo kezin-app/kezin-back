@@ -18,6 +18,7 @@ from app.common.admin.paging import build_admin_page
 from app.common.authorization.exceptions import localized_status_reason
 from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
+from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage
@@ -26,9 +27,14 @@ from app.modules.users.application.dto import (
     AcceptAcknowledgmentCommand,
     AccountDeletionDto,
     AcknowledgmentStateDto,
+    AdminAccountDeletionDto,
+    AdminAccountDeletionPageDto,
     AdminAgeReviewDto,
     AdminAgeReviewPageDto,
     AdminCommercialBadgeDto,
+    AdminDataSubjectRequestDto,
+    AdminDataSubjectRequestPageDto,
+    AdminHeldScopeDto,
     AdminLegalHoldDto,
     AdminStaffAccountCreatedDto,
     AdminStaffAccountDto,
@@ -1320,3 +1326,165 @@ class AdminStaffSessionRevocationResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     revoked_sessions: int = Field(..., ge=0)
+
+
+# Contract schemas of the data-subject request and deletion monitor operations
+# (users.admin.yaml; BRQ-13 S3 step 3, A11, A12, R7, R8, 4.6).
+
+AdminDataSubjectRequestKind = Literal["export", "deletion"]
+AdminDataSubjectRequestStatus = Literal["awaiting_verification", "verified", "executed", "rejected"]
+AdminDataSubjectRequestReceivedVia = Literal["email", "letter", "phone_call", "other"]
+AdminAccountDeletionStatus = Literal["requested", "sign_in_blocked", "completed", "partially_held"]
+
+
+class AdminDataSubjectRequestCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: AdminDataSubjectRequestKind
+    received_via: AdminDataSubjectRequestReceivedVia
+    received_at: datetime
+    note: str | None = Field(..., max_length=1000)
+
+
+class AdminDataSubjectRequestVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., pattern=r"^\d{6}$")
+
+
+class AdminDataSubjectRequestResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    user_id: UUID
+    kind: AdminDataSubjectRequestKind
+    status: AdminDataSubjectRequestStatus
+    received_via: AdminDataSubjectRequestReceivedVia
+    received_at: datetime
+    note: str | None = Field(..., max_length=1000)
+    verification_sent_at: datetime | None
+    verification_expires_at: datetime | None
+    verified_at: datetime | None
+    executed_at: datetime | None
+    due_on: date | None = Field(
+        ..., description="Export 10 working days, deletion 15 working days from execution (R8)."
+    )
+    export_id: UUID | None
+    deletion_id: UUID | None
+    created_by: AdminStaffRef
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminDataSubjectRequestDto) -> AdminDataSubjectRequestResponse:
+        request, creator = dto.request, dto.created_by
+        return cls(
+            request_id=request.id,
+            user_id=request.user_id,
+            kind=request.kind.value,
+            status=request.status.value,
+            received_via=request.received_via.value,
+            received_at=request.received_at,
+            note=request.note,
+            verification_sent_at=request.verification_sent_at,
+            verification_expires_at=request.verification_expires_at,
+            verified_at=request.verified_at,
+            executed_at=request.executed_at,
+            due_on=request.due_on,
+            export_id=request.export_id,
+            deletion_id=request.deletion_id,
+            created_by=AdminStaffRef.of(creator.user_id, creator.display_name, creator.role.value),
+            created_at=request.created_at,
+        )
+
+
+class AdminDataSubjectRequestPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminDataSubjectRequestResponse]
+    pagination: PaginationMeta
+
+
+def admin_data_subject_request_page_response(
+    page: AdminDataSubjectRequestPageDto, params: PaginationParams
+) -> AdminDataSubjectRequestPageResponse:
+    built = build_admin_page(
+        [AdminDataSubjectRequestResponse.from_dto(item) for item in page.items],
+        params,
+        page.total_items,
+    )
+    return AdminDataSubjectRequestPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminAccountDeletionHeldScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope: str = Field(..., max_length=100)
+    reason: str = Field(..., max_length=500)
+    case_id: UUID | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminHeldScopeDto) -> AdminAccountDeletionHeldScope:
+        return cls(
+            scope=dto.scope,
+            reason=dto.reason if dto.reason is not None else translate("held_scope_open_case"),
+            case_id=dto.case_id,
+        )
+
+
+class AdminAccountDeletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    deletion_id: UUID
+    user_id: UUID
+    source: Literal["user", "staff"]
+    reason: Literal["user_request", "consent_withdrawn", "data_subject_request", "under_age"]
+    status: AdminAccountDeletionStatus
+    requested_at: datetime
+    verified_at: datetime | None
+    sign_in_blocked_at: datetime | None
+    due_on: date
+    due_soon: bool
+    completed_at: datetime | None
+    held_scopes: list[AdminAccountDeletionHeldScope]
+    executed_by: AdminStaffRef | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminAccountDeletionDto) -> AdminAccountDeletion:
+        deletion, executor = dto.deletion, dto.executed_by
+        return cls(
+            deletion_id=deletion.id,
+            user_id=deletion.user_id,
+            source=deletion.source.value,
+            reason=deletion.reason.value,
+            status=deletion.status.value,
+            requested_at=deletion.requested_at,
+            verified_at=deletion.verified_at,
+            sign_in_blocked_at=deletion.sign_in_blocked_at,
+            due_on=deletion.due_on,
+            due_soon=dto.due_soon,
+            completed_at=deletion.completed_at,
+            held_scopes=[
+                AdminAccountDeletionHeldScope.from_dto(scope) for scope in dto.held_scopes
+            ],
+            executed_by=(
+                None
+                if executor is None
+                else AdminStaffRef.of(executor.user_id, executor.display_name, executor.role.value)
+            ),
+        )
+
+
+class AdminAccountDeletionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAccountDeletion]
+    pagination: PaginationMeta
+
+
+def admin_account_deletion_page_response(
+    page: AdminAccountDeletionPageDto, params: PaginationParams
+) -> AdminAccountDeletionPageResponse:
+    built = build_admin_page(
+        [AdminAccountDeletion.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminAccountDeletionPageResponse(items=built.items, pagination=built.pagination)

@@ -748,12 +748,17 @@ def get_staff_credential_reader(session: AsyncSession = Depends(get_db)) -> Staf
     return AuthStaffCredentialReader(SqlAlchemyAuthRepository(session))
 
 
+def get_sms_provider() -> SmsProvider:
+    return build_sms_provider(get_settings().sms_provider)
+
+
 def get_phone_challenge_store(redis: Redis = Depends(get_redis)) -> PhoneChallengeStore:
     return RedisPhoneChallengeStore(redis)
 
 
 def get_phone_challenge_service(
     store: PhoneChallengeStore = Depends(get_phone_challenge_store),
+    sms_provider: SmsProvider = Depends(get_sms_provider),
 ) -> PhoneChallengeService:
     settings = get_settings()
     return AuthPhoneChallengeService(
@@ -761,7 +766,7 @@ def get_phone_challenge_service(
         account_reader_for=UsersAccountReader,
         store=store,
         code_hasher=HmacOtpCodeHasher(settings.auth_otp_hmac_key),
-        sms_provider=get_sms_provider(),
+        sms_provider=sms_provider,
         code_generator=generate_otp_code,
         dev_otp_code=settings.dev_otp_code,
     )
@@ -996,6 +1001,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             working_days_for=get_working_day_calendar_reader,
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
+            alerts=get_staff_alert_service(),
         ),
         release_held_scopes_job(
             deletions_for=SqlAlchemyAccountDeletionRepository,
@@ -1067,10 +1073,6 @@ def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) 
 
 # Vendor ports (CAP-13). `*_PROVIDER` settings were checked at startup; modules depend on the
 # Protocols in `app/common/integrations` and receive the selected implementation here.
-def get_sms_provider() -> SmsProvider:
-    return build_sms_provider(get_settings().sms_provider)
-
-
 def get_push_provider() -> PushProvider:
     return build_push_provider(get_settings().push_provider)
 

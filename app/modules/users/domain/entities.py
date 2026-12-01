@@ -13,6 +13,8 @@ from app.modules.users.domain.enums import (
     ConsentType,
     DataExportSource,
     DataExportStatus,
+    DataSubjectRequestKind,
+    DataSubjectRequestStatus,
     DeletionEventReason,
     DeletionReason,
     DeletionSource,
@@ -23,6 +25,7 @@ from app.modules.users.domain.enums import (
     IdentityFlagReason,
     InterfaceLanguage,
     Language,
+    ReceivedVia,
     SpokenLanguage,
     StatusChangeCause,
     UserRole,
@@ -298,6 +301,8 @@ class NewAccountDeletion:
     reason: DeletionReason
     requested_at: datetime
     due_on: date
+    actor_id: UUID | None = None
+    verified_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +319,8 @@ class AccountDeletion:
     due_on: date
     status: DeletionStatus
     held_scopes: tuple[HeldScope, ...] = ()
+    completed_at: datetime | None = None
+    actor_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,6 +393,8 @@ class NewDataExport:
     source: DataExportSource
     requested_at: datetime
     due_on: date
+    actor_id: UUID | None = None
+    verified_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -564,3 +573,51 @@ class StaffRow:
     display_name: str | None
     authorization_version: int
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewDataSubjectRequest:
+    """A request registered by staff, before the code is sent (users.md §2.9)."""
+
+    kind: DataSubjectRequestKind
+    received_via: ReceivedVia
+    received_at: datetime
+    note: str | None
+    created_by: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DataSubjectRequest:
+    """A stored data-subject request. `due_on` is the due date of the export or deletion it
+    started (10 and 15 working days from the execution), `None` before it is executed."""
+
+    id: UUID
+    user_id: UUID
+    kind: DataSubjectRequestKind
+    status: DataSubjectRequestStatus
+    received_via: ReceivedVia
+    received_at: datetime
+    note: str | None
+    challenge_id: UUID | None
+    verification_sent_at: datetime | None
+    verification_expires_at: datetime | None
+    verified_at: datetime | None
+    executed_at: datetime | None
+    export_id: UUID | None
+    deletion_id: UUID | None
+    failed_attempts: int
+    created_by: UUID
+    created_at: datetime
+    due_on: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HoldLabel:
+    """What the staff deletion monitor shows of a legal hold behind a held scope (DEC-C8): its
+    scope label, the reason it was placed for and the case it names."""
+
+    hold_id: UUID
+    scope: str
+    reason: str
+    case_id: UUID | None

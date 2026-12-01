@@ -350,3 +350,61 @@ class AdminStaffLastSuperAdminError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_STAFF_LAST_SUPER_ADMIN")
+
+
+class AdminDsrNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_NOT_FOUND")
+
+
+class AdminDsrAlreadyOpenError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_ALREADY_OPEN")
+
+
+class AdminDsrPhoneMissingError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_PHONE_MISSING")
+
+
+class AdminDsrNotVerifiedError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_NOT_VERIFIED")
+
+
+class AdminDsrInvalidStateError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_INVALID_STATE")
+
+
+class AdminDsrVerificationExpiredError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_VERIFICATION_EXPIRED")
+
+
+class OtpCodeInvalidError(ApplicationError):
+    """A wrong data-subject verification code. The code is registered by auth (400)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("OTP_CODE_INVALID")
+
+
+class OtpDeliveryFailedError(ApplicationError):
+    """The verification SMS could not be sent. The code is registered by auth (503)."""
+
+    presentation = ErrorPresentation.SNACKBAR
+
+    def __init__(self) -> None:
+        super().__init__("OTP_DELIVERY_FAILED")
