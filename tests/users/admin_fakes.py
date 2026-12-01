@@ -23,6 +23,7 @@ from app.modules.users.domain.entities import (
     AdminUserSearch,
     AgeReviewDecision,
     StaffRef,
+    StaffRow,
 )
 from app.modules.users.domain.enums import AgeReviewStatus, InterfaceLanguage, UserRole, UserStatus
 from tests.users.fakes import SYNTHETIC_CITY_ID
@@ -289,3 +290,122 @@ def make_hold(
         released_at=NOW - timedelta(days=1) if released else None,
         released_by=uuid4() if released else None,
     )
+
+
+def make_staff_row(
+    role: UserRole = UserRole.MODERATOR,
+    *,
+    user_id: UUID | None = None,
+    status: UserStatus = UserStatus.ACTIVE,
+    created_at: datetime | None = None,
+    display_name: str | None = "Mira",
+) -> StaffRow:
+    return StaffRow(
+        user_id=user_id or uuid4(),
+        role=role,
+        status=status,
+        display_name=display_name,
+        authorization_version=1,
+        created_at=created_at or NOW,
+    )
+
+
+@dataclass
+class StaffAccountRepositoryFake:
+    """In-memory `StaffAccountRepository`; `locks` records the ids asked to be locked."""
+
+    rows: dict[UUID, StaffRow] = field(default_factory=dict)
+    locks: list[UUID] = field(default_factory=list)
+    role_writes: list[tuple[UUID, UserRole, datetime]] = field(default_factory=list)
+    inserted: list[StaffRow] = field(default_factory=list)
+
+    def add(self, row: StaffRow) -> StaffRow:
+        self.rows[row.user_id] = row
+        return row
+
+    async def list_staff_rows(self) -> Sequence[StaffRow]:
+        return [row for row in self.rows.values() if row.role is not UserRole.USER]
+
+    async def lock_staff_rows(self, user_id: UUID) -> Mapping[UUID, StaffRow]:
+        self.locks.append(user_id)
+        return {
+            row.user_id: row
+            for row in sorted(self.rows.values(), key=lambda row: row.user_id)
+            if row.user_id == user_id or row.role is UserRole.SUPER_ADMIN
+        }
+
+    async def insert_staff_user(self, role: UserRole, display_name: str, now: datetime) -> StaffRow:
+        row = make_staff_row(role, display_name=display_name, created_at=now)
+        self.rows[row.user_id] = row
+        self.inserted.append(row)
+        return row
+
+    async def change_staff_role(self, user_id: UUID, role: UserRole, now: datetime) -> int:
+        self.role_writes.append((user_id, role, now))
+        return 2
+
+
+class StaffCredentialsFake:
+    """In-memory `StaffCredentialReader` and `StaffCredentialService` over account states."""
+
+    def __init__(self) -> None:
+        self.states: dict[UUID, Any] = {}
+        self.calls: list[tuple[str, UUID]] = []
+        self.email_taken = False
+
+    def add(
+        self,
+        user_id: UUID,
+        *,
+        state: str = "active",
+        email: str | None = None,
+        is_emergency: bool = False,
+        last_sign_in_at: datetime | None = None,
+    ) -> None:
+        from app.common.contracts.staff_credentials import StaffAccountState
+
+        self.states[user_id] = StaffAccountState(
+            email=email or f"{user_id.hex[:8]}@example.com",
+            account_state=state,  # type: ignore[arg-type]
+            is_emergency=is_emergency,
+            last_sign_in_at=last_sign_in_at,
+        )
+
+    async def get_staff_accounts(self, user_ids: Sequence[UUID]) -> dict[UUID, Any]:
+        return {user_id: self.states[user_id] for user_id in user_ids if user_id in self.states}
+
+    async def create_credentials(
+        self, session: Any, user_id: UUID, email: str, is_emergency: bool
+    ) -> Any:
+        from app.common.contracts.staff_credentials import StaffEmailTaken, StaffSetupInvite
+
+        if self.email_taken:
+            raise StaffEmailTaken()
+        self.calls.append(("create", user_id))
+        self.add(user_id, state="invited", email=email.strip().lower(), is_emergency=is_emergency)
+        return StaffSetupInvite("synthetic-token", NOW + timedelta(hours=72))
+
+    async def _existing(self, name: str, user_id: UUID) -> None:
+        from app.common.contracts.staff_credentials import StaffCredentialsNotFound
+
+        if user_id not in self.states:
+            raise StaffCredentialsNotFound()
+        self.calls.append((name, user_id))
+
+    async def disable(self, session: Any, user_id: UUID) -> None:
+        await self._existing("disable", user_id)
+        self.add(user_id, state="disabled", email=self.states[user_id].email)
+
+    async def enable(self, session: Any, user_id: UUID) -> None:
+        await self._existing("enable", user_id)
+        self.add(user_id, state="active", email=self.states[user_id].email)
+
+    async def reissue_setup_link(self, session: Any, user_id: UUID) -> Any:
+        from app.common.contracts.staff_credentials import StaffSetupInvite
+
+        await self._existing("reissue", user_id)
+        return StaffSetupInvite("synthetic-new-token", NOW + timedelta(hours=72))
+
+    async def revoke_staff_sessions(self, session: Any, user_id: UUID) -> int:
+        await self._existing("revoke", user_id)
+        return 3

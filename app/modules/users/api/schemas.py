@@ -3,7 +3,15 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
 from app.common.admin.paging import build_admin_page
@@ -22,6 +30,10 @@ from app.modules.users.application.dto import (
     AdminAgeReviewPageDto,
     AdminCommercialBadgeDto,
     AdminLegalHoldDto,
+    AdminStaffAccountCreatedDto,
+    AdminStaffAccountDto,
+    AdminStaffAccountPageDto,
+    AdminStaffSetupLinkDto,
     AdminUserListItemDto,
     AdminUserPageDto,
     AdminUserProfileDto,
@@ -1203,3 +1215,108 @@ class AdminReasonRequest(BaseModel):
     reason: str = Field(
         ..., min_length=5, max_length=1000, description="Logged with the action (BRQ-13 R6, R7)."
     )
+
+
+# Contract schemas of the staff account operations (users.admin.yaml; BRQ-13 4.2, 4.3, A17, R11).
+
+StaffRoleValue = Literal["super_admin", "admin", "moderator", "support"]
+AdminStaffAccountState = Literal["invited", "active", "locked", "disabled"]
+
+
+class AdminStaffAccount(BaseModel):
+    """Trace BRQ-13 4.7 staffAccount (id, role, last sign-in; no MFA state)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str = Field(..., min_length=2, max_length=40)
+    email: EmailStr = Field(..., max_length=254)
+    role: StaffRoleValue
+    is_emergency: bool
+    account_state: AdminStaffAccountState
+    last_sign_in_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffAccountDto) -> AdminStaffAccount:
+        return cls(
+            user_id=dto.user_id,
+            display_name=dto.display_name,
+            email=dto.email,
+            role=dto.role.value,  # type: ignore[arg-type]
+            is_emergency=dto.is_emergency,
+            account_state=dto.account_state,  # type: ignore[arg-type]
+            last_sign_in_at=dto.last_sign_in_at,
+            created_at=dto.created_at,
+        )
+
+
+class AdminStaffAccountPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminStaffAccount]
+    pagination: PaginationMeta
+
+
+def admin_staff_account_page_response(
+    page: AdminStaffAccountPageDto, params: PaginationParams
+) -> AdminStaffAccountPageResponse:
+    built = build_admin_page(
+        [AdminStaffAccount.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminStaffAccountPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminStaffAccountCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr = Field(..., max_length=254)
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)
+    ]
+    role: StaffRoleValue
+    is_emergency: bool = Field(
+        ..., description="Emergency admin account (A17); only with role super_admin."
+    )
+
+
+class AdminStaffSetupLinkResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    setup_url: str = Field(
+        ...,
+        json_schema_extra={"format": "uri"},
+        description="One-time password setup link; shown once, only its hash is stored.",
+    )
+    expires_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffSetupLinkDto) -> AdminStaffSetupLinkResponse:
+        return cls(setup_url=dto.setup_url, expires_at=dto.expires_at)
+
+
+class AdminStaffAccountCreatedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account: AdminStaffAccount
+    setup: AdminStaffSetupLinkResponse
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffAccountCreatedDto) -> AdminStaffAccountCreatedResponse:
+        return cls(
+            account=AdminStaffAccount.from_dto(dto.account),
+            setup=AdminStaffSetupLinkResponse.from_dto(dto.setup),
+        )
+
+
+class AdminStaffRoleChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: StaffRoleValue
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+
+class AdminStaffSessionRevocationResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revoked_sessions: int = Field(..., ge=0)

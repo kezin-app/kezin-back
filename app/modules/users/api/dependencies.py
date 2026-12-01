@@ -4,6 +4,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.admin.audit import AdminAuditContext
+from app.common.admin.setup_link import SetupLinkBuilder
 from app.common.authorization.repositories import AccessStateStore
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
@@ -18,6 +19,7 @@ from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
 from app.common.contracts.text_screening import TextScreeningService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
@@ -41,6 +43,9 @@ from app.core.dependencies import (
     get_registration_identity_service,
     get_reliability_reader,
     get_session_service,
+    get_setup_link_builder,
+    get_staff_credential_reader,
+    get_staff_credential_service,
     get_text_screening_service,
     get_working_day_calendar_reader,
 )
@@ -49,8 +54,12 @@ from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
 )
+from app.modules.users.application.use_cases.change_staff_role import ChangeStaffRoleUseCase
 from app.modules.users.application.use_cases.create_legal_hold import CreateLegalHoldUseCase
+from app.modules.users.application.use_cases.create_staff_account import CreateStaffAccountUseCase
 from app.modules.users.application.use_cases.decide_age_review import DecideAgeReviewUseCase
+from app.modules.users.application.use_cases.disable_staff_account import DisableStaffAccountUseCase
+from app.modules.users.application.use_cases.enable_staff_account import EnableStaffAccountUseCase
 from app.modules.users.application.use_cases.get_admin_user import GetAdminUserUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
@@ -63,17 +72,24 @@ from app.modules.users.application.use_cases.get_public_profile import GetPublic
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.users.application.use_cases.list_admin_users import ListAdminUsersUseCase
 from app.modules.users.application.use_cases.list_age_reviews import ListAgeReviewsUseCase
+from app.modules.users.application.use_cases.list_staff_accounts import ListStaffAccountsUseCase
 from app.modules.users.application.use_cases.preview_account_deletion import (
     PreviewAccountDeletionUseCase,
 )
 from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
+from app.modules.users.application.use_cases.reissue_staff_setup_link import (
+    ReissueStaffSetupLinkUseCase,
+)
 from app.modules.users.application.use_cases.release_legal_hold import ReleaseLegalHoldUseCase
 from app.modules.users.application.use_cases.remove_own_photo import RemoveOwnPhotoUseCase
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
 from app.modules.users.application.use_cases.request_data_export import RequestDataExportUseCase
+from app.modules.users.application.use_cases.revoke_staff_sessions import (
+    RevokeStaffSessionsUseCase,
+)
 from app.modules.users.application.use_cases.set_commercial_badge import SetCommercialBadgeUseCase
 from app.modules.users.application.use_cases.set_commercial_status import (
     SetCommercialStatusUseCase,
@@ -111,6 +127,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_legal_hold_reposito
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_registration_repository import (
     SqlAlchemyRegistrationRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_staff_account_repository import (
+    SqlAlchemyStaffAccountRepository,
 )
 
 
@@ -505,6 +524,107 @@ def release_legal_hold_use_case(
     )
 
 
+def list_staff_accounts_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialReader = Depends(get_staff_credential_reader),
+) -> ListStaffAccountsUseCase:
+    return ListStaffAccountsUseCase(SqlAlchemyStaffAccountRepository(session), credentials)
+
+
+def create_staff_account_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialService = Depends(get_staff_credential_service),
+    links: SetupLinkBuilder = Depends(get_setup_link_builder),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateStaffAccountUseCase:
+    return CreateStaffAccountUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        credentials,
+        links,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def change_staff_role_use_case(
+    session: AsyncSession = Depends(get_db),
+    reader: StaffCredentialReader = Depends(get_staff_credential_reader),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ChangeStaffRoleUseCase:
+    return ChangeStaffRoleUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        reader,
+        access_state,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def disable_staff_account_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialService = Depends(get_staff_credential_service),
+    reader: StaffCredentialReader = Depends(get_staff_credential_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> DisableStaffAccountUseCase:
+    return DisableStaffAccountUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        credentials,
+        reader,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def enable_staff_account_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialService = Depends(get_staff_credential_service),
+    reader: StaffCredentialReader = Depends(get_staff_credential_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> EnableStaffAccountUseCase:
+    return EnableStaffAccountUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        credentials,
+        reader,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def reissue_staff_setup_link_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialService = Depends(get_staff_credential_service),
+    links: SetupLinkBuilder = Depends(get_setup_link_builder),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ReissueStaffSetupLinkUseCase:
+    return ReissueStaffSetupLinkUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        credentials,
+        links,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def revoke_staff_sessions_use_case(
+    session: AsyncSession = Depends(get_db),
+    credentials: StaffCredentialService = Depends(get_staff_credential_service),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RevokeStaffSessionsUseCase:
+    return RevokeStaffSessionsUseCase(
+        SqlAlchemyStaffAccountRepository(session),
+        credentials,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
@@ -551,4 +671,23 @@ DecideAgeReviewUseCaseDep = Annotated[DecideAgeReviewUseCase, Depends(decide_age
 CreateLegalHoldUseCaseDep = Annotated[CreateLegalHoldUseCase, Depends(create_legal_hold_use_case)]
 ReleaseLegalHoldUseCaseDep = Annotated[
     ReleaseLegalHoldUseCase, Depends(release_legal_hold_use_case)
+]
+ListStaffAccountsUseCaseDep = Annotated[
+    ListStaffAccountsUseCase, Depends(list_staff_accounts_use_case)
+]
+CreateStaffAccountUseCaseDep = Annotated[
+    CreateStaffAccountUseCase, Depends(create_staff_account_use_case)
+]
+ChangeStaffRoleUseCaseDep = Annotated[ChangeStaffRoleUseCase, Depends(change_staff_role_use_case)]
+DisableStaffAccountUseCaseDep = Annotated[
+    DisableStaffAccountUseCase, Depends(disable_staff_account_use_case)
+]
+EnableStaffAccountUseCaseDep = Annotated[
+    EnableStaffAccountUseCase, Depends(enable_staff_account_use_case)
+]
+ReissueStaffSetupLinkUseCaseDep = Annotated[
+    ReissueStaffSetupLinkUseCase, Depends(reissue_staff_setup_link_use_case)
+]
+RevokeStaffSessionsUseCaseDep = Annotated[
+    RevokeStaffSessionsUseCase, Depends(revoke_staff_sessions_use_case)
 ]
