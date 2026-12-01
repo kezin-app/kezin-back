@@ -24,3 +24,10 @@ class BlockTargetNotAllowedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("BLOCK_TARGET_NOT_ALLOWED")
+
+
+class BlockNotFoundError(ApplicationError):
+    """The caller has no block of this user."""
+
+    def __init__(self) -> None:
+        super().__init__("BLOCK_NOT_FOUND")

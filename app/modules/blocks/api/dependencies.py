@@ -9,6 +9,8 @@ from app.common.events.outbox import EventOutbox
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import get_account_reader, get_event_outbox, get_person_reader
 from app.modules.blocks.application.use_cases.create_block import CreateBlockUseCase
+from app.modules.blocks.application.use_cases.delete_block import DeleteBlockUseCase
+from app.modules.blocks.application.use_cases.list_blocks import ListBlocksUseCase
 from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyBlockRepository,
 )
@@ -30,3 +32,25 @@ def create_block_use_case(
 
 
 CreateBlockUseCaseDep = Annotated[CreateBlockUseCase, Depends(create_block_use_case)]
+
+
+def list_blocks_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+) -> ListBlocksUseCase:
+    return ListBlocksUseCase(SqlAlchemyBlockRepository(session), people)
+
+
+ListBlocksUseCaseDep = Annotated[ListBlocksUseCase, Depends(list_blocks_use_case)]
+
+
+def delete_block_use_case(
+    session: AsyncSession = Depends(get_db),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> DeleteBlockUseCase:
+    return DeleteBlockUseCase(
+        SqlAlchemyBlockRepository(session), outbox, SqlAlchemyUnitOfWork(session)
+    )
+
+
+DeleteBlockUseCaseDep = Annotated[DeleteBlockUseCase, Depends(delete_block_use_case)]
