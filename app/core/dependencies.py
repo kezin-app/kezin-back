@@ -170,6 +170,9 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_reposi
 )
 from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.reports.domain.events import REPORTS_EVENTS
+from app.modules.reports.domain.rules.moderation_target_registry import (
+    build_moderation_target_registry,
+)
 from app.modules.reports.infrastructure.integrations.empty_chat_message_reader import (
     EmptyChatMessageReader,
 )
@@ -242,6 +245,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_reposit
 from app.modules.users.infrastructure.persistence.sqlalchemy_identity_flag_repository import (
     SqlAlchemyIdentityFlagRepository,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_moderation_target_repository import (
+    SqlAlchemyModerationTargetRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_people_repository import (
     SqlAlchemyPeopleRepository,
 )
@@ -249,6 +255,7 @@ from app.modules.users.public.account_merge_service import UsersAccountMergeServ
 from app.modules.users.public.account_reader import UsersAccountReader
 from app.modules.users.public.consent_status_reader import UsersConsentStatusReader
 from app.modules.users.public.feed_preferences_reader import UsersFeedPreferencesReader
+from app.modules.users.public.moderation_target_reader import UsersModerationTargetReader
 from app.modules.users.public.organizer_eligibility_reader import UsersOrganizerEligibilityReader
 from app.modules.users.public.participant_eligibility_reader import (
     UsersParticipantEligibilityReader,
@@ -424,7 +431,7 @@ def get_staff_alert_service() -> StaffAlertService:
 # rebinds the port here and deletes the adapter: events (epic 14) `event` and `photo` targets,
 # chats (epic 19) `message` target and `ChatMessageReader`, invitations (epic 16) `invitation`
 # target and `InvitationAdminReader`, media (epic 8) `MediaAttachmentService`. The
-# `ModerationTargetReader` registry keyed by target type is built by story 10-3.
+# `ModerationTargetReader` registry keyed by target type is `get_moderation_target_readers`.
 def get_event_moderation_target_reader() -> ModerationTargetReader:
     return EmptyEventTargetReader()
 
@@ -435,6 +442,30 @@ def get_message_moderation_target_reader() -> ModerationTargetReader:
 
 def get_invitation_moderation_target_reader() -> ModerationTargetReader:
     return EmptyInvitationTargetReader()
+
+
+# The reports registry of `ModerationTargetReader`s keyed by target type (story 10-3). users
+# serves `user`, `avatar` and `cover_photo`; the others are the readers above. A type without a
+# reader raises `ModerationTargetReaderRegistryError`; `validate_moderation_target_readers` runs
+# it when the application is created, so the wiring fails at startup.
+def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetReader, ...]:
+    return (
+        UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
+        get_event_moderation_target_reader(),
+        get_message_moderation_target_reader(),
+        get_invitation_moderation_target_reader(),
+    )
+
+
+def get_moderation_target_readers(
+    session: AsyncSession = Depends(get_db),
+) -> Mapping[str, ModerationTargetReader]:
+    return MappingProxyType(build_moderation_target_registry(_moderation_target_readers(session)))
+
+
+def validate_moderation_target_readers() -> None:
+    # A session is built but never used: the readers open it only when a snapshot is taken.
+    build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
 
 
 def get_media_attachment_service() -> MediaAttachmentService:

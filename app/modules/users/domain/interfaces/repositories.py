@@ -1,5 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
@@ -290,6 +291,28 @@ class PeopleRepository(Protocol):
         (case-insensitive, `%` and `_` matched literally), ordered by trigram similarity, then id;
         with the total count of matches. An empty query gives `([], 0)`; a negative `offset` or a
         `limit` below 1 raises `ValueError`."""
+        ...
+
+
+class ProfileMediaKind(StrEnum):
+    """Which profile image a media id is looked up as."""
+
+    AVATAR = "avatar"
+    COVER_PHOTO = "cover_photo"
+
+
+class ModerationTargetRepository(Protocol):
+    """The profile rows a report can point at (`_ports.md` `ModerationTargetReader`)."""
+
+    async def get_profile(self, user_id: UUID) -> AppProfile | None:
+        """The profile columns of the user, or `None` for an unknown id."""
+        ...
+
+    async def get_profile_by_media(
+        self, media_id: UUID, kind: ProfileMediaKind
+    ) -> AppProfile | None:
+        """The profile whose current avatar (or cover photo) is `media_id`, or `None` when no
+        profile uses it any more."""
         ...
 
 

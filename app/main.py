@@ -11,6 +11,7 @@ from app.core.dependencies import (
     build_event_registry,
     build_export_providers,
     build_subscriber_registry,
+    validate_moderation_target_readers,
 )
 from app.core.error_registry import build_error_registry
 from app.core.health import router as health_router
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
     api_router.include_router(catalogs_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
+    validate_moderation_target_readers()
     configure_openapi(application)
     return application
 
