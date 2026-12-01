@@ -88,6 +88,7 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
     record_staff_sign_in_subscriber,
@@ -99,6 +100,9 @@ from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_access_repos
 )
 from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_action_repository import (
     SqlAlchemyAuditActionRepository,
+)
+from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_chain_repository import (
+    SqlAlchemyAuditChainRepository,
 )
 from app.modules.audits.public.audit_service import AuditsAuditService
 from app.modules.auth.application.jobs import (
@@ -927,6 +931,8 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             unit_of_work_for=SqlAlchemyUnitOfWork,
             storage=export_storage,
         ),
+        purge_access_log_job(SqlAlchemyAuditAccessRepository),
+        verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
     )
 
 
