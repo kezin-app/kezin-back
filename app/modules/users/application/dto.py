@@ -119,7 +119,7 @@ class DocumentTookEffect:
 
 @dataclass(frozen=True, slots=True)
 class CurrentUserDto:
-    """`users_get_current_user` output; `avatar` is always null until the media epic."""
+    """`users_get_current_user` output; `avatar` is the ready, visible avatar or null."""
 
     user_id: UUID
     status: UserStatus
@@ -133,6 +133,7 @@ class CurrentUserDto:
     pending_consents: tuple[PendingConsentDto, ...]
     is_commercial: bool
     created_at: datetime
+    avatar: MediaImageValue | None = None
 
 
 @dataclass(frozen=True, slots=True)
