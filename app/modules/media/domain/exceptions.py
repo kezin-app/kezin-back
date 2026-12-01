@@ -27,3 +27,25 @@ class MediaUnsupportedFormatError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("MEDIA_UNSUPPORTED_FORMAT")
+
+
+class MediaUnreadableError(ApplicationError):
+    """The stored file is not a decodable image (MEDIA_UNREADABLE)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_UNREADABLE")
+
+
+class MediaUploadMissingError(ApplicationError):
+    """The client completed before the PUT reached the store (MEDIA_UPLOAD_MISSING)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_UPLOAD_MISSING")
+
+
+class UnsupportedImageFormat(Exception):
+    """The bytes are not JPEG, PNG or HEIC, whatever type was declared."""
+
+
+class UnreadableImage(Exception):
+    """The bytes have a supported format but cannot be decoded."""

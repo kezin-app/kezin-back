@@ -158,6 +158,42 @@ class ObjectStorage:
             )
             raise DependencyUnavailableError(S3_DEPENDENCY) from exc
 
+    async def head_object_size(self, key: str) -> int | None:
+        """The size in bytes of the object at `key`, or `None` when there is none."""
+        _validate_object_key(key)
+        try:
+            response = await self._client.head_object(Bucket=self.bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            if (
+                isinstance(exc, ClientError)
+                and exc.response.get("Error", {}).get("Code") in _MISSING_OBJECT_CODES
+            ):
+                return None
+            logger.warning(
+                "s3_head_failed dependency=%s cause=%s", S3_DEPENDENCY, type(exc).__name__
+            )
+            raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+        return int(response["ContentLength"])
+
+    async def get_object_bytes(self, key: str, *, max_bytes: int) -> bytes:
+        """The first `max_bytes` bytes of the object at `key`; the body is never logged. A
+        missing object raises `DependencyUnavailableError` like any other store failure: callers
+        check `head_object_size` first."""
+        _validate_object_key(key)
+        if max_bytes < 1:
+            raise ValueError("max_bytes must be at least 1")
+        try:
+            response = await self._client.get_object(
+                Bucket=self.bucket, Key=key, Range=f"bytes=0-{max_bytes - 1}"
+            )
+            async with response["Body"] as stream:
+                return bytes(await stream.read())
+        except (BotoCoreError, ClientError) as exc:
+            logger.warning(
+                "s3_get_failed dependency=%s cause=%s", S3_DEPENDENCY, type(exc).__name__
+            )
+            raise DependencyUnavailableError(S3_DEPENDENCY) from exc
+
     async def presign_get(
         self, key: str, *, expires_in_seconds: int, inline: bool = False
     ) -> tuple[str, datetime]:

@@ -3,12 +3,19 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.dependencies import get_event_outbox
 from app.core.storage import ObjectStorage, get_object_storage
+from app.modules.media.application.use_cases.complete_upload import CompleteUploadUseCase
 from app.modules.media.application.use_cases.create_upload import CreateUploadUseCase
 from app.modules.media.application.use_cases.get_media import GetMediaUseCase
+from app.modules.media.infrastructure.integrations.pillow_image_processor import (
+    PillowImageProcessor,
+)
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.integrations.s3_media_file_storage import S3MediaFileStorage
 from app.modules.media.infrastructure.integrations.s3_upload_url_signer import S3UploadUrlSigner
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
@@ -42,3 +49,30 @@ def create_upload_use_case(
 
 
 CreateUploadUseCaseDep = Annotated[CreateUploadUseCase, Depends(create_upload_use_case)]
+
+
+def get_image_processor() -> PillowImageProcessor:
+    return PillowImageProcessor()
+
+
+def complete_upload_use_case(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    processor: PillowImageProcessor = Depends(get_image_processor),
+) -> CompleteUploadUseCase:
+    settings = get_settings()
+    return CompleteUploadUseCase(
+        SqlAlchemyMediaObjectRepository(session),
+        S3MediaFileStorage(storage),
+        processor,
+        S3ImageUrlSigner(storage),
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+        public_prefix=settings.media_public_prefix,
+        restricted_prefix=settings.media_restricted_prefix,
+        cdn_base_url=settings.media_cdn_base_url,
+    )
+
+
+CompleteUploadUseCaseDep = Annotated[CompleteUploadUseCase, Depends(complete_upload_use_case)]

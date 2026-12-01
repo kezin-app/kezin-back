@@ -164,6 +164,7 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
+from app.modules.media.domain.events import MEDIA_EVENTS
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
@@ -685,6 +686,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
+    "media": MEDIA_EVENTS,
 }
 
 
