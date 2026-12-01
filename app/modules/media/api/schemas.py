@@ -101,3 +101,13 @@ class MediaUploadResponse(BaseModel):
             upload_headers=dict(dto.upload_headers),
             upload_expires_at=dto.upload_expires_at,
         )
+
+
+class MediaAltTextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    alt_text: str | None = Field(
+        ...,
+        max_length=120,
+        description="Trimmed; empty or null clears it. Trace BRQ-02 R12.",
+    )

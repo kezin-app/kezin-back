@@ -15,6 +15,7 @@ from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.app_config import AppConfigReader
+from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.audit import AuditService
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
@@ -28,8 +29,8 @@ from app.common.contracts.eligibility import (
 )
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
+from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
-from app.common.contracts.events_events import EVENTS_EVENTS
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.invitation_files import InvitationAdminReader
@@ -38,12 +39,18 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersionReader,
 )
 from app.common.contracts.media import MediaAttachmentService, MediaReader
+from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
+from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.participation_terms import ParticipationTermsService
+from app.common.contracts.participations_events import PARTICIPATIONS_EVENTS
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
+from app.common.contracts.place_catalog import PlaceCatalogReader
+from app.common.contracts.places_events import PLACES_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
@@ -161,6 +168,26 @@ from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reade
     EmptyEventActivityReader,
 )
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.events.domain.events import EVENTS_EVENTS
+from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
+    NoAttendanceRecordReader,
+)
+from app.modules.events.infrastructure.integrations.no_join_right_reader import NoJoinRightReader
+from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
+    NoParticipationTermsApplier,
+)
+from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
+    NoParticipationsMembershipReader,
+)
+from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
+    NoPlacesCatalogReader,
+)
+from app.modules.events.infrastructure.integrations.no_restriction_reader import (
+    NoRestrictionReader,
+)
+from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyEventRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -171,8 +198,14 @@ from app.modules.legal_documents.public.legal_document_version_reader import (
 )
 from app.modules.media.domain.events import MEDIA_EVENTS
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_repository import (
+    SqlAlchemyMediaAttachmentRepository,
+)
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
+)
+from app.modules.media.public.attachment_service import (
+    MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.reports.application.jobs import close_answered_cases_job
@@ -191,9 +224,6 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_admin_read
 )
 from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
     EmptyInvitationTargetReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_media_attachments import (
-    InterimMediaAttachments,
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
@@ -223,9 +253,6 @@ from app.modules.users.infrastructure.integrations.empty_automated_decision_read
     EmptyAutomatedDecisionReader,
 )
 from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
-from app.modules.users.infrastructure.integrations.empty_event_membership_reader import (
-    EmptyEventMembershipReader,
-)
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
@@ -358,10 +385,6 @@ def get_event_reader() -> EventReader:
     return EmptyEventReader()
 
 
-def get_event_membership_reader() -> EventMembershipReader:
-    return EmptyEventMembershipReader()
-
-
 def get_reliability_reader() -> ReliabilityReader:
     return EmptyReliabilityReader()
 
@@ -378,6 +401,16 @@ def get_media_reader(
         SqlAlchemyMediaObjectRepository(session),
         S3ImageUrlSigner(storage),
         get_settings().media_cdn_base_url,
+    )
+
+
+def get_media_attachment_service(
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> MediaAttachmentService:
+    return MediaAttachmentServiceImpl(
+        repository_for=SqlAlchemyMediaAttachmentRepository,
+        signer=S3ImageUrlSigner(storage),
+        cdn_base_url=get_settings().media_cdn_base_url,
     )
 
 
@@ -400,6 +433,39 @@ def get_working_day_calendar_reader(
 # Owner: app_configs. Consumer: events (`events.pilot_pre_review_enabled`).
 def get_app_config_reader(session: AsyncSession = Depends(get_db)) -> AppConfigReader:
     return AppConfigsAppConfigReader(SqlAlchemyAppParameterRepository(session))
+
+
+# Ports events consumes from owners that are not built yet (events-design.md, interim owner
+# adapters). Each is bound to an `INTERIM (epic 14)` adapter in the events module that answers
+# truthfully for a module that does not exist; the owner's epic rebinds the port here and
+# deletes the adapter. `EventMembershipReader` is also used by users (deletion preview) and
+# replaces the users `INTERIM (epic 3)` adapter; the other bindings are events-only. The catalog,
+# app-config, block, media-read and text-screening ports have a binding above.
+def get_event_membership_reader(
+    session: AsyncSession = Depends(get_db),
+) -> EventMembershipReader:
+    return NoParticipationsMembershipReader(SqlAlchemyEventRepository(session))
+
+
+# Writing port: takes the caller's session as an argument.
+def get_participation_terms_service() -> ParticipationTermsService:
+    return NoParticipationTermsApplier()
+
+
+def get_place_catalog_reader() -> PlaceCatalogReader:
+    return NoPlacesCatalogReader()
+
+
+def get_moderation_restriction_reader() -> ModerationRestrictionReader:
+    return NoRestrictionReader()
+
+
+def get_event_join_right_reader() -> EventJoinRightReader:
+    return NoJoinRightReader()
+
+
+def get_attendance_record_reader() -> AttendanceRecordReader:
+    return NoAttendanceRecordReader()
 
 
 # Owner: audits. A writing port: it takes the caller's session as an argument, so the entry and
@@ -476,10 +542,6 @@ def get_moderation_target_readers(
 def validate_moderation_target_readers() -> None:
     # A session is built but never used: the readers open it only when a snapshot is taken.
     build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
-
-
-def get_media_attachment_service() -> MediaAttachmentService:
-    return InterimMediaAttachments()
 
 
 def get_invitation_admin_reader() -> InvitationAdminReader:
@@ -685,9 +747,10 @@ def get_common_password_provider() -> CommonPasswordProvider:
 # reactions as `Subscriber`s; both are listed here and nowhere else. The API and the worker
 # build the registries at startup, and a defect in them stops the process.
 # `legal_documents` emits `document.took_effect` v1, declared in
-# `app/common/contracts/legal_documents.py` next to its port. `reports` declares the events it
-# emits in its own module; the five `events` events it consumes are consumed-event placeholders
-# until the events epic (`app/common/contracts/events_events.py`).
+# `app/common/contracts/legal_documents.py` next to its port. `reports` and `events` declare the
+# events they emit in their own modules (one of its 14 is reserved and never emitted).
+# `events` consumes `participations`, `media` and `places` events declared as placeholders in
+# `app/common/contracts/<owner>_events.py` until the owner's epic takes them over (events story 2).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "audits": AUDITS_EVENTS,
@@ -695,7 +758,9 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
-    "media": MEDIA_EVENTS,
+    "participations": PARTICIPATIONS_EVENTS,
+    "media": (*MEDIA_EVENTS, *MEDIA_PLACEHOLDER_EVENTS),
+    "places": PLACES_EVENTS,
 }
 
 
