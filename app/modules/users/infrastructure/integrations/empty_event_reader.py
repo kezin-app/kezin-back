@@ -1,6 +1,7 @@
 """INTERIM (epic 3): stands in for events `EventReader` until the events epic.
 
-No event exists yet, so nobody organizes an upcoming event. The methods users does not call
+No event exists yet, so nobody organizes an upcoming event and an event id is unknown (the staff
+event-id search, admin foundation story 13-6, finds nobody). The methods users does not call
 raise `NotImplementedError`.
 """
 
@@ -17,7 +18,7 @@ class EmptyEventReader:
     """INTERIM (epic 3): stands in for events `EventReader` until the events epic."""
 
     async def get_event(self, event_id: UUID) -> EventFacts | None:
-        raise NotImplementedError(_NOT_IN_INTERIM.format(method="get_event"))
+        return None
 
     async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventFacts]:
         raise NotImplementedError(_NOT_IN_INTERIM.format(method="get_events"))

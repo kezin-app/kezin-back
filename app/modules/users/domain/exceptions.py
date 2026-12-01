@@ -268,3 +268,22 @@ class PhotoMediaPurposeMismatchError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("MEDIA_PURPOSE_MISMATCH")
+
+
+class SearchQueryInvalidError(ApplicationError):
+    """The search text does not fit the chosen search mode (BRQ-13 S3 step 1)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("SEARCH_QUERY_INVALID")
+
+
+class AdminCaseLinkInvalidError(ApplicationError):
+    """The `case_id` is not a case in which the user is the reporter or the target's owner
+    (BRQ-13 R7, DEC-C11)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_CASE_LINK_INVALID")

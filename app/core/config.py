@@ -87,6 +87,14 @@ LEGAL_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
 LEGAL_OPERATOR_EMAIL_PLACEHOLDER = "contact@kezin.invalid"
 
 
+def check_private_link_key(*, key: str, environment: str) -> None:
+    if environment not in DEV_ONLY_ENVIRONMENTS and key.startswith(EXAMPLE_SECRET_PREFIX):
+        raise IntegrationSettingsError(
+            f"PRIVATE_LINK_HMAC_KEY still holds the example value; set a random key when "
+            f"ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_legal_operator(*, name: str, contact_email: str, environment: str) -> None:
     """The operator named in every legal document (BRQ-14 R5, D-E6-5): the local placeholders
     are refused outside development and test."""
@@ -237,6 +245,8 @@ class Settings(BaseSettings):
     # X-Client-Instance hashes in Redis keys. Two separate keys; never logged.
     auth_otp_hmac_key: str = Field(min_length=32)
     auth_identifier_hmac_key: str = Field(min_length=32)
+    # HMAC-SHA-256 key of the private-link token (invitations.md §2; never logged, never stored).
+    private_link_hmac_key: str = Field(min_length=32)
     # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
     sms_autofill_domain: str = ""
     sms_android_app_hash: str = ""
@@ -328,6 +338,7 @@ class Settings(BaseSettings):
             identifier_key=self.auth_identifier_hmac_key,
             environment=self.environment,
         )
+        check_private_link_key(key=self.private_link_hmac_key, environment=self.environment)
         check_legal_operator(
             name=self.legal_operator_name,
             contact_email=self.legal_operator_contact_email,

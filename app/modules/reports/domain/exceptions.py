@@ -55,3 +55,68 @@ class ReportImageRightsTargetInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("REPORT_IMAGE_RIGHTS_TARGET_INVALID")
+
+
+class ReportCaseNotFoundError(ApplicationError):
+    """The case does not exist or is not the caller's own (REPORT_CASE_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_CASE_NOT_FOUND")
+
+
+class ReportDecisionNotFoundError(ApplicationError):
+    """The moderation action does not exist or is not addressed to the caller
+    (REPORT_DECISION_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_DECISION_NOT_FOUND")
+
+
+class AdminReportRuleRequiredError(ApplicationError):
+    """A restrictive action came without a rule code or a reason (ADMIN_REPORT_RULE_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_RULE_REQUIRED")
+
+
+class AdminReportDurationInvalidError(ApplicationError):
+    """The duration or restriction kind does not fit the action type (ADMIN_REPORT_DURATION_INVALID)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_DURATION_INVALID")
+
+
+class AdminReportTargetTypeMismatchError(ApplicationError):
+    """The action type does not apply to the target type (ADMIN_REPORT_TARGET_TYPE_MISMATCH)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TARGET_TYPE_MISMATCH")
+
+
+class AdminReportCaseRequiredError(ApplicationError):
+    """An action needs a case unless an authority order is given (ADMIN_REPORT_CASE_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_CASE_REQUIRED")
+
+
+class AdminReportActionNotRevertibleError(ApplicationError):
+    """The action cannot be restored (ADMIN_REPORT_ACTION_NOT_REVERTIBLE)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ACTION_NOT_REVERTIBLE")
+
+
+class AdminReportActionAlreadyRevertedError(ApplicationError):
+    """A restore already references the action (ADMIN_REPORT_ACTION_ALREADY_REVERTED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ACTION_ALREADY_REVERTED")
+
+
+class ReportAutomatedDecisionNotFoundError(ApplicationError):
+    """The automated decision does not exist or is not the caller's
+    (REPORT_AUTOMATED_DECISION_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_AUTOMATED_DECISION_NOT_FOUND")
