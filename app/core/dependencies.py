@@ -883,6 +883,23 @@ def get_worker_object_storage() -> DataExportStorageSource:
     return WorkerObjectStorage()
 
 
+class _WorkerImageUrlSigner:
+    """Jobs retain and release images; they never hand a URL to a client."""
+
+    async def sign_get(self, object_key: str, *, ttl_seconds: int) -> str:
+        raise RuntimeError("a job does not sign image URLs")
+
+
+# The worker has no `app.state` storage client: its `MediaAttachmentService` serves `retain` and
+# `release` only (reports closing and purge jobs).
+def get_worker_media_attachment_service() -> MediaAttachmentService:
+    return MediaAttachmentServiceImpl(
+        repository_for=SqlAlchemyMediaAttachmentRepository,
+        signer=_WorkerImageUrlSigner(),
+        cdn_base_url=get_settings().media_cdn_base_url,
+    )
+
+
 def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
     return AuthIdentityReader(session, get_identifier_hasher())
 
@@ -932,7 +949,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         close_answered_cases_job(
             cases_for=SqlAlchemyCaseClosingRepository,
             outbox_for=lambda session: OutboxStore(session, events),
-            media=get_media_attachment_service(),
+            media=get_worker_media_attachment_service(),
         ),
     )
 
