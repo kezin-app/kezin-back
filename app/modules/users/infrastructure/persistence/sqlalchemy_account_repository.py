@@ -22,6 +22,7 @@ from app.modules.users.domain.enums import (
     Gender,
     InterfaceLanguage,
     Language,
+    ProfilePhoto,
     SpokenLanguage,
     UserRole,
     UserStatus,
@@ -46,6 +47,7 @@ def _app_account_entity(model: UserModel) -> AppAccount:
         ),
         is_commercial=model.is_commercial,
         created_at=model.created_at,
+        avatar_media_id=model.avatar_media_id,
     )
 
 
@@ -131,6 +133,17 @@ class SqlAlchemyAccountRepository(AccountRepository):
             update(UserModel)
             .where(UserModel.id == user_id)
             .values(**values, updated_at=now)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def set_photo(
+        self, user_id: UUID, photo: ProfilePhoto, media_id: UUID | None, now: datetime
+    ) -> None:
+        column = "avatar_media_id" if photo is ProfilePhoto.AVATAR else "cover_media_id"
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values({column: media_id, "updated_at": now})
             .execution_options(synchronize_session=False)
         )
 
