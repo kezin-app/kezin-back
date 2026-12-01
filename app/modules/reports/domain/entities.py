@@ -300,3 +300,24 @@ class AutomatedDecisionRecord:
     appeal_case_id: UUID | None
     appeal_case_status: CaseStatus | None
     appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class StopWordTerm:
+    """An active stop-word term as screening reads it (reports.md §2.9)."""
+
+    id: UUID
+    term: str
+    normalized_term: str
+    language: str
+    severity: str
+
+
+@dataclass(frozen=True)
+class StopWordFingerprint:
+    """What changed in the list: row counts and the latest change time. Compared to decide
+    whether a process cache is stale."""
+
+    rows: int
+    active: int
+    changed_at: datetime | None
