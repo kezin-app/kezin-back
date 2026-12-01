@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable, Mapping
 from functools import cache
 from types import MappingProxyType
@@ -65,6 +66,7 @@ from app.core.integrations.providers import (
     build_push_provider,
     build_sms_provider,
 )
+from app.core.logging import get_request_id
 from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
@@ -77,6 +79,14 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.audits.domain.events import AUDITS_EVENTS
+from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_access_repository import (
+    SqlAlchemyAuditAccessRepository,
+)
+from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_action_repository import (
+    SqlAlchemyAuditActionRepository,
+)
+from app.modules.audits.public.audit_service import AuditsAuditService
 from app.modules.auth.application.jobs import (
     expire_staff_setup_tokens_job,
     purge_activity_days_job,
@@ -212,9 +222,6 @@ from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_r
 )
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
-)
-from app.modules.users.infrastructure.integrations.logging_audit_recorder import (
-    LoggingAuditRecorder,
 )
 from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
     LoggingStaffAlertSender,
@@ -378,15 +385,36 @@ def get_app_config_reader(session: AsyncSession = Depends(get_db)) -> AppConfigR
     return AppConfigsAppConfigReader(SqlAlchemyAppParameterRepository(session))
 
 
-# Ports every admin story consumes from owners that are not built yet (admin-foundation-design.md,
-# story 13-1). Each is bound to an `INTERIM (epic 13)` adapter in the users module; the owner's
-# epic rebinds the port here and deletes the adapter: audits (epic 9) `AuditService`,
-# notifications (epic 20) `StaffAlertService`. Both are writing ports and take the caller's
-# session as an argument.
-def get_audit_service() -> AuditService:
-    return LoggingAuditRecorder()
+# Owner: audits. A writing port: it takes the caller's session as an argument, so the entry and
+# the caller's business write commit or roll back together. The worker builds it with its own
+# registry (`build_audit_service`).
+_STORABLE_REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 
 
+def _current_request_id() -> str | None:
+    request_id = get_request_id()
+    if request_id == "-" or _STORABLE_REQUEST_ID.fullmatch(request_id) is None:
+        return None
+    return request_id
+
+
+def build_audit_service(events: EventRegistry) -> AuditService:
+    return AuditsAuditService(
+        action_repository_for=SqlAlchemyAuditActionRepository,
+        access_repository_for=SqlAlchemyAuditAccessRepository,
+        outbox_for=lambda session: OutboxStore(session, events),
+        request_id=_current_request_id,
+    )
+
+
+def get_audit_service(request: Request) -> AuditService:
+    return build_audit_service(request.app.state.event_registry)
+
+
+# Port every admin story consumes from an owner that is not built yet (admin-foundation-design.md,
+# story 13-1). It is bound to an `INTERIM (epic 13)` adapter in the users module; the owner's
+# epic rebinds the port here and deletes the adapter: notifications (epic 20)
+# `StaffAlertService`. It is a writing port and takes the caller's session as an argument.
 def get_staff_alert_service() -> StaffAlertService:
     return LoggingStaffAlertSender()
 
@@ -621,6 +649,7 @@ def get_common_password_provider() -> CommonPasswordProvider:
 # until the events epic (`app/common/contracts/events_events.py`).
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
+    "audits": AUDITS_EVENTS,
     "users": USERS_EVENTS,
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,

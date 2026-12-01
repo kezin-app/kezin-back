@@ -5,13 +5,11 @@ from typing import Any
 
 import pytest
 
-from app.common.contracts.audit import AuditService
 from app.common.contracts.staff_alerts import StaffAlertService
 from app.core import dependencies
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_audit_service, AuditService, "audits"),
     (dependencies.get_staff_alert_service, StaffAlertService, "notifications"),
 ]
 
