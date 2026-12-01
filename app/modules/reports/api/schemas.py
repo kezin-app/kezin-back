@@ -458,7 +458,7 @@ class ReportMetricUnit(StrEnum):
     COUNT = "count"
 
 
-class ReportLiftReason(StrEnum):
+class LiftReason(StrEnum):
     APPEAL_UPHELD = "appeal_upheld"
     MODERATOR_LIFTED = "moderator_lifted"
     METRIC_RECOVERED = "metric_recovered"
@@ -506,7 +506,7 @@ class ReportAutomatedDecisionResponse(BaseModel):
     )
     status: ReportAutomatedDecisionStatus
     lifted_at: datetime | None
-    lift_reason: ReportLiftReason | None
+    lift_reason: LiftReason | None
     can_appeal: bool = Field(..., description="True while applied and no appeal was filed.")
     appeal_case_id: UUID | None
     appeal_status: ReportCaseStatus | None
@@ -526,7 +526,7 @@ class ReportAutomatedDecisionResponse(BaseModel):
             ends_at=dto.ends_at,
             status=ReportAutomatedDecisionStatus(dto.status),
             lifted_at=dto.lifted_at,
-            lift_reason=None if dto.lift_reason is None else ReportLiftReason(dto.lift_reason),
+            lift_reason=None if dto.lift_reason is None else LiftReason(dto.lift_reason),
             can_appeal=dto.can_appeal,
             appeal_case_id=dto.appeal_case_id,
             appeal_status=None
