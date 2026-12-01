@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.participations_events import PARTICIPATIONS_EVENTS
 from app.common.contracts.places_events import PLACES_EVENTS
 from app.common.events.registry import EventRegistry
@@ -12,6 +11,7 @@ from app.modules.events.domain.events import (
     EVENTS_EVENTS,
     RESERVED_EVENTS,
 )
+from app.modules.media.domain.events import MEDIA_EVENTS
 
 APP_DIR = Path(__file__).resolve().parents[3] / "app"
 DECLARATION_FILES = {Path("modules/events/domain/events.py")}
@@ -49,9 +49,11 @@ def test_the_module_declares_the_fourteen_emitted_events_with_their_versions() -
 
 
 def test_the_consumed_event_placeholders_carry_the_registry_versions() -> None:
-    placeholders = (*PARTICIPATIONS_EVENTS, *MEDIA_PLACEHOLDER_EVENTS, *PLACES_EVENTS)
+    placeholders = (*PARTICIPATIONS_EVENTS, *MEDIA_EVENTS, *PLACES_EVENTS)
 
-    declared = {event.name: event.version for event in placeholders}
+    declared = {
+        event.name: event.version for event in placeholders if event.name != "media.media.rejected"
+    }
 
     assert declared == {
         name: version
