@@ -7,12 +7,24 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.pagination.schemas import PaginationMeta
+from app.common.responses.person_ref import MediaImage
 from app.modules.reports.application.dto import (
+    AppealSubjectDto,
+    CaseReplyDto,
+    CaseTargetDto,
+    CaseTimelineEntryDto,
     CreateReportCommand,
+    ReportCaseDto,
     ReportCategoryDto,
     ReportCategoryPageDto,
 )
-from app.modules.reports.domain.enums import Category, TargetType
+from app.modules.reports.domain.enums import (
+    AppealOutcome,
+    AppealSubjectType,
+    CaseOutcome,
+    Category,
+    TargetType,
+)
 
 # Contract schemas of reports.yaml; class names match the component names.
 
@@ -171,3 +183,160 @@ class ReportCaseCreatedResponse(BaseModel):
     is_existing: bool = Field(
         ..., description="True when an existing open case was returned instead of a new one (A3)."
     )
+
+
+class ReportCaseOutcome(StrEnum):
+    """What the reporter learns about the result of a report (A8)."""
+
+    ACTION_TAKEN = CaseOutcome.ACTION_TAKEN.value
+    NO_VIOLATION_FOUND = CaseOutcome.NO_VIOLATION_FOUND.value
+
+
+class ReportAppealOutcome(StrEnum):
+    UPHELD = AppealOutcome.UPHELD.value
+    REJECTED = AppealOutcome.REJECTED.value
+    RESOLVED = AppealOutcome.RESOLVED.value
+
+
+class ReportAppealSubjectType(StrEnum):
+    CASE_REPLY = AppealSubjectType.CASE_REPLY.value
+    MODERATION_DECISION = AppealSubjectType.MODERATION_DECISION.value
+    AUTOMATED_DECISION = AppealSubjectType.AUTOMATED_DECISION.value
+
+
+class ReportTargetSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: ReportTargetType
+    target_id: UUID | None
+    title: str
+
+    @classmethod
+    def from_dto(cls, dto: CaseTargetDto) -> ReportTargetSummary:
+        return cls(
+            target_type=ReportTargetType(dto.target_type.value),
+            target_id=dto.target_id,
+            title=dto.title,
+        )
+
+
+class ReportCategoryLabel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: ReportCategoryCode
+    label: str = Field(..., description="Localized category name.")
+
+
+class ReportCaseTimelineEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ReportCaseStatus
+    occurred_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: CaseTimelineEntryDto) -> ReportCaseTimelineEntry:
+        return cls(status=ReportCaseStatus(dto.status), occurred_at=dto.occurred_at)
+
+
+class ReportCaseReply(BaseModel):
+    """The reasoned reply (R3). `outcome` is set for reports, `appeal_outcome` for appeals."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(..., min_length=1, max_length=4000)
+    replied_at: datetime
+    outcome: ReportCaseOutcome | None
+    appeal_outcome: ReportAppealOutcome | None
+
+    @classmethod
+    def from_dto(cls, dto: CaseReplyDto) -> ReportCaseReply:
+        return cls(
+            text=dto.text,
+            replied_at=dto.replied_at,
+            outcome=None if dto.outcome is None else ReportCaseOutcome(dto.outcome.value),
+            appeal_outcome=(
+                None
+                if dto.appeal_outcome is None
+                else ReportAppealOutcome(dto.appeal_outcome.value)
+            ),
+        )
+
+
+class ReportAppealSubject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject_type: ReportAppealSubjectType
+    subject_id: UUID = Field(
+        ..., description="Case id, moderation action id or automated decision id."
+    )
+    title: str
+
+    @classmethod
+    def from_dto(cls, dto: AppealSubjectDto) -> ReportAppealSubject:
+        return cls(
+            subject_type=ReportAppealSubjectType(dto.subject_type.value),
+            subject_id=dto.subject_id,
+            title=dto.title,
+        )
+
+
+class ReportCaseResponse(BaseModel):
+    """The reporter's or appellant's view of an own case. Never carries another user's sanction
+    details (A8)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+    case_number: str = Field(..., pattern=r"^KZ-\d{4}-\d{6}$")
+    kind: ReportCaseKind
+    target: ReportTargetSummary
+    category: ReportCategoryLabel
+    description: str | None = Field(..., max_length=1000)
+    evidence: list[MediaImage] = Field(..., max_length=3)
+    happened_offline: bool
+    offline_date: date | None
+    contact_allowed: bool
+    status: ReportCaseStatus
+    created_at: datetime
+    due_at: datetime
+    review_due_at: datetime | None
+    timeline: list[ReportCaseTimelineEntry]
+    reply: ReportCaseReply | None
+    appeal_until: datetime | None = Field(
+        ...,
+        description="End of the 14-day appeal window after the reply; null before the reply and for appeals.",
+    )
+    can_appeal: bool
+    appeal_case_id: UUID | None = Field(
+        ..., description="The appeal filed against this case's reply, if any."
+    )
+    appeal_of: ReportAppealSubject | None
+
+    @classmethod
+    def from_dto(cls, dto: ReportCaseDto) -> ReportCaseResponse:
+        return cls(
+            case_id=dto.case_id,
+            case_number=dto.case_number,
+            kind=ReportCaseKind(dto.kind.value),
+            target=ReportTargetSummary.from_dto(dto.target),
+            category=ReportCategoryLabel(
+                code=ReportCategoryCode(dto.category_code.value), label=dto.category_label
+            ),
+            description=dto.description,
+            evidence=[MediaImage.from_value(image) for image in dto.evidence],
+            happened_offline=dto.happened_offline,
+            offline_date=dto.offline_date,
+            contact_allowed=dto.contact_allowed,
+            status=ReportCaseStatus(dto.status),
+            created_at=dto.created_at,
+            due_at=dto.due_at,
+            review_due_at=dto.review_due_at,
+            timeline=[ReportCaseTimelineEntry.from_dto(entry) for entry in dto.timeline],
+            reply=None if dto.reply is None else ReportCaseReply.from_dto(dto.reply),
+            appeal_until=dto.appeal_until,
+            can_appeal=dto.can_appeal,
+            appeal_case_id=dto.appeal_case_id,
+            appeal_of=None
+            if dto.appeal_of is None
+            else ReportAppealSubject.from_dto(dto.appeal_of),
+        )
