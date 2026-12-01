@@ -93,6 +93,7 @@ def test_model_metadata_has_no_unlisted_cross_owner_foreign_key() -> None:
         "event_changes": "events",
         "event_state_transitions": "events",
         "event_saves": "events",
+        "block": "blocks",
     }.items() <= owners.items()
     assert describe_foreign_keys(crossing - CROSS_OWNER_FOREIGN_KEY_ALLOWLIST, owners) == []
     assert describe_foreign_keys(CROSS_OWNER_FOREIGN_KEY_ALLOWLIST - crossing, owners) == []

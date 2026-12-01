@@ -258,6 +258,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("events.moderation_action.rejected"),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Emitted by blocks.
+            EventDefinition("blocks.block.created"),
+            EventDefinition("blocks.block.removed"),
         }
     )
     subscribers = build_subscriber_registry(events)

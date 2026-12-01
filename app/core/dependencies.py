@@ -157,6 +157,7 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.domain.events import BLOCKS_EVENTS
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -692,6 +693,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
     "media": MEDIA_EVENTS,
+    "blocks": BLOCKS_EVENTS,
 }
 
 
