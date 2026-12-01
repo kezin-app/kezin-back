@@ -7,7 +7,8 @@ names and versions of the five events users consumes are also held by
 
 from typing import Final
 
-from app.common.events.envelope import EventDefinition
+from app.common.events.envelope import DomainEvent, EventDefinition
+from app.modules.reports.domain.entities import NewCase
 
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
@@ -48,3 +49,35 @@ REPORTS_EVENTS: Final = (
     EventDefinition(STOP_WORD_CHANGED, STOP_WORD_CHANGED_VERSION),
     EventDefinition(CASE_PURGED, CASE_PURGED_VERSION),
 )
+
+
+def case_created_event(case: NewCase, *, target_title: str) -> DomainEvent:
+    """`reports.case.created` v1: a case was opened (reports.md §6.1).
+
+    Carries the reporter id for the notifications and requests consumers; never the report text
+    or the evidence ids.
+    """
+    return DomainEvent(
+        name=CASE_CREATED,
+        version=CASE_CREATED_VERSION,
+        aggregate_id=case.id,
+        payload={
+            "case_id": case.id,
+            "case_number": case.case_number,
+            "kind": case.kind.value,
+            "source": case.source.value,
+            "reporter_user_id": case.reporter_user_id,
+            "target_type": case.target_type.value,
+            "target_id": case.target_id,
+            "target_owner_user_id": case.target_owner_user_id,
+            "target_title": target_title,
+            "category": case.category.value,
+            "severity": None if case.severity is None else case.severity.value,
+            "status": case.status.value,
+            "created_at": case.created_at,
+            "due_at": case.due_at,
+            "review_due_at": case.review_due_at,
+            "appeal_subject_type": None,
+            "appeal_subject_id": None,
+        },
+    )

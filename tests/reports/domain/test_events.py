@@ -63,3 +63,52 @@ def test_composition_registers_reports_events_and_the_events_placeholders() -> N
     assert dependencies.MODULE_EVENTS["reports"] == events.REPORTS_EVENTS
     assert dependencies.MODULE_EVENTS["events"] == events_events.EVENTS_EVENTS
     dependencies.build_event_registry()
+
+
+def test_case_created_event_carries_the_acknowledgment_and_never_the_text() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.modules.reports.domain.entities import NewCase
+    from app.modules.reports.domain.enums import (
+        CaseKind,
+        CaseSource,
+        CaseStatus,
+        Category,
+        Severity,
+        TargetType,
+    )
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    case = NewCase(
+        id=uuid4(),
+        case_number="KZ-2026-000001",
+        kind=CaseKind.REPORT,
+        source=CaseSource.APP,
+        reporter_user_id=uuid4(),
+        reporter_email=None,
+        target_type=TargetType.USER,
+        target_id=uuid4(),
+        target_owner_user_id=uuid4(),
+        snapshot_id=uuid4(),
+        category=Category.R6,
+        severity=Severity.S2,
+        description="x" * 20,
+        happened_offline=False,
+        offline_date=None,
+        contact_allowed=False,
+        is_depicted_person=False,
+        status=CaseStatus.RECEIVED,
+        due_at=now,
+        triage_due_at=now,
+        target_due_at=now,
+        review_due_at=None,
+        created_at=now,
+    )
+
+    event = events.case_created_event(case, target_title="Aigerim")
+
+    assert (event.name, event.version, event.aggregate_id) == ("reports.case.created", 1, case.id)
+    assert event.payload["target_title"] == "Aigerim"
+    assert event.payload["severity"] == "s2" and event.payload["status"] == "received"
+    assert "description" not in event.payload and "evidence_media_ids" not in event.payload
