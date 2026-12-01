@@ -15,9 +15,12 @@ from app.common.responses.person_ref import MediaImage
 from app.modules.places.application.dto import (
     AccessRuleDto,
     DayHoursDto,
+    HoursExceptionDto,
     PlaceCardDto,
     PlaceCardPageDto,
+    PlaceDetailDto,
     TimeIntervalDto,
+    WeeklyHoursDto,
 )
 
 # Contract schemas of places.yaml; class names match the component names.
@@ -168,4 +171,84 @@ class PlaceCardPageResponse(BaseModel):
     def from_dto(cls, dto: PlaceCardPageDto) -> PlaceCardPageResponse:
         return cls(
             items=[PlaceCard.from_dto(item) for item in dto.items], pagination=dto.pagination
+        )
+
+
+class PlaceWeeklyHours(BaseModel):
+    """Weekly opening hours of a venue; an empty list is a closed weekday."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    monday: list[PlaceTimeInterval]
+    tuesday: list[PlaceTimeInterval]
+    wednesday: list[PlaceTimeInterval]
+    thursday: list[PlaceTimeInterval]
+    friday: list[PlaceTimeInterval]
+    saturday: list[PlaceTimeInterval]
+    sunday: list[PlaceTimeInterval]
+
+    @classmethod
+    def from_dto(cls, dto: WeeklyHoursDto) -> PlaceWeeklyHours:
+        monday, tuesday, wednesday, thursday, friday, saturday, sunday = (
+            [PlaceTimeInterval.from_dto(item) for item in day] for day in dto.days
+        )
+        return cls(
+            monday=monday,
+            tuesday=tuesday,
+            wednesday=wednesday,
+            thursday=thursday,
+            friday=friday,
+            saturday=saturday,
+            sunday=sunday,
+        )
+
+
+class PlaceHoursException(BaseModel):
+    """A dated exception to the weekly hours."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    is_closed: bool
+    intervals: list[PlaceTimeInterval]
+    note: str | None = Field(..., min_length=1, max_length=200)
+
+    @classmethod
+    def from_dto(cls, dto: HoursExceptionDto) -> PlaceHoursException:
+        return cls(
+            date=dto.on_date,
+            is_closed=dto.is_closed,
+            intervals=[PlaceTimeInterval.from_dto(item) for item in dto.intervals],
+            note=dto.note,
+        )
+
+
+class PlaceDetailResponse(PlaceCard):
+    """Place details; an archived place stays readable by id so event pages keep working."""
+
+    photos: list[MediaImage] = Field(..., max_length=10)
+    description: str | None = Field(..., min_length=1, max_length=2000)
+    weekly_hours: PlaceWeeklyHours | None
+    hours_exceptions: list[PlaceHoursException]
+    how_to_get: str | None = Field(..., min_length=1, max_length=1000)
+    tips: str | None = Field(..., min_length=1, max_length=1000)
+    categories: list[CatalogItem]
+    state: Literal["active", "archived"]
+
+    @classmethod
+    def from_detail(cls, dto: PlaceDetailDto) -> PlaceDetailResponse:
+        return cls.model_validate(
+            {
+                **_card_fields(dto.card),
+                "photos": [MediaImage.from_value(photo) for photo in dto.photos],
+                "description": dto.description,
+                "weekly_hours": (
+                    PlaceWeeklyHours.from_dto(dto.weekly_hours) if dto.weekly_hours else None
+                ),
+                "hours_exceptions": [PlaceHoursException.from_dto(e) for e in dto.hours_exceptions],
+                "how_to_get": dto.how_to_get,
+                "tips": dto.tips,
+                "categories": [_catalog_item(item) for item in dto.categories],
+                "state": dto.state,
+            }
         )

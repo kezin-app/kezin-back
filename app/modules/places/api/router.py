@@ -2,13 +2,18 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Path, Query
 
 from app.common.pagination.schemas import build_base_list_request
 from app.core.security import guest_rate_limit
-from app.modules.places.api.dependencies import ExplicitSortingMethodDep, ListPlacesUseCaseDep
-from app.modules.places.api.schemas import PlaceCardPageResponse, PlaceKind
-from app.modules.places.application.dto import ListPlacesQuery
+from app.modules.places.api.dependencies import (
+    ExplicitSortingMethodDep,
+    GetPlaceUseCaseDep,
+    IsSignedInDep,
+    ListPlacesUseCaseDep,
+)
+from app.modules.places.api.schemas import PlaceCardPageResponse, PlaceDetailResponse, PlaceKind
+from app.modules.places.application.dto import GetPlaceQuery, ListPlacesQuery
 from app.modules.places.domain.rules.list_sorting import POPULARITY_SORT_KEY
 
 # Both operations are guest-callable and carry the guest rate limit (BRQ-01 R3), counted per IP
@@ -138,3 +143,42 @@ async def places_list_places(
         )
     )
     return PlaceCardPageResponse.from_dto(page)
+
+
+@router.get(
+    "/{place_id}",
+    operation_id="places_get_place",
+    response_model=PlaceDetailResponse,
+    summary="Get place details",
+    openapi_extra=OPTIONAL_BEARER,
+)
+async def places_get_place(
+    place_id: Annotated[UUID, Path(description="Place id.")],
+    use_case: GetPlaceUseCaseDep,
+    signed_in: IsSignedInDep,
+    on_date: Annotated[
+        date | None,
+        Query(description="Event date (Asia/Almaty): fills `hours_on_date` with that day's hours."),
+    ] = None,
+    start_at: Annotated[
+        datetime | None,
+        Query(description="Event start: with `end_at`, fills `availability`."),
+    ] = None,
+    end_at: Annotated[datetime | None, Query(description="Event end.")] = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> PlaceDetailResponse:
+    """Full place details for the place page and the place card of an event page. An archived
+    place stays readable by id (BRQ-04 A20). `how_to_get` and `tips` are null for a guest."""
+    detail = await use_case.execute(
+        GetPlaceQuery(
+            place_id=place_id,
+            on_date=on_date,
+            start_at=start_at,
+            end_at=end_at,
+            is_signed_in=signed_in,
+        )
+    )
+    return PlaceDetailResponse.from_detail(detail)

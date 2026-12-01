@@ -28,6 +28,16 @@ class PlaceRepository(Protocol):
         """Hours exceptions dated `first` to `last`, inclusive, grouped by place."""
         ...
 
+    async def list_photos(self, place_id: UUID) -> list[PlacePhoto]:
+        """Every photo of the place in cover order."""
+        ...
+
+    async def list_all_exceptions(self, place_id: UUID) -> list[HoursException]:
+        """Every dated hours exception of the place, oldest first."""
+        ...
+
+    async def list_category_ids(self, place_id: UUID) -> list[UUID]: ...
+
 
 class PlaceListRepository(Protocol):
     """List queries over active places; reads never commit."""

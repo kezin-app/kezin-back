@@ -63,6 +63,7 @@
   "payload_too_large": "Сұрау тым үлкен",
   "phone_already_verified": "Бұл аккаунттың телефон нөмірі әлдеқашан расталған",
   "phone_verification_required": "Жалғастыру үшін телефон нөміріңізді растаңыз",
+  "place_not_found": "Орын табылмады",
   "profile_not_available": "Профиль қолжетімсіз",
   "provider_not_available_on_platform": "Бұл кіру тәсілі осы құрылғыда қолжетімсіз",
   "provider_token_invalid": "Бұл аккаунт арқылы кіру мүмкін болмады. Қайталап көріңіз",
