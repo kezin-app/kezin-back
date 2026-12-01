@@ -250,14 +250,29 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("reports.age_check.confirmed"),
             EventDefinition("reports.stop_word.changed"),
             EventDefinition("reports.case.purged"),
-            # Consumed-event placeholders until the events epic.
+            # Emitted by events (`data_purged` is reserved, never emitted).
             EventDefinition("events.event.published", 2),
             EventDefinition("events.event.review_requested", 2),
+            EventDefinition("events.event.review_declined"),
+            EventDefinition("events.event.changed", 2),
             EventDefinition("events.event.hidden", 2),
             EventDefinition("events.event.unpublished", 2),
+            EventDefinition("events.event.cancelled", 2),
+            EventDefinition("events.event.started"),
+            EventDefinition("events.event.completed"),
+            EventDefinition("events.event.deleted"),
+            EventDefinition("events.event.place_hours_conflict_detected"),
+            EventDefinition("events.event.photo_removed"),
+            EventDefinition("events.event.data_purged"),
             EventDefinition("events.moderation_action.rejected"),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Consumed-event placeholders until the owner epics (events story 14-2).
+            EventDefinition("participations.participation.ended"),
+            EventDefinition("media.media.hidden"),
+            EventDefinition("media.media.restored"),
+            EventDefinition("places.place.updated"),
+            EventDefinition("places.place.archived"),
         }
     )
     subscribers = build_subscriber_registry(events)
