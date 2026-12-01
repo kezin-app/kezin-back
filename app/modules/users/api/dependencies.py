@@ -17,6 +17,7 @@ from app.common.contracts.legal_documents import LegalDocumentVersionReader
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
@@ -40,6 +41,7 @@ from app.core.dependencies import (
     get_media_reader,
     get_open_matters_reader,
     get_organizer_event_stats_reader,
+    get_phone_challenge_service,
     get_registration_identity_service,
     get_reliability_reader,
     get_session_service,
@@ -55,11 +57,17 @@ from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
 )
 from app.modules.users.application.use_cases.change_staff_role import ChangeStaffRoleUseCase
+from app.modules.users.application.use_cases.create_data_subject_request import (
+    CreateDataSubjectRequestUseCase,
+)
 from app.modules.users.application.use_cases.create_legal_hold import CreateLegalHoldUseCase
 from app.modules.users.application.use_cases.create_staff_account import CreateStaffAccountUseCase
 from app.modules.users.application.use_cases.decide_age_review import DecideAgeReviewUseCase
 from app.modules.users.application.use_cases.disable_staff_account import DisableStaffAccountUseCase
 from app.modules.users.application.use_cases.enable_staff_account import EnableStaffAccountUseCase
+from app.modules.users.application.use_cases.execute_data_subject_request import (
+    ExecuteDataSubjectRequestUseCase,
+)
 from app.modules.users.application.use_cases.get_admin_user import GetAdminUserUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
@@ -70,8 +78,14 @@ from app.modules.users.application.use_cases.get_data_export_download import (
 from app.modules.users.application.use_cases.get_own_profile import GetOwnProfileUseCase
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
+from app.modules.users.application.use_cases.list_account_deletions import (
+    ListAccountDeletionsUseCase,
+)
 from app.modules.users.application.use_cases.list_admin_users import ListAdminUsersUseCase
 from app.modules.users.application.use_cases.list_age_reviews import ListAgeReviewsUseCase
+from app.modules.users.application.use_cases.list_data_subject_requests import (
+    ListDataSubjectRequestsUseCase,
+)
 from app.modules.users.application.use_cases.list_staff_accounts import ListStaffAccountsUseCase
 from app.modules.users.application.use_cases.preview_account_deletion import (
     PreviewAccountDeletionUseCase,
@@ -97,6 +111,9 @@ from app.modules.users.application.use_cases.set_commercial_status import (
 from app.modules.users.application.use_cases.set_own_photo import SetOwnPhotoUseCase
 from app.modules.users.application.use_cases.update_own_profile import UpdateOwnProfileUseCase
 from app.modules.users.application.use_cases.update_settings import UpdateSettingsUseCase
+from app.modules.users.application.use_cases.verify_data_subject_request import (
+    VerifyDataSubjectRequestUseCase,
+)
 from app.modules.users.domain.enums import ProfilePhoto
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
@@ -110,6 +127,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_account_repository 
 from app.modules.users.infrastructure.persistence.sqlalchemy_admin_age_review_repository import (
     SqlAlchemyAdminAgeReviewRepository,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_admin_deletion_repository import (
+    SqlAlchemyAdminDeletionRepository,
+)
 from app.modules.users.infrastructure.persistence.sqlalchemy_admin_user_repository import (
     SqlAlchemyAdminUserRepository,
 )
@@ -118,6 +138,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_consent_repository 
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_repository import (
     SqlAlchemyDataExportRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_data_subject_request_repository import (
+    SqlAlchemyDataSubjectRequestRepository,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_identity_flag_repository import (
     SqlAlchemyIdentityFlagRepository,
@@ -625,6 +648,81 @@ def revoke_staff_sessions_use_case(
     )
 
 
+def create_data_subject_request_use_case(
+    session: AsyncSession = Depends(get_db),
+    challenges: PhoneChallengeService = Depends(get_phone_challenge_service),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateDataSubjectRequestUseCase:
+    return CreateDataSubjectRequestUseCase(
+        SqlAlchemyAccountHoldRepository(session),
+        SqlAlchemyDataSubjectRequestRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        challenges,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def verify_data_subject_request_use_case(
+    session: AsyncSession = Depends(get_db),
+    challenges: PhoneChallengeService = Depends(get_phone_challenge_service),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> VerifyDataSubjectRequestUseCase:
+    return VerifyDataSubjectRequestUseCase(
+        SqlAlchemyDataSubjectRequestRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        challenges,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def execute_data_subject_request_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    sessions: SessionService = Depends(get_session_service),
+    access_state: AccessStateStore = Depends(get_access_state_store),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ExecuteDataSubjectRequestUseCase:
+    return ExecuteDataSubjectRequestUseCase(
+        SqlAlchemyAccountHoldRepository(session),
+        SqlAlchemyAccountDeletionRepository(session),
+        SqlAlchemyConsentRepository(session),
+        SqlAlchemyDataExportRepository(session),
+        SqlAlchemyDataSubjectRequestRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        working_days,
+        outbox,
+        sessions,
+        access_state,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def list_data_subject_requests_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> ListDataSubjectRequestsUseCase:
+    return ListDataSubjectRequestsUseCase(
+        SqlAlchemyAdminUserRepository(session), SqlAlchemyDataSubjectRequestRepository(session)
+    )
+
+
+def list_account_deletions_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+) -> ListAccountDeletionsUseCase:
+    return ListAccountDeletionsUseCase(
+        SqlAlchemyAdminDeletionRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        working_days,
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
@@ -690,4 +788,19 @@ ReissueStaffSetupLinkUseCaseDep = Annotated[
 ]
 RevokeStaffSessionsUseCaseDep = Annotated[
     RevokeStaffSessionsUseCase, Depends(revoke_staff_sessions_use_case)
+]
+CreateDataSubjectRequestUseCaseDep = Annotated[
+    CreateDataSubjectRequestUseCase, Depends(create_data_subject_request_use_case)
+]
+VerifyDataSubjectRequestUseCaseDep = Annotated[
+    VerifyDataSubjectRequestUseCase, Depends(verify_data_subject_request_use_case)
+]
+ExecuteDataSubjectRequestUseCaseDep = Annotated[
+    ExecuteDataSubjectRequestUseCase, Depends(execute_data_subject_request_use_case)
+]
+ListDataSubjectRequestsUseCaseDep = Annotated[
+    ListDataSubjectRequestsUseCase, Depends(list_data_subject_requests_use_case)
+]
+ListAccountDeletionsUseCaseDep = Annotated[
+    ListAccountDeletionsUseCase, Depends(list_account_deletions_use_case)
 ]

@@ -10,8 +10,10 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
+    AccountDeletion,
     AccountSettings,
     ConsentRecord,
+    DataSubjectRequest,
     DocumentVersion,
     StaffRef,
 )
@@ -489,3 +491,39 @@ class AdminStaffSetupLinkDto:
 class AdminStaffAccountCreatedDto:
     account: AdminStaffAccountDto
     setup: AdminStaffSetupLinkDto
+
+
+@dataclass(frozen=True, slots=True)
+class AdminDataSubjectRequestDto:
+    request: DataSubjectRequest
+    created_by: StaffRef
+
+
+@dataclass(frozen=True, slots=True)
+class AdminDataSubjectRequestPageDto:
+    items: tuple[AdminDataSubjectRequestDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class AdminHeldScopeDto:
+    """A held scope as staff see it (DEC-C8): the label, the reason of its legal hold and the
+    case. `reason` is `None` for an open matter, which has no hold row."""
+
+    scope: str
+    reason: str | None
+    case_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAccountDeletionDto:
+    deletion: AccountDeletion
+    due_soon: bool
+    held_scopes: tuple[AdminHeldScopeDto, ...]
+    executed_by: StaffRef | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAccountDeletionPageDto:
+    items: tuple[AdminAccountDeletionDto, ...]
+    total_items: int

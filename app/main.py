@@ -30,7 +30,9 @@ from app.modules.legal_documents.api.router import router as legal_documents_rou
 from app.modules.media.api.router import router as media_router
 from app.modules.reports.api.router import router as reports_router
 from app.modules.users.api.admin_age_reviews_router import router as admin_age_reviews_router
+from app.modules.users.api.admin_deletions_router import router as admin_deletions_router
 from app.modules.users.api.admin_holds_router import router as admin_holds_router
+from app.modules.users.api.admin_requests_router import router as admin_requests_router
 from app.modules.users.api.admin_staff_router import router as admin_staff_router
 from app.modules.users.api.admin_users_router import router as admin_users_router
 from app.modules.users.api.router import router as users_router
@@ -91,6 +93,8 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_age_reviews_router)
     api_router.include_router(admin_holds_router)
     api_router.include_router(admin_staff_router)
+    api_router.include_router(admin_requests_router)
+    api_router.include_router(admin_deletions_router)
     api_router.include_router(legal_documents_router)
     api_router.include_router(geo_router)
     api_router.include_router(media_router)

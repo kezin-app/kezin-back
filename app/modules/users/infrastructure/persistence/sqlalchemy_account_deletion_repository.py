@@ -46,6 +46,8 @@ def _deletion_entity(model: UserDeletionModel) -> AccountDeletion:
         due_on=model.due_on,
         status=DeletionStatus(model.status),
         held_scopes=tuple(_held_scope_entity(item) for item in model.held_scopes or ()),
+        completed_at=model.completed_at,
+        actor_id=model.actor_id,
     )
 
 
@@ -82,10 +84,11 @@ class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
                 source=deletion.source.value,
                 reason=deletion.reason.value,
                 requested_at=deletion.requested_at,
-                verified_at=deletion.requested_at,
+                verified_at=deletion.verified_at or deletion.requested_at,
                 sign_in_blocked_at=deletion.requested_at,
                 due_on=deletion.due_on,
                 status=DeletionStatus.SIGN_IN_BLOCKED.value,
+                actor_id=deletion.actor_id,
             )
             .on_conflict_do_nothing(
                 index_elements=[UserDeletionModel.user_id],

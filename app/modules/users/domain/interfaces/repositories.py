@@ -22,9 +22,11 @@ from app.modules.users.domain.entities import (
     ConsentRecord,
     DataExport,
     DataExportFile,
+    DataSubjectRequest,
     DerivedAccountStatus,
     ExportedAccount,
     HeldScope,
+    HoldLabel,
     HoldRelease,
     IdentityFlag,
     LegalHold,
@@ -35,6 +37,7 @@ from app.modules.users.domain.entities import (
     NewAppUser,
     NewConsentRecord,
     NewDataExport,
+    NewDataSubjectRequest,
     NewIdentityFlag,
     NewLegalHold,
     Person,
@@ -503,4 +506,94 @@ class StaffAccountRepository(Protocol):
 
     async def change_staff_role(self, user_id: UUID, role: UserRole, now: datetime) -> int:
         """Writes the role, bumps `authorization_version` and returns the new version."""
+        ...
+
+
+class DataSubjectRequestRepository(Protocol):
+    """Data-subject requests staff run (users.md §2.9; BRQ-13 S3 step 3, A12, R8)."""
+
+    async def insert_request(
+        self, user_id: UUID, request: NewDataSubjectRequest
+    ) -> DataSubjectRequest | None:
+        """Inserts the request in `awaiting_verification`; `None` when the user already has an
+        open (`awaiting_verification` or `verified`) request of that kind, and nothing is
+        written."""
+        ...
+
+    async def set_challenge(
+        self,
+        request_id: UUID,
+        *,
+        challenge_id: UUID,
+        sent_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        """Writes the challenge id and the verification window."""
+        ...
+
+    async def lock_request(self, user_id: UUID, request_id: UUID) -> DataSubjectRequest | None:
+        """The user's request read under `FOR UPDATE`, or `None` when the user has no such
+        request."""
+        ...
+
+    async def record_failed_attempt(self, request_id: UUID) -> int:
+        """Adds one to `failed_attempts` and returns the new count."""
+        ...
+
+    async def mark_verified(self, request_id: UUID, now: datetime) -> None:
+        """Sets `verified` with `verified_at`."""
+        ...
+
+    async def mark_rejected(self, request_id: UUID) -> None:
+        """Sets `rejected`."""
+        ...
+
+    async def mark_executed(
+        self,
+        request_id: UUID,
+        *,
+        executed_at: datetime,
+        export_id: UUID | None,
+        deletion_id: UUID | None,
+    ) -> None:
+        """Sets `executed` with `executed_at` and the export or deletion it started."""
+        ...
+
+    async def list_requests(
+        self,
+        user_id: UUID,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[DataSubjectRequest], int]:
+        """A page of the user's requests with the due date of the job each started, and the
+        total. Sort keys are `created_at` and `due_on` (requests without a due date last), then
+        the id in the same direction; any other key raises INVALID_SORT_KEY."""
+        ...
+
+
+class AdminDeletionRepository(Protocol):
+    """The deletion monitor (users.md §2.6; BRQ-13 R8, 4.6)."""
+
+    async def list_deletions(
+        self,
+        *,
+        status: DeletionStatus | None,
+        due_soon: bool | None,
+        due_soon_until: date,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AccountDeletion], int]:
+        """A page of the deletion jobs and the total. `due_soon` keeps the jobs that are not
+        `completed` and whose `due_on` is on or before `due_soon_until` (`True`), the others
+        (`False`) or all (`None`). Sort keys are `due_on` and `requested_at`, then the id in the
+        same direction; any other key raises INVALID_SORT_KEY."""
+        ...
+
+    async def get_hold_labels(self, hold_ids: Collection[UUID]) -> Mapping[UUID, HoldLabel]:
+        """The legal holds behind the ids; an id that is not a hold (an open case) is left out."""
         ...
