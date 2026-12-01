@@ -104,6 +104,34 @@ class SqlAlchemyMediaAttachmentRepository(MediaAttachmentRepository):
         )
         return int(result.rowcount)  # type: ignore[attr-defined]
 
+    async def release_module(
+        self, media_ids: Collection[UUID], owner_module: str, released_at: datetime
+    ) -> int:
+        if not media_ids:
+            return 0
+        result = await self._session.execute(
+            update(MediaAttachmentModel)
+            .where(
+                MediaAttachmentModel.media_id.in_(set(media_ids)),
+                MediaAttachmentModel.owner_module == owner_module,
+                MediaAttachmentModel.released_at.is_(None),
+            )
+            .values(released_at=released_at)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    async def clear_retention(self, media_ids: Collection[UUID]) -> int:
+        if not media_ids:
+            return 0
+        result = await self._session.execute(
+            update(MediaObjectModel)
+            .where(
+                MediaObjectModel.id.in_(set(media_ids)), MediaObjectModel.retain_until.is_not(None)
+            )
+            .values(retain_until=None)
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
     async def retain(self, media_ids: Collection[UUID], until: datetime) -> int:
         if not media_ids:
             return 0

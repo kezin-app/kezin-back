@@ -41,7 +41,6 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersionReader,
 )
 from app.common.contracts.media import MediaAttachmentService, MediaReader
-from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
@@ -202,8 +201,17 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
+from app.modules.media.application.jobs import restrict_file_job
+from app.modules.media.application.subscribers import (
+    hide_on_moderation_subscriber,
+    release_case_media_subscriber,
+    remove_on_finalize_subscriber,
+    restore_on_revert_subscriber,
+)
 from app.modules.media.domain.events import MEDIA_EVENTS
+from app.modules.media.infrastructure.integrations.logging_cdn_purger import LoggingCdnPurger
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.integrations.s3_media_file_source import S3MediaFileSource
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_repository import (
     SqlAlchemyMediaAttachmentRepository,
 )
@@ -771,7 +779,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
-    "media": (*MEDIA_EVENTS, *MEDIA_PLACEHOLDER_EVENTS),
+    "media": MEDIA_EVENTS,
     "places": PLACES_EVENTS,
 }
 
@@ -814,6 +822,10 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             sessions=sessions,
             access_state=access_state,
         ),
+        hide_on_moderation_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
+        restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
+        remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
+        release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
         *delete_on_age_check_subscribers(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
@@ -951,6 +963,14 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             providers=build_export_providers(),
             storage=export_storage,
+        ),
+        restrict_file_job(
+            media_for=SqlAlchemyMediaObjectRepository,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            storage=S3MediaFileSource(WorkerObjectStorage()),
+            purger=LoggingCdnPurger(),
+            public_prefix=get_settings().media_public_prefix,
+            restricted_prefix=get_settings().media_restricted_prefix,
         ),
         expire_data_exports_job(
             exports_for=SqlAlchemyDataExportRepository,
