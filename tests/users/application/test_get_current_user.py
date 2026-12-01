@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -110,6 +111,7 @@ def _run(
     legal_documents: LegalDocumentsStub | None = None,
     unit_of_work: UnitOfWorkSpy | None = None,
     request_language: str = "ru",
+    media: Any = None,
 ) -> CurrentUserDto:
     assert accounts.account is not None
     use_case = GetCurrentUserUseCase(
@@ -118,6 +120,7 @@ def _run(
         identities or IdentityReaderStub(PHONE, ("phone",)),
         legal_documents or LegalDocumentsStub(),
         unit_of_work or UnitOfWorkSpy(),
+        media,
     )
     return asyncio.run(use_case.execute(accounts.account.user_id, request_language))
 
@@ -258,3 +261,21 @@ def test_an_account_without_an_app_profile_is_a_defect(missing_row: bool) -> Non
 
     with pytest.raises(AppAccountMissingError):
         asyncio.run(use_case.execute(account.user_id, "ru"))
+
+
+def test_the_avatar_is_the_ready_visible_image_or_null() -> None:
+    from uuid import uuid4
+
+    from app.common.contracts.media import MediaImageValue
+    from tests.users.fakes import MediaReaderFake
+
+    media_id = uuid4()
+    image = MediaImageValue(media_id, "https://cdn.example.test/a.jpg", "alt", 40, 30)
+    account = make_app_account(avatar_media_id=media_id)
+
+    shown = _run(AccountRepositoryFake(account), media=MediaReaderFake(image))
+    hidden = _run(AccountRepositoryFake(account), media=MediaReaderFake())
+    unset = _run(AccountRepositoryFake(make_app_account()), media=MediaReaderFake(image))
+
+    assert shown.avatar == image
+    assert hidden.avatar is None and unset.avatar is None

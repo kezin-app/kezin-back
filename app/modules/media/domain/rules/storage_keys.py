@@ -51,3 +51,12 @@ def processed_key(
 
 def cdn_url(cdn_base_url: str, object_key: str) -> str:
     return f"{cdn_base_url.rstrip('/')}/{object_key}"
+
+
+def is_under_prefix(object_key: str, prefix: str) -> bool:
+    return object_key.startswith(f"{prefix}/")
+
+
+def content_type_of_key(object_key: str) -> str:
+    """The stored type of a processed file by its extension (PNG stays PNG, the rest is JPEG)."""
+    return "image/png" if object_key.endswith(".png") else "image/jpeg"

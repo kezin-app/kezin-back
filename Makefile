@@ -59,7 +59,7 @@ UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help stack-info install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check
+.PHONY: help stack-info install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check create-super-admin
 
 help:
 	@echo "Available commands:"
@@ -88,6 +88,7 @@ help:
 	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
 	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
+	@echo "  make create-super-admin EMAIL=<address> # create the first super_admin of the local stack (one-off; EMERGENCY_EMAIL=<address> adds the emergency account); prints the setup link once"
 	@echo "  make seed-check # validate the catalog and legal document seed files offline and print their counts"
 
 install:
@@ -252,6 +253,10 @@ contract-diff: check-docker
 
 contract-check: check-docker
 	@$(CONTRACT_SCHEMA_ENV) $(PYTHON) -m tool.contracts.contract_check check
+
+create-super-admin: check-env
+	@test -n "$(EMAIL)" || { echo "Usage: make create-super-admin EMAIL=<address> [EMERGENCY_EMAIL=<address>]"; exit 1; }
+	@$(STACK_HOST_ENV) $(PYTHON) -m tool.local.create_first_super_admin --email "$(EMAIL)" $(if $(EMERGENCY_EMAIL),--emergency-email "$(EMERGENCY_EMAIL)")
 
 seed-check:
 	@$(PYTHON) -m tool.seed.validate_catalog_seed
