@@ -250,17 +250,50 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("reports.age_check.confirmed"),
             EventDefinition("reports.stop_word.changed"),
             EventDefinition("reports.case.purged"),
-            # Consumed-event placeholders until the events epic.
+            # Emitted by events (`data_purged` is reserved, never emitted).
             EventDefinition("events.event.published", 2),
             EventDefinition("events.event.review_requested", 2),
+            EventDefinition("events.event.review_declined"),
+            EventDefinition("events.event.changed", 2),
             EventDefinition("events.event.hidden", 2),
             EventDefinition("events.event.unpublished", 2),
+            EventDefinition("events.event.cancelled", 2),
+            EventDefinition("events.event.started"),
+            EventDefinition("events.event.completed"),
+            EventDefinition("events.event.deleted"),
+            EventDefinition("events.event.place_hours_conflict_detected"),
+            EventDefinition("events.event.photo_removed"),
+            EventDefinition("events.event.data_purged"),
             EventDefinition("events.moderation_action.rejected"),
+            # Emitted by invitations.
+            EventDefinition("invitations.invitation.sent"),
+            EventDefinition("invitations.sender_restriction.applied"),
+            EventDefinition("invitations.sender_restriction.lifted", 2),
+            # Emitted by media.
+            EventDefinition("media.media.rejected"),
+            # Consumed-event placeholders until the owner epics (events story 14-2).
+            EventDefinition("participations.participation.ended"),
+            EventDefinition("places.place.updated"),
+            EventDefinition("places.place.archived"),
+            # Emitted by media.
+            EventDefinition("media.media.hidden"),
+            EventDefinition("media.media.restored"),
+            # Consumed by media until the users admin stories (epic 13).
+            EventDefinition("users.legal_hold.released"),
         }
     )
     subscribers = build_subscriber_registry(events)
     assert set(subscribers.by_name) == {
+        "audits.record_staff_lockout",
+        "audits.record_staff_sign_in",
+        "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
+        "media.erase_user_media",
+        "media.hide_on_moderation",
+        "media.purge_released_hold",
+        "media.release_case_media",
+        "media.remove_on_finalize",
+        "media.restore_on_revert",
         "users.apply_moderation_hold",
         "users.delete_on_age_check_confirmed",
         "users.delete_on_age_check_expired",
@@ -269,21 +302,32 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.reset_marketing_consents",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
-        "auth.erase_deleted_user"
+        "auth.erase_deleted_user",
+        "media.erase_user_media",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "audits.purge_access_log",
+        "audits.verify_chain",
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "legal_documents.activate_due_versions",
+        "media.purge_abandoned_uploads",
+        "media.purge_orphans",
+        "media.purge_removed",
+        "media.restrict_file",
         "platform.purge_idempotency_keys",
+        "reports.close_answered_cases",
+        "reports.dispatch_moderation_actions",
+        "reports.expire_automated_decisions",
         "users.build_data_export",
         "users.expire_data_exports",
         "users.expire_identity_flags",
         "users.process_account_deletions",
+        "users.release_held_scopes",
     )
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
@@ -293,8 +337,18 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "users.expire_identity_flags",
         "users.process_account_deletions",
+        "users.release_held_scopes",
         "users.build_data_export",
+        "media.purge_abandoned_uploads",
+        "media.purge_orphans",
+        "media.purge_removed",
+        "media.restrict_file",
         "users.expire_data_exports",
+        "reports.close_answered_cases",
+        "reports.dispatch_moderation_actions",
+        "reports.expire_automated_decisions",
+        "audits.purge_access_log",
+        "audits.verify_chain",
     ]
 
 

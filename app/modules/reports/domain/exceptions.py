@@ -1,5 +1,122 @@
+from app.common.exceptions.base import ApplicationError
+
+
 class ModerationTargetReaderRegistryError(RuntimeError):
     """The `ModerationTargetReader` bindings do not cover the target types exactly once.
 
     A wiring error found at startup, never an API error.
     """
+
+
+class ReportTargetNotFoundError(ApplicationError):
+    """No reader finds the target, or the viewer may not see it (REPORT_TARGET_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_TARGET_NOT_FOUND")
+
+
+class CannotReportOwnContentError(ApplicationError):
+    """The reporter owns the target (CANNOT_REPORT_OWN_CONTENT; BRQ-11 A6)."""
+
+    def __init__(self) -> None:
+        super().__init__("CANNOT_REPORT_OWN_CONTENT")
+
+
+class ReportCategoryNotAllowedError(ApplicationError):
+    """The category is not offered for the target type, or is system-only (REPORT_CATEGORY_NOT_ALLOWED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_CATEGORY_NOT_ALLOWED")
+
+
+class ReportTargetIdRequiredError(ApplicationError):
+    """A target other than `platform` came without an id (REPORT_TARGET_ID_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_TARGET_ID_REQUIRED")
+
+
+class ReportOfflineDateRequiredError(ApplicationError):
+    """`happened_offline` without a date, or with a date in the future (REPORT_OFFLINE_DATE_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_OFFLINE_DATE_REQUIRED")
+
+
+class ReportEvidenceInvalidError(ApplicationError):
+    """An evidence image is not the caller's, not ready, not report evidence or already used."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_EVIDENCE_INVALID")
+
+
+class ReportImageRightsTargetInvalidError(ApplicationError):
+    """`is_depicted_person` without category r13 on an image target (REPORT_IMAGE_RIGHTS_TARGET_INVALID)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_IMAGE_RIGHTS_TARGET_INVALID")
+
+
+class ReportCaseNotFoundError(ApplicationError):
+    """The case does not exist or is not the caller's own (REPORT_CASE_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_CASE_NOT_FOUND")
+
+
+class ReportDecisionNotFoundError(ApplicationError):
+    """The moderation action does not exist or is not addressed to the caller
+    (REPORT_DECISION_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_DECISION_NOT_FOUND")
+
+
+class AdminReportRuleRequiredError(ApplicationError):
+    """A restrictive action came without a rule code or a reason (ADMIN_REPORT_RULE_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_RULE_REQUIRED")
+
+
+class AdminReportDurationInvalidError(ApplicationError):
+    """The duration or restriction kind does not fit the action type (ADMIN_REPORT_DURATION_INVALID)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_DURATION_INVALID")
+
+
+class AdminReportTargetTypeMismatchError(ApplicationError):
+    """The action type does not apply to the target type (ADMIN_REPORT_TARGET_TYPE_MISMATCH)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TARGET_TYPE_MISMATCH")
+
+
+class AdminReportCaseRequiredError(ApplicationError):
+    """An action needs a case unless an authority order is given (ADMIN_REPORT_CASE_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_CASE_REQUIRED")
+
+
+class AdminReportActionNotRevertibleError(ApplicationError):
+    """The action cannot be restored (ADMIN_REPORT_ACTION_NOT_REVERTIBLE)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ACTION_NOT_REVERTIBLE")
+
+
+class AdminReportActionAlreadyRevertedError(ApplicationError):
+    """A restore already references the action (ADMIN_REPORT_ACTION_ALREADY_REVERTED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ACTION_ALREADY_REVERTED")
+
+
+class ReportAutomatedDecisionNotFoundError(ApplicationError):
+    """The automated decision does not exist or is not the caller's
+    (REPORT_AUTOMATED_DECISION_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_AUTOMATED_DECISION_NOT_FOUND")

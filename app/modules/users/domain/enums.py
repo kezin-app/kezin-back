@@ -12,6 +12,9 @@ __all__ = [
     "ConsentMethod",
     "ConsentType",
     "DataExportSource",
+    "DataSubjectRequestKind",
+    "DataSubjectRequestStatus",
+    "ReceivedVia",
     "DataExportStatus",
     "DeletionEventReason",
     "DeletionReason",
@@ -19,6 +22,7 @@ __all__ = [
     "DeletionStatus",
     "FeedMode",
     "Gender",
+    "ProfilePhoto",
     "HoldReleaseCause",
     "IdentityFlagReason",
     "InterfaceLanguage",
@@ -175,3 +179,35 @@ class DataExportStatus(StrEnum):
     PREPARING = "preparing"
     READY = "ready"
     EXPIRED = "expired"
+
+
+class ProfilePhoto(StrEnum):
+    """The two profile photos; the value is the media purpose (BRQ-02 S9)."""
+
+    AVATAR = "avatar"
+    COVER = "cover"
+
+
+class DataSubjectRequestKind(StrEnum):
+    """What the person asked for (users.md §2.9 `kind`)."""
+
+    EXPORT = "export"
+    DELETION = "deletion"
+
+
+class DataSubjectRequestStatus(StrEnum):
+    """users.md §2.9 `status`; BRQ-13 A12: executed only after verification."""
+
+    AWAITING_VERIFICATION = "awaiting_verification"
+    VERIFIED = "verified"
+    EXECUTED = "executed"
+    REJECTED = "rejected"
+
+
+class ReceivedVia(StrEnum):
+    """How the request reached staff (`received_via`; the API contract's four values)."""
+
+    EMAIL = "email"
+    LETTER = "letter"
+    PHONE_CALL = "phone_call"
+    OTHER = "other"
