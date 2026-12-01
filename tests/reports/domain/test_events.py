@@ -1,5 +1,6 @@
-from app.common.contracts import events_events, reports_events
+from app.common.contracts import reports_events
 from app.core import dependencies
+from app.modules.events.domain import events as events_domain
 from app.modules.reports.domain import events
 
 EMITTED_BY_REPORTS = {
@@ -47,21 +48,21 @@ def test_constants_users_imports_equal_the_module_declarations() -> None:
     assert all(contract == module for contract, module in pairs)
 
 
-def test_consumed_events_of_events_are_declared_as_placeholders() -> None:
-    declared = {d.name: d.version for d in events_events.EVENTS_EVENTS}
+def test_consumed_events_of_events_are_declared_by_the_events_module() -> None:
+    declared = {d.name: d.version for d in events_domain.EVENTS_EVENTS}
 
-    assert declared == {
+    assert declared.items() >= {
         "events.event.published": 2,
         "events.event.review_requested": 2,
         "events.event.hidden": 2,
         "events.event.unpublished": 2,
         "events.moderation_action.rejected": 1,
-    }
+    }.items()
 
 
-def test_composition_registers_reports_events_and_the_events_placeholders() -> None:
+def test_composition_registers_reports_events_and_the_events_events() -> None:
     assert dependencies.MODULE_EVENTS["reports"] == events.REPORTS_EVENTS
-    assert dependencies.MODULE_EVENTS["events"] == events_events.EVENTS_EVENTS
+    assert dependencies.MODULE_EVENTS["events"] == events_domain.EVENTS_EVENTS
     dependencies.build_event_registry()
 
 
