@@ -30,6 +30,8 @@ class MediaRecord:
     staging_key: str = ""
     declared_size_bytes: int = 0
     retain_until: datetime | None = None
+    hidden_by_action_id: UUID | None = None
+    stored_content_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -37,3 +37,30 @@ class UploadReservationDto:
     upload_method: str
     upload_headers: Mapping[str, str]
     upload_expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class HideMedia:
+    """`reports.moderation_action.applied` on an image (hide types only)."""
+
+    media_id: UUID
+    action_id: UUID
+    occurred_at: datetime
+    appeal_until: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class RestoreMedia:
+    """`reports.moderation_action.reverted` on an image."""
+
+    media_id: UUID
+    reverted_action_id: UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RemoveMedia:
+    """`reports.moderation_action.finalized` on an image."""
+
+    media_id: UUID
+    action_id: UUID
