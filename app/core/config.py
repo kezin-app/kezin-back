@@ -111,6 +111,17 @@ def check_legal_operator(*, name: str, contact_email: str, environment: str) -> 
             )
 
 
+def check_admin_app_base_url(base_url: str | None, environment: str) -> None:
+    """The base of the staff setup link (DEC-C5): when set outside development and test it must
+    be https, because the link carries a one-time secret."""
+    if base_url is None or environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    if not base_url.startswith("https://"):
+        raise IntegrationSettingsError(
+            f"ADMIN_APP_BASE_URL must be an https URL when ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_sign_in_provider_ids(
     *,
     apple_bundle_id: str,
@@ -170,6 +181,7 @@ class Settings(BaseSettings):
     log_level: str
     cors_allowed_origins: str
     cors_allow_credentials: bool
+    admin_app_base_url: str | None = None
 
     postgres_scheme: str
     postgres_async_scheme: str
@@ -271,7 +283,9 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("s3_endpoint_url", "s3_public_endpoint_url_value", "maptiler_base_url")
+    @field_validator(
+        "s3_endpoint_url", "s3_public_endpoint_url_value", "maptiler_base_url", "admin_app_base_url"
+    )
     @classmethod
     def _require_http_url(cls, value: str | None) -> str | None:
         if value is None:
@@ -294,6 +308,13 @@ class Settings(BaseSettings):
     @classmethod
     def _strip_text_setting(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("admin_app_base_url", mode="before")
+    @classmethod
+    def _blank_admin_app_base_url_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("dev_otp_code", mode="before")
     @classmethod
@@ -323,6 +344,7 @@ class Settings(BaseSettings):
             contact_email=self.legal_operator_contact_email,
             environment=self.environment,
         )
+        check_admin_app_base_url(self.admin_app_base_url, self.environment)
         check_sign_in_provider_ids(
             apple_bundle_id=self.apple_bundle_id,
             google_client_ids=self.google_client_id_settings,
