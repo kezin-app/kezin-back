@@ -15,7 +15,7 @@ from app.modules.media.domain.enums import (
 from app.modules.media.domain.interfaces.repositories import MediaObjectRepository
 from app.modules.media.infrastructure.persistence.sqlalchemy_models import MediaObjectModel
 
-_RECORD_COLUMNS = (
+RECORD_COLUMNS = (
     MediaObjectModel.id,
     MediaObjectModel.owner_user_id,
     MediaObjectModel.purpose,
@@ -33,7 +33,7 @@ _RECORD_COLUMNS = (
 )
 
 
-def _record(row: object) -> MediaRecord:
+def record_from_row(row: object) -> MediaRecord:
     values = row._mapping  # type: ignore[attr-defined]
     return MediaRecord(
         id=values["id"],
@@ -63,20 +63,20 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
 
     async def get_owned(self, media_id: UUID, owner_id: UUID) -> MediaRecord | None:
         result = await self._session.execute(
-            select(*_RECORD_COLUMNS).where(
+            select(*RECORD_COLUMNS).where(
                 MediaObjectModel.id == media_id, MediaObjectModel.owner_user_id == owner_id
             )
         )
         row = result.first()
-        return None if row is None else _record(row)
+        return None if row is None else record_from_row(row)
 
     async def list_by_ids(self, media_ids: Collection[UUID]) -> Sequence[MediaRecord]:
         if not media_ids:
             return []
         result = await self._session.execute(
-            select(*_RECORD_COLUMNS).where(MediaObjectModel.id.in_(set(media_ids)))
+            select(*RECORD_COLUMNS).where(MediaObjectModel.id.in_(set(media_ids)))
         )
-        return [_record(row) for row in result.all()]
+        return [record_from_row(row) for row in result.all()]
 
     async def add(self, media: NewMediaObject) -> None:
         self._session.add(
@@ -94,12 +94,12 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
 
     async def get_owned_for_update(self, media_id: UUID, owner_id: UUID) -> MediaRecord | None:
         result = await self._session.execute(
-            select(*_RECORD_COLUMNS)
+            select(*RECORD_COLUMNS)
             .where(MediaObjectModel.id == media_id, MediaObjectModel.owner_user_id == owner_id)
             .with_for_update()
         )
         row = result.first()
-        return None if row is None else _record(row)
+        return None if row is None else record_from_row(row)
 
     async def mark_ready(
         self, media_id: UUID, *, image: ProcessedImage, object_key: str, ready_at: datetime

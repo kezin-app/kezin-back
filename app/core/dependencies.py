@@ -171,8 +171,14 @@ from app.modules.legal_documents.public.legal_document_version_reader import (
 )
 from app.modules.media.domain.events import MEDIA_EVENTS
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_repository import (
+    SqlAlchemyMediaAttachmentRepository,
+)
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
+)
+from app.modules.media.public.attachment_service import (
+    MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.reports.domain.events import REPORTS_EVENTS
@@ -190,9 +196,6 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_admin_read
 )
 from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
     EmptyInvitationTargetReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_media_attachments import (
-    InterimMediaAttachments,
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
@@ -377,6 +380,16 @@ def get_media_reader(
     )
 
 
+def get_media_attachment_service(
+    storage: ObjectStorage = Depends(get_object_storage),
+) -> MediaAttachmentService:
+    return MediaAttachmentServiceImpl(
+        repository_for=SqlAlchemyMediaAttachmentRepository,
+        signer=S3ImageUrlSigner(storage),
+        cdn_base_url=get_settings().media_cdn_base_url,
+    )
+
+
 # The users `PersonReader` resolves the avatars of its person references through `MediaReader`.
 def get_person_reader(
     session: AsyncSession = Depends(get_db),
@@ -472,10 +485,6 @@ def get_moderation_target_readers(
 def validate_moderation_target_readers() -> None:
     # A session is built but never used: the readers open it only when a snapshot is taken.
     build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
-
-
-def get_media_attachment_service() -> MediaAttachmentService:
-    return InterimMediaAttachments()
 
 
 def get_invitation_admin_reader() -> InvitationAdminReader:

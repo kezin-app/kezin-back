@@ -37,3 +37,35 @@ class MediaObjectRepository(Protocol):
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
+
+
+class MediaAttachmentRepository(Protocol):
+    async def lock_media(self, media_ids: Collection[UUID]) -> Sequence[MediaRecord]:
+        """The existing objects, row-locked in ascending id order (the documented lock order)."""
+        ...
+
+    async def has_active_attachment_elsewhere(
+        self, media_id: UUID, owner_module: str, ref_id: UUID | None
+    ) -> bool:
+        """An active attachment of the object other than (`owner_module`, `ref_id`)."""
+        ...
+
+    async def add_active(
+        self, media_id: UUID, owner_module: str, ref_id: UUID | None, attached_at: datetime
+    ) -> None:
+        """Insert the active attachment; an identical active one makes this a no-op."""
+        ...
+
+    async def release(
+        self,
+        media_ids: Collection[UUID],
+        owner_module: str,
+        ref_id: UUID | None,
+        released_at: datetime,
+    ) -> int:
+        """Set `released_at` on the matching active attachments; returns how many."""
+        ...
+
+    async def retain(self, media_ids: Collection[UUID], until: datetime) -> int:
+        """`retain_until = max(existing, until)` for the existing objects; never shortened."""
+        ...
