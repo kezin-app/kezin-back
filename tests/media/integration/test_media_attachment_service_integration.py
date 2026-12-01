@@ -307,3 +307,25 @@ def test_two_concurrent_attaches_of_overlapping_ids_do_not_deadlock(
         return [len(await _active(engine, media_id)) for media_id in ids]
 
     assert _run(integration_session_maker, scenario) == [2, 3, 3, 2]
+
+
+def test_has_active_attachment_ignores_released_ones(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    owner, ref = uuid4(), uuid4()
+    media = _ready(owner)
+
+    async def scenario(engine: Any) -> list[bool]:
+        await _seed(engine, media)
+        results: list[bool] = []
+        async with AsyncSession(engine) as session:
+            repository = SqlAlchemyMediaAttachmentRepository(session)
+            results.append(await repository.has_active_attachment(media.id))
+            await _service().attach(session, owner, [media.id], "avatar", "users", ref)
+            results.append(await repository.has_active_attachment(media.id))
+            await _service().release(session, [media.id], "users", ref)
+            results.append(await repository.has_active_attachment(media.id))
+            await session.commit()
+        return results
+
+    assert _run(integration_session_maker, scenario) == [False, True, False]

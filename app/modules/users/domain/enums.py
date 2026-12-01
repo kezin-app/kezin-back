@@ -19,6 +19,7 @@ __all__ = [
     "DeletionStatus",
     "FeedMode",
     "Gender",
+    "ProfilePhoto",
     "HoldReleaseCause",
     "IdentityFlagReason",
     "InterfaceLanguage",
@@ -175,3 +176,10 @@ class DataExportStatus(StrEnum):
     PREPARING = "preparing"
     READY = "ready"
     EXPIRED = "expired"
+
+
+class ProfilePhoto(StrEnum):
+    """The two profile photos; the value is the media purpose (BRQ-02 S9)."""
+
+    AVATAR = "avatar"
+    COVER = "cover"

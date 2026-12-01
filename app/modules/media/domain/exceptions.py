@@ -49,3 +49,10 @@ class UnsupportedImageFormat(Exception):
 
 class UnreadableImage(Exception):
     """The bytes have a supported format but cannot be decoded."""
+
+
+class MediaInUseError(ApplicationError):
+    """The object is attached or retained and cannot be discarded (MEDIA_IN_USE)."""
+
+    def __init__(self) -> None:
+        super().__init__("MEDIA_IN_USE")
