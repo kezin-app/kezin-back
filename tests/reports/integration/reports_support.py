@@ -134,3 +134,102 @@ def seed_permanent_ban(case_id: UUID, subject_user_id: UUID) -> UUID:
 
     run_db_operation(insert)
     return action_id
+
+
+def create_action(command: Any, *, now: datetime | None = None) -> UUID:
+    """Run `create_moderation_action` on the real repository and outbox, commit, return the id."""
+    from app.core.dependencies import build_event_registry
+    from app.core.outbox.store import OutboxStore
+    from app.modules.reports.application.operations.create_moderation_action_operation import (
+        create_moderation_action,
+    )
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+        SqlAlchemyModerationActionRepository,
+    )
+
+    events = build_event_registry()
+
+    async def run(session: AsyncSession) -> UUID:
+        created = await create_moderation_action(
+            command,
+            actions=SqlAlchemyModerationActionRepository(session),
+            outbox=OutboxStore(session, events),
+            now=now or datetime.now(UTC),
+        )
+        await session.commit()
+        return created.action.id
+
+    return run_db_operation(run)
+
+
+def shift_action(action_id: UUID, **columns: Any) -> None:
+    """Move a stored action's clocks into the past: the only way a test advances time. Business
+    columns are immutable in production code; a test rewrites them with plain SQL."""
+
+    async def write(session: AsyncSession) -> None:
+        await session.execute(
+            update(ModerationActionModel)
+            .where(ModerationActionModel.id == action_id)
+            .values(**columns)
+        )
+        await session.commit()
+
+    run_db_operation(write)
+
+
+def record_reliability_decision(
+    user_id: UUID, *, event_id: UUID | None = None, metric_value: int = 40, threshold: int = 50
+) -> UUID:
+    """Record the reliability restriction through the real `AutomatedDecisionService`."""
+    from app.core.dependencies import get_automated_decision_service
+
+    service = get_automated_decision_service()
+
+    async def run(session: AsyncSession) -> UUID:
+        decision_id = await service.record_applied(
+            session,
+            user_id,
+            "approval_only_joining",
+            "event",
+            event_id or uuid4(),
+            "attendance_last_10_confirmed",
+            metric_value,
+            threshold,
+            datetime.now(UTC),
+        )
+        await session.commit()
+        return decision_id
+
+    return run_db_operation(run)
+
+
+def seed_decision(user_id: UUID, **columns: Any) -> UUID:
+    """Insert one automated decision row straight into the database."""
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
+        AutomatedDecisionModel,
+    )
+
+    decision_id = uuid4()
+
+    async def insert(session: AsyncSession) -> None:
+        now = datetime.now(UTC)
+        values: dict[str, Any] = {
+            "id": decision_id,
+            "user_id": user_id,
+            "decision_type": "invitation_cooldown",
+            "source_module": "reports",
+            "metric_name": "invitation_spam_reports_30d",
+            "metric_value": 3,
+            "threshold": 3,
+            "unit": "count",
+            "status": "applied",
+            "applied_at": now,
+            "ends_at": now + timedelta(days=30),
+            "created_at": now,
+        }
+        values.update(columns)
+        session.add(AutomatedDecisionModel(**values))
+        await session.commit()
+
+    run_db_operation(insert)
+    return decision_id

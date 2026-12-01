@@ -20,7 +20,10 @@ from app.common.contracts.app_config import AppConfigReader
 from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.audit import AuditService
-from app.common.contracts.automated_decisions import AutomatedDecisionReader
+from app.common.contracts.automated_decisions import (
+    AutomatedDecisionReader,
+    AutomatedDecisionService,
+)
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
@@ -193,6 +196,7 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.domain.events import INVITATIONS_EVENTS
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -225,7 +229,11 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
-from app.modules.reports.application.jobs import close_answered_cases_job
+from app.modules.reports.application.jobs import (
+    close_answered_cases_job,
+    dispatch_moderation_actions_job,
+    expire_automated_decisions_job,
+)
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -245,9 +253,17 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_target_rea
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
+    SqlAlchemyAutomatedDecisionRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
     SqlAlchemyCaseClosingRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+    SqlAlchemyModerationActionRepository,
+)
+from app.modules.reports.public.automated_decision_reader import ReportsAutomatedDecisionReader
+from app.modules.reports.public.automated_decision_service import ReportsAutomatedDecisionService
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -266,9 +282,6 @@ from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
-)
-from app.modules.users.infrastructure.integrations.empty_automated_decision_reader import (
-    EmptyAutomatedDecisionReader,
 )
 from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
@@ -387,8 +400,23 @@ def get_open_matters_reader() -> OpenMattersReader:
     return EmptyOpenMattersReader()
 
 
-def get_automated_decision_reader() -> AutomatedDecisionReader:
-    return EmptyAutomatedDecisionReader()
+# Owner: reports. Consumer: users (the restriction reason and appeal state of the own profile).
+def get_automated_decision_reader(
+    session: AsyncSession = Depends(get_db),
+) -> AutomatedDecisionReader:
+    return ReportsAutomatedDecisionReader(session, SqlAlchemyAutomatedDecisionRepository)
+
+
+# Owner: reports. Consumer: participations (reliability restriction record and metric recovery).
+# A writing port: it takes the caller's session in every call and never commits.
+def get_automated_decision_service() -> AutomatedDecisionService:
+    events = build_event_registry()
+    return ReportsAutomatedDecisionService(
+        decisions_for=SqlAlchemyAutomatedDecisionRepository,
+        cases_for=SqlAlchemyCaseClosingRepository,
+        outbox_for=lambda session: OutboxStore(session, events),
+        media=get_worker_media_attachment_service(),
+    )
 
 
 def get_block_reader() -> BlockReader:
@@ -778,6 +806,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
 
@@ -997,6 +1026,16 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             storage=export_storage,
         ),
         close_answered_cases_job(
+            cases_for=SqlAlchemyCaseClosingRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            media=get_worker_media_attachment_service(),
+        ),
+        dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        expire_automated_decisions_job(
+            decisions_for=SqlAlchemyAutomatedDecisionRepository,
             cases_for=SqlAlchemyCaseClosingRepository,
             outbox_for=lambda session: OutboxStore(session, events),
             media=get_worker_media_attachment_service(),

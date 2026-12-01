@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.media import MediaAttachmentService
 from app.common.events.outbox import EventOutbox
 from app.modules.reports.domain.entities import CaseStatusChange, CaseToClose
-from app.modules.reports.domain.enums import CaseKind, CaseStatus, CloseReason
+from app.modules.reports.domain.enums import AppealOutcome, CaseKind, CaseStatus, CloseReason
 from app.modules.reports.domain.events import case_status_changed_event
 from app.modules.reports.domain.interfaces.repositories import CaseClosingRepository
 from app.modules.reports.domain.rules.retention import retention_until
@@ -27,6 +27,7 @@ async def close_case(
     case: CaseToClose,
     reason: CloseReason,
     *,
+    appeal_outcome: AppealOutcome | None = None,
     cases: CaseClosingRepository,
     media: MediaAttachmentService,
     outbox: EventOutbox,
@@ -43,7 +44,7 @@ async def close_case(
     later stories.
     """
     until = retention_until(now, case.severity, permanent_ban=case.has_permanent_ban)
-    await cases.close(case.id, reason, until, now)
+    await cases.close(case.id, reason, until, now, appeal_outcome)
     if case.retained_media_ids:
         await media.retain(session, case.retained_media_ids, until, MEDIA_RETENTION_REASON)
     await outbox.emit(
@@ -57,7 +58,7 @@ async def close_case(
                 previous_status=case.status,
                 status=CaseStatus.CLOSED,
                 outcome=case.outcome,
-                appeal_outcome=case.appeal_outcome,
+                appeal_outcome=appeal_outcome or case.appeal_outcome,
                 appeal_until=case.appeal_until,
                 notify_subject_user_id=(
                     None if case.kind in _SILENT_KINDS else case.reporter_user_id

@@ -41,6 +41,7 @@ MOCK_ENVIRONMENT = {
     "AUTH_ACCESS_STATE_CACHE_TTL_SECONDS": "60",
     "AUTH_OTP_HMAC_KEY": "synthetic-mock-otp-hmac-key-of-32-bytes",
     "AUTH_IDENTIFIER_HMAC_KEY": "synthetic-mock-identifier-hmac-key-32-bytes",
+    "PRIVATE_LINK_HMAC_KEY": "synthetic-mock-private-link-hmac-key-32-bytes",
     "SMS_AUTOFILL_DOMAIN": "",
     "SMS_ANDROID_APP_HASH": "",
     # Synthetic audiences; tests sign provider tokens with local keys (Q-E2-5).
