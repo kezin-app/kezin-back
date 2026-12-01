@@ -310,7 +310,7 @@ class UserAccountResponse(BaseModel):
             user_id=dto.user_id,
             status=dto.status.value,
             display_name=dto.display_name,
-            avatar=None,
+            avatar=None if dto.avatar is None else MediaImage.from_value(dto.avatar),
             phone=dto.phone,
             phone_verified=dto.phone_verified,
             sign_in_methods=list(dto.sign_in_methods),
@@ -565,6 +565,14 @@ class UserCommercialRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_commercial: bool
+
+
+class UserPhotoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID = Field(
+        ..., description="A ready media object owned by the user, purpose avatar or cover."
+    )
 
 
 def _document_versions(documents: tuple[DocumentVersion, ...]) -> list[UserDocumentVersion]:

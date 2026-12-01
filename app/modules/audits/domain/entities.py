@@ -43,3 +43,14 @@ class AccessEntryFields:
     case_id: UUID | None
     details: dict[str, Any]
     purge_after: date
+
+
+@dataclass(frozen=True)
+class StoredActionEntry:
+    """An action entry as read back for verification: the hashed fields, the chain order and
+    the two stored hashes."""
+
+    fields: ActionEntryFields
+    seq: int
+    prev_hash: str | None
+    entry_hash: str
