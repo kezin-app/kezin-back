@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 
@@ -43,3 +43,38 @@ class AccessEntryFields:
     case_id: UUID | None
     details: dict[str, Any]
     purge_after: date
+
+
+# The only sort key of both admin reads (`audits.admin.yaml`).
+AUDIT_SORT_KEYS: Final = ("occurred_at",)
+
+
+@dataclass(frozen=True)
+class ActionEntryRecord:
+    """A stored action entry as the admin read shows it."""
+
+    entry: ActionEntryFields
+    entry_hash: str
+
+
+@dataclass(frozen=True)
+class ActionEntryFilter:
+    actor_id: UUID | None = None
+    action: str | None = None
+    module: str | None = None
+    object_type: str | None = None
+    object_id: UUID | None = None
+    case_id: UUID | None = None
+    is_emergency: bool | None = None
+    occurred_from: datetime | None = None
+    occurred_to: datetime | None = None
+
+
+@dataclass(frozen=True)
+class AccessEntryFilter:
+    actor_id: UUID | None = None
+    object_type: str | None = None
+    object_id: UUID | None = None
+    access_kind: str | None = None
+    occurred_from: datetime | None = None
+    occurred_to: datetime | None = None
