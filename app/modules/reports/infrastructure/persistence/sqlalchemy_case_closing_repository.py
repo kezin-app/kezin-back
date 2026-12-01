@@ -71,18 +71,24 @@ class SqlAlchemyCaseClosingRepository:
         )
 
     async def close(
-        self, case_id: UUID, reason: CloseReason, retention_until: datetime, closed_at: datetime
+        self,
+        case_id: UUID,
+        reason: CloseReason,
+        retention_until: datetime,
+        closed_at: datetime,
+        appeal_outcome: AppealOutcome | None = None,
     ) -> None:
+        values: dict[str, object] = {
+            "status": CaseStatus.CLOSED.value,
+            "closed_at": closed_at,
+            "close_reason": reason.value,
+            "retention_until": retention_until,
+            "updated_at": closed_at,
+        }
+        if appeal_outcome is not None:
+            values["appeal_outcome"] = appeal_outcome.value
         await self._session.execute(
-            update(ReportCaseModel)
-            .where(ReportCaseModel.id == case_id)
-            .values(
-                status=CaseStatus.CLOSED.value,
-                closed_at=closed_at,
-                close_reason=reason.value,
-                retention_until=retention_until,
-                updated_at=closed_at,
-            )
+            update(ReportCaseModel).where(ReportCaseModel.id == case_id).values(**values)
         )
         self._session.add(
             ReportCaseStatusHistoryModel(

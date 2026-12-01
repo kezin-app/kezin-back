@@ -175,3 +175,61 @@ def shift_action(action_id: UUID, **columns: Any) -> None:
         await session.commit()
 
     run_db_operation(write)
+
+
+def record_reliability_decision(
+    user_id: UUID, *, event_id: UUID | None = None, metric_value: int = 40, threshold: int = 50
+) -> UUID:
+    """Record the reliability restriction through the real `AutomatedDecisionService`."""
+    from app.core.dependencies import get_automated_decision_service
+
+    service = get_automated_decision_service()
+
+    async def run(session: AsyncSession) -> UUID:
+        decision_id = await service.record_applied(
+            session,
+            user_id,
+            "approval_only_joining",
+            "event",
+            event_id or uuid4(),
+            "attendance_last_10_confirmed",
+            metric_value,
+            threshold,
+            datetime.now(UTC),
+        )
+        await session.commit()
+        return decision_id
+
+    return run_db_operation(run)
+
+
+def seed_decision(user_id: UUID, **columns: Any) -> UUID:
+    """Insert one automated decision row straight into the database."""
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
+        AutomatedDecisionModel,
+    )
+
+    decision_id = uuid4()
+
+    async def insert(session: AsyncSession) -> None:
+        now = datetime.now(UTC)
+        values: dict[str, Any] = {
+            "id": decision_id,
+            "user_id": user_id,
+            "decision_type": "invitation_cooldown",
+            "source_module": "reports",
+            "metric_name": "invitation_spam_reports_30d",
+            "metric_value": 3,
+            "threshold": 3,
+            "unit": "count",
+            "status": "applied",
+            "applied_at": now,
+            "ends_at": now + timedelta(days=30),
+            "created_at": now,
+        }
+        values.update(columns)
+        session.add(AutomatedDecisionModel(**values))
+        await session.commit()
+
+    run_db_operation(insert)
+    return decision_id

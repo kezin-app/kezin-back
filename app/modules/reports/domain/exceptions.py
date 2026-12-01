@@ -112,3 +112,11 @@ class AdminReportActionAlreadyRevertedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_REPORT_ACTION_ALREADY_REVERTED")
+
+
+class ReportAutomatedDecisionNotFoundError(ApplicationError):
+    """The automated decision does not exist or is not the caller's
+    (REPORT_AUTOMATED_DECISION_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_AUTOMATED_DECISION_NOT_FOUND")

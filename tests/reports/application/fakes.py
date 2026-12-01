@@ -6,8 +6,20 @@ from datetime import datetime
 from uuid import UUID
 
 from app.common.events.envelope import DomainEvent
-from app.modules.reports.domain.entities import ModerationActionRecord, NewModerationAction
-from app.modules.reports.domain.enums import ActionType
+from app.modules.reports.domain.entities import (
+    AutomatedDecisionRecord,
+    CaseToClose,
+    ModerationActionRecord,
+    NewAutomatedDecision,
+    NewModerationAction,
+)
+from app.modules.reports.domain.enums import (
+    ActionType,
+    AppealOutcome,
+    CaseStatus,
+    CloseReason,
+    LiftReason,
+)
 
 
 class FakeOutbox:
@@ -108,3 +120,116 @@ class FakeActions:
 
     async def expire_age_check(self, action_id: UUID, at: datetime) -> None:
         self.rows[action_id] = replace(self.rows[action_id], age_check_outcome="expired")
+
+
+# --- automated decisions ---
+
+
+@dataclass
+class FakeDecisions:
+    """In-memory `AutomatedDecisionRepository`: one applied decision per user and type."""
+
+    rows: dict[UUID, AutomatedDecisionRecord] = field(default_factory=dict)
+    appeal: tuple[UUID, CaseStatus, AppealOutcome | None] | None = None
+    failing: set[UUID] = field(default_factory=set)
+    adds: int = 0
+
+    async def find_applied(self, user_id: UUID, decision_type: str, subject_id: UUID | None):
+        for row in self.rows.values():
+            if row.status.value != "applied" or row.decision_type.value != decision_type:
+                continue
+            if decision_type == "event_auto_hide":
+                if row.subject_id == subject_id:
+                    return row
+            elif row.user_id == user_id:
+                return row
+        return None
+
+    async def add(self, decision: NewAutomatedDecision) -> bool:
+        from app.modules.reports.domain.entities import AutomatedDecisionRecord
+        from app.modules.reports.domain.enums import AutomatedDecisionStatus
+
+        if await self.find_applied(
+            decision.user_id, decision.decision_type.value, decision.subject_id
+        ):
+            return False
+        self.adds += 1
+        self.rows[decision.id] = AutomatedDecisionRecord(
+            id=decision.id,
+            user_id=decision.user_id,
+            decision_type=decision.decision_type,
+            subject_type=decision.subject_type,
+            subject_id=decision.subject_id,
+            subject_title=None,
+            metric_name=decision.metric_name,
+            metric_value=decision.metric_value,
+            threshold=decision.threshold,
+            unit=decision.unit,
+            status=AutomatedDecisionStatus.APPLIED,
+            applied_at=decision.applied_at,
+            ends_at=decision.ends_at,
+            lifted_at=None,
+            lift_reason=None,
+            appeal_case_id=None if self.appeal is None else self.appeal[0],
+            appeal_case_status=None if self.appeal is None else self.appeal[1],
+            appeal_outcome=None if self.appeal is None else self.appeal[2],
+        )
+        return True
+
+    async def lock(self, decision_id: UUID):
+        if decision_id in self.failing:
+            raise RuntimeError("boom")
+        return self.rows.get(decision_id)
+
+    async def lift(self, decision_id: UUID, reason: LiftReason, at: datetime) -> None:
+        from app.modules.reports.domain.enums import AutomatedDecisionStatus
+
+        self.rows[decision_id] = replace(
+            self.rows[decision_id],
+            status=AutomatedDecisionStatus.LIFTED,
+            lifted_at=at,
+            lift_reason=reason.value,
+        )
+
+    async def list_expired(self, now: datetime, limit: int) -> Sequence[UUID]:
+        return [
+            r.id
+            for r in self.rows.values()
+            if r.status.value == "applied" and r.ends_at is not None and r.ends_at <= now
+        ]
+
+    async def get_for_user(self, user_id: UUID, decision_id: UUID):
+        row = self.rows.get(decision_id)
+        return row if row is not None and row.user_id == user_id else None
+
+    async def get_active(self, user_id: UUID, decision_type: str):
+        return await self.find_applied(user_id, decision_type, None)
+
+    async def find_open_appeal(self, decision_id: UUID) -> UUID | None:
+        if self.appeal is None or self.appeal[1].value == "closed":
+            return None
+        return self.appeal[0]
+
+
+@dataclass
+class FakeClosing:
+    """In-memory `CaseClosingRepository` for the cases a test seeds."""
+
+    cases: dict[UUID, CaseToClose] = field(default_factory=dict)
+    closed: list[tuple[UUID, CloseReason, datetime, AppealOutcome | None]] = field(
+        default_factory=list
+    )
+
+    async def list_answered_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+        return list(self.cases)[:limit]
+
+    async def lock_case(self, case_id: UUID):
+        return self.cases.get(case_id)
+
+    async def close(self, case_id, reason, retention_until, closed_at, appeal_outcome=None) -> None:  # type: ignore[no-untyped-def]
+        self.closed.append((case_id, reason, closed_at, appeal_outcome))
+
+
+class FakeRetainMedia:
+    async def retain(self, session, media_ids, until, reason) -> None:  # type: ignore[no-untyped-def]
+        return None

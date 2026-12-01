@@ -54,7 +54,12 @@ class FakeCases:
         return self.cases.get(case_id)
 
     async def close(
-        self, case_id: UUID, reason: CloseReason, retention_until: datetime, closed_at: datetime
+        self,
+        case_id: UUID,
+        reason: CloseReason,
+        retention_until: datetime,
+        closed_at: datetime,
+        appeal_outcome: object = None,
     ) -> None:
         if case_id in self.failing:
             raise RuntimeError("boom")

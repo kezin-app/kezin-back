@@ -123,3 +123,35 @@ class ReportDecisionDto:
     appeal_until: datetime | None
     can_appeal: bool
     appeal_case_id: UUID | None
+
+
+@dataclass(frozen=True)
+class AutomatedDecisionMetricDto:
+    label: str
+    value: int
+    threshold: int
+    unit: str
+    comparison_text: str
+
+
+@dataclass(frozen=True)
+class AutomatedDecisionDto:
+    """The affected user's notice of an automated measure (reports.yaml
+    `ReportAutomatedDecisionResponse`)."""
+
+    automated_decision_id: UUID
+    decision_type: str
+    title: str
+    explanation: str
+    metric: AutomatedDecisionMetricDto
+    how_to_lift: str
+    subject: CaseTargetDto | None
+    applied_at: datetime
+    ends_at: datetime | None
+    status: str
+    lifted_at: datetime | None
+    lift_reason: str | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
+    appeal_status: str | None
+    appeal_outcome: AppealOutcome | None

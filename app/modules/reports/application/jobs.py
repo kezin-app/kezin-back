@@ -18,7 +18,11 @@ from app.modules.reports.application.use_cases.close_answered_cases import (
 from app.modules.reports.application.use_cases.dispatch_moderation_actions import (
     DispatchModerationActionsUseCase,
 )
+from app.modules.reports.application.use_cases.expire_automated_decisions import (
+    ExpireAutomatedDecisionsUseCase,
+)
 from app.modules.reports.domain.interfaces.repositories import (
+    AutomatedDecisionRepository,
     CaseClosingRepository,
     ModerationActionRepository,
 )
@@ -31,6 +35,9 @@ CLOSE_ANSWERED_CASES_CRON: Final = "*/15 * * * *"
 DISPATCH_MODERATION_ACTIONS_JOB_NAME: Final = "reports.dispatch_moderation_actions"
 # Every minute (reports.md §7).
 DISPATCH_MODERATION_ACTIONS_CRON: Final = "* * * * *"
+EXPIRE_AUTOMATED_DECISIONS_JOB_NAME: Final = "reports.expire_automated_decisions"
+# Every 15 minutes (reports.md §7).
+EXPIRE_AUTOMATED_DECISIONS_CRON: Final = "*/15 * * * *"
 
 
 def _run_clock(clock: Clock, args: Mapping[str, Any]) -> Clock:
@@ -86,4 +93,35 @@ def dispatch_moderation_actions_job(
         name=DISPATCH_MODERATION_ACTIONS_JOB_NAME,
         handler=run,
         cron=DISPATCH_MODERATION_ACTIONS_CRON,
+    )
+
+
+def expire_automated_decisions_job(
+    *,
+    decisions_for: Callable[[AsyncSession], AutomatedDecisionRepository],
+    cases_for: Callable[[AsyncSession], CaseClosingRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    media: MediaAttachmentService,
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        result = await ExpireAutomatedDecisionsUseCase(
+            decisions_for(session),
+            cases_for(session),
+            media,
+            outbox_for(session),
+            session,
+            clock=_run_clock(clock, args),
+        ).execute()
+        if result.lifted or result.failed:
+            logger.info(
+                "reports_automated_decisions_expired lifted=%s failed=%s",
+                result.lifted,
+                result.failed,
+            )
+
+    return JobDefinition(
+        name=EXPIRE_AUTOMATED_DECISIONS_JOB_NAME,
+        handler=run,
+        cron=EXPIRE_AUTOMATED_DECISIONS_CRON,
     )

@@ -10,8 +10,10 @@ from typing import Final
 
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.reports.domain.entities import (
+    AutomatedDecisionRecord,
     CaseStatusChange,
     ModerationActionRecord,
+    NewAutomatedDecision,
     NewCase,
     NewModerationAction,
 )
@@ -215,5 +217,51 @@ def age_check_expired_event(action: ModerationActionRecord, *, expired_at: datet
             "action_id": action.id,
             "user_id": action.subject_user_id,
             "expired_at": expired_at,
+        },
+    )
+
+
+def automated_decision_applied_event(decision: NewAutomatedDecision) -> DomainEvent:
+    """`reports.automated_decision.applied` v1: a measure was recorded (reports.md §6.1).
+
+    The automated-decision notice is open for an objection while the decision is applied, so
+    there is no `appeal_until`. Protected attributes are never inputs (R7).
+    """
+    return DomainEvent(
+        name=AUTOMATED_DECISION_APPLIED,
+        version=AUTOMATED_DECISION_APPLIED_VERSION,
+        aggregate_id=decision.id,
+        payload={
+            "automated_decision_id": decision.id,
+            "user_id": decision.user_id,
+            "decision_type": decision.decision_type.value,
+            "subject_type": decision.subject_type,
+            "subject_id": decision.subject_id,
+            "metric_name": decision.metric_name,
+            "metric_value": decision.metric_value,
+            "threshold": decision.threshold,
+            "unit": decision.unit,
+            "applied_at": decision.applied_at,
+            "ends_at": decision.ends_at,
+            "appeal_until": None,
+        },
+    )
+
+
+def automated_decision_lifted_event(
+    decision: AutomatedDecisionRecord, *, lift_reason: LiftReason, lifted_at: datetime
+) -> DomainEvent:
+    """`reports.automated_decision.lifted` v2: whatever the reason, every projection applies it."""
+    return DomainEvent(
+        name=AUTOMATED_DECISION_LIFTED,
+        version=AUTOMATED_DECISION_LIFTED_VERSION,
+        aggregate_id=decision.id,
+        payload={
+            "automated_decision_id": decision.id,
+            "user_id": decision.user_id,
+            "decision_type": decision.decision_type.value,
+            "subject_id": decision.subject_id,
+            "lift_reason": lift_reason.value,
+            "lifted_at": lifted_at,
         },
     )
