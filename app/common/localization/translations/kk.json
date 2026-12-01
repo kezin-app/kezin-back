@@ -194,6 +194,7 @@
   "report_target_unknown": "Контент",
   "risk_acknowledgment_required": "Жалғастыру үшін қатысу шарттарын қабылдаңыз",
   "route_not_found": "Табылмады",
+  "search_query_invalid": "Іздеу мәтіні таңдалған іздеу түріне сәйкес келмейді",
   "search_query_too_short": "Іздеу сұранысы тым қысқа",
   "session_ended": "Сессия аяқталды",
   "session_expired": "Сессия мерзімі өтті. Қайта кіріңіз",
