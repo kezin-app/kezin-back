@@ -41,6 +41,7 @@ from app.modules.users.domain.entities import (
     ProfileChange,
     SettingsChange,
     StaffRef,
+    StaffRow,
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
@@ -48,6 +49,7 @@ from app.modules.users.domain.enums import (
     ConsentType,
     DeletionStatus,
     ProfilePhoto,
+    UserRole,
 )
 
 
@@ -478,4 +480,27 @@ class LegalHoldRepository(Protocol):
 
     async def release_legal_hold(self, hold_id: UUID, released_by: UUID, now: datetime) -> None:
         """Writes `released_at` and `released_by`."""
+        ...
+
+
+class StaffAccountRepository(Protocol):
+    """The users rows of staff accounts (BRQ-13 4.2, 4.3, R11; users.md §2.1)."""
+
+    async def list_staff_rows(self) -> Sequence[StaffRow]:
+        """Every users row whose role is not `user`. Staff accounts are few (tens)."""
+        ...
+
+    async def lock_staff_rows(self, user_id: UUID) -> Mapping[UUID, StaffRow]:
+        """The row of `user_id` (of any role) and every `super_admin` row, read under
+        `FOR UPDATE` in one statement in ascending id, so two changes never wait on each other
+        in a cycle; an unknown id is left out."""
+        ...
+
+    async def insert_staff_user(self, role: UserRole, display_name: str, now: datetime) -> StaffRow:
+        """Inserts an `active` users row with the staff role and no profile fields
+        (`ck_users_app_profile` applies to role `user` only)."""
+        ...
+
+    async def change_staff_role(self, user_id: UUID, role: UserRole, now: datetime) -> int:
+        """Writes the role, bumps `authorization_version` and returns the new version."""
         ...

@@ -313,3 +313,40 @@ class AdminLegalHoldAlreadyReleasedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_LEGAL_HOLD_ALREADY_RELEASED")
+
+
+class AdminStaffNotFoundError(ApplicationError):
+    """The id is not a staff account (no users row, or an app user): DEC-C4 names the code."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_NOT_FOUND")
+
+
+class AdminStaffEmailTakenError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_EMAIL_TAKEN")
+
+
+class AdminStaffEmergencyRoleInvalidError(ApplicationError):
+    """`is_emergency` is only for the role `super_admin` (BRQ-13 A17)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_EMERGENCY_ROLE_INVALID")
+
+
+class AdminStaffSelfChangeForbiddenError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_SELF_CHANGE_FORBIDDEN")
+
+
+class AdminStaffLastSuperAdminError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_LAST_SUPER_ADMIN")

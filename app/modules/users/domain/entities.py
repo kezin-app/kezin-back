@@ -552,3 +552,15 @@ class NewLegalHold:
     held_module: str
     held_object_type: str
     held_object_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StaffRow:
+    """The users row of a staff member (role is not `user`), read under lock for a change."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    display_name: str | None
+    authorization_version: int
+    created_at: datetime

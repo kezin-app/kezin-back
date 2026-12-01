@@ -455,3 +455,37 @@ class AdminAgeReviewDto:
 class AdminAgeReviewPageDto:
     items: tuple[AdminAgeReviewDto, ...]
     total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStaffAccountDto:
+    """A staff account: the users row with the account state auth derives."""
+
+    user_id: UUID
+    display_name: str
+    email: str
+    role: UserRole
+    is_emergency: bool
+    account_state: str
+    last_sign_in_at: datetime | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStaffAccountPageDto:
+    items: tuple[AdminStaffAccountDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStaffSetupLinkDto:
+    """A one-time setup link, shown once; only its hash is stored."""
+
+    setup_url: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStaffAccountCreatedDto:
+    account: AdminStaffAccountDto
+    setup: AdminStaffSetupLinkDto
