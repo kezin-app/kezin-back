@@ -66,6 +66,7 @@ OPTED_IN_ROUTES = {
     ("get", "/v1/users/me/data-exports/{export_id}/download"),
     ("get", "/v1/reports/cases/{case_id}"),
     ("get", "/v1/reports/decisions/{moderation_action_id}"),
+    ("get", "/v1/reports/automated-decisions/{automated_decision_id}"),
 }
 
 

@@ -8,6 +8,8 @@ from app.modules.reports.domain.enums import (
     ActorKind,
     AppealOutcome,
     AppealSubjectType,
+    AutomatedDecisionStatus,
+    AutomatedDecisionType,
     CaseKind,
     CaseOutcome,
     CaseSource,
@@ -251,3 +253,50 @@ class DecisionRecord:
     ended: bool
     is_reverted: bool
     appeal_case_id: UUID | None
+
+
+@dataclass(frozen=True)
+class NewAutomatedDecision:
+    """An automated measure to record (reports.md §2.8). `ends_at` is set by reports."""
+
+    id: UUID
+    user_id: UUID
+    decision_type: AutomatedDecisionType
+    source_module: str
+    source_outbox_id: UUID | None
+    subject_type: str | None
+    subject_id: UUID | None
+    subject_snapshot_id: UUID | None
+    metric_name: str
+    metric_value: int
+    metric_numerator: int | None
+    metric_denominator: int | None
+    threshold: int
+    unit: str
+    applied_at: datetime
+    ends_at: datetime | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class AutomatedDecisionRecord:
+    """A stored automated decision with the state of its appeal."""
+
+    id: UUID
+    user_id: UUID
+    decision_type: AutomatedDecisionType
+    subject_type: str | None
+    subject_id: UUID | None
+    subject_title: str | None
+    metric_name: str
+    metric_value: int
+    threshold: int
+    unit: str
+    status: AutomatedDecisionStatus
+    applied_at: datetime
+    ends_at: datetime | None
+    lifted_at: datetime | None
+    lift_reason: str | None
+    appeal_case_id: UUID | None
+    appeal_case_status: CaseStatus | None
+    appeal_outcome: AppealOutcome | None

@@ -11,12 +11,14 @@ from app.core.idempotency import idempotent
 from app.core.security import guest_rate_limit
 from app.modules.reports.api.dependencies import (
     CreateReportUseCaseDep,
+    GetAutomatedDecisionUseCaseDep,
     GetReportCaseUseCaseDep,
     GetReportDecisionUseCaseDep,
     ListReportCategoriesUseCaseDep,
     ReportCategoryListDep,
 )
 from app.modules.reports.api.schemas import (
+    ReportAutomatedDecisionResponse,
     ReportCaseCreatedResponse,
     ReportCaseResponse,
     ReportCategoryPageResponse,
@@ -177,4 +179,30 @@ async def reports_get_decision(
     A18, AC14."""
     return ReportDecisionResponse.from_dto(
         await use_case.execute(principal.user_id, moderation_action_id)
+    )
+
+
+@router.get(
+    "/automated-decisions/{automated_decision_id}",
+    operation_id="reports_get_automated_decision",
+    response_model=ReportAutomatedDecisionResponse,
+    summary="Get an automated decision addressed to the caller",
+)
+async def reports_get_automated_decision(
+    automated_decision_id: Annotated[UUID, Path(description="Automated decision id.")],
+    principal: RestrictedSessionAllowed,
+    use_case: GetAutomatedDecisionUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ReportAutomatedDecisionResponse:
+    """The in-app notice of an automated measure (Approval-only joining, invitation cooldown,
+    event auto-hide): what changed, the metric and the threshold (for example "40 % < 50 %"), the
+    duration or how to lift it, and "Appeal". Includes the appeal case and its status when one was
+    filed. Protected attributes are never inputs (R7) and never shown. Only the affected user can
+    read it; allowed in a restricted session.
+    Errors: REPORT_AUTOMATED_DECISION_NOT_FOUND (404).
+    Trace: BRQ-11 S4 step 1, R7, A10, AC8; BRQ-02 S3 steps 2-5, R5, AC5; BRQ-07 A6, AC8."""
+    return ReportAutomatedDecisionResponse.from_dto(
+        await use_case.execute(principal.user_id, automated_decision_id)
     )
