@@ -122,3 +122,33 @@ class MediaAttachmentRepository(Protocol):
     async def retain(self, media_ids: Collection[UUID], until: datetime) -> int:
         """`retain_until = max(existing, until)` for the existing objects; never shortened."""
         ...
+
+
+class MediaPurgeRepository(Protocol):
+    """The candidate queries of the purge jobs (media.md §7). Each takes an optional `media_id`
+    so a job re-reads the same predicate for one row in the statement that deletes it (AD-5)."""
+
+    async def find_abandoned(
+        self, before: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """`uploading` rows created before `before`."""
+        ...
+
+    async def find_orphans(
+        self, now: datetime, orphan_before: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """Visible `ready` objects with a file, no active attachment, no retention in the future
+        (the legal-hold marker included) and an orphan clock older than `orphan_before`. The
+        clock is the later of `ready_at` and the last release."""
+        ...
+
+    async def find_removed(
+        self, now: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """Objects with a file and no active attachment that are `removed`, or `hidden` with
+        `retain_until` before `now`."""
+        ...
+
+    async def delete_row(self, media_id: UUID) -> None:
+        """Delete an `uploading` row (an abandoned reservation)."""
+        ...
