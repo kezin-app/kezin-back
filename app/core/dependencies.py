@@ -188,6 +188,7 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.domain.events import INVITATIONS_EVENTS
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -756,6 +757,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": (*MEDIA_EVENTS, *MEDIA_PLACEHOLDER_EVENTS),
+    "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
 

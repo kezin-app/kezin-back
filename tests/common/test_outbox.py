@@ -265,6 +265,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("events.event.photo_removed"),
             EventDefinition("events.event.data_purged"),
             EventDefinition("events.moderation_action.rejected"),
+            # Emitted by invitations.
+            EventDefinition("invitations.invitation.sent"),
+            EventDefinition("invitations.sender_restriction.applied"),
+            EventDefinition("invitations.sender_restriction.lifted", 2),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
