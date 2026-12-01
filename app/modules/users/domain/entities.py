@@ -313,6 +313,7 @@ class AccountDeletion:
     sign_in_blocked_at: datetime | None
     due_on: date
     status: DeletionStatus
+    held_scopes: tuple[HeldScope, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -536,3 +537,18 @@ class AgeReviewDecision:
     decided_at: datetime
     decided_by: UUID
     note: str
+
+
+@dataclass(frozen=True, slots=True)
+class NewLegalHold:
+    """A legal hold to insert (users.md §2.7). The held module, object type and ids name the
+    related data; they are NOT NULL, so a hold without a case names the account (DEC-C2)."""
+
+    reason: str
+    case_id: UUID | None
+    placed_by: UUID
+    placed_at: datetime
+    scope: str
+    held_module: str
+    held_object_type: str
+    held_object_ids: tuple[UUID, ...]

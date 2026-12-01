@@ -301,3 +301,15 @@ class AdminAgeReviewAlreadyDecidedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_AGE_REVIEW_ALREADY_DECIDED")
+
+
+class AdminLegalHoldNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_LEGAL_HOLD_NOT_FOUND")
+
+
+class AdminLegalHoldAlreadyReleasedError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_LEGAL_HOLD_ALREADY_RELEASED")

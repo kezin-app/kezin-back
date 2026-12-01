@@ -57,7 +57,6 @@ from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
 from app.common.contracts.text_screening import TextScreeningService
-from app.common.contracts.users_events import USERS_PLACEHOLDER_EVENTS
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.envelope import EventDefinition
 from app.common.events.jobs import JobDefinition
@@ -254,6 +253,7 @@ from app.modules.users.application.jobs import (
     expire_data_exports_job,
     expire_identity_flags_job,
     process_account_deletions_job,
+    release_held_scopes_job,
 )
 from app.modules.users.application.subscribers import (
     apply_moderation_hold_subscriber,
@@ -772,7 +772,7 @@ def get_common_password_provider() -> CommonPasswordProvider:
 MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "auth": AUTH_EVENTS,
     "audits": AUDITS_EVENTS,
-    "users": (*USERS_EVENTS, *USERS_PLACEHOLDER_EVENTS),
+    "users": USERS_EVENTS,
     "legal_documents": LEGAL_DOCUMENTS_EVENTS,
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
@@ -967,6 +967,12 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             working_days_for=get_working_day_calendar_reader,
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
+        ),
+        release_held_scopes_job(
+            deletions_for=SqlAlchemyAccountDeletionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            open_matters=get_open_matters_reader(),
         ),
         build_data_export_job(
             exports_for=SqlAlchemyDataExportRepository,

@@ -1183,3 +1183,23 @@ def admin_age_review_page_response(
         [AdminAgeReview.from_dto(item) for item in page.items], params, page.total_items
     )
     return AdminAgeReviewPageResponse(items=built.items, pagination=built.pagination)
+
+
+# Contract schemas of the legal-hold operations (users.admin.yaml; BRQ-13 A11, R6).
+
+
+class AdminLegalHoldCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=5, max_length=500)
+    case_id: UUID | None = Field(
+        ..., description="Reports case behind the hold, when there is one."
+    )
+
+
+class AdminReasonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(
+        ..., min_length=5, max_length=1000, description="Logged with the action (BRQ-13 R6, R7)."
+    )

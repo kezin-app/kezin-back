@@ -318,6 +318,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.expire_data_exports",
         "users.expire_identity_flags",
         "users.process_account_deletions",
+        "users.release_held_scopes",
     )
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
@@ -327,6 +328,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "users.expire_identity_flags",
         "users.process_account_deletions",
+        "users.release_held_scopes",
         "users.build_data_export",
         "media.restrict_file",
         "users.expire_data_exports",
