@@ -7,7 +7,6 @@ import pytest
 
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.automated_decisions import AutomatedDecisionReader
-from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
@@ -24,7 +23,6 @@ CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     (dependencies.get_text_screening_service, TextScreeningService, "reports"),
     (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
     (dependencies.get_automated_decision_reader, AutomatedDecisionReader, "reports"),
-    (dependencies.get_block_reader, BlockReader, "blocks"),
     (dependencies.get_organizer_event_stats_reader, OrganizerEventStatsReader, "events"),
     (dependencies.get_event_reader, EventReader, "events"),
     (dependencies.get_event_membership_reader, EventMembershipReader, "participations"),

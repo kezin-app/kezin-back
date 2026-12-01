@@ -158,6 +158,7 @@ from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
 from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -219,7 +220,6 @@ from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader
 from app.modules.users.infrastructure.integrations.empty_automated_decision_reader import (
     EmptyAutomatedDecisionReader,
 )
-from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_event_membership_reader import (
     EmptyEventMembershipReader,
 )
@@ -343,8 +343,10 @@ def get_automated_decision_reader() -> AutomatedDecisionReader:
     return EmptyAutomatedDecisionReader()
 
 
-def get_block_reader() -> BlockReader:
-    return EmptyBlockReader()
+# Owner: blocks. Consumers: users, and later events, participations, invitations, chats and
+# notifications. Built per request over the request session; one-directional (blocks.md §1.1).
+def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
+    return BlocksBlockReader(session)
 
 
 def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
