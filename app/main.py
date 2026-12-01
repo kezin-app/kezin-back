@@ -22,6 +22,7 @@ from app.core.storage import open_object_storage
 from app.modules.app_configs.api.router import router as app_configs_router
 from app.modules.auth.api.router import router as auth_router
 from app.modules.auth.api.router import staff_router as staff_auth_router
+from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
@@ -86,6 +87,7 @@ def create_app() -> FastAPI:
     api_router.include_router(media_router)
     api_router.include_router(app_configs_router)
     api_router.include_router(catalogs_router)
+    api_router.include_router(blocks_router)
     api_router.include_router(reports_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
