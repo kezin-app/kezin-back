@@ -67,7 +67,7 @@ from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
-from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.database import LazySessionSource, SqlAlchemyUnitOfWork, get_db
 from app.core.integrations.providers import (
     build_geocoding_provider,
     build_push_provider,
@@ -164,9 +164,6 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
-from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
-    EmptyEventActivityReader,
-)
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
@@ -187,6 +184,14 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 )
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
+)
+from app.modules.events.public.event_activity_reader import EventsEventActivityReader
+from app.modules.events.public.event_reader import EventsEventReader
+from app.modules.events.public.organizer_event_stats_reader import (
+    EventsOrganizerEventStatsReader,
+)
+from app.modules.events.public.personal_data_export_service import (
+    EventsPersonalDataExportService,
 )
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -249,12 +254,8 @@ from app.modules.users.infrastructure.integrations.empty_automated_decision_read
     EmptyAutomatedDecisionReader,
 )
 from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
-from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
-)
-from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_reader import (
-    EmptyOrganizerEventStatsReader,
 )
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
@@ -339,10 +340,9 @@ def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader
     return CatalogsCatalogReader(session)
 
 
-# Owner: events (epic 14). Consumers: catalogs (popular categories), later places. Bound to the
-# `INTERIM (epic 4)` adapter that reports no events; the events epic rebinds it and deletes it.
-def get_event_activity_reader() -> EventActivityReader:
-    return EmptyEventActivityReader()
+# Owner: events (epic 14). Consumers: catalogs (popular categories), places (upcoming count).
+def get_event_activity_reader(session: AsyncSession = Depends(get_db)) -> EventActivityReader:
+    return EventsEventActivityReader(SqlAlchemyEventRepository(session))
 
 
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
@@ -373,12 +373,11 @@ def get_block_reader() -> BlockReader:
     return EmptyBlockReader()
 
 
-def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
-    return EmptyOrganizerEventStatsReader()
-
-
-def get_event_reader() -> EventReader:
-    return EmptyEventReader()
+# Owner: events (epic 14). Consumer: users (profile stats).
+def get_organizer_event_stats_reader(
+    session: AsyncSession = Depends(get_db),
+) -> OrganizerEventStatsReader:
+    return EventsOrganizerEventStatsReader(SqlAlchemyEventRepository(session))
 
 
 def get_reliability_reader() -> ReliabilityReader:
@@ -450,6 +449,19 @@ def get_participation_terms_service() -> ParticipationTermsService:
 
 def get_place_catalog_reader() -> PlaceCatalogReader:
     return NoPlacesCatalogReader()
+
+
+# Owner: events (epic 14). Consumers: users (deletion preview, staff search), participations,
+# attendances, invitations, chats, plans, notifications, requests and analytics. Reads the events
+# tables; the cover comes from `MediaReader`, the place name from `PlaceCatalogReader` and the
+# address visibility from `EventMembershipReader`.
+def get_event_reader(
+    session: AsyncSession = Depends(get_db),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    media: MediaReader = Depends(get_media_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+) -> EventReader:
+    return EventsEventReader(SqlAlchemyEventRepository(session), memberships, media, places)
 
 
 def get_moderation_restriction_reader() -> ModerationRestrictionReader:
@@ -835,7 +847,7 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset()
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events"})
 USERS_EXPORT_SECTION = "users"
 
 
@@ -843,8 +855,13 @@ class ExportProviderRegistryError(RuntimeError):
     """The export providers do not match the modules that must provide one."""
 
 
+# The export job passes providers no session, so a provider opens its own read sessions on an
+# engine created from the settings on first use.
+_export_sessions = LazySessionSource(get_settings)
+
+
 def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
-    return ()
+    return (EventsPersonalDataExportService(_export_sessions, SqlAlchemyEventRepository),)
 
 
 def build_export_providers(
