@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.access_tokens import AccessTokenService
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.media import MediaReader
@@ -14,7 +15,6 @@ from app.core.dependencies import (
     get_event_activity_reader,
     get_media_reader,
 )
-from app.modules.auth.public.access_token_service import AuthAccessTokenService
 from app.modules.places.application.use_cases.get_place import GetPlaceUseCase
 from app.modules.places.application.use_cases.list_places import ListPlacesUseCase
 from app.modules.places.infrastructure.persistence.sqlalchemy_place_list_repository import (
@@ -79,17 +79,17 @@ GetPlaceUseCaseDep = Annotated[GetPlaceUseCase, Depends(get_place_use_case)]
 
 async def is_signed_in(
     request: Request,
-    service: Annotated[AuthAccessTokenService, Depends(get_access_token_service)],
+    service: Annotated[AccessTokenService, Depends(get_access_token_service)],
 ) -> bool:
-    """True for a request with a valid user token, False for a guest. A token that is present
+    """True for a request with a valid user (app) token, False for a guest or a staff token. A token that is present
     but invalid is 401, like on every other operation that accepts one. The header is read here
     and not through the bearer scheme, so the OpenAPI security stays the contract's
     `[{}, UserBearer]` declared by the route."""
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         return False
-    await service.authenticate(token.strip())
-    return True
+    claims = await service.validate(token.strip())
+    return claims.kind == "app"
 
 
 IsSignedInDep = Annotated[bool, Depends(is_signed_in)]
