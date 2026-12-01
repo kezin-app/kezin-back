@@ -243,3 +243,49 @@ def make_age_review(status: AgeReviewStatus = AgeReviewStatus.OPEN) -> AdminAgeR
         decided_by=None,
         decision_note=None,
     )
+
+
+@dataclass
+class LegalHoldRepositoryFake:
+    """In-memory `LegalHoldRepository`."""
+
+    holds: dict[UUID, AdminLegalHoldRecord] = field(default_factory=dict)
+    inserted: list[Any] = field(default_factory=list)
+    released: list[tuple[UUID, UUID, datetime]] = field(default_factory=list)
+
+    async def insert_legal_hold(self, user_id: UUID, hold: Any) -> AdminLegalHoldRecord:
+        self.inserted.append(hold)
+        record = AdminLegalHoldRecord(
+            id=uuid4(),
+            user_id=user_id,
+            reason=hold.reason,
+            case_id=hold.case_id,
+            placed_by=hold.placed_by,
+            placed_at=hold.placed_at,
+            released_at=None,
+            released_by=None,
+        )
+        self.holds[record.id] = record
+        return record
+
+    async def lock_legal_hold(self, user_id: UUID, hold_id: UUID) -> AdminLegalHoldRecord | None:
+        hold = self.holds.get(hold_id)
+        return hold if hold is not None and hold.user_id == user_id else None
+
+    async def release_legal_hold(self, hold_id: UUID, released_by: UUID, now: datetime) -> None:
+        self.released.append((hold_id, released_by, now))
+
+
+def make_hold(
+    user_id: UUID, *, released: bool = False, placed_by: UUID | None = None
+) -> AdminLegalHoldRecord:
+    return AdminLegalHoldRecord(
+        id=uuid4(),
+        user_id=user_id,
+        reason="Authority request 17",
+        case_id=None,
+        placed_by=placed_by or uuid4(),
+        placed_at=NOW - timedelta(days=3),
+        released_at=NOW - timedelta(days=1) if released else None,
+        released_by=uuid4() if released else None,
+    )

@@ -49,6 +49,7 @@ from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
 )
+from app.modules.users.application.use_cases.create_legal_hold import CreateLegalHoldUseCase
 from app.modules.users.application.use_cases.decide_age_review import DecideAgeReviewUseCase
 from app.modules.users.application.use_cases.get_admin_user import GetAdminUserUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
@@ -67,6 +68,7 @@ from app.modules.users.application.use_cases.preview_account_deletion import (
 )
 from app.modules.users.application.use_cases.record_consent import RecordConsentUseCase
 from app.modules.users.application.use_cases.register_user import RegisterUserUseCase
+from app.modules.users.application.use_cases.release_legal_hold import ReleaseLegalHoldUseCase
 from app.modules.users.application.use_cases.remove_own_photo import RemoveOwnPhotoUseCase
 from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
@@ -103,6 +105,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_data_export_reposit
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_identity_flag_repository import (
     SqlAlchemyIdentityFlagRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_legal_hold_repository import (
+    SqlAlchemyLegalHoldRepository,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_registration_repository import (
     SqlAlchemyRegistrationRepository,
@@ -471,6 +476,35 @@ def decide_age_review_use_case(
     )
 
 
+def create_legal_hold_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateLegalHoldUseCase:
+    return CreateLegalHoldUseCase(
+        SqlAlchemyAccountHoldRepository(session),
+        SqlAlchemyLegalHoldRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def release_legal_hold_use_case(
+    session: AsyncSession = Depends(get_db),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ReleaseLegalHoldUseCase:
+    return ReleaseLegalHoldUseCase(
+        SqlAlchemyLegalHoldRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
@@ -514,3 +548,7 @@ SetCommercialBadgeUseCaseDep = Annotated[
 ]
 ListAgeReviewsUseCaseDep = Annotated[ListAgeReviewsUseCase, Depends(list_age_reviews_use_case)]
 DecideAgeReviewUseCaseDep = Annotated[DecideAgeReviewUseCase, Depends(decide_age_review_use_case)]
+CreateLegalHoldUseCaseDep = Annotated[CreateLegalHoldUseCase, Depends(create_legal_hold_use_case)]
+ReleaseLegalHoldUseCaseDep = Annotated[
+    ReleaseLegalHoldUseCase, Depends(release_legal_hold_use_case)
+]

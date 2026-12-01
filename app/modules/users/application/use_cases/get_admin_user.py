@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from uuid import UUID
 
 from app.common.admin.audit import AdminAuditContext, audit_access
@@ -17,7 +16,11 @@ from app.modules.users.application.dto import (
     AdminUserProfileDto,
     AdminUserStatsDto,
 )
-from app.modules.users.domain.entities import AdminUserRecord, StaffRef
+from app.modules.users.application.mappers.admin_legal_hold_mapper import (
+    admin_legal_hold,
+    staff_ids_of,
+)
+from app.modules.users.domain.entities import AdminUserRecord
 from app.modules.users.domain.enums import UserRole
 from app.modules.users.domain.exceptions import AdminCaseLinkInvalidError, UserNotFoundError
 from app.modules.users.domain.interfaces.repositories import (
@@ -182,30 +185,8 @@ class GetAdminUserUseCase:
 
     async def _legal_holds(self, user_id: UUID) -> tuple[AdminLegalHoldDto, ...]:
         holds = await self._users.list_legal_holds(user_id)
-        staff_ids = {hold.placed_by for hold in holds} | {
-            hold.released_by for hold in holds if hold.released_by is not None
-        }
-        refs = await self._users.get_staff_refs(staff_ids)
-        return tuple(
-            AdminLegalHoldDto(
-                hold_id=hold.id,
-                user_id=hold.user_id,
-                reason=hold.reason,
-                case_id=hold.case_id,
-                placed_by=_ref(refs, hold.placed_by),
-                placed_at=hold.placed_at,
-                released_at=hold.released_at,
-                released_by=None if hold.released_by is None else _ref(refs, hold.released_by),
-            )
-            for hold in holds
-        )
-
-
-def _ref(refs: Mapping[UUID, StaffRef], user_id: UUID) -> StaffRef:
-    found = refs.get(user_id)
-    if found is None:
-        raise InvalidDependencyStateError("users")
-    return found
+        staff = await self._users.get_staff_refs(staff_ids_of(holds))
+        return tuple(admin_legal_hold(hold, staff) for hold in holds)
 
 
 def _view_of(role: StaffRole, is_case_linked: bool) -> str:

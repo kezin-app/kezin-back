@@ -36,6 +36,7 @@ from app.modules.users.domain.entities import (
     NewConsentRecord,
     NewDataExport,
     NewIdentityFlag,
+    NewLegalHold,
     Person,
     ProfileChange,
     SettingsChange,
@@ -122,6 +123,18 @@ class AccountDeletionRepository(Protocol):
 
     async def list_active_legal_holds(self, user_id: UUID) -> Sequence[LegalHold]:
         """The user's legal holds that are not released, oldest first."""
+        ...
+
+    async def list_partially_held(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        """The `partially_held` requests with their `held_scopes`, ordered by id, at most
+        `limit`, starting after the request `after`. Takes no lock."""
+        ...
+
+    async def lock_partially_held(self, deletion_id: UUID) -> AccountDeletion | None:
+        """Re-reads the request under `FOR UPDATE SKIP LOCKED`; `None` when it is no longer
+        `partially_held`, does not exist, or another transaction holds it."""
         ...
 
     async def set_deleted_at(self, user_id: UUID, deleted_at: datetime) -> None:
@@ -449,4 +462,20 @@ class AdminAgeReviewRepository(Protocol):
 
     async def end_flag(self, flag_id: UUID, now: datetime) -> None:
         """Sets `flagged_until` of the flag to `now`, so the identity may register again."""
+        ...
+
+
+class LegalHoldRepository(Protocol):
+    """Legal holds a staff member places and releases (users.md §2.7)."""
+
+    async def insert_legal_hold(self, user_id: UUID, hold: NewLegalHold) -> AdminLegalHoldRecord:
+        """Inserts the hold, not released."""
+        ...
+
+    async def lock_legal_hold(self, user_id: UUID, hold_id: UUID) -> AdminLegalHoldRecord | None:
+        """The user's hold read under `FOR UPDATE`, or `None` when the user has no such hold."""
+        ...
+
+    async def release_legal_hold(self, hold_id: UUID, released_by: UUID, now: datetime) -> None:
+        """Writes `released_at` and `released_by`."""
         ...

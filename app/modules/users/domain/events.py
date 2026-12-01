@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
+from app.common.contracts.users_events import LEGAL_HOLD_RELEASED, LEGAL_HOLD_RELEASED_VERSION
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.users.domain.entities import (
     AccountStatusChange,
@@ -48,6 +49,7 @@ USERS_EVENTS: Final = (
     EventDefinition(AGE_REVIEW_QUEUED, AGE_REVIEW_QUEUED_VERSION),
     EventDefinition(USER_COMMERCIAL_CHANGED, USER_COMMERCIAL_CHANGED_VERSION),
     EventDefinition(USER_DELETION_REQUESTED, USER_DELETION_REQUESTED_VERSION),
+    EventDefinition(LEGAL_HOLD_RELEASED, LEGAL_HOLD_RELEASED_VERSION),
     EventDefinition(EXPORT_REQUESTED, EXPORT_REQUESTED_VERSION),
     EventDefinition(EXPORT_READY, EXPORT_READY_VERSION),
     EventDefinition(EXPORT_EXPIRED, EXPORT_EXPIRED_VERSION),
@@ -235,5 +237,25 @@ def export_expired_event(export: DataExport, *, at: datetime) -> DomainEvent:
             "request_id": export.id,
             "user_id": export.user_id,
             "at": at,
+        },
+    )
+
+
+def legal_hold_released_event(
+    *, user_id: UUID, scope: HeldScope, released_at: datetime
+) -> DomainEvent:
+    """`users.legal_hold.released` v1: a hold or open matter on a deleted user's data ended;
+    the owning module then erases that data (adversary F9). Emitted once per released scope."""
+    return DomainEvent(
+        name=LEGAL_HOLD_RELEASED,
+        version=LEGAL_HOLD_RELEASED_VERSION,
+        aggregate_id=user_id,
+        payload={
+            "hold_id": scope.hold_id,
+            "user_id": user_id,
+            "module": scope.module,
+            "object_type": scope.object_type,
+            "object_ids": list(scope.object_ids),
+            "released_at": released_at,
         },
     )
