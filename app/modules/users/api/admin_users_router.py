@@ -4,16 +4,21 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query
 
 from app.common.admin.paging import admin_paging
+from app.common.authorization.entities import StaffPrincipal
+from app.common.authorization.enums import StaffRole
 from app.common.localization.service import get_locale
 from app.common.pagination.schemas import PaginationParams
-from app.core.authentication import CurrentStaffDep
+from app.core.authentication import CurrentStaffDep, require_staff_roles
 from app.modules.users.api.dependencies import (
     GetAdminUserUseCaseDep,
     ListAdminUsersUseCaseDep,
+    SetCommercialBadgeUseCaseDep,
 )
 from app.modules.users.api.schemas import (
     AdminAccountStatus,
     AdminUserAccessReason,
+    AdminUserCommercialBadgeRequest,
+    AdminUserCommercialBadgeResponse,
     AdminUserPageResponse,
     AdminUserProfileBasicView,
     AdminUserProfileCaseLinkedView,
@@ -105,3 +110,29 @@ async def admin_users_get_user(
         language=get_locale(),
     )
     return admin_user_profile_response(profile)
+
+
+BadgeStaffDep = Annotated[
+    StaffPrincipal,
+    Depends(require_staff_roles(StaffRole.SUPER_ADMIN, StaffRole.ADMIN, StaffRole.MODERATOR)),
+]
+
+
+@router.put(
+    "/{user_id}/commercial-badge",
+    operation_id="admin_users_set_commercial_badge",
+    response_model=AdminUserCommercialBadgeResponse,
+    summary="Set or clear the Commercial badge as a moderator.",
+)
+async def admin_users_set_commercial_badge(
+    user_id: UUID,
+    body: AdminUserCommercialBadgeRequest,
+    staff: BadgeStaffDep,
+    use_case: SetCommercialBadgeUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminUserCommercialBadgeResponse:
+    """Roles: super_admin, admin, moderator. Sets `is_commercial` with
+    `commercial_set_by = moderator`; the user cannot turn it off (COMMERCIAL_SET_BY_MODERATOR).
+    Emits `users.user.commercial_changed`; audited with the reason."""
+    result = await use_case.execute(staff, user_id, body.is_commercial, body.reason)
+    return AdminUserCommercialBadgeResponse.from_dto(result)

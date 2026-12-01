@@ -17,6 +17,7 @@ from app.modules.users.domain.entities import (
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
+    AgeReviewStatus,
     CommercialSetBy,
     ConsentMethod,
     ConsentType,
@@ -425,3 +426,32 @@ class AdminUserProfileDto:
     phone_last4: str | None = None
     consents: tuple[ConsentRecord, ...] | None = None
     linked_case_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminCommercialBadgeDto:
+    """`admin_users_set_commercial_badge` output: the badge as stored after the request."""
+
+    user_id: UUID
+    is_commercial: bool
+    commercial_set_by: CommercialSetBy | None
+    commercial_set_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAgeReviewDto:
+    review_id: UUID
+    status: AgeReviewStatus
+    first_date_of_birth: date | None
+    attempted_date_of_birth: date | None
+    flagged_until: datetime
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: StaffRef | None
+    decision_note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAgeReviewPageDto:
+    items: tuple[AdminAgeReviewDto, ...]
+    total_items: int

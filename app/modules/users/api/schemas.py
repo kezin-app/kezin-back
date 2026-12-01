@@ -18,6 +18,9 @@ from app.modules.users.application.dto import (
     AcceptAcknowledgmentCommand,
     AccountDeletionDto,
     AcknowledgmentStateDto,
+    AdminAgeReviewDto,
+    AdminAgeReviewPageDto,
+    AdminCommercialBadgeDto,
     AdminLegalHoldDto,
     AdminUserListItemDto,
     AdminUserPageDto,
@@ -1088,3 +1091,95 @@ def admin_user_profile_response(
             **common,
         )
     return AdminUserProfileBasicView(view="basic", phone_last4=dto.phone_last4, **common)
+
+
+# Contract schemas of the Commercial badge and age-review operations (users.admin.yaml; BRQ-02
+# S7, A11; BRQ-01 A14, AC10).
+
+AdminAgeReviewStatus = Literal["open", "refused", "allowed"]
+
+
+class AdminUserCommercialBadgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_commercial: bool
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+
+class AdminUserCommercialBadgeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    is_commercial: bool
+    commercial_set_by: Literal["user", "moderator"] | None
+    commercial_set_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminCommercialBadgeDto) -> AdminUserCommercialBadgeResponse:
+        return cls(
+            user_id=dto.user_id,
+            is_commercial=dto.is_commercial,
+            commercial_set_by=None
+            if dto.commercial_set_by is None
+            else dto.commercial_set_by.value,
+            commercial_set_at=dto.commercial_set_at,
+        )
+
+
+class AdminAgeReview(BaseModel):
+    """A retry with another date of birth while the identity is flagged. The dates are shown to
+    staff only and erased 30 days after the decision. Trace BRQ-01 A14, AC10."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_id: UUID
+    status: AdminAgeReviewStatus
+    first_date_of_birth: date | None
+    attempted_date_of_birth: date | None
+    flagged_until: datetime
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: AdminStaffRef | None
+    decision_note: str | None = Field(..., max_length=500)
+
+    @classmethod
+    def from_dto(cls, dto: AdminAgeReviewDto) -> AdminAgeReview:
+        decider = dto.decided_by
+        return cls(
+            review_id=dto.review_id,
+            status=dto.status.value,
+            first_date_of_birth=dto.first_date_of_birth,
+            attempted_date_of_birth=dto.attempted_date_of_birth,
+            flagged_until=dto.flagged_until,
+            created_at=dto.created_at,
+            decided_at=dto.decided_at,
+            decided_by=(
+                None
+                if decider is None
+                else AdminStaffRef.of(decider.user_id, decider.display_name, decider.role.value)
+            ),
+            decision_note=dto.decision_note,
+        )
+
+
+class AdminAgeReviewDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["refused", "allowed"]
+    note: str = Field(..., min_length=5, max_length=500)
+
+
+class AdminAgeReviewPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAgeReview]
+    pagination: PaginationMeta
+
+
+def admin_age_review_page_response(
+    page: AdminAgeReviewPageDto, params: PaginationParams
+) -> AdminAgeReviewPageResponse:
+    built = build_admin_page(
+        [AdminAgeReview.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminAgeReviewPageResponse(items=built.items, pagination=built.pagination)

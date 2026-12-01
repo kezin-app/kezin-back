@@ -287,3 +287,17 @@ class AdminCaseLinkInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_CASE_LINK_INVALID")
+
+
+class AdminAgeReviewNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_AGE_REVIEW_NOT_FOUND")
+
+
+class AdminAgeReviewAlreadyDecidedError(ApplicationError):
+    """The review is no longer `open`: a second decision is refused."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_AGE_REVIEW_ALREADY_DECIDED")

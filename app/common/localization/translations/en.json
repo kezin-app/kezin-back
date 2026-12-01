@@ -4,6 +4,8 @@
   "account_link_not_allowed": "These accounts cannot be linked. Contact support",
   "account_suspended": "Your account is temporarily suspended",
   "acknowledgment_documents_incomplete": "Accept all the listed documents to continue",
+  "admin_age_review_already_decided": "This age review has already been decided",
+  "admin_age_review_not_found": "Age review not found",
   "admin_case_link_invalid": "The linked case is not valid",
   "audit_entry_not_found": "Audit entry not found",
   "audit_write_failed": "The action could not be recorded in the audit log",

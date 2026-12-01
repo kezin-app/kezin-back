@@ -4,6 +4,8 @@
   "account_link_not_allowed": "Бұл аккаунттарды біріктіру мүмкін емес. Қолдау қызметіне жазыңыз",
   "account_suspended": "Сіздің аккаунтыңыз уақытша тоқтатылған",
   "acknowledgment_documents_incomplete": "Жалғастыру үшін барлық көрсетілген құжаттарды қабылдаңыз",
+  "admin_age_review_already_decided": "Бұл жас тексеруі бойынша шешім қабылданған",
+  "admin_age_review_not_found": "Жас тексеруі табылмады",
   "admin_case_link_invalid": "Көрсетілген өтініш жарамсыз",
   "audit_entry_not_found": "Журнал жазбасы табылмады",
   "audit_write_failed": "Әрекетті аудит журналына жазу мүмкін болмады",

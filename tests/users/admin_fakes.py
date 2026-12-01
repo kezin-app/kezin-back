@@ -1,8 +1,8 @@
 """In-memory doubles of the staff user search and profile (admin foundation stories 13-6+)."""
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -16,13 +16,15 @@ from app.common.contracts.identity import IdentityProvider, PhoneStatus
 from app.common.contracts.open_matters import OpenMatter
 from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
+    AdminAgeReviewRecord,
     AdminLegalHoldRecord,
     AdminUserRecord,
     AdminUserRow,
     AdminUserSearch,
+    AgeReviewDecision,
     StaffRef,
 )
-from app.modules.users.domain.enums import InterfaceLanguage, UserRole, UserStatus
+from app.modules.users.domain.enums import AgeReviewStatus, InterfaceLanguage, UserRole, UserStatus
 from tests.users.fakes import SYNTHETIC_CITY_ID
 
 NOW = datetime(2026, 12, 1, 6, 0, tzinfo=UTC)
@@ -189,3 +191,55 @@ class OpenMattersFake:
 
     async def get_open_matters(self, user_id: UUID) -> tuple[OpenMatter, ...]:
         return tuple(OpenMatter(case_id, "reports", "case", ()) for case_id in self.case_ids)
+
+
+@dataclass
+class AdminAgeReviewRepositoryFake:
+    """In-memory `AdminAgeReviewRepository`; `ended_flags` records `end_flag` calls."""
+
+    reviews: dict[UUID, AdminAgeReviewRecord] = field(default_factory=dict)
+    ended_flags: list[tuple[UUID, datetime]] = field(default_factory=list)
+    locked: list[UUID] = field(default_factory=list)
+
+    async def list_age_reviews(
+        self,
+        status: AgeReviewStatus | None,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAgeReviewRecord], int]:
+        rows = [r for r in self.reviews.values() if status is None or r.status is status]
+        return rows[offset : offset + limit], len(rows)
+
+    async def lock_age_review(self, review_id: UUID) -> AdminAgeReviewRecord | None:
+        self.locked.append(review_id)
+        return self.reviews.get(review_id)
+
+    async def decide_age_review(self, review_id: UUID, decision: AgeReviewDecision) -> None:
+        self.reviews[review_id] = replace(
+            self.reviews[review_id],
+            status=decision.status,
+            decided_at=decision.decided_at,
+            decided_by=decision.decided_by,
+            decision_note=decision.note,
+        )
+
+    async def end_flag(self, flag_id: UUID, now: datetime) -> None:
+        self.ended_flags.append((flag_id, now))
+
+
+def make_age_review(status: AgeReviewStatus = AgeReviewStatus.OPEN) -> AdminAgeReviewRecord:
+    return AdminAgeReviewRecord(
+        id=uuid4(),
+        flag_id=uuid4(),
+        status=status,
+        first_date_of_birth=date(2012, 5, 1),
+        attempted_date_of_birth=date(1990, 5, 1),
+        flagged_until=NOW + timedelta(days=20),
+        created_at=NOW - timedelta(days=1),
+        decided_at=None,
+        decided_by=None,
+        decision_note=None,
+    )

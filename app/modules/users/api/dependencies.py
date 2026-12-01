@@ -49,6 +49,7 @@ from app.modules.users.application.dto import ProfileSources
 from app.modules.users.application.use_cases.accept_risk_acknowledgment import (
     AcceptRiskAcknowledgmentUseCase,
 )
+from app.modules.users.application.use_cases.decide_age_review import DecideAgeReviewUseCase
 from app.modules.users.application.use_cases.get_admin_user import GetAdminUserUseCase
 from app.modules.users.application.use_cases.get_consents import GetConsentsUseCase
 from app.modules.users.application.use_cases.get_current_user import GetCurrentUserUseCase
@@ -60,6 +61,7 @@ from app.modules.users.application.use_cases.get_own_profile import GetOwnProfil
 from app.modules.users.application.use_cases.get_public_profile import GetPublicProfileUseCase
 from app.modules.users.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.users.application.use_cases.list_admin_users import ListAdminUsersUseCase
+from app.modules.users.application.use_cases.list_age_reviews import ListAgeReviewsUseCase
 from app.modules.users.application.use_cases.preview_account_deletion import (
     PreviewAccountDeletionUseCase,
 )
@@ -70,6 +72,7 @@ from app.modules.users.application.use_cases.request_account_deletion import (
     RequestAccountDeletionUseCase,
 )
 from app.modules.users.application.use_cases.request_data_export import RequestDataExportUseCase
+from app.modules.users.application.use_cases.set_commercial_badge import SetCommercialBadgeUseCase
 from app.modules.users.application.use_cases.set_commercial_status import (
     SetCommercialStatusUseCase,
 )
@@ -85,6 +88,9 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_account_hold_reposi
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_repository import (
     SqlAlchemyAccountRepository,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_admin_age_review_repository import (
+    SqlAlchemyAdminAgeReviewRepository,
 )
 from app.modules.users.infrastructure.persistence.sqlalchemy_admin_user_repository import (
     SqlAlchemyAdminUserRepository,
@@ -432,6 +438,39 @@ def get_admin_user_use_case(
     )
 
 
+def set_commercial_badge_use_case(
+    session: AsyncSession = Depends(get_db),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> SetCommercialBadgeUseCase:
+    return SetCommercialBadgeUseCase(
+        SqlAlchemyAccountRepository(session),
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def list_age_reviews_use_case(session: AsyncSession = Depends(get_db)) -> ListAgeReviewsUseCase:
+    return ListAgeReviewsUseCase(
+        SqlAlchemyAdminAgeReviewRepository(session), SqlAlchemyAdminUserRepository(session)
+    )
+
+
+def decide_age_review_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> DecideAgeReviewUseCase:
+    return DecideAgeReviewUseCase(
+        SqlAlchemyAdminAgeReviewRepository(session),
+        SqlAlchemyAdminUserRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 RegisterUserUseCaseDep = Annotated[RegisterUserUseCase, Depends(register_user_use_case)]
 GetCurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_user_use_case)]
 GetSettingsUseCaseDep = Annotated[GetSettingsUseCase, Depends(get_settings_use_case)]
@@ -470,3 +509,8 @@ GetDataExportDownloadUseCaseDep = Annotated[
 ]
 ListAdminUsersUseCaseDep = Annotated[ListAdminUsersUseCase, Depends(list_admin_users_use_case)]
 GetAdminUserUseCaseDep = Annotated[GetAdminUserUseCase, Depends(get_admin_user_use_case)]
+SetCommercialBadgeUseCaseDep = Annotated[
+    SetCommercialBadgeUseCase, Depends(set_commercial_badge_use_case)
+]
+ListAgeReviewsUseCaseDep = Annotated[ListAgeReviewsUseCase, Depends(list_age_reviews_use_case)]
+DecideAgeReviewUseCaseDep = Annotated[DecideAgeReviewUseCase, Depends(decide_age_review_use_case)]

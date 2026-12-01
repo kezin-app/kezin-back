@@ -290,6 +290,7 @@ class ProfileRepositoryFake:
         self.locked: list[UUID] = []
         self.profile_writes: list[ProfileChange] = []
         self.commercial_writes: list[CommercialChange] = []
+        self.commercial_clears: list[UUID] = []
         self.photo_writes: list[tuple[ProfilePhoto, UUID | None]] = []
 
     async def get_profile(self, user_id: UUID) -> AppProfile | None:
@@ -311,6 +312,9 @@ class ProfileRepositoryFake:
         self, user_id: UUID, change: CommercialChange, now: datetime
     ) -> None:
         self.commercial_writes.append(change)
+
+    async def clear_commercial(self, user_id: UUID, now: datetime) -> None:
+        self.commercial_clears.append(user_id)
 
 
 SYNTHETIC_CITY_ID = UUID("2a28dc09-fb56-53ec-ad97-5bca5d84256a")
