@@ -44,6 +44,7 @@ from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
+from app.common.contracts.place_catalog import PlaceCatalogReader
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
@@ -169,6 +170,7 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_reposi
     SqlAlchemyMediaObjectRepository,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -310,6 +312,11 @@ def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader
 # `INTERIM (epic 4)` adapter that reports no events; the events epic rebinds it and deletes it.
 def get_event_activity_reader() -> EventActivityReader:
     return EmptyEventActivityReader()
+
+
+# Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
+def get_place_catalog_reader(session: AsyncSession = Depends(get_db)) -> PlaceCatalogReader:
+    return PlacesPlaceCatalogReader(session)
 
 
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
