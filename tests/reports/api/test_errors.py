@@ -1,5 +1,16 @@
 from app.modules.reports.api.errors import ERROR_STATUS
 
+# Statuses of `_errors.md` for the codes `reports_create_report` emits (story 10-4).
+EXPECTED = {
+    "CANNOT_REPORT_OWN_CONTENT": 403,
+    "REPORT_CATEGORY_NOT_ALLOWED": 422,
+    "REPORT_EVIDENCE_INVALID": 422,
+    "REPORT_IMAGE_RIGHTS_TARGET_INVALID": 422,
+    "REPORT_OFFLINE_DATE_REQUIRED": 422,
+    "REPORT_TARGET_ID_REQUIRED": 422,
+    "REPORT_TARGET_NOT_FOUND": 404,
+}
 
-def test_reports_registers_no_error_code_before_its_first_route() -> None:
-    assert ERROR_STATUS == {}
+
+def test_reports_registers_the_codes_of_the_stories_built_so_far() -> None:
+    assert ERROR_STATUS == EXPECTED

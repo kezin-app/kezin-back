@@ -1,0 +1,83 @@
+from collections.abc import Callable, Mapping
+from typing import Annotated
+
+from fastapi import Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.contracts.media import MediaAttachmentService
+from app.common.contracts.moderation_targets import ModerationTargetReader
+from app.common.events.outbox import EventOutbox
+from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
+from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.dependencies import (
+    get_event_outbox,
+    get_media_attachment_service,
+    get_moderation_target_readers,
+)
+from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.list_report_categories import (
+    ListReportCategoriesUseCase,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
+    SqlAlchemyCaseNumberRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
+    SqlAlchemyReportCaseRepository,
+)
+
+
+def report_list_params(default_sort_key: str) -> Callable[..., BaseListRequest]:
+    """The shared list parameters with the reports defaults: `default_sort_key`, ascending."""
+
+    def get_params(
+        page_number: Annotated[int, Query(ge=1)] = 1,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.ASC,
+        sort_key: Annotated[
+            str,
+            Query(
+                min_length=1,
+                description="Column to sort by. Invalid -> INVALID_SORT_KEY (422).",
+            ),
+        ] = default_sort_key,
+    ) -> BaseListRequest:
+        return build_base_list_request(
+            page_number=page_number,
+            limit=limit,
+            sorting_method=sorting_method,
+            sort_key=sort_key,
+        )
+
+    return get_params
+
+
+ReportCategoryListDep = Annotated[BaseListRequest, Depends(report_list_params("position"))]
+
+
+def list_report_categories_use_case() -> ListReportCategoriesUseCase:
+    return ListReportCategoriesUseCase()
+
+
+ListReportCategoriesUseCaseDep = Annotated[
+    ListReportCategoriesUseCase, Depends(list_report_categories_use_case)
+]
+
+
+def create_report_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateReportUseCase:
+    return CreateReportUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        target_readers,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateReportUseCaseDep = Annotated[CreateReportUseCase, Depends(create_report_use_case)]
