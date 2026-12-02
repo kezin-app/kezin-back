@@ -38,6 +38,18 @@ class MediaObjectRepository(Protocol):
         """Record that the stored files are discarded; the row stays so the id answers 404."""
         ...
 
+    async def lock_owned(self, owner_id: UUID) -> Sequence[MediaRecord]:
+        """Every object of one uploader, row-locked in ascending id order."""
+        ...
+
+    async def hold(self, media_ids: Collection[UUID]) -> None:
+        """Mark the objects as legally held: `retain_until` becomes the hold marker."""
+        ...
+
+    async def release_hold(self, media_ids: Collection[UUID]) -> None:
+        """Clear `retain_until` of the objects that carry exactly the hold marker."""
+        ...
+
     async def get_for_update(self, media_id: UUID) -> MediaRecord | None:
         """Any object by id, row-locked until the transaction ends (moderation, jobs)."""
         ...
@@ -109,4 +121,34 @@ class MediaAttachmentRepository(Protocol):
 
     async def retain(self, media_ids: Collection[UUID], until: datetime) -> int:
         """`retain_until = max(existing, until)` for the existing objects; never shortened."""
+        ...
+
+
+class MediaPurgeRepository(Protocol):
+    """The candidate queries of the purge jobs (media.md §7). Each takes an optional `media_id`
+    so a job re-reads the same predicate for one row in the statement that deletes it (AD-5)."""
+
+    async def find_abandoned(
+        self, before: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """`uploading` rows created before `before`."""
+        ...
+
+    async def find_orphans(
+        self, now: datetime, orphan_before: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """Visible `ready` objects with a file, no active attachment, no retention in the future
+        (the legal-hold marker included) and an orphan clock older than `orphan_before`. The
+        clock is the later of `ready_at` and the last release."""
+        ...
+
+    async def find_removed(
+        self, now: datetime, limit: int, media_id: UUID | None = None
+    ) -> Sequence[UUID]:
+        """Objects with a file and no active attachment that are `removed`, or `hidden` with
+        `retain_until` before `now`."""
+        ...
+
+    async def delete_row(self, media_id: UUID) -> None:
+        """Delete an `uploading` row (an abandoned reservation)."""
         ...

@@ -15,6 +15,7 @@ from app.common.contracts.identity import IdentityReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
@@ -26,6 +27,7 @@ from app.modules.users.application.use_cases.expire_identity_flags import (
 from app.modules.users.application.use_cases.process_account_deletions import (
     ProcessAccountDeletionsUseCase,
 )
+from app.modules.users.application.use_cases.release_held_scopes import ReleaseHeldScopesUseCase
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.domain.interfaces.repositories import (
     AccountDeletionRepository,
@@ -36,6 +38,7 @@ from app.modules.users.domain.interfaces.repositories import (
     UnitOfWork,
 )
 from app.modules.users.domain.rules.data_export import BUILD_DATA_EXPORT_JOB_NAME
+from app.modules.users.domain.rules.legal_holds import RELEASE_HELD_SCOPES_JOB_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,8 @@ EXPIRE_IDENTITY_FLAGS_CRON: Final = "30 22 * * *"
 PROCESS_ACCOUNT_DELETIONS_JOB_NAME: Final = "users.process_account_deletions"
 # Every 15 minutes (users.md §7).
 PROCESS_ACCOUNT_DELETIONS_CRON: Final = "*/15 * * * *"
+# Daily at 22:45 UTC (03:45 in Almaty); a hold release also requests a run (users.md §7).
+RELEASE_HELD_SCOPES_CRON: Final = "45 22 * * *"
 EXPIRE_DATA_EXPORTS_JOB_NAME: Final = "users.expire_data_exports"
 # Hourly (users.md §7).
 EXPIRE_DATA_EXPORTS_CRON: Final = "0 * * * *"
@@ -90,6 +95,7 @@ def process_account_deletions_job(
     working_days_for: Callable[[AsyncSession], WorkingDayCalendarReader],
     sessions: SessionService,
     access_state: AccessStateStore,
+    alerts: StaffAlertService | None = None,
     clock: Clock = utc_now,
 ) -> JobDefinition:
     """The erasure job. Its own session only lists the requests; every request is erased in a
@@ -120,6 +126,7 @@ def process_account_deletions_job(
                 working_days=working_days_for(session),
                 sessions=sessions,
                 access_state=access_state,
+                alerts=alerts,
                 clock=clock,
             ).execute()
 
@@ -189,4 +196,41 @@ def expire_data_exports_job(
 
     return JobDefinition(
         name=EXPIRE_DATA_EXPORTS_JOB_NAME, handler=run, cron=EXPIRE_DATA_EXPORTS_CRON
+    )
+
+
+def release_held_scopes_job(
+    *,
+    deletions_for: Callable[[AsyncSession], AccountDeletionRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    unit_of_work_for: Callable[[AsyncSession], UnitOfWork],
+    open_matters: OpenMattersReader,
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    """The release of held scopes, requested through the outbox when a hold is released and run
+    daily to catch the scopes that ended with a case. Its own session only lists the
+    `partially_held` requests; every request is handled in a session of its own on the same
+    engine, so one failing request never undoes another. It runs on the real clock: `released_at`
+    is the moment the scope was released."""
+
+    async def run(session: AsyncSession, _args: Mapping[str, Any]) -> None:
+        engine = session.bind
+        if not isinstance(engine, AsyncEngine):
+            raise RuntimeError(
+                f"{RELEASE_HELD_SCOPES_JOB_NAME} needs a session bound to an engine "
+                "to open one session per request"
+            )
+        await ReleaseHeldScopesUseCase(
+            deletions_for(session),
+            unit_of_work_for(session),
+            async_sessionmaker(engine, expire_on_commit=False),
+            deletions_for=deletions_for,
+            outbox_for=outbox_for,
+            unit_of_work_for=unit_of_work_for,
+            open_matters=open_matters,
+            clock=clock,
+        ).execute()
+
+    return JobDefinition(
+        name=RELEASE_HELD_SCOPES_JOB_NAME, handler=run, cron=RELEASE_HELD_SCOPES_CRON
     )

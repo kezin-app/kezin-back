@@ -196,6 +196,7 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.domain.events import INVITATIONS_EVENTS
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -204,14 +205,22 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
-from app.modules.media.application.jobs import restrict_file_job
+from app.modules.media.application.jobs import (
+    purge_abandoned_uploads_job,
+    purge_orphans_job,
+    purge_removed_job,
+    restrict_file_job,
+)
 from app.modules.media.application.subscribers import (
+    erase_user_media_subscriber,
     hide_on_moderation_subscriber,
+    purge_released_hold_subscriber,
     release_case_media_subscriber,
     remove_on_finalize_subscriber,
     restore_on_revert_subscriber,
 )
 from app.modules.media.domain.events import MEDIA_EVENTS
+from app.modules.media.domain.interfaces.integrations import MediaFileStorageSource
 from app.modules.media.infrastructure.integrations.logging_cdn_purger import LoggingCdnPurger
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
 from app.modules.media.infrastructure.integrations.s3_media_file_source import S3MediaFileSource
@@ -220,6 +229,9 @@ from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_re
 )
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_object_repository import (
     SqlAlchemyMediaObjectRepository,
+)
+from app.modules.media.infrastructure.persistence.sqlalchemy_media_purge_repository import (
+    SqlAlchemyMediaPurgeRepository,
 )
 from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
@@ -273,6 +285,7 @@ from app.modules.users.application.jobs import (
     expire_data_exports_job,
     expire_identity_flags_job,
     process_account_deletions_job,
+    release_held_scopes_job,
 )
 from app.modules.users.application.subscribers import (
     apply_moderation_hold_subscriber,
@@ -758,12 +771,17 @@ def get_staff_credential_reader(session: AsyncSession = Depends(get_db)) -> Staf
     return AuthStaffCredentialReader(SqlAlchemyAuthRepository(session))
 
 
+def get_sms_provider() -> SmsProvider:
+    return build_sms_provider(get_settings().sms_provider)
+
+
 def get_phone_challenge_store(redis: Redis = Depends(get_redis)) -> PhoneChallengeStore:
     return RedisPhoneChallengeStore(redis)
 
 
 def get_phone_challenge_service(
     store: PhoneChallengeStore = Depends(get_phone_challenge_store),
+    sms_provider: SmsProvider = Depends(get_sms_provider),
 ) -> PhoneChallengeService:
     settings = get_settings()
     return AuthPhoneChallengeService(
@@ -771,7 +789,7 @@ def get_phone_challenge_service(
         account_reader_for=UsersAccountReader,
         store=store,
         code_hasher=HmacOtpCodeHasher(settings.auth_otp_hmac_key),
-        sms_provider=get_sms_provider(),
+        sms_provider=sms_provider,
         code_generator=generate_otp_code,
         dev_otp_code=settings.dev_otp_code,
     )
@@ -816,6 +834,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
 
@@ -863,6 +882,16 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
         remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
         release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
+        erase_user_media_subscriber(
+            SqlAlchemyMediaObjectRepository,
+            SqlAlchemyMediaAttachmentRepository,
+            get_worker_media_file_source(),
+        ),
+        purge_released_hold_subscriber(
+            SqlAlchemyMediaObjectRepository,
+            SqlAlchemyMediaAttachmentRepository,
+            get_worker_media_file_source(),
+        ),
         *delete_on_age_check_subscribers(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
@@ -940,6 +969,10 @@ def build_export_providers(
 
 # The worker has no `app.state`: a job that writes or deletes export files opens one client from
 # the settings for its run.
+def get_worker_media_file_source() -> MediaFileStorageSource:
+    return S3MediaFileSource(WorkerObjectStorage())
+
+
 def get_worker_object_storage() -> DataExportStorageSource:
     return WorkerObjectStorage()
 
@@ -992,6 +1025,13 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             working_days_for=get_working_day_calendar_reader,
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
+            alerts=get_staff_alert_service(),
+        ),
+        release_held_scopes_job(
+            deletions_for=SqlAlchemyAccountDeletionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            open_matters=get_open_matters_reader(),
         ),
         build_data_export_job(
             exports_for=SqlAlchemyDataExportRepository,
@@ -1001,10 +1041,25 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             providers=build_export_providers(),
             storage=export_storage,
         ),
+        purge_abandoned_uploads_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
+        ),
+        purge_orphans_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
+        ),
+        purge_removed_job(
+            purge_for=SqlAlchemyMediaPurgeRepository,
+            media_for=SqlAlchemyMediaObjectRepository,
+            storage=get_worker_media_file_source(),
+        ),
         restrict_file_job(
             media_for=SqlAlchemyMediaObjectRepository,
             unit_of_work_for=SqlAlchemyUnitOfWork,
-            storage=S3MediaFileSource(WorkerObjectStorage()),
+            storage=get_worker_media_file_source(),
             purger=LoggingCdnPurger(),
             public_prefix=get_settings().media_public_prefix,
             restricted_prefix=get_settings().media_restricted_prefix,
@@ -1057,10 +1112,6 @@ def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) 
 
 # Vendor ports (CAP-13). `*_PROVIDER` settings were checked at startup; modules depend on the
 # Protocols in `app/common/integrations` and receive the selected implementation here.
-def get_sms_provider() -> SmsProvider:
-    return build_sms_provider(get_settings().sms_provider)
-
-
 def get_push_provider() -> PushProvider:
     return build_push_provider(get_settings().push_provider)
 
