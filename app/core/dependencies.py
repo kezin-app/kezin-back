@@ -172,6 +172,8 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -193,7 +195,22 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.application.jobs import expire_links_at_start_job
+from app.modules.invitations.application.subscribers import (
+    accept_on_join_subscriber,
+    cooldown_projection_subscribers,
+    expire_on_cancelled_subscriber,
+    request_expiry_on_changed_subscriber,
+    request_expiry_on_published_subscriber,
+)
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationCooldownRepository,
+    SqlAlchemyInvitationRepository,
+)
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
+    SqlAlchemyPrivateLinkRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -310,7 +327,6 @@ from app.modules.users.domain.interfaces.integrations import DataExportStorageSo
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
-from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
@@ -458,8 +474,10 @@ def get_automated_decision_service() -> AutomatedDecisionService:
     )
 
 
-def get_block_reader() -> BlockReader:
-    return EmptyBlockReader()
+# Owner: blocks. Consumers: users, and later events, participations, invitations, chats and
+# notifications. Built per request over the request session; one-directional (blocks.md §1.1).
+def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
+    return BlocksBlockReader(session)
 
 
 def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
@@ -846,6 +864,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
@@ -926,6 +945,11 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_sign_in_subscriber(audit, UsersAccountReader),
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
+        accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        request_expiry_on_published_subscriber(outbox_for),
+        request_expiry_on_changed_subscriber(outbox_for),
+        expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
+        *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
     )
 
 
@@ -1026,6 +1050,9 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     export_storage = get_worker_object_storage()
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
+        expire_links_at_start_job(
+            links_for=SqlAlchemyPrivateLinkRepository, events=get_event_reader()
+        ),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
         activate_due_versions_job(
             repository_for=SqlAlchemyLegalDocumentActivationRepository,

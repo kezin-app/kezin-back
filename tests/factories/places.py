@@ -20,7 +20,7 @@ from app.modules.places.infrastructure.persistence.sqlalchemy_models import (
 )
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
-CITY_ID = UUID("00000000-0000-0000-0000-00000000a1a1")
+CITY_ID = UUID("2a28dc09-fb56-53ec-ad97-5bca5d84256a")  # the seeded Almaty
 ALMATY_POINT = "POINT(76.9286 43.2567)"
 VENUE_HOURS: dict[str, Any] = {
     day: [{"opens": "10:00", "closes": "22:00"}]

@@ -271,7 +271,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("invitations.sender_restriction.lifted", 2),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Emitted by blocks.
+            EventDefinition("blocks.block.created"),
+            EventDefinition("blocks.block.removed"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
+            EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
@@ -287,6 +291,15 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_lockout",
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
+        "invitations.accept_on_join",
+        "invitations.cooldown_on_automated_decision_applied",
+        "invitations.cooldown_on_automated_decision_lifted",
+        "invitations.cooldown_on_moderation_action_applied",
+        "invitations.cooldown_on_moderation_action_ended",
+        "invitations.cooldown_on_moderation_action_reverted",
+        "invitations.expire_link_on_cancelled",
+        "invitations.request_link_expiry_on_changed",
+        "invitations.request_link_expiry_on_published",
         "auth.erase_deleted_user",
         "reports.apply_event_hidden",
         "reports.apply_event_moderation_rejected",
@@ -320,6 +333,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "invitations.expire_links_at_start",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
         "media.purge_orphans",
@@ -339,6 +353,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert [job.name for job in JOBS] == [
         "platform.purge_idempotency_keys",
         "auth.purge_activity_days",
+        "invitations.expire_links_at_start",
         "auth.purge_expired_sessions",
         "legal_documents.activate_due_versions",
         "auth.expire_staff_setup_tokens",
