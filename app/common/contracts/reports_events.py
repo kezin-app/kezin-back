@@ -23,3 +23,10 @@ MODERATION_ACTION_FINALIZED: Final = "reports.moderation_action.finalized"
 MODERATION_ACTION_FINALIZED_VERSION: Final = 1
 CASE_PURGED: Final = "reports.case.purged"
 CASE_PURGED_VERSION: Final = 1
+# Consumed by invitations (epic 16, stories 9 and 10); reports declares and emits them.
+AUTOMATED_DECISION_APPLIED: Final = "reports.automated_decision.applied"
+AUTOMATED_DECISION_APPLIED_VERSION: Final = 1
+AUTOMATED_DECISION_LIFTED: Final = "reports.automated_decision.lifted"
+AUTOMATED_DECISION_LIFTED_VERSION: Final = 2
+CASE_CREATED: Final = "reports.case.created"
+CASE_CREATED_VERSION: Final = 1

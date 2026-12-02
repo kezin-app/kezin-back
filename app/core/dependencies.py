@@ -198,12 +198,14 @@ from app.modules.events.infrastructure.persistence.sqlalchemy_repositories impor
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
+    cooldown_projection_subscribers,
     expire_on_cancelled_subscriber,
     request_expiry_on_changed_subscriber,
     request_expiry_on_published_subscriber,
 )
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationCooldownRepository,
     SqlAlchemyInvitationRepository,
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
@@ -926,6 +928,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
+        *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
     )
 
 
