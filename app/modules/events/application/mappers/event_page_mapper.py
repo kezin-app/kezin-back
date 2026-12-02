@@ -43,20 +43,28 @@ def to_participation_counts(counts: EventParticipationCounts | None) -> Particip
     )
 
 
+def to_participation(
+    relation: UserEventRelation | None,
+) -> tuple[Literal["going", "pending"] | None, int | None]:
+    """The participation status and waitlist place of a viewer relation.
+
+    A waitlist entry has no participation status of its own: the viewer is told their place.
+    """
+    if relation is None:
+        return None, None
+    if relation.relation is ViewerRelation.GOING:
+        return "going", None
+    if relation.relation is ViewerRelation.PENDING:
+        return "pending", None
+    if relation.relation is ViewerRelation.WAITLISTED:
+        return None, relation.waitlist_position
+    return None, None
+
+
 def to_viewer_state(
     *, relation: UserEventRelation | None, is_saved: bool, join_availability: JoinAvailability
 ) -> ViewerStateDto:
-    """A waitlist entry has no participation status of its own: the viewer is told their place."""
-    status: Literal["going", "pending"] | None = None
-    if relation is not None and relation.relation is ViewerRelation.GOING:
-        status = "going"
-    elif relation is not None and relation.relation is ViewerRelation.PENDING:
-        status = "pending"
-    waitlist_position = (
-        relation.waitlist_position
-        if relation is not None and relation.relation is ViewerRelation.WAITLISTED
-        else None
-    )
+    status, waitlist_position = to_participation(relation)
     return ViewerStateDto(
         is_saved=is_saved,
         participation_status=status,
