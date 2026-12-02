@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.person_ref import MediaImage
@@ -15,8 +15,10 @@ from app.modules.reports.application.dto import (
     CaseReplyDto,
     CaseTargetDto,
     CaseTimelineEntryDto,
+    CreateGuestComplaintCommand,
     CreateReportCommand,
     DecisionRuleDto,
+    GuestComplaintAckDto,
     ReportCaseDto,
     ReportCategoryDto,
     ReportCategoryPageDto,
@@ -538,3 +540,57 @@ class ReportAutomatedDecisionResponse(BaseModel):
                 else ReportAppealOutcome(dto.appeal_outcome.value)
             ),
         )
+
+
+class ReportInvitationSpamRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invitation_id: UUID
+
+
+class ReportGuestTargetType(StrEnum):
+    """What a guest may complain about (guests see only Public Events). Trace BRQ-01 R1."""
+
+    EVENT = TargetType.EVENT.value
+    PLATFORM = TargetType.PLATFORM.value
+
+
+class ReportGuestComplaintRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr = Field(
+        ..., max_length=254, description="Reply address; never shown to anyone except staff."
+    )
+    target_type: ReportGuestTargetType
+    event_id: UUID | None = Field(
+        ..., description="Required when target_type is event; a Published Public Event."
+    )
+    category: ReportCategoryCode
+    description: str = Field(..., min_length=20, max_length=1000)
+    happened_offline: bool
+    offline_date: date | None
+
+    def to_command(self) -> CreateGuestComplaintCommand:
+        return CreateGuestComplaintCommand(
+            email=str(self.email),
+            target_type=TargetType(self.target_type.value),
+            event_id=self.event_id,
+            category=Category(self.category.value),
+            description=self.description,
+            happened_offline=self.happened_offline,
+            offline_date=self.offline_date,
+        )
+
+
+class ReportGuestComplaintResponse(BaseModel):
+    """Acknowledgment shown on the web form (R2). The case id is not returned to guests."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_number: str = Field(..., pattern=r"^KZ-\d{4}-\d{6}$")
+    created_at: datetime
+    due_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: GuestComplaintAckDto) -> ReportGuestComplaintResponse:
+        return cls(case_number=dto.case_number, created_at=dto.created_at, due_at=dto.due_at)
