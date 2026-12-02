@@ -51,6 +51,10 @@ from app.modules.auth.application.jobs import (
     PURGE_EXPIRED_SESSIONS_CRON,
     PURGE_EXPIRED_SESSIONS_JOB_NAME,
 )
+from app.modules.events.application.jobs import (
+    AUTO_APPROVE_OVERDUE_REVIEWS_CRON,
+    AUTO_APPROVE_OVERDUE_REVIEWS_JOB_NAME,
+)
 from app.modules.legal_documents.application.jobs import (
     ACTIVATE_DUE_VERSIONS_CRON,
     ACTIVATE_DUE_VERSIONS_JOB_NAME,
@@ -921,6 +925,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         EXPIRE_AUTOMATED_DECISIONS_JOB_NAME: EXPIRE_AUTOMATED_DECISIONS_CRON,
         PURGE_ACCESS_LOG_JOB_NAME: PURGE_ACCESS_LOG_CRON,
         VERIFY_CHAIN_JOB_NAME: VERIFY_CHAIN_CRON,
+        AUTO_APPROVE_OVERDUE_REVIEWS_JOB_NAME: AUTO_APPROVE_OVERDUE_REVIEWS_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

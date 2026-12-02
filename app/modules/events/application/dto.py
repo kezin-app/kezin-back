@@ -292,6 +292,7 @@ class HideTransition:
     case_id: UUID | None = None
     action_id: UUID | None = None
     matched_stop_word_ids: tuple[UUID, ...] = ()
+    removed: bool = False
 
 
 @dataclass(frozen=True)
@@ -303,7 +304,48 @@ class CancelTransition:
     counted: bool
 
 
-EventTransition = PublishTransition | ReviewTransition | HideTransition | CancelTransition
+@dataclass(frozen=True)
+class ReturnTransition:
+    """T3, T5 and T5b: the event becomes a returned `draft`. `declined` is a moderator's decline
+    of the review (`events.event.review_declined`); `unpublished` is a moderator's unpublish or
+    the owner's account status (`events.event.unpublished`, `set_joinable(False)` when it was
+    published)."""
+
+    kind: Literal["declined", "unpublished"]
+    reason: str
+    rule_code: str | None = None
+    case_id: UUID | None = None
+    action_id: UUID | None = None
+    by_account_status: bool = False
+
+
+EventTransition = (
+    PublishTransition | ReviewTransition | HideTransition | CancelTransition | ReturnTransition
+)
+
+
+@dataclass(frozen=True)
+class ModerationActionCommand:
+    """The fields of `reports.moderation_action.applied` that act on an event."""
+
+    action_id: UUID
+    case_id: UUID | None
+    actor_kind: Literal["staff", "system"]
+    action_type: str
+    event_id: UUID
+    expected_target_state: str | None
+    review_round: int | None
+    rule_code: str | None
+
+
+@dataclass(frozen=True)
+class ModerationRevertCommand:
+    """The fields of `reports.moderation_action.reverted` that act on an event."""
+
+    action_id: UUID
+    reverted_action_id: UUID
+    reverted_action_type: str
+    event_id: UUID
 
 
 @dataclass(frozen=True)

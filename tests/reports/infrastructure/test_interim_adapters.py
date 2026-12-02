@@ -18,7 +18,6 @@ from app.modules.reports.infrastructure import integrations
 NOT_INTERIM = frozenset({"memory_stop_word_cache"})
 PACKAGE = "app.modules.reports.infrastructure.integrations."
 BINDINGS: list[tuple[Callable[[], Any], type, str, str]] = [
-    (dependencies.get_event_moderation_target_reader, ModerationTargetReader, "events", "14"),
     (dependencies.get_message_moderation_target_reader, ModerationTargetReader, "chats", "19"),
     (
         dependencies.get_invitation_moderation_target_reader,
@@ -80,14 +79,11 @@ def test_every_adapter_module_of_the_integrations_package_is_bound() -> None:
 
 def test_interim_target_readers_serve_their_types_and_find_nothing() -> None:
     readers = [
-        dependencies.get_event_moderation_target_reader(),
         dependencies.get_message_moderation_target_reader(),
         dependencies.get_invitation_moderation_target_reader(),
     ]
 
     assert set().union(*(reader.supported_types for reader in readers)) == {
-        "event",
-        "photo",
         "message",
         "invitation",
     }
@@ -96,7 +92,6 @@ def test_interim_target_readers_serve_their_types_and_find_nothing() -> None:
 def test_interim_target_readers_return_none() -> None:
     async def scenario() -> None:
         for reader in (
-            dependencies.get_event_moderation_target_reader(),
             dependencies.get_message_moderation_target_reader(),
             dependencies.get_invitation_moderation_target_reader(),
         ):

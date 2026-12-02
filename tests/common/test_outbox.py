@@ -288,6 +288,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
+        "events.apply_moderation_action",
+        "events.revert_moderation_action",
         "reports.reload_stop_words",
         "media.erase_user_media",
         "media.hide_on_moderation",
@@ -315,6 +317,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "events.auto_approve_overdue_reviews",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
         "media.purge_orphans",
@@ -350,6 +353,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.expire_automated_decisions",
         "audits.purge_access_log",
         "audits.verify_chain",
+        "events.auto_approve_overdue_reviews",
     ]
 
 

@@ -176,6 +176,11 @@ from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reade
     EmptyEventActivityReader,
 )
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.events.application.jobs import auto_approve_overdue_reviews_job
+from app.modules.events.application.subscribers import (
+    apply_moderation_action_subscriber,
+    revert_moderation_action_subscriber,
+)
 from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
     NoAttendanceRecordReader,
@@ -190,9 +195,13 @@ from app.modules.events.infrastructure.integrations.no_participations_membership
 from app.modules.events.infrastructure.integrations.no_restriction_reader import (
     NoRestrictionReader,
 )
+from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
+    SqlAlchemyEventLifecycleRepository,
+)
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.events.public.moderation_target_reader import EventsModerationTargetReader
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -247,9 +256,6 @@ from app.modules.reports.domain.rules.moderation_target_registry import (
 )
 from app.modules.reports.infrastructure.integrations.empty_chat_message_reader import (
     EmptyChatMessageReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_event_target_reader import (
-    EmptyEventTargetReader,
 )
 from app.modules.reports.infrastructure.integrations.empty_invitation_admin_reader import (
     EmptyInvitationAdminReader,
@@ -576,8 +582,11 @@ def get_staff_alert_service() -> StaffAlertService:
 # chats (epic 19) `message` target and `ChatMessageReader`, invitations (epic 16) `invitation`
 # target and `InvitationAdminReader`, media (epic 8) `MediaAttachmentService`. The
 # `ModerationTargetReader` registry keyed by target type is `get_moderation_target_readers`.
-def get_event_moderation_target_reader() -> ModerationTargetReader:
-    return EmptyEventTargetReader()
+def get_event_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
+    return EventsModerationTargetReader(
+        SqlAlchemyEventLifecycleRepository(session),
+        NoParticipationsMembershipReader(SqlAlchemyEventRepository(session)),
+    )
 
 
 def get_message_moderation_target_reader() -> ModerationTargetReader:
@@ -595,7 +604,7 @@ def get_invitation_moderation_target_reader() -> ModerationTargetReader:
 def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetReader, ...]:
     return (
         UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
-        get_event_moderation_target_reader(),
+        get_event_moderation_target_reader(session),
         get_message_moderation_target_reader(),
         get_invitation_moderation_target_reader(),
     )
@@ -878,6 +887,12 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             access_state=access_state,
         ),
         hide_on_moderation_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
+        apply_moderation_action_subscriber(
+            SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
+        ),
+        revert_moderation_action_subscriber(
+            SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
+        ),
         restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
         remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
         release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
@@ -1086,6 +1101,11 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         ),
         purge_access_log_job(SqlAlchemyAuditAccessRepository),
         verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
+        auto_approve_overdue_reviews_job(
+            events_for=SqlAlchemyEventLifecycleRepository,
+            terms=get_participation_terms_service(),
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
     )
 
 

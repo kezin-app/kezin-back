@@ -301,6 +301,37 @@ class SqlAlchemyEventLifecycleRepository:
             .values(state=state.value, updated_at=updated_at, **columns)
         )
 
+    async def list_overdue_reviews(self, now: datetime, limit: int) -> Sequence[tuple[UUID, int]]:
+        rows = await self._session.execute(
+            select(EventModel.id, EventModel.review_round)
+            .where(
+                EventModel.state == EventState.UNDER_REVIEW.value,
+                EventModel.always_review.is_(False),
+                EventModel.review_due_at <= now,
+                EventModel.start_at > now,
+                EventModel.deleted_at.is_(None),
+            )
+            .order_by(EventModel.review_due_at, EventModel.id)
+            .limit(limit)
+        )
+        return [(row[0], row[1]) for row in rows.all()]
+
+    async def find_photo_by_media_id(self, media_id: UUID) -> EventPhoto | None:
+        model = (
+            await self._session.execute(
+                select(EventPhotoModel).where(EventPhotoModel.media_id == media_id)
+            )
+        ).scalar_one_or_none()
+        if model is None:
+            return None
+        return EventPhoto(
+            id=model.id,
+            event_id=model.event_id,
+            media_id=model.media_id,
+            alt_text=model.alt_text,
+            position=model.position,
+        )
+
     async def write_event_content(self, event: Event) -> None:
         values = {
             column: value

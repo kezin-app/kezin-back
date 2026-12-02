@@ -51,6 +51,13 @@ class EventLifecycleRepository(Protocol):
 
     async def insert_transition(self, transition: EventStateTransition) -> None: ...
 
+    async def list_overdue_reviews(self, now: datetime, limit: int) -> Sequence[tuple[UUID, int]]:
+        """(event id, review round) of events in review past their 24 h limit that are not
+        `always_review`, oldest first."""
+        ...
+
+    async def find_photo_by_media_id(self, media_id: UUID) -> EventPhoto | None: ...
+
     async def write_event_content(self, event: Event) -> None:
         """Writes the fields an edit may change (never `state` or the review columns)."""
         ...

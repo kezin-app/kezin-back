@@ -11,6 +11,7 @@ from app.modules.events.application.dto import (
     EventTransition,
     HideTransition,
     PublishTransition,
+    ReturnTransition,
     ReviewTransition,
     TransitionActor,
 )
@@ -20,12 +21,14 @@ from app.modules.events.domain.entities import (
     EventStateTransition,
     StateColumns,
 )
-from app.modules.events.domain.enums import EventState
+from app.modules.events.domain.enums import ActorKind, EventState
 from app.modules.events.domain.events import (
     event_cancelled_event,
     event_hidden_event,
     event_published_event,
+    event_review_declined_event,
     event_review_requested_event,
+    event_unpublished_event,
 )
 from app.modules.events.domain.exceptions import EventTransitionNotAllowedError
 from app.modules.events.domain.interfaces.repositories import EventLifecycleRepository
@@ -53,6 +56,8 @@ async def transition_event(
     """
     if isinstance(transition, PublishTransition):
         return await _publish(event, transition, actor, now, repository, terms, outbox, session)
+    if isinstance(transition, ReturnTransition):
+        return await _return(event, transition, actor, now, repository, terms, outbox, session)
     if isinstance(transition, CancelTransition):
         return await _cancel(event, transition, actor, now, repository, terms, outbox, session)
     if isinstance(transition, HideTransition):
@@ -81,6 +86,7 @@ async def _publish(
         "hidden_reason": None,
         "unpublished_by_account_status": False,
         "review_reasons": None,
+        "removed_at": None,
     }
     await _write(event, EventState.PUBLISHED, columns, actor, now, repository)
     updated = replace(
@@ -93,6 +99,7 @@ async def _publish(
         hidden_reason=None,
         unpublished_by_account_status=False,
         review_reasons=None,
+        removed_at=None,
         updated_at=now,
     )
     await terms.apply_event_terms(
@@ -174,10 +181,15 @@ async def _hide(
     session: AsyncSession,
 ) -> Event:
     _assert_allowed(event, EventState.HIDDEN)
-    columns: StateColumns = {"hidden_reason": transition.reason}
+    removed_at = now if transition.removed else None
+    columns: StateColumns = {"hidden_reason": transition.reason, "removed_at": removed_at}
     await _write(event, EventState.HIDDEN, columns, actor, now, repository)
     updated = replace(
-        event, state=EventState.HIDDEN, hidden_reason=transition.reason, updated_at=now
+        event,
+        state=EventState.HIDDEN,
+        hidden_reason=transition.reason,
+        removed_at=removed_at,
+        updated_at=now,
     )
     audience = await terms.set_joinable(session, event.id, False, "hidden")
     await outbox.emit(
@@ -191,6 +203,63 @@ async def _hide(
             joined_user_ids=audience.joined_user_ids,
             waitlisted_user_ids=audience.waitlisted_user_ids,
             hidden_at=now,
+        )
+    )
+    return updated
+
+
+async def _return(
+    event: Event,
+    transition: ReturnTransition,
+    actor: TransitionActor,
+    now: datetime,
+    repository: EventLifecycleRepository,
+    terms: ParticipationTermsService,
+    outbox: EventOutbox,
+    session: AsyncSession,
+) -> Event:
+    _assert_allowed(event, EventState.DRAFT)
+    columns: StateColumns = {
+        "return_reason": transition.reason,
+        "unpublished_by_account_status": transition.by_account_status,
+    }
+    await _write(event, EventState.DRAFT, columns, actor, now, repository)
+    updated = replace(
+        event,
+        state=EventState.DRAFT,
+        return_reason=transition.reason,
+        unpublished_by_account_status=transition.by_account_status,
+        updated_at=now,
+    )
+    if transition.kind == "declined":
+        await outbox.emit(
+            event_review_declined_event(
+                updated,
+                reason=transition.reason,
+                rule_code=transition.rule_code,
+                actor_id=actor.actor_id,
+                case_id=transition.case_id,
+                declined_at=now,
+            )
+        )
+        return updated
+    audience = (
+        await terms.set_joinable(session, event.id, False, "unpublished")
+        if event.state is EventState.PUBLISHED
+        else None
+    )
+    await outbox.emit(
+        event_unpublished_event(
+            updated,
+            previous_state=event.state,
+            reason=transition.reason,
+            actor_kind="system" if actor.kind is ActorKind.SYSTEM else "staff",
+            by_account_status=transition.by_account_status,
+            case_id=transition.case_id,
+            action_id=transition.action_id,
+            joined_user_ids=() if audience is None else audience.joined_user_ids,
+            waitlisted_user_ids=() if audience is None else audience.waitlisted_user_ids,
+            unpublished_at=now,
         )
     )
     return updated

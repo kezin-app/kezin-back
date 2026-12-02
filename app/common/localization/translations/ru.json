@@ -61,6 +61,7 @@
   "event_justification_comfort_and_trust_in_group": "Комфорт и доверие в группе",
   "event_justification_venue_or_legal_requirement": "Требование площадки или закона",
   "event_location_invalid": "Выберите место или укажите адрес, но не оба варианта",
+  "event_moderation_reason": "Решение модератора",
   "event_not_cancellable": "Это событие нельзя отменить",
   "event_not_deletable": "Это событие нельзя удалить",
   "event_not_editable": "Это событие больше нельзя изменить",
