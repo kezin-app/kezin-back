@@ -46,8 +46,8 @@ def test_subscriber_listens_to_user_deleted_v2_and_is_registered() -> None:
     # Auth, blocks and media all react to the deletion; each effect is independent.
     assert [item.name for item in registry.for_event("users.user.deleted", 2)] == [
         ERASE_DELETED_USER_SUBSCRIBER,
-        "blocks.remove_user_blocks",
         "media.erase_user_media",
+        "blocks.remove_user_blocks",
     ]
     assert registry.for_event("users.user.status_changed", 1) == ()
 

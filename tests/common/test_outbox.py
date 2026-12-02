@@ -309,8 +309,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
-        "blocks.remove_user_blocks",
         "media.erase_user_media",
+        "blocks.remove_user_blocks",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
