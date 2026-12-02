@@ -23,3 +23,10 @@ class PlaceQueryInvalidError(ApplicationError):
 
     def __init__(self, field_name: str) -> None:
         super().__init__("VALIDATION_FAILED", _field_error(field_name, "invalid_value"))
+
+
+class PlaceNotFoundError(ApplicationError):
+    """No place has this id (archived places are still found)."""
+
+    def __init__(self) -> None:
+        super().__init__("PLACE_NOT_FOUND")

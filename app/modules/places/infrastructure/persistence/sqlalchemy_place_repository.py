@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.places.domain.entities import HoursException, PlacePhoto, PlaceRecord
 from app.modules.places.domain.rules.opening_hours import parse_exception
 from app.modules.places.infrastructure.persistence.sqlalchemy_models import (
+    PlaceCategoryModel,
     PlaceHoursExceptionModel,
     PlaceModel,
     PlacePhotoModel,
@@ -91,3 +92,32 @@ class SqlAlchemyPlaceRepository:
                 row.date, row.is_closed, row.intervals, row.note
             )
         return grouped
+
+    async def list_photos(self, place_id: UUID) -> list[PlacePhoto]:
+        rows = await self._session.execute(
+            select(PlacePhotoModel)
+            .where(PlacePhotoModel.place_id == place_id)
+            .order_by(PlacePhotoModel.position)
+        )
+        return [
+            PlacePhoto(photo.media_id, photo.alt_text, photo.position) for photo in rows.scalars()
+        ]
+
+    async def list_all_exceptions(self, place_id: UUID) -> list[HoursException]:
+        rows = await self._session.execute(
+            select(PlaceHoursExceptionModel)
+            .where(PlaceHoursExceptionModel.place_id == place_id)
+            .order_by(PlaceHoursExceptionModel.date)
+        )
+        return [
+            parse_exception(row.date, row.is_closed, row.intervals, row.note)
+            for row in rows.scalars()
+        ]
+
+    async def list_category_ids(self, place_id: UUID) -> list[UUID]:
+        rows = await self._session.execute(
+            select(PlaceCategoryModel.category_id)
+            .where(PlaceCategoryModel.place_id == place_id)
+            .order_by(PlaceCategoryModel.category_id)
+        )
+        return list(rows.scalars())

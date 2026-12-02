@@ -120,6 +120,7 @@
   "payload_too_large": "The request is too large",
   "phone_already_verified": "A phone number is already verified for this account",
   "phone_verification_required": "Verify your phone number to continue",
+  "place_not_found": "Place not found",
   "private_link_already_active": "This event already has an active private link",
   "private_link_expiry_invalid": "The link must expire in the future and before the event starts",
   "private_link_invalid": "This link no longer works",

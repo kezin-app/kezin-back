@@ -3,16 +3,19 @@ from typing import Annotated
 from fastapi import Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.access_tokens import AccessTokenService
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.media import MediaReader
 from app.common.pagination.schemas import SortingMethod
 from app.core.database import get_db
 from app.core.dependencies import (
+    get_access_token_service,
     get_catalog_reader,
     get_event_activity_reader,
     get_media_reader,
 )
+from app.modules.places.application.use_cases.get_place import GetPlaceUseCase
 from app.modules.places.application.use_cases.list_places import ListPlacesUseCase
 from app.modules.places.infrastructure.persistence.sqlalchemy_place_list_repository import (
     SqlAlchemyPlaceListRepository,
@@ -60,3 +63,33 @@ def list_places_use_case(
 
 
 ListPlacesUseCaseDep = Annotated[ListPlacesUseCase, Depends(list_places_use_case)]
+
+
+def get_place_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+    media: MediaReader = Depends(get_media_reader),
+) -> GetPlaceUseCase:
+    return GetPlaceUseCase(SqlAlchemyPlaceRepository(session), catalogs, activity, media)
+
+
+GetPlaceUseCaseDep = Annotated[GetPlaceUseCase, Depends(get_place_use_case)]
+
+
+async def is_signed_in(
+    request: Request,
+    service: Annotated[AccessTokenService, Depends(get_access_token_service)],
+) -> bool:
+    """True for a request with a valid user (app) token, False for a guest or a staff token. A token that is present
+    but invalid is 401, like on every other operation that accepts one. The header is read here
+    and not through the bearer scheme, so the OpenAPI security stays the contract's
+    `[{}, UserBearer]` declared by the route."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return False
+    claims = await service.validate(token.strip())
+    return claims.kind == "app"
+
+
+IsSignedInDep = Annotated[bool, Depends(is_signed_in)]

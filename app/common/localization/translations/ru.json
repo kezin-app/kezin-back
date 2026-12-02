@@ -120,6 +120,7 @@
   "payload_too_large": "Запрос слишком большой",
   "phone_already_verified": "Номер телефона для этого аккаунта уже подтверждён",
   "phone_verification_required": "Подтвердите номер телефона, чтобы продолжить",
+  "place_not_found": "Место не найдено",
   "private_link_already_active": "У этого события уже есть действующая закрытая ссылка",
   "private_link_expiry_invalid": "Срок действия ссылки должен быть в будущем и до начала события",
   "private_link_invalid": "Эта ссылка больше не работает",

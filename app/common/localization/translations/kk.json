@@ -120,6 +120,7 @@
   "payload_too_large": "Сұрау тым үлкен",
   "phone_already_verified": "Бұл аккаунттың телефон нөмірі әлдеқашан расталған",
   "phone_verification_required": "Жалғастыру үшін телефон нөміріңізді растаңыз",
+  "place_not_found": "Орын табылмады",
   "private_link_already_active": "Бұл іс-шараның белсенді жабық сілтемесі бар",
   "private_link_expiry_invalid": "Сілтеменің мерзімі болашақта және іс-шара басталғанға дейін болуы керек",
   "private_link_invalid": "Бұл сілтеме енді жұмыс істемейді",
