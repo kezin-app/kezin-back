@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,6 +54,12 @@ class SqlAlchemyPrivateLinkRepository:
             .values(private_link_id=link_id, user_id=user_id, event_id=event_id, redeemed_at=now)
             .on_conflict_do_nothing(index_elements=["private_link_id", "user_id"])
         )
+
+    async def delete_redemptions_of_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(PrivateLinkRedemptionModel).where(PrivateLinkRedemptionModel.user_id == user_id)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
 
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False

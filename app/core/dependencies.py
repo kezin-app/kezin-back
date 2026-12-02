@@ -25,6 +25,7 @@ from app.common.contracts.automated_decisions import (
     AutomatedDecisionService,
 )
 from app.common.contracts.blocks import BlockReader
+from app.common.contracts.blocks_events import BLOCKS_PLACEHOLDER_EVENTS
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
 from app.common.contracts.consents import ConsentStatusReader
@@ -197,6 +198,7 @@ from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
+    erasure_and_block_subscribers,
     expire_on_cancelled_subscriber,
     mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
@@ -853,6 +855,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
     "invitations": INVITATIONS_EVENTS,
+    "blocks": BLOCKS_PLACEHOLDER_EVENTS,
     "places": PLACES_EVENTS,
 }
 
@@ -925,6 +928,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_system_moderation_action_subscriber(audit),
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
         mark_reported_subscriber(SqlAlchemyInvitationRepository),
+        *erasure_and_block_subscribers(
+            SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
+        ),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),

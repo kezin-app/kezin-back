@@ -2,7 +2,7 @@ from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,6 +70,35 @@ class SqlAlchemyInvitationRepository:
                 )
             )
         ).scalar_one()
+
+    async def delete_of_user(self, user_id: UUID, *, except_ids: Collection[UUID]) -> int:
+        statement = delete(InvitationModel).where(
+            or_(InvitationModel.sender_id == user_id, InvitationModel.recipient_id == user_id)
+        )
+        if except_ids:
+            statement = statement.where(InvitationModel.id.not_in(except_ids))
+        return (await self._session.execute(statement)).rowcount  # type: ignore[attr-defined]
+
+    async def delete_by_ids(self, invitation_ids: Collection[UUID]) -> int:
+        if not invitation_ids:
+            return 0
+        result = await self._session.execute(
+            delete(InvitationModel).where(InvitationModel.id.in_(invitation_ids))
+        )
+        return result.rowcount  # type: ignore[attr-defined]
+
+    async def mark_undelivered(self, *, sender_id: UUID, recipient_id: UUID) -> int:
+        result = await self._session.execute(
+            update(InvitationModel)
+            .where(
+                InvitationModel.sender_id == sender_id,
+                InvitationModel.recipient_id == recipient_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+            .values(delivered=False)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
 
     async def lock_sender_quota(self, sender_id: UUID) -> None:
         key = (sender_id.int >> 64) - (1 << 63)
