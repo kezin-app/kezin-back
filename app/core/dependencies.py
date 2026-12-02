@@ -172,7 +172,14 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.application.subscribers import (
+    move_merged_blocks_subscriber,
+    remove_user_blocks_subscriber,
+)
 from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyBlockRepository,
+)
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
@@ -950,6 +957,8 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
+        remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
+        move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
     )
 
 
