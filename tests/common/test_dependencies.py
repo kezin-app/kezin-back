@@ -18,7 +18,6 @@ from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.contracts.reliability import ReliabilityReader
-from app.common.contracts.text_screening import TextScreeningService
 from app.core import dependencies
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
@@ -38,7 +37,6 @@ EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_text_screening_service, TextScreeningService, "reports"),
     (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
     (dependencies.get_block_reader, BlockReader, "blocks"),
     (dependencies.get_organizer_event_stats_reader, OrganizerEventStatsReader, "events"),

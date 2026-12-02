@@ -14,6 +14,8 @@ from app.modules.reports.domain.entities import (
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    StopWordFingerprint,
+    StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
@@ -167,4 +169,14 @@ class AutomatedDecisionRepository(Protocol):
 
     async def find_open_appeal(self, decision_id: UUID) -> UUID | None:
         """The appeal case of the decision that is not closed."""
+        ...
+
+
+class StopWordRepository(Protocol):
+    async def list_active(self) -> Sequence[StopWordTerm]:
+        """Terms that are not archived."""
+        ...
+
+    async def fingerprint(self) -> StopWordFingerprint:
+        """Row counts and the latest change time of the list, a cheap staleness check."""
         ...
