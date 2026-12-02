@@ -321,3 +321,15 @@ class StopWordFingerprint:
     rows: int
     active: int
     changed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class FinalizationState:
+    """What the photo-finalization rule reads of an action and its case at fire time."""
+
+    action: ModerationActionRecord
+    finalized: bool
+    is_system_hide: bool
+    has_pending_appeal: bool
+    case_decided: bool
+    case_due_at: datetime | None

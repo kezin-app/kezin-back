@@ -23,12 +23,18 @@ from app.core.dependencies import (
 from app.modules.invitations.application.use_cases.create_private_link import (
     CreatePrivateLinkUseCase,
 )
+from app.modules.invitations.application.use_cases.decline_invitation import (
+    DeclineInvitationUseCase,
+)
 from app.modules.invitations.application.use_cases.get_invitation_quota import (
     GetInvitationQuotaUseCase,
 )
 from app.modules.invitations.application.use_cases.get_private_link import GetPrivateLinkUseCase
 from app.modules.invitations.application.use_cases.get_share_payload import (
     GetSharePayloadUseCase,
+)
+from app.modules.invitations.application.use_cases.list_received_invitations import (
+    ListReceivedInvitationsUseCase,
 )
 from app.modules.invitations.application.use_cases.preview_private_link import (
     PreviewPrivateLinkUseCase,
@@ -221,6 +227,44 @@ def get_invitation_quota_use_case(
 SendInvitationsUseCaseDep = Annotated[SendInvitationsUseCase, Depends(send_invitations_use_case)]
 GetInvitationQuotaUseCaseDep = Annotated[
     GetInvitationQuotaUseCase, Depends(get_invitation_quota_use_case)
+]
+
+
+def list_received_invitations_use_case(
+    invitations: SqlAlchemyInvitationRepository = Depends(get_invitation_repository),
+    events: EventReader = Depends(get_event_reader),
+    people: PersonReader = Depends(get_person_reader),
+) -> ListReceivedInvitationsUseCase:
+    return ListReceivedInvitationsUseCase(invitations, events, people)
+
+
+def decline_invitation_use_case(
+    invitations: SqlAlchemyInvitationRepository = Depends(get_invitation_repository),
+    unit_of_work: SqlAlchemyUnitOfWork = Depends(get_unit_of_work),
+) -> DeclineInvitationUseCase:
+    return DeclineInvitationUseCase(invitations, unit_of_work)
+
+
+def received_list_params(
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.DESC,
+    sort_key: Annotated[
+        str,
+        Query(min_length=1, description="Column to sort by. Invalid -> INVALID_SORT_KEY (422)."),
+    ] = "created_at",
+) -> BaseListRequest:
+    return build_base_list_request(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+
+
+ReceivedListDep = Annotated[BaseListRequest, Depends(received_list_params)]
+ListReceivedInvitationsUseCaseDep = Annotated[
+    ListReceivedInvitationsUseCase, Depends(list_received_invitations_use_case)
+]
+DeclineInvitationUseCaseDep = Annotated[
+    DeclineInvitationUseCase, Depends(decline_invitation_use_case)
 ]
 CandidateListDep = Annotated[BaseListRequest, Depends(candidate_list_params)]
 GetSharePayloadUseCaseDep = Annotated[GetSharePayloadUseCase, Depends(get_share_payload_use_case)]

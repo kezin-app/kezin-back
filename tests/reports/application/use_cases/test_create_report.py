@@ -28,6 +28,13 @@ from app.modules.reports.domain.exceptions import (
     ReportTargetNotFoundError,
 )
 from app.modules.reports.domain.interfaces.repositories import OpenCaseConflictError
+from tests.reports.application.fakes import FakeActions
+
+
+class _AnyCaseActions(FakeActions):
+    async def case_exists(self, case_id: UUID) -> bool:
+        return True
+
 
 NOW = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 REPORTER = uuid4()
@@ -195,6 +202,7 @@ class World:
     completion: FakeCompletion
     uow: FakeUow
     use_case: CreateReportUseCase
+    actions: FakeActions | None = None
 
 
 def _world(
@@ -207,17 +215,19 @@ def _world(
     reader = FakeReader(snapshot if snapshot is not None else _snapshot())
     media = media or FakeMedia()
     outbox, uow = FakeOutbox(), FakeUow()
+    actions = _AnyCaseActions()
     use_case = CreateReportUseCase(
         cases,  # type: ignore[arg-type]
         FakeNumbers(),
-        {"user": reader, "event": reader},  # type: ignore[dict-item]
+        actions,  # type: ignore[arg-type]
+        {"user": reader, "event": reader, "avatar": reader},  # type: ignore[dict-item]
         media,  # type: ignore[arg-type]
         outbox,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         uow,
         clock=lambda: NOW,
     )
-    return World(cases, reader, media, outbox, FakeCompletion(), uow, use_case)
+    return World(cases, reader, media, outbox, FakeCompletion(), uow, use_case, actions)
 
 
 def _execute(world: World, command: CreateReportCommand) -> StoredResponse:
@@ -370,3 +380,32 @@ def test_the_offline_date_is_stored_only_for_an_offline_meeting() -> None:
 
     assert [c.offline_date for c, _, _ in world.cases.added] == [date(2026, 11, 30), None]
     assert CaseKind.REPORT == world.cases.added[0][0].kind
+
+
+def test_an_image_rights_objection_hides_the_image_in_the_report_transaction() -> None:
+    world = _world(_snapshot(target_type="avatar"))
+
+    _execute(
+        world,
+        _command(
+            target_type=TargetType.AVATAR,
+            category=Category.R13,
+            is_depicted_person=True,
+        ),
+    )
+
+    assert world.actions is not None
+    (hide,) = world.actions.added
+    assert hide.action_type.value == "hide_profile_photo" and hide.actor_kind.value == "system"
+    assert (hide.rule_code, hide.subject_user_id, hide.target_id) == ("R13", OWNER, TARGET)
+    assert hide.case_id == world.cases.added[0][0].id
+    assert [e.name for e in world.outbox.events] == [
+        "reports.case.created",
+        "reports.moderation_action.applied",
+    ]
+
+
+def test_a_report_without_the_statement_or_a_duplicate_hides_nothing() -> None:
+    world = _world(_snapshot(target_type="avatar"))
+    _execute(world, _command(target_type=TargetType.AVATAR, category=Category.R13))
+    assert world.actions is not None and world.actions.added == []
