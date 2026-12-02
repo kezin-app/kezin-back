@@ -11,8 +11,6 @@ from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
-from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
-from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.contracts.reliability import ReliabilityReader
@@ -30,11 +28,9 @@ EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
         "participations",
     ),
     (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
-    (dependencies.get_moderation_restriction_reader, ModerationRestrictionReader, "reports"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
     (dependencies.get_organizer_event_stats_reader, OrganizerEventStatsReader, "events"),
     (dependencies.get_event_reader, EventReader, "events"),
     (dependencies.get_reliability_reader, ReliabilityReader, "participations"),
@@ -144,10 +140,10 @@ class _ExportProvider:
         return {}
 
 
-def test_no_export_provider_is_expected_or_bound_in_this_epic() -> None:
-    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset()
-    assert dependencies.get_export_providers() == ()
-    assert dict(dependencies.build_export_providers()) == {}
+def test_the_reports_export_provider_is_the_one_bound_so_far() -> None:
+    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset({"reports"})
+    assert [p.module for p in dependencies.get_export_providers()] == ["reports"]
+    assert set(dependencies.build_export_providers()) == {"reports"}
 
 
 def test_export_providers_are_bound_by_their_module() -> None:
@@ -204,6 +200,7 @@ def test_the_worker_jobs_receive_the_bound_export_providers(
         return real_job(**kwargs)
 
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: (events,))
+    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
     monkeypatch.setattr(dependencies, "build_data_export_job", recording_job)
 
     jobs = dependencies.build_module_jobs()

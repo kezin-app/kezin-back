@@ -270,3 +270,28 @@ def archive_stop_word(word_id: UUID) -> None:
         await session.commit()
 
     run_db_operation(write)
+
+
+def seed_user() -> UUID:
+    """An active app user, written on a fresh engine (safe to call several times in one test)."""
+    from app.modules.users.domain.enums import UserRole, UserStatus
+    from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+    from tests.integration_helpers import app_profile_fields
+
+    user_id = uuid4()
+
+    async def insert(session: AsyncSession) -> None:
+        session.add(
+            UserModel(
+                **app_profile_fields(),
+                id=user_id,
+                role=UserRole.USER.value,
+                status=UserStatus.ACTIVE.value,
+                authorization_version=1,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+
+    run_db_operation(insert)
+    return user_id
