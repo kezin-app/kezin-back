@@ -6,10 +6,17 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 from app.common.idempotency.dependency import IdempotentRequest
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.common.idempotency.responses import stored_http_response
-from app.core.authentication import CurrentUserIdDep, RestrictedSessionAllowed
+from app.core.authentication import (
+    CurrentUserIdDep,
+    RestrictedSessionAllowed,
+    RestrictedSessionUserIdDep,
+)
 from app.core.idempotency import idempotent
 from app.core.security import guest_rate_limit
 from app.modules.reports.api.dependencies import (
+    CreateAppealUseCaseDep,
+    CreateGuestComplaintUseCaseDep,
+    CreateInvitationSpamReportUseCaseDep,
     CreateReportUseCaseDep,
     GetAutomatedDecisionUseCaseDep,
     GetReportCaseUseCaseDep,
@@ -18,12 +25,16 @@ from app.modules.reports.api.dependencies import (
     ReportCategoryListDep,
 )
 from app.modules.reports.api.schemas import (
+    ReportAppealCreateRequest,
     ReportAutomatedDecisionResponse,
     ReportCaseCreatedResponse,
     ReportCaseResponse,
     ReportCategoryPageResponse,
     ReportCreateRequest,
     ReportDecisionResponse,
+    ReportGuestComplaintRequest,
+    ReportGuestComplaintResponse,
+    ReportInvitationSpamRequest,
     ReportTargetType,
 )
 from app.modules.reports.domain.enums import TargetType
@@ -31,6 +42,8 @@ from app.modules.reports.domain.enums import TargetType
 # The `/v1/appeals` routes of story 10 and the other `/v1/reports` routes of stories 6, 8 and 9
 # are added to this router; it is registered in `app/main.py`.
 router = APIRouter(prefix="/reports", tags=["reports"])
+# `/v1/appeals` (reports_create_appeal) is a second router of the module.
+appeals_router = APIRouter(prefix="/appeals", tags=["reports"])
 
 # `reports_list_categories` is guest-callable (`security: []`): no dependency reads the
 # `Authorization` header.
@@ -206,3 +219,96 @@ async def reports_get_automated_decision(
     return ReportAutomatedDecisionResponse.from_dto(
         await use_case.execute(principal.user_id, automated_decision_id)
     )
+
+
+@router.post(
+    "/invitation-spam",
+    operation_id="reports_create_invitation_spam_report",
+    response_model=ReportCaseCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="One-tap spam report on an in-app invitation",
+    responses={
+        200: {"model": ReportCaseCreatedResponse, "description": "Existing case returned."},
+        **IDEMPOTENCY_RESPONSES,
+    },
+)
+async def reports_create_invitation_spam_report(
+    body: ReportInvitationSpamRequest,
+    user_id: CurrentUserIdDep,
+    idempotency: Annotated[
+        IdempotentRequest, Depends(idempotent("reports_create_invitation_spam_report"))
+    ],
+    use_case: CreateInvitationSpamReportUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> Response:
+    """Case on the invitation, category R11, no description, joined to the sender's open
+    invitation-report file; the sender gets no notice (BRQ-10 R7). The third such report on one
+    sender's invitations within 30 days applies the 30-day invitation cooldown as an automated
+    decision. Repeating the report returns the existing case (`is_existing`).
+    Errors: REPORT_TARGET_NOT_FOUND (404), IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_KEY_IN_PROGRESS
+    (409).
+    Trace: BRQ-11 A13, R2, R7, AC13; BRQ-07 S4 step 4, A6, R5, R10, AC8, AC12; BRQ-10 R7, AC14;
+    BRQ-13 S9, A24, A25."""
+    stored = await use_case.execute(user_id, body.invitation_id, idempotency)
+    return stored_http_response(stored)
+
+
+@router.post(
+    "/guest-complaints",
+    operation_id="reports_create_guest_complaint",
+    response_model=ReportGuestComplaintResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a guest complaint from the web form",
+    openapi_extra=NO_SECURITY,
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def reports_create_guest_complaint(
+    body: ReportGuestComplaintRequest,
+    use_case: CreateGuestComplaintUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ReportGuestComplaintResponse:
+    """No sign-in. A guest complains about a Published Public Event or about Kezin itself; the
+    e-mail is the reply address, kept on the case only. Rate limited per IP and
+    `X-Client-Instance`. Errors: REPORT_TARGET_NOT_FOUND (404), REPORT_CATEGORY_NOT_ALLOWED,
+    REPORT_TARGET_ID_REQUIRED, REPORT_OFFLINE_DATE_REQUIRED (422), RATE_LIMITED (429).
+    Trace: BRQ-11 4.2 (Guest), A1, R2, R3, AC3; BRQ-01 A6, R3; BRQ-13 4.3."""
+    return ReportGuestComplaintResponse.from_dto(await use_case.execute(body.to_command()))
+
+
+@appeals_router.post(
+    "",
+    operation_id="reports_create_appeal",
+    response_model=ReportCaseCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Appeal a reply, a moderation decision or an automated decision",
+    responses=IDEMPOTENCY_RESPONSES,
+)
+async def reports_create_appeal(
+    body: ReportAppealCreateRequest,
+    user_id: RestrictedSessionUserIdDep,
+    idempotency: Annotated[
+        IdempotentRequest,
+        Depends(idempotent("reports_create_appeal", allow_restricted_session=True)),
+    ],
+    use_case: CreateAppealUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> Response:
+    """A new case of category R15 linked to its subject, with its own number and its own
+    20-day `due_at`. Subjects: `case_reply` (14 days from the reply; the original becomes
+    Appealed), `moderation_decision` (14 days from the notice), `automated_decision` (also
+    `review_due_at` three working days on). One appeal per subject. Callable by a suspended or
+    banned account for its own decisions (Q-REPORTS-6).
+    Errors: REPORT_APPEAL_SUBJECT_NOT_FOUND (404), REPORT_APPEAL_WINDOW_CLOSED,
+    REPORT_APPEAL_ALREADY_FILED, REPORT_APPEAL_NOT_ALLOWED (409), REPORT_EVIDENCE_INVALID (422),
+    IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_KEY_IN_PROGRESS (409).
+    Trace: BRQ-11 S2 step 3, S4 steps 2-4, S5 step 3, R3, R7, R10, A10, A12, AC5, AC9, AC11;
+    BRQ-02 S3 step 4, R5, A16, S8 step 4; BRQ-13 S2 step 3, A4."""
+    stored = await use_case.execute(user_id, body.to_command(), idempotency)
+    return stored_http_response(stored)

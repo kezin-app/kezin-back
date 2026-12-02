@@ -142,7 +142,7 @@ class EventsEventReader:
         self, records: Mapping[UUID, EventReadRecord]
     ) -> Mapping[UUID, MediaImageValue]:
         try:
-            photos = await self._events.list_photos(list(records))
+            photos = await self._events.list_photos_for_events(list(records))
         except SQLAlchemyError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc
         media_ids = {photo.media_id for event_photos in photos.values() for photo in event_photos}

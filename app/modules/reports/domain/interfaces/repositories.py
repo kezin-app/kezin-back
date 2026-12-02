@@ -4,16 +4,22 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.reports.domain.entities import (
+    AppealableAction,
+    AppealableCase,
+    AppealableDecision,
     AutomatedDecisionRecord,
     CaseRecord,
     CaseToClose,
     CaseViewRecord,
     DecisionRecord,
+    FinalizationState,
     ModerationActionRecord,
     NewAutomatedDecision,
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    StopWordFingerprint,
+    StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
@@ -59,6 +65,17 @@ class ReportCaseRepository(Protocol):
         """Insert the snapshot, the case, its `received` history row and the evidence links in
         one savepoint. Raises `OpenCaseConflictError` when the duplicate indexes reject it; the
         savepoint is rolled back and the caller's transaction stays usable."""
+        ...
+
+    async def group_on_sender(
+        self, case_id: UUID, sender_user_id: UUID | None, due_at: datetime
+    ) -> None:
+        """Attach a one-tap invitation report to the sender's open `invitation_sender` group,
+        opening it when there is none (BRQ-13 S9); keeps `nearest_due_at` the earliest."""
+        ...
+
+    async def count_invitation_spam(self, sender_user_id: UUID, since: datetime) -> int:
+        """R11 cases against the sender's invitations created since `since` (BRQ-07 R5)."""
         ...
 
     async def group_on_target(
@@ -120,6 +137,16 @@ class ModerationActionRepository(Protocol):
         """Suspected-minor actions whose age check is due and undecided."""
         ...
 
+    async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Image hides whose appeal window passed and whose `finalized` was never emitted."""
+        ...
+
+    async def finalization_state(self, action_id: UUID) -> FinalizationState | None:
+        """Lock the action and read its finalization facts; None when it is gone."""
+        ...
+
+    async def mark_finalized_emitted(self, action_id: UUID, at: datetime) -> None: ...
+
     async def mark_applied_emitted(self, action_id: UUID, at: datetime) -> None: ...
 
     async def mark_ended_emitted(self, action_id: UUID, at: datetime) -> None: ...
@@ -167,4 +194,32 @@ class AutomatedDecisionRepository(Protocol):
 
     async def find_open_appeal(self, decision_id: UUID) -> UUID | None:
         """The appeal case of the decision that is not closed."""
+        ...
+
+
+class StopWordRepository(Protocol):
+    async def list_active(self) -> Sequence[StopWordTerm]:
+        """Terms that are not archived."""
+        ...
+
+    async def fingerprint(self) -> StopWordFingerprint:
+        """Row counts and the latest change time of the list, a cheap staleness check."""
+        ...
+
+
+class AppealRepository(Protocol):
+    async def lock_own_case(self, user_id: UUID, case_id: UUID) -> AppealableCase | None:
+        """Lock the caller's own `report` or `guest_complaint` case; None for any other id."""
+        ...
+
+    async def get_own_action(self, user_id: UUID, action_id: UUID) -> AppealableAction | None:
+        """A decision addressed to the caller (not an approval, restore or lift, not rejected)."""
+        ...
+
+    async def get_own_decision(self, user_id: UUID, decision_id: UUID) -> AppealableDecision | None:
+        """Lock an automated decision of the caller."""
+        ...
+
+    async def mark_appealed(self, case_id: UUID, at: datetime) -> None:
+        """Set the case `appealed` and write the history row."""
         ...

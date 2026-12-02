@@ -86,8 +86,12 @@ def case_created_event(case: NewCase, *, target_title: str) -> DomainEvent:
             "created_at": case.created_at,
             "due_at": case.due_at,
             "review_due_at": case.review_due_at,
-            "appeal_subject_type": None,
-            "appeal_subject_id": None,
+            "appeal_subject_type": (
+                None if case.appeal_subject_type is None else case.appeal_subject_type.value
+            ),
+            "appeal_subject_id": case.appeal_of_case_id
+            or case.appeal_of_action_id
+            or case.appeal_of_automated_decision_id,
         },
     )
 
@@ -203,6 +207,23 @@ def moderation_action_ended_event(
             "subject_user_id": action.subject_user_id,
             "lift_reason": LiftReason.EXPIRED.value,
             "ended_at": ended_at,
+        },
+    )
+
+
+def moderation_action_finalized_event(action: ModerationActionRecord) -> DomainEvent:
+    """`reports.moderation_action.finalized` v1: the appeal window closed or the decision was
+    confirmed; media then removes the image (BRQ-11 R10; BRQ-13 A18)."""
+    return DomainEvent(
+        name=MODERATION_ACTION_FINALIZED,
+        version=MODERATION_ACTION_FINALIZED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "action_type": action.action_type.value,
+            "target_type": action.target_type.value,
+            "target_id": action.target_id,
+            "subject_user_id": action.subject_user_id,
         },
     )
 

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from app.modules.events.domain.enums import (
@@ -226,3 +226,34 @@ class ExportedEvent:
     completed_at: datetime | None
     photo_alt_texts: tuple[str, ...]
     changes: tuple[EventChange, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FeedRanking:
+    """The ranking inputs of the personalized order: they reorder, they never exclude."""
+
+    interest_ids: tuple[UUID, ...]
+    district_id: UUID | None
+    near: GeoPoint | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedCriteria:
+    """One selection of Public events for the feed, its count and search (BRQ-03 R1-R6).
+
+    `starts_after` is the earliest start still listed; `excluded_organizer_ids` are the users who
+    blocked the viewer; `district_id` is a filter, never a ranking input; `ranking` is `None` for
+    the order by start time only.
+    """
+
+    city_id: UUID
+    now: datetime
+    starts_after: datetime
+    excluded_organizer_ids: frozenset[UUID]
+    category_ids: tuple[UUID, ...]
+    languages: tuple[EventLanguage, ...]
+    date_from: date | None
+    date_to: date | None
+    district_id: UUID | None
+    query: str | None
+    ranking: FeedRanking | None

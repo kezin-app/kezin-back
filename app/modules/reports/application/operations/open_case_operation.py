@@ -16,7 +16,14 @@ from app.common.contracts.media import (
 from app.common.contracts.moderation_targets import ModerationTargetSnapshot
 from app.common.events.outbox import EventOutbox
 from app.modules.reports.domain.entities import NewCase, NewCaseSnapshot, OpenedCase
-from app.modules.reports.domain.enums import CaseKind, CaseSource, CaseStatus, Category, TargetType
+from app.modules.reports.domain.enums import (
+    AppealSubjectType,
+    CaseKind,
+    CaseSource,
+    CaseStatus,
+    Category,
+    TargetType,
+)
 from app.modules.reports.domain.events import case_created_event
 from app.modules.reports.domain.exceptions import ReportEvidenceInvalidError
 from app.modules.reports.domain.interfaces.repositories import (
@@ -24,12 +31,27 @@ from app.modules.reports.domain.interfaces.repositories import (
     OpenCaseConflictError,
     ReportCaseRepository,
 )
-from app.modules.reports.domain.rules.deadlines import due_at, target_due_at, triage_due_at
+from app.modules.reports.domain.rules.deadlines import (
+    appeal_target_due_at,
+    due_at,
+    target_due_at,
+    triage_due_at,
+)
 from app.modules.reports.domain.rules.severity import default_severity
 
 EVIDENCE_PURPOSE: MediaPurpose = "report_evidence"
 OWNER_MODULE = "reports"
 PLATFORM_TARGET_TITLE = "Kezin"
+
+
+@dataclass(frozen=True)
+class AppealLink:
+    """What an appeal case appeals: exactly one of the three ids (reports.md §2.1)."""
+
+    subject_type: AppealSubjectType
+    case_id: UUID | None = None
+    action_id: UUID | None = None
+    automated_decision_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +72,8 @@ class OpenCaseCommand:
     contact_allowed: bool
     is_depicted_person: bool
     evidence_media_ids: Sequence[UUID]
+    appeal: AppealLink | None = None
+    review_due_at: datetime | None = None
 
 
 async def open_case(
@@ -105,9 +129,19 @@ async def open_case(
         status=CaseStatus.RECEIVED,
         due_at=due_at(now),
         triage_due_at=triage_due_at(now, severity),
-        target_due_at=target_due_at(now, severity),
-        review_due_at=None,
+        target_due_at=(
+            appeal_target_due_at(now)
+            if command.kind is CaseKind.APPEAL
+            else target_due_at(now, severity)
+        ),
+        review_due_at=command.review_due_at,
         created_at=now,
+        appeal_subject_type=None if command.appeal is None else command.appeal.subject_type,
+        appeal_of_case_id=None if command.appeal is None else command.appeal.case_id,
+        appeal_of_action_id=None if command.appeal is None else command.appeal.action_id,
+        appeal_of_automated_decision_id=(
+            None if command.appeal is None else command.appeal.automated_decision_id
+        ),
     )
     new_snapshot = None
     if snapshot is not None:
@@ -138,7 +172,10 @@ async def open_case(
             await media.release(session, evidence, OWNER_MODULE, case_id)
         return OpenedCase(existing, is_existing=True)
 
-    if target_id is not None:
+    if command.target_type is TargetType.INVITATION:
+        # One-tap invitation reports join the sender's file, not a file of the invitation.
+        await cases.group_on_sender(case_id, new_case.target_owner_user_id, new_case.due_at)
+    elif target_id is not None:
         await cases.group_on_target(
             case_id, command.target_type, target_id, new_case.target_owner_user_id
         )

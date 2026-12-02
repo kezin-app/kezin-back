@@ -22,9 +22,6 @@ from app.common.contracts.media import MediaImageValue
 from app.common.contracts.place_catalog import PlaceSummary
 from app.common.exceptions.base import DependencyUnavailableError
 from app.modules.events.domain.enums import CancelReasonCode, EventState, EventType
-from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
-    NoPlacesCatalogReader,
-)
 from app.modules.events.infrastructure.persistence.sqlalchemy_models import EventSaveModel
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
@@ -86,7 +83,7 @@ class _Memberships:
         }
 
 
-class _Places(NoPlacesCatalogReader):
+class _Places:
     def __init__(self, places: Mapping[UUID, str]) -> None:
         self.places = places
 

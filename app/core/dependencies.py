@@ -172,6 +172,15 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.application.subscribers import (
+    move_merged_blocks_subscriber,
+    remove_user_blocks_subscriber,
+)
+from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyBlockRepository,
+)
+from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
@@ -183,9 +192,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 )
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
-)
-from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
-    NoPlacesCatalogReader,
 )
 from app.modules.events.infrastructure.integrations.no_restriction_reader import (
     NoRestrictionReader,
@@ -201,7 +207,22 @@ from app.modules.events.public.organizer_event_stats_reader import (
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
 )
+from app.modules.invitations.application.jobs import expire_links_at_start_job
+from app.modules.invitations.application.subscribers import (
+    accept_on_join_subscriber,
+    cooldown_projection_subscribers,
+    expire_on_cancelled_subscriber,
+    request_expiry_on_changed_subscriber,
+    request_expiry_on_published_subscriber,
+)
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationCooldownRepository,
+    SqlAlchemyInvitationRepository,
+)
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
+    SqlAlchemyPrivateLinkRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -242,11 +263,14 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
+    finalize_photo_decisions_job,
 )
+from app.modules.reports.application.subscribers import reload_stop_words_subscriber
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -266,6 +290,9 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_target_rea
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
 )
+from app.modules.reports.infrastructure.integrations.memory_stop_word_cache import (
+    MemoryStopWordCache,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
     SqlAlchemyAutomatedDecisionRepository,
 )
@@ -275,8 +302,12 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repo
 from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
     SqlAlchemyModerationActionRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
+    SqlAlchemyStopWordRepository,
+)
 from app.modules.reports.public.automated_decision_reader import ReportsAutomatedDecisionReader
 from app.modules.reports.public.automated_decision_service import ReportsAutomatedDecisionService
+from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -296,7 +327,6 @@ from app.modules.users.domain.interfaces.integrations import DataExportStorageSo
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
-from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
 )
@@ -306,7 +336,6 @@ from app.modules.users.infrastructure.integrations.empty_reliability_reader impo
 from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
     LoggingStaffAlertSender,
 )
-from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -388,6 +417,11 @@ def get_event_activity_reader(session: AsyncSession = Depends(get_db)) -> EventA
     return EventsEventActivityReader(SqlAlchemyEventRepository(session))
 
 
+# Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
+def get_place_catalog_reader(session: AsyncSession = Depends(get_db)) -> PlaceCatalogReader:
+    return PlacesPlaceCatalogReader(session)
+
+
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
 # adapters). Each is bound to an `INTERIM (epic 3)` adapter in the users module that answers
 # truthfully for a module that does not exist; the owner's epic rebinds the port here.
@@ -400,8 +434,16 @@ def get_legal_document_version_reader(
     return LegalDocumentsVersionReader(SqlAlchemyLegalDocumentRepository(session))
 
 
-def get_text_screening_service() -> TextScreeningService:
-    return PassTextScreener()
+# One list of active stop words per process (reports.md §2.9): the API process re-checks the table
+# every 30 seconds, the worker reloads it on `reports.stop_word.changed`.
+_STOP_WORD_CACHE = MemoryStopWordCache()
+
+
+# Owner: reports. Consumers: users (display names), events (titles, descriptions, captions).
+def get_text_screening_service(
+    session: AsyncSession = Depends(get_db),
+) -> TextScreeningService:
+    return ReportsTextScreeningService(session, SqlAlchemyStopWordRepository, _STOP_WORD_CACHE)
 
 
 def get_open_matters_reader() -> OpenMattersReader:
@@ -427,8 +469,10 @@ def get_automated_decision_service() -> AutomatedDecisionService:
     )
 
 
-def get_block_reader() -> BlockReader:
-    return EmptyBlockReader()
+# Owner: blocks. Consumers: users, and later events, participations, invitations, chats and
+# notifications. Built per request over the request session; one-directional (blocks.md §1.1).
+def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
+    return BlocksBlockReader(session)
 
 
 # Owner: events (epic 14). Consumer: users (profile stats).
@@ -503,10 +547,6 @@ def get_event_membership_reader(
 # Writing port: takes the caller's session as an argument.
 def get_participation_terms_service() -> ParticipationTermsService:
     return NoParticipationTermsApplier()
-
-
-def get_place_catalog_reader() -> PlaceCatalogReader:
-    return NoPlacesCatalogReader()
 
 
 # Owner: events (epic 14). Consumers: users (deletion preview, staff search), participations,
@@ -831,6 +871,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
@@ -849,6 +890,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     audit = build_audit_service(events)
 
     return (
+        reload_stop_words_subscriber(SqlAlchemyStopWordRepository, _STOP_WORD_CACHE),
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
         reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
         apply_moderation_hold_subscriber(
@@ -901,6 +943,13 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_sign_in_subscriber(audit, UsersAccountReader),
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
+        accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        request_expiry_on_published_subscriber(outbox_for),
+        request_expiry_on_changed_subscriber(outbox_for),
+        expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
+        *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
+        remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
+        move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
     )
 
 
@@ -1006,6 +1055,9 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     export_storage = get_worker_object_storage()
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
+        expire_links_at_start_job(
+            links_for=SqlAlchemyPrivateLinkRepository, events=get_event_reader()
+        ),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
         activate_due_versions_job(
             repository_for=SqlAlchemyLegalDocumentActivationRepository,
@@ -1077,6 +1129,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             media=get_worker_media_attachment_service(),
         ),
         dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        finalize_photo_decisions_job(
             actions_for=SqlAlchemyModerationActionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
