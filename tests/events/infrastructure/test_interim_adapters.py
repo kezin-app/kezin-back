@@ -26,9 +26,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
 )
-from app.modules.events.infrastructure.integrations.no_restriction_reader import (
-    NoRestrictionReader,
-)
 
 
 def run(awaitable: Any) -> Any:
@@ -132,14 +129,10 @@ def test_participation_terms_write_nothing_and_snapshot_nobody() -> None:
     assert run(applier.set_joinable(cast(Any, None), uuid4(), False, "hidden")) == empty
 
 
-def test_nobody_is_restricted_holds_a_join_right_or_has_attendance_records() -> None:
+def test_nobody_holds_a_join_right_or_has_attendance_records() -> None:
     event_id, user_id = uuid4(), uuid4()
     attendances = NoAttendanceRecordReader()
 
-    assert (
-        run(NoRestrictionReader().get_active_restriction(user_id, "no_public_event_creation"))
-        is None
-    )
     right = run(NoJoinRightReader().get_join_right(event_id, user_id))
     assert (right.granted, right.via) == (False, None)
     assert run(attendances.has_participant_record(event_id)) is False

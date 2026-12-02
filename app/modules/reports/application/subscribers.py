@@ -20,6 +20,7 @@ from app.common.contracts.events_events import (
     MODERATION_ACTION_REJECTED_VERSION,
 )
 from app.common.contracts.media import MediaAttachmentService
+from app.common.contracts.users_events import USER_MERGED, USER_MERGED_VERSION
 from app.common.events.envelope import EventEnvelope
 from app.common.events.outbox import EventOutbox
 from app.common.events.subscriber import Subscriber
@@ -42,6 +43,9 @@ from app.modules.reports.application.use_cases.close_event_review_on_unpublish i
 from app.modules.reports.application.use_cases.open_event_review_case import (
     OpenEventReviewCaseUseCase,
 )
+from app.modules.reports.application.use_cases.reattribute_merged_cases import (
+    ReattributeMergedCasesUseCase,
+)
 from app.modules.reports.application.use_cases.record_event_auto_hide import (
     RecordEventAutoHideUseCase,
 )
@@ -52,6 +56,7 @@ from app.modules.reports.domain.interfaces.repositories import (
     CaseClosingRepository,
     CaseNumberRepository,
     EventReviewRepository,
+    MergeRepository,
     ReportCaseRepository,
     StopWordRepository,
 )
@@ -197,4 +202,21 @@ def event_review_subscribers(
             event_version=MODERATION_ACTION_REJECTED_VERSION,
             handler=rejected,
         ),
+    )
+
+
+def reattribute_merged_cases_subscriber(
+    merges_for: Callable[[AsyncSession], MergeRepository],
+) -> Subscriber:
+    """`users.user.merged` -> the provisional account's cases move to the account it was merged
+    into (reports.md §6.2)."""
+
+    async def handler(event: EventEnvelope, session: AsyncSession) -> None:
+        await ReattributeMergedCasesUseCase(merges_for(session)).execute(event.payload)
+
+    return _EventSubscriber(
+        name="reports.reattribute_merged_cases",
+        event_name=USER_MERGED,
+        event_version=USER_MERGED_VERSION,
+        handler=handler,
     )

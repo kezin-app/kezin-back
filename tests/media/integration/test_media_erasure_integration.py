@@ -209,7 +209,7 @@ def test_a_media_scope_without_ids_holds_every_image_of_the_user(
     second = _seed_media(files, user.id)
     matter = OpenMatter(case_id=uuid4(), module="media", object_type="media", object_ids=())
     monkeypatch.setattr(
-        dependencies, "get_open_matters_reader", lambda: OneOpenMatter(user.id, matter)
+        dependencies, "get_worker_open_matters_reader", lambda: OneOpenMatter(user.id, matter)
     )
 
     _run_job(integration_settings)
