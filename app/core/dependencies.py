@@ -202,7 +202,22 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.application.jobs import expire_links_at_start_job
+from app.modules.invitations.application.subscribers import (
+    accept_on_join_subscriber,
+    cooldown_projection_subscribers,
+    expire_on_cancelled_subscriber,
+    request_expiry_on_changed_subscriber,
+    request_expiry_on_published_subscriber,
+)
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationCooldownRepository,
+    SqlAlchemyInvitationRepository,
+)
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
+    SqlAlchemyPrivateLinkRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -248,6 +263,7 @@ from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
+    finalize_photo_decisions_job,
 )
 from app.modules.reports.application.subscribers import reload_stop_words_subscriber
 from app.modules.reports.domain.events import REPORTS_EVENTS
@@ -915,6 +931,11 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_sign_in_subscriber(audit, UsersAccountReader),
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
+        accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        request_expiry_on_published_subscriber(outbox_for),
+        request_expiry_on_changed_subscriber(outbox_for),
+        expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
+        *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
     )
@@ -1017,6 +1038,9 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     export_storage = get_worker_object_storage()
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
+        expire_links_at_start_job(
+            links_for=SqlAlchemyPrivateLinkRepository, events=get_event_reader()
+        ),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
         activate_due_versions_job(
             repository_for=SqlAlchemyLegalDocumentActivationRepository,
@@ -1088,6 +1112,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             media=get_worker_media_attachment_service(),
         ),
         dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        finalize_photo_decisions_job(
             actions_for=SqlAlchemyModerationActionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),

@@ -84,8 +84,43 @@ class InvitationRepository(Protocol):
 
     async def insert_many(self, invitations: Sequence[NewInvitation]) -> Sequence[Invitation]: ...
 
+    async def list_active_received(self, recipient_id: UUID) -> Sequence[Invitation]:
+        """Delivered invitations in status `sent` addressed to the user (reported, declined and
+        accepted ones never show)."""
+        ...
+
+    async def get_received(self, invitation_id: UUID, recipient_id: UUID) -> Invitation | None:
+        """The invitation when it is the user's and delivered, else None."""
+        ...
+
+    async def mark_declined(self, invitation_id: UUID, decided_at: datetime) -> None: ...
+
+    async def accept_sent(self, *, event_id: UUID, recipient_id: UUID, decided_at: datetime) -> int:
+        """Every `sent` invitation of (event, recipient) becomes `accepted`; returns the count."""
+        ...
+
 
 class InvitationCooldownRepository(Protocol):
     async def get_latest_active(self, user_id: UUID, now: datetime) -> InvitationCooldown | None:
         """The active cooldown row with the latest `until` that is still in the future."""
+        ...
+
+    async def create_if_absent(
+        self,
+        *,
+        user_id: UUID,
+        source: str,
+        decision_id: UUID,
+        applied_at: datetime,
+        until: datetime,
+        case_id: UUID | None,
+    ) -> InvitationCooldown | None:
+        """Inserts the projection row; None when the decision already has one (a redelivery or an
+        `applied` event that arrives after its end)."""
+        ...
+
+    async def end_by_decision(
+        self, decision_id: UUID, *, lift_reason: str, ended_at: datetime
+    ) -> InvitationCooldown | None:
+        """Ends the active row of the decision; None when it has none or is already ended."""
         ...
