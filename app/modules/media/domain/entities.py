@@ -27,6 +27,11 @@ class MediaRecord:
     height: int | None
     created_at: datetime
     file_deleted_at: datetime | None
+    staging_key: str = ""
+    declared_size_bytes: int = 0
+    retain_until: datetime | None = None
+    hidden_by_action_id: UUID | None = None
+    stored_content_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,3 +55,14 @@ class UploadTarget:
     method: str
     headers: Mapping[str, str]
     expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessedImage:
+    """The re-encoded file of an accepted upload: no metadata, real type and size."""
+
+    body: bytes
+    content_type: str
+    width: int
+    height: int
+    sha256: str

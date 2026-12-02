@@ -87,6 +87,14 @@ LEGAL_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
 LEGAL_OPERATOR_EMAIL_PLACEHOLDER = "contact@kezin.invalid"
 
 
+def check_private_link_key(*, key: str, environment: str) -> None:
+    if environment not in DEV_ONLY_ENVIRONMENTS and key.startswith(EXAMPLE_SECRET_PREFIX):
+        raise IntegrationSettingsError(
+            f"PRIVATE_LINK_HMAC_KEY still holds the example value; set a random key when "
+            f"ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_legal_operator(*, name: str, contact_email: str, environment: str) -> None:
     """The operator named in every legal document (BRQ-14 R5, D-E6-5): the local placeholders
     are refused outside development and test."""
@@ -101,6 +109,17 @@ def check_legal_operator(*, name: str, contact_email: str, environment: str) -> 
                 f"{setting} still holds the placeholder; set the real value when ENVIRONMENT "
                 f"is {environment!r}"
             )
+
+
+def check_admin_app_base_url(base_url: str | None, environment: str) -> None:
+    """The base of the staff setup link (DEC-C5): when set outside development and test it must
+    be https, because the link carries a one-time secret."""
+    if base_url is None or environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    if not base_url.startswith("https://"):
+        raise IntegrationSettingsError(
+            f"ADMIN_APP_BASE_URL must be an https URL when ENVIRONMENT is {environment!r}"
+        )
 
 
 def check_sign_in_provider_ids(
@@ -162,6 +181,7 @@ class Settings(BaseSettings):
     log_level: str
     cors_allowed_origins: str
     cors_allow_credentials: bool
+    admin_app_base_url: str | None = None
 
     postgres_scheme: str
     postgres_async_scheme: str
@@ -225,6 +245,8 @@ class Settings(BaseSettings):
     # X-Client-Instance hashes in Redis keys. Two separate keys; never logged.
     auth_otp_hmac_key: str = Field(min_length=32)
     auth_identifier_hmac_key: str = Field(min_length=32)
+    # HMAC-SHA-256 key of the private-link token (invitations.md §2; never logged, never stored).
+    private_link_hmac_key: str = Field(min_length=32)
     # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
     sms_autofill_domain: str = ""
     sms_android_app_hash: str = ""
@@ -261,7 +283,9 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("s3_endpoint_url", "s3_public_endpoint_url_value", "maptiler_base_url")
+    @field_validator(
+        "s3_endpoint_url", "s3_public_endpoint_url_value", "maptiler_base_url", "admin_app_base_url"
+    )
     @classmethod
     def _require_http_url(cls, value: str | None) -> str | None:
         if value is None:
@@ -285,6 +309,13 @@ class Settings(BaseSettings):
     def _strip_text_setting(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("admin_app_base_url", mode="before")
+    @classmethod
+    def _blank_admin_app_base_url_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("dev_otp_code", mode="before")
     @classmethod
     def _blank_dev_otp_code_is_unset(cls, value: object) -> object:
@@ -307,11 +338,13 @@ class Settings(BaseSettings):
             identifier_key=self.auth_identifier_hmac_key,
             environment=self.environment,
         )
+        check_private_link_key(key=self.private_link_hmac_key, environment=self.environment)
         check_legal_operator(
             name=self.legal_operator_name,
             contact_email=self.legal_operator_contact_email,
             environment=self.environment,
         )
+        check_admin_app_base_url(self.admin_app_base_url, self.environment)
         check_sign_in_provider_ids(
             apple_bundle_id=self.apple_bundle_id,
             google_client_ids=self.google_client_id_settings,

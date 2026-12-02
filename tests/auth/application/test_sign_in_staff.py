@@ -108,7 +108,8 @@ def test_a_correct_password_opens_a_staff_session() -> None:
         "full",
         str(world.user_id),
     )
-    assert result.access_expires_at - NOW < timedelta(minutes=6)
+    # The access token is signed against the real clock, not the use case clock.
+    assert result.access_expires_at - datetime.now(UTC) < timedelta(minutes=6)
     assert (result.staff.email, result.staff.display_name, result.staff.role) == (
         "anna@example.com",
         "Anna Admin",

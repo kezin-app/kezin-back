@@ -1,9 +1,13 @@
-"""Place catalog port. Owner: places. Consumers: events."""
+"""Place catalog port. Owner: places. Consumer: events.
 
+Events uses it for the place pick, the place card, the A19 warning and the A20 re-check
+(BRQ-04 S7.4, S7.6, A19, A20). Until the places epic, events binds it to an `INTERIM (epic 14)`
+adapter.
+"""
+
+import datetime as dt
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date as Date
-from datetime import datetime, time
 from enum import StrEnum
 from typing import Literal, Protocol
 from uuid import UUID
@@ -18,17 +22,17 @@ class PlaceAvailabilityStatus(StrEnum):
 
 @dataclass(frozen=True)
 class TimeIntervalValue:
-    opens: time
-    closes: time
+    opens: dt.time
+    closes: dt.time
 
 
 @dataclass(frozen=True)
 class PlaceDayHoursValue:
-    date: Date
+    date: dt.date
     is_closed: bool
     intervals: tuple[TimeIntervalValue, ...]
     access_note: str | None
-    checked_at: Date | None
+    checked_at: dt.date | None
 
 
 @dataclass(frozen=True)
@@ -56,9 +60,9 @@ class PlaceCatalogReader(Protocol):
     ) -> Mapping[UUID, PlaceSummary]: ...
 
     async def get_day_hours(
-        self, place_id: UUID, on_date: Date, language: str
+        self, place_id: UUID, on_date: dt.date, language: str
     ) -> PlaceDayHoursValue: ...
 
     async def check_availability(
-        self, place_id: UUID, start_at: datetime, end_at: datetime
+        self, place_id: UUID, start_at: dt.datetime, end_at: dt.datetime
     ) -> PlaceAvailabilityStatus: ...

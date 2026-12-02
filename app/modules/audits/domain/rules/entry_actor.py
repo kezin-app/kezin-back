@@ -3,6 +3,10 @@ from uuid import UUID
 from app.common.contracts.accounts import StaffRole
 from app.common.contracts.audit import AuditActor
 
+SYSTEM_ACTOR = AuditActor(
+    actor_kind="system", actor_id=None, actor_role=None, session_id=None, is_emergency=False
+)
+
 
 def assert_action_actor(actor: AuditActor) -> None:
     """A staff actor names itself and its role; a system actor names neither and is never an
