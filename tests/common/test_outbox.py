@@ -269,10 +269,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("media.media.rejected"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("participations.participation.ended"),
-            EventDefinition("media.media.hidden"),
-            EventDefinition("media.media.restored"),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
+            # Emitted by media.
+            EventDefinition("media.media.hidden"),
+            EventDefinition("media.media.restored"),
         }
     )
     subscribers = build_subscriber_registry(events)
@@ -282,6 +283,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
         "reports.reload_stop_words",
+        "media.hide_on_moderation",
+        "media.release_case_media",
+        "media.remove_on_finalize",
+        "media.restore_on_revert",
         "users.apply_moderation_hold",
         "users.delete_on_age_check_confirmed",
         "users.delete_on_age_check_expired",
@@ -296,10 +301,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "audits.purge_access_log",
+        "audits.verify_chain",
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "legal_documents.activate_due_versions",
+        "media.restrict_file",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
@@ -318,10 +326,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.expire_identity_flags",
         "users.process_account_deletions",
         "users.build_data_export",
+        "media.restrict_file",
         "users.expire_data_exports",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
         "reports.expire_automated_decisions",
+        "audits.purge_access_log",
+        "audits.verify_chain",
     ]
 
 

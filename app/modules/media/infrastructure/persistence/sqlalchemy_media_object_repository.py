@@ -2,7 +2,7 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.media.domain.entities import MediaRecord, NewMediaObject, ProcessedImage
@@ -31,6 +31,8 @@ RECORD_COLUMNS = (
     MediaObjectModel.staging_key,
     MediaObjectModel.declared_size_bytes,
     MediaObjectModel.retain_until,
+    MediaObjectModel.hidden_by_action_id,
+    MediaObjectModel.stored_content_type,
 )
 
 
@@ -56,6 +58,8 @@ def record_from_row(row: object) -> MediaRecord:
         staging_key=values["staging_key"],
         declared_size_bytes=values["declared_size_bytes"],
         retain_until=values["retain_until"],
+        hidden_by_action_id=values["hidden_by_action_id"],
+        stored_content_type=values["stored_content_type"],
     )
 
 
@@ -140,4 +144,50 @@ class SqlAlchemyMediaObjectRepository(MediaObjectRepository):
             update(MediaObjectModel)
             .where(MediaObjectModel.id == media_id, MediaObjectModel.file_deleted_at.is_(None))
             .values(file_deleted_at=deleted_at)
+        )
+
+    async def get_for_update(self, media_id: UUID) -> MediaRecord | None:
+        result = await self._session.execute(
+            select(*RECORD_COLUMNS).where(MediaObjectModel.id == media_id).with_for_update()
+        )
+        row = result.first()
+        return None if row is None else record_from_row(row)
+
+    async def mark_hidden(
+        self, media_id: UUID, *, action_id: UUID, hidden_at: datetime, retain_until: datetime | None
+    ) -> None:
+        values: dict[str, object] = {
+            "visibility": "hidden",
+            "hidden_at": hidden_at,
+            "hidden_by_action_id": action_id,
+        }
+        if retain_until is not None:
+            values["retain_until"] = func.greatest(
+                func.coalesce(MediaObjectModel.retain_until, retain_until), retain_until
+            )
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.visibility == "visible")
+            .values(**values)
+        )
+
+    async def mark_visible(self, media_id: UUID) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.visibility == "hidden")
+            .values(visibility="visible", hidden_at=None, hidden_by_action_id=None)
+        )
+
+    async def mark_removed(self, media_id: UUID) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id, MediaObjectModel.visibility == "hidden")
+            .values(visibility="removed")
+        )
+
+    async def set_object_key(self, media_id: UUID, object_key: str) -> None:
+        await self._session.execute(
+            update(MediaObjectModel)
+            .where(MediaObjectModel.id == media_id)
+            .values(object_key=object_key)
         )

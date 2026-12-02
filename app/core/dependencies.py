@@ -7,6 +7,8 @@ from fastapi import Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
+from app.common.admin.setup_link import SetupLinkBuilder
 from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
@@ -42,7 +44,6 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersionReader,
 )
 from app.common.contracts.media import MediaAttachmentService, MediaReader
-from app.common.contracts.media_events import MEDIA_PLACEHOLDER_EVENTS
 from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
@@ -89,6 +90,7 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
     record_staff_sign_in_subscriber,
@@ -100,6 +102,9 @@ from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_access_repos
 )
 from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_action_repository import (
     SqlAlchemyAuditActionRepository,
+)
+from app.modules.audits.infrastructure.persistence.sqlalchemy_audit_chain_repository import (
+    SqlAlchemyAuditChainRepository,
 )
 from app.modules.audits.public.audit_service import AuditsAuditService
 from app.modules.auth.application.jobs import (
@@ -199,8 +204,17 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositor
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
 )
+from app.modules.media.application.jobs import restrict_file_job
+from app.modules.media.application.subscribers import (
+    hide_on_moderation_subscriber,
+    release_case_media_subscriber,
+    remove_on_finalize_subscriber,
+    restore_on_revert_subscriber,
+)
 from app.modules.media.domain.events import MEDIA_EVENTS
+from app.modules.media.infrastructure.integrations.logging_cdn_purger import LoggingCdnPurger
 from app.modules.media.infrastructure.integrations.s3_image_url_signer import S3ImageUrlSigner
+from app.modules.media.infrastructure.integrations.s3_media_file_source import S3MediaFileSource
 from app.modules.media.infrastructure.persistence.sqlalchemy_media_attachment_repository import (
     SqlAlchemyMediaAttachmentRepository,
 )
@@ -801,7 +815,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "reports": REPORTS_EVENTS,
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
-    "media": (*MEDIA_EVENTS, *MEDIA_PLACEHOLDER_EVENTS),
+    "media": MEDIA_EVENTS,
     "places": PLACES_EVENTS,
 }
 
@@ -845,6 +859,10 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             sessions=sessions,
             access_state=access_state,
         ),
+        hide_on_moderation_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
+        restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
+        remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
+        release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
         *delete_on_age_check_subscribers(
             holds_for=SqlAlchemyAccountHoldRepository,
             deletions_for=SqlAlchemyAccountDeletionRepository,
@@ -983,6 +1001,14 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             providers=build_export_providers(),
             storage=export_storage,
         ),
+        restrict_file_job(
+            media_for=SqlAlchemyMediaObjectRepository,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            storage=S3MediaFileSource(WorkerObjectStorage()),
+            purger=LoggingCdnPurger(),
+            public_prefix=get_settings().media_public_prefix,
+            restricted_prefix=get_settings().media_restricted_prefix,
+        ),
         expire_data_exports_job(
             exports_for=SqlAlchemyDataExportRepository,
             outbox_for=lambda session: OutboxStore(session, events),
@@ -1004,6 +1030,8 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             media=get_worker_media_attachment_service(),
         ),
+        purge_access_log_job(SqlAlchemyAuditAccessRepository),
+        verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
     )
 
 
@@ -1044,3 +1072,19 @@ def get_geocoding_provider() -> GeocodingProvider:
         maptiler_api_key=settings.maptiler_api_key,
         maptiler_base_url=settings.maptiler_base_url,
     )
+
+
+def get_admin_audit_context(
+    request: Request,
+    audit: AuditService = Depends(get_audit_service),
+    credentials: StaffCredentialReader = Depends(get_staff_credential_reader),
+) -> AdminAuditContext:
+    return AdminAuditContext(
+        service=audit,
+        session_maker=request.app.state.session_maker,
+        credentials=credentials,
+    )
+
+
+def get_setup_link_builder() -> SetupLinkBuilder:
+    return SetupLinkBuilder(get_settings().admin_app_base_url)
