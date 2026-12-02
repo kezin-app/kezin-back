@@ -4,20 +4,29 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.users.domain.entities import (
     AccountDeletion,
     AccountHold,
     Acknowledgment,
+    AdminAgeReviewRecord,
+    AdminLegalHoldRecord,
+    AdminUserRecord,
+    AdminUserRow,
+    AdminUserSearch,
     AgeReview,
+    AgeReviewDecision,
     AppAccount,
     AppProfile,
     CommercialChange,
     ConsentRecord,
     DataExport,
     DataExportFile,
+    DataSubjectRequest,
     DerivedAccountStatus,
     ExportedAccount,
     HeldScope,
+    HoldLabel,
     HoldRelease,
     IdentityFlag,
     LegalHold,
@@ -28,16 +37,22 @@ from app.modules.users.domain.entities import (
     NewAppUser,
     NewConsentRecord,
     NewDataExport,
+    NewDataSubjectRequest,
     NewIdentityFlag,
+    NewLegalHold,
     Person,
     ProfileChange,
     SettingsChange,
+    StaffRef,
+    StaffRow,
 )
 from app.modules.users.domain.enums import (
     AcknowledgmentType,
+    AgeReviewStatus,
     ConsentType,
     DeletionStatus,
     ProfilePhoto,
+    UserRole,
 )
 
 
@@ -113,6 +128,18 @@ class AccountDeletionRepository(Protocol):
 
     async def list_active_legal_holds(self, user_id: UUID) -> Sequence[LegalHold]:
         """The user's legal holds that are not released, oldest first."""
+        ...
+
+    async def list_partially_held(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        """The `partially_held` requests with their `held_scopes`, ordered by id, at most
+        `limit`, starting after the request `after`. Takes no lock."""
+        ...
+
+    async def lock_partially_held(self, deletion_id: UUID) -> AccountDeletion | None:
+        """Re-reads the request under `FOR UPDATE SKIP LOCKED`; `None` when it is no longer
+        `partially_held`, does not exist, or another transaction holds it."""
         ...
 
     async def set_deleted_at(self, user_id: UUID, deleted_at: datetime) -> None:
@@ -210,6 +237,11 @@ class AccountRepository(Protocol):
         self, user_id: UUID, change: CommercialChange, now: datetime
     ) -> None:
         """Writes `is_commercial`, `commercial_set_by`, `commercial_set_at` and `updated_at`."""
+        ...
+
+    async def clear_commercial(self, user_id: UUID, now: datetime) -> None:
+        """Writes `is_commercial = false`, clears `commercial_set_by` and `commercial_set_at`,
+        and writes `updated_at` (a moderator took the badge off)."""
         ...
 
 
@@ -373,4 +405,195 @@ class DataExportRepository(Protocol):
 
     async def get_exported_account(self, user_id: UUID) -> ExportedAccount | None:
         """The users row as its owner's export shows it, or `None` for an unknown id."""
+        ...
+
+
+class AdminUserRepository(Protocol):
+    """Reads of the staff user search and the staff profile (BRQ-13 S3 steps 1-2; users.md
+    §2.1, §2.2, §2.7). Reads only; no lock."""
+
+    async def search_users(
+        self,
+        search: AdminUserSearch,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminUserRow], int]:
+        """A page of the rows that match `search` and the total count. Sort keys are
+        `created_at`, `display_name` and `status`, then the id in the same direction; any other
+        key raises INVALID_SORT_KEY. A `staff` search returns rows whose role is not `user`,
+        otherwise rows whose role is `user`."""
+        ...
+
+    async def get_user_record(self, user_id: UUID) -> AdminUserRecord | None:
+        """The users row of any role, or `None` for an unknown id."""
+        ...
+
+    async def list_legal_holds(self, user_id: UUID) -> Sequence[AdminLegalHoldRecord]:
+        """The user's legal holds, released ones included, newest placed first (then id)."""
+        ...
+
+    async def get_staff_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, StaffRef]:
+        """The users rows behind the ids, for the staff references; unknown ids are left out."""
+        ...
+
+
+class AdminAgeReviewRepository(Protocol):
+    """The age-review queue staff decide (users.md §2.4, §2.5; BRQ-01 A14, AC10)."""
+
+    async def list_age_reviews(
+        self,
+        status: AgeReviewStatus | None,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAgeReviewRecord], int]:
+        """A page of the reviews with their flag dates, optionally of one status, and the
+        total. The only sort key is `created_at`, then the id in the same direction; any other
+        key raises INVALID_SORT_KEY."""
+        ...
+
+    async def lock_age_review(self, review_id: UUID) -> AdminAgeReviewRecord | None:
+        """The review read under `FOR UPDATE`, or `None` for an unknown id."""
+        ...
+
+    async def decide_age_review(self, review_id: UUID, decision: AgeReviewDecision) -> None:
+        """Writes `status`, `decided_at`, `decided_by` and `decision_note`."""
+        ...
+
+    async def end_flag(self, flag_id: UUID, now: datetime) -> None:
+        """Sets `flagged_until` of the flag to `now`, so the identity may register again."""
+        ...
+
+
+class LegalHoldRepository(Protocol):
+    """Legal holds a staff member places and releases (users.md §2.7)."""
+
+    async def insert_legal_hold(self, user_id: UUID, hold: NewLegalHold) -> AdminLegalHoldRecord:
+        """Inserts the hold, not released."""
+        ...
+
+    async def lock_legal_hold(self, user_id: UUID, hold_id: UUID) -> AdminLegalHoldRecord | None:
+        """The user's hold read under `FOR UPDATE`, or `None` when the user has no such hold."""
+        ...
+
+    async def release_legal_hold(self, hold_id: UUID, released_by: UUID, now: datetime) -> None:
+        """Writes `released_at` and `released_by`."""
+        ...
+
+
+class StaffAccountRepository(Protocol):
+    """The users rows of staff accounts (BRQ-13 4.2, 4.3, R11; users.md §2.1)."""
+
+    async def list_staff_rows(self) -> Sequence[StaffRow]:
+        """Every users row whose role is not `user`. Staff accounts are few (tens)."""
+        ...
+
+    async def lock_staff_rows(self, user_id: UUID) -> Mapping[UUID, StaffRow]:
+        """The row of `user_id` (of any role) and every `super_admin` row, read under
+        `FOR UPDATE` in one statement in ascending id, so two changes never wait on each other
+        in a cycle; an unknown id is left out."""
+        ...
+
+    async def insert_staff_user(self, role: UserRole, display_name: str, now: datetime) -> StaffRow:
+        """Inserts an `active` users row with the staff role and no profile fields
+        (`ck_users_app_profile` applies to role `user` only)."""
+        ...
+
+    async def change_staff_role(self, user_id: UUID, role: UserRole, now: datetime) -> int:
+        """Writes the role, bumps `authorization_version` and returns the new version."""
+        ...
+
+
+class DataSubjectRequestRepository(Protocol):
+    """Data-subject requests staff run (users.md §2.9; BRQ-13 S3 step 3, A12, R8)."""
+
+    async def insert_request(
+        self, user_id: UUID, request: NewDataSubjectRequest
+    ) -> DataSubjectRequest | None:
+        """Inserts the request in `awaiting_verification`; `None` when the user already has an
+        open (`awaiting_verification` or `verified`) request of that kind, and nothing is
+        written."""
+        ...
+
+    async def set_challenge(
+        self,
+        request_id: UUID,
+        *,
+        challenge_id: UUID,
+        sent_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        """Writes the challenge id and the verification window."""
+        ...
+
+    async def lock_request(self, user_id: UUID, request_id: UUID) -> DataSubjectRequest | None:
+        """The user's request read under `FOR UPDATE`, or `None` when the user has no such
+        request."""
+        ...
+
+    async def record_failed_attempt(self, request_id: UUID) -> int:
+        """Adds one to `failed_attempts` and returns the new count."""
+        ...
+
+    async def mark_verified(self, request_id: UUID, now: datetime) -> None:
+        """Sets `verified` with `verified_at`."""
+        ...
+
+    async def mark_rejected(self, request_id: UUID) -> None:
+        """Sets `rejected`."""
+        ...
+
+    async def mark_executed(
+        self,
+        request_id: UUID,
+        *,
+        executed_at: datetime,
+        export_id: UUID | None,
+        deletion_id: UUID | None,
+    ) -> None:
+        """Sets `executed` with `executed_at` and the export or deletion it started."""
+        ...
+
+    async def list_requests(
+        self,
+        user_id: UUID,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[DataSubjectRequest], int]:
+        """A page of the user's requests with the due date of the job each started, and the
+        total. Sort keys are `created_at` and `due_on` (requests without a due date last), then
+        the id in the same direction; any other key raises INVALID_SORT_KEY."""
+        ...
+
+
+class AdminDeletionRepository(Protocol):
+    """The deletion monitor (users.md §2.6; BRQ-13 R8, 4.6)."""
+
+    async def list_deletions(
+        self,
+        *,
+        status: DeletionStatus | None,
+        due_soon: bool | None,
+        due_soon_until: date,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AccountDeletion], int]:
+        """A page of the deletion jobs and the total. `due_soon` keeps the jobs that are not
+        `completed` and whose `due_on` is on or before `due_soon_until` (`True`), the others
+        (`False`) or all (`None`). Sort keys are `due_on` and `requested_at`, then the id in the
+        same direction; any other key raises INVALID_SORT_KEY."""
+        ...
+
+    async def get_hold_labels(self, hold_ids: Collection[UUID]) -> Mapping[UUID, HoldLabel]:
+        """The legal holds behind the ids; an id that is not a hold (an open case) is left out."""
         ...

@@ -22,6 +22,7 @@ from app.modules.users.domain.exceptions import (
     CommercialSetByModeratorError,
 )
 from app.modules.users.domain.interfaces.repositories import AccountRepository, UnitOfWork
+from app.modules.users.domain.rules.commercial_badge import is_user_clearing_refused
 
 
 class SetCommercialStatusUseCase:
@@ -78,7 +79,9 @@ class SetCommercialStatusUseCase:
             raise AppAccountMissingError()
         if profile.is_commercial is is_commercial:
             return profile, False
-        if not is_commercial and profile.commercial_set_by is CommercialSetBy.MODERATOR:
+        if is_user_clearing_refused(
+            profile.is_commercial, profile.commercial_set_by, is_commercial
+        ):
             raise CommercialSetByModeratorError()
         change = CommercialChange(
             is_commercial=is_commercial, set_by=CommercialSetBy.USER, set_at=now
