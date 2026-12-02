@@ -31,3 +31,13 @@ def request_item_dto(request: Request) -> RequestItemDto:
         updated_at=request.updated_at,
         deadline_at=request.deadline_at,
     )
+
+
+def localized_reason(code: str | None) -> str | None:
+    """The text of a reason or note code this module knows (`request_reason_<code>`); a rule code
+    has none yet (Q-R1) and gives None. The reasoned reply is read from reports (D-23)."""
+    if code is None:
+        return None
+    key = f"request_reason_{code}"
+    text = translate(key)
+    return None if text == key else text

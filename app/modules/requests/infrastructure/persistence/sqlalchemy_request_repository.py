@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.requests.domain.entities import Request
+from app.modules.requests.domain.entities import Request, TimelineEntry
 from app.modules.requests.domain.enums import (
     ReplyOutcome,
     RequestStatus,
@@ -13,7 +13,10 @@ from app.modules.requests.domain.enums import (
     StatusDetail,
     SubjectKind,
 )
-from app.modules.requests.infrastructure.persistence.sqlalchemy_models import RequestModel
+from app.modules.requests.infrastructure.persistence.sqlalchemy_models import (
+    RequestModel,
+    RequestTimelineEntryModel,
+)
 
 SORT_COLUMNS = {"created_at": RequestModel.created_at, "updated_at": RequestModel.updated_at}
 
@@ -98,3 +101,28 @@ class SqlAlchemyRequestRepository:
                 )
             )
         ).scalar_one()
+
+    async def get_for_user(self, request_id: UUID, user_id: UUID) -> Request | None:
+        model = (
+            await self._session.execute(
+                select(RequestModel).where(
+                    RequestModel.id == request_id, RequestModel.user_id == user_id
+                )
+            )
+        ).scalar_one_or_none()
+        return None if model is None else request_from_model(model)
+
+    async def list_timeline(self, request_id: UUID) -> Sequence[TimelineEntry]:
+        rows = await self._session.execute(
+            select(RequestTimelineEntryModel)
+            .where(RequestTimelineEntryModel.request_id == request_id)
+            .order_by(RequestTimelineEntryModel.occurred_at, RequestTimelineEntryModel.id)
+        )
+        return [
+            TimelineEntry(
+                status_detail=StatusDetail(row.status_detail),
+                note_code=row.note_code,
+                occurred_at=row.occurred_at,
+            )
+            for row in rows.scalars()
+        ]

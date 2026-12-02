@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import get_db
+from app.modules.requests.application.use_cases.get_request import GetRequestUseCase
 from app.modules.requests.application.use_cases.get_request_summary import (
     GetRequestSummaryUseCase,
 )
@@ -30,6 +31,12 @@ def get_request_summary_use_case(
     return GetRequestSummaryUseCase(requests)
 
 
+def get_request_use_case(
+    requests: SqlAlchemyRequestRepository = Depends(get_request_repository),
+) -> GetRequestUseCase:
+    return GetRequestUseCase(requests)
+
+
 def request_list_params(
     page_number: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -49,3 +56,4 @@ ListRequestsUseCaseDep = Annotated[ListRequestsUseCase, Depends(list_requests_us
 GetRequestSummaryUseCaseDep = Annotated[
     GetRequestSummaryUseCase, Depends(get_request_summary_use_case)
 ]
+GetRequestUseCaseDep = Annotated[GetRequestUseCase, Depends(get_request_use_case)]

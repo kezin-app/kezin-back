@@ -2,14 +2,19 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.pagination.utils import build_pagination_meta
-from app.modules.requests.application.dto import RequestItemDto, RequestPageDto, SubjectDto
+from app.modules.requests.application.dto import (
+    RequestDetailDto,
+    RequestItemDto,
+    RequestPageDto,
+    SubjectDto,
+)
 from app.modules.requests.domain.enums import (
     RequestStatus as RequestStatusValue,
 )
@@ -147,3 +152,93 @@ class RequestSummaryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     active_count: int = Field(..., ge=0)
+
+
+class RequestTimelineEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status_detail: RequestStatusDetail
+    occurred_at: datetime
+    note: str | None = Field(
+        ..., description='Localized reason, e.g. "Event started" or "Event cancelled" (BRQ-05 A7).'
+    )
+
+
+class RequestActionKind(StrEnum):
+    CANCEL_JOIN_REQUEST = "cancel_join_request"
+    DOWNLOAD_EXPORT = "download_export"
+    OPEN_REPLY = "open_reply"
+    APPEAL = "appeal"
+
+
+class RequestAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RequestActionKind = Field(
+        ...,
+        description=(
+            "cancel_join_request → participations cancel operation with refs.event_id (decision "
+            "R1: refs.participation_id stays null); download_export → GET "
+            "/v1/users/me/data-exports/{refs.export_id}/download; open_reply → the reports case "
+            "detail with refs.case_id; appeal → reports appeal operation with refs.case_id or "
+            "refs.decision_id. Trace BRQ-02 S8.4."
+        ),
+    )
+    available_until: datetime | None = Field(
+        ..., description="End of the appeal window (14 days) or of the export link (7 days)."
+    )
+
+
+class RequestRefs(BaseModel):
+    """Ids in the owning modules for the actions; null when not applicable."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID | None
+    participation_id: UUID | None
+    export_id: UUID | None
+    case_id: UUID | None
+    decision_id: UUID | None
+
+
+class RequestDetailResponse(RequestItem):
+    model_config = ConfigDict(extra="forbid")
+
+    timeline: list[RequestTimelineEntry]
+    reason: str | None = Field(
+        ..., description="Localized reason of a decision (rule, facts) or of a rejection."
+    )
+    reply_outcome: Literal["action_taken", "no_violation_found"] | None = Field(
+        ...,
+        description="The only outcome a reporter sees about another user's sanction. Trace BRQ-11 A8.",
+    )
+    actions: list[RequestAction]
+    refs: RequestRefs
+
+    @classmethod
+    def from_detail(cls, dto: RequestDetailDto) -> Self:
+        item = RequestItem.from_dto(dto.item)
+        return cls(
+            **item.model_dump(),
+            timeline=[
+                RequestTimelineEntry(
+                    status_detail=RequestStatusDetail(entry.status_detail.value),
+                    occurred_at=entry.occurred_at,
+                    note=entry.note,
+                )
+                for entry in dto.timeline
+            ],
+            reason=dto.reason,
+            reply_outcome=dto.reply_outcome,  # type: ignore[arg-type]
+            actions=[
+                RequestAction(kind=RequestActionKind(a.kind), available_until=a.available_until)
+                for a in dto.actions
+            ],
+            refs=RequestRefs(
+                event_id=dto.refs.event_id,
+                participation_id=dto.refs.participation_id,
+                export_id=dto.refs.export_id,
+                case_id=dto.refs.case_id,
+                decision_id=dto.refs.decision_id,
+            ),
+        )
