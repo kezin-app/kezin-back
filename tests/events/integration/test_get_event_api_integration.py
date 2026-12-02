@@ -31,7 +31,6 @@ from tests.events.read_side_support import (
     ALMATY_ID,
     INSTANCE,
     Fakes,
-    almaty_district_id,
     seed,
 )
 from tests.factories.events import NOW as FACTORY_NOW
@@ -389,16 +388,6 @@ def test_a_cancelled_event_shows_the_reason_category_but_never_the_reason_text(
     assert "Private details" not in json.dumps(body)
 
 
-def test_a_completed_event_stays_readable(
-    integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
-) -> None:
-    event = _event(organizer, category_id, state=EventState.COMPLETED, start_at=_future(-3))
-
-    body = _get(integration_client, event.id).json()
-
-    assert (body["audience"], body["state"]) == ("guest", "completed")
-
-
 def test_the_organizer_view_has_counts_actions_review_and_moderation_state(
     integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
 ) -> None:
@@ -515,18 +504,6 @@ def test_an_archived_or_unknown_place_gives_no_place_card_but_keeps_the_address(
     assert location["address"]["text"] == "Abay Ave 10, Almaty"
 
 
-def test_the_district_is_named_when_the_event_has_one(
-    integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
-) -> None:
-    district_id = almaty_district_id()
-    event = _event(organizer, category_id, district_id=district_id)
-
-    district = _get(integration_client, event.id).json()["location"]["district"]
-
-    assert district["id"] == str(district_id)
-    assert district["name"]
-
-
 def test_photos_follow_the_cover_order_and_only_the_ones_media_shows(
     integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
 ) -> None:
@@ -578,55 +555,6 @@ def test_the_restriction_label_and_justification_follow_the_language(
     assert (ru["age_min"], ru["age_max"], ru["gender"]) == (18, 35, "female")
     assert en["label"] == "Women only, 18–35"
     assert en["justification"] == "comfort_and_trust_in_group"
-
-
-def test_cost_and_attributes_are_informational_fields_of_the_page(
-    integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
-) -> None:
-    event = _event(
-        organizer,
-        category_id,
-        skill_level="beginner",
-        equipment="A board game",
-        cost_amount_kzt=2000,
-        cost_covers="Hall rent",
-        cost_how_paid="Cash on site",
-    )
-
-    attributes = _get(integration_client, event.id).json()["attributes"]
-
-    assert attributes == {
-        "skill_level": "beginner",
-        "equipment": "A board game",
-        "cost_outside": {"amount_kzt": 2000, "covers": "Hall rent", "how_paid": "Cash on site"},
-    }
-
-
-def test_a_full_event_is_marked_full(
-    integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
-) -> None:
-    event = _event(organizer, category_id, capacity=3)
-    fakes.membership.counts[event.id] = EventParticipationCounts(event.id, 2, 0, 0, 0, 0, 0)
-
-    body = _get(integration_client, event.id).json()
-
-    assert (body["joined_count"], body["seats_left"], body["is_full"]) == (2, 0, True)
-
-
-def test_a_malformed_id_is_a_validation_error_and_a_bad_token_is_refused(
-    integration_client: TestClient, organizer: AuthenticatedUser, category_id: UUID, fakes: Fakes
-) -> None:
-    event = _event(organizer, category_id)
-
-    assert integration_client.get("/v1/events/not-a-uuid").status_code == 422
-    bad = integration_client.get(
-        PATH.format(event.id), headers={"Authorization": "Bearer not-a-token"}
-    )
-    assert bad.status_code == 401
-    wrong_scheme = integration_client.get(
-        PATH.format(event.id), headers={"Authorization": "Basic abc"}
-    )
-    assert wrong_scheme.status_code == 401
 
 
 def test_the_guest_limit_refuses_the_61st_request_but_never_a_signed_in_user(

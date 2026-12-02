@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date as DateValue
 from datetime import datetime, time
+from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -23,7 +24,8 @@ from app.modules.events.application.dto import (
     ReviewInfoDto,
     ViewerStateDto,
 )
-from app.modules.events.domain.entities import Event, EventCost, EventRestriction, MeetingPoint
+from app.modules.events.domain.entities import Event, EventCost, MeetingPoint
+from app.modules.events.domain.entities import EventRestriction as EventRestrictionEntity
 from app.modules.events.domain.entities import GeoPoint as EventGeoPoint
 from app.modules.events.domain.enums import (
     ActorKind,
@@ -37,7 +39,6 @@ from app.modules.events.domain.enums import (
     RestrictionGender,
     RestrictionJustification,
     ReviewReason,
-    SkillLevel,
 )
 
 # Contract schemas of events.yaml; class names match the component names.
@@ -61,7 +62,31 @@ ReviewReasonValue = Literal[
 WarningCodeValue = Literal[
     "place_closed_at_event_time", "place_closed_for_season", "start_within_60_minutes"
 ]
-ParticipationStatusValue = Literal["going", "pending"]
+
+
+class ParticipationStatus(StrEnum):
+    """Participation states of `ParticipationStatus` in the contract."""
+
+    GOING = "going"
+    PENDING = "pending"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+    LEFT = "left"
+
+
+class EventGender(StrEnum):
+    FEMALE = "female"
+    MALE = "male"
+
+
+class EventSkillLevel(StrEnum):
+    ANY = "any"
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
 PlaceKindValue = Literal["nature", "venue"]
 PlaceAvailabilityValue = Literal["open", "closed", "closed_for_season", "unknown"]
 HoursTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-4]):[0-5]\d$")]
@@ -176,7 +201,7 @@ class EventMeetingPoint(BaseModel):
         )
 
 
-def restriction_label(restriction: EventRestriction) -> str:
+def restriction_label(restriction: EventRestrictionEntity) -> str:
     """The localized card label: gender, then the age range («Только для женщин, 18–35»)."""
     parts: list[str] = []
     if restriction.gender is RestrictionGender.FEMALE:
@@ -196,26 +221,26 @@ def restriction_label(restriction: EventRestriction) -> str:
     return ", ".join(parts)[:LABEL_MAX_LENGTH]
 
 
-class EventRestrictionResponse(BaseModel):
+class EventRestriction(BaseModel):
     """Declared restriction, shown as a label; it never filters the feed (BRQ-04 R5)."""
 
-    model_config = ConfigDict(extra="forbid", title="EventRestriction")
+    model_config = ConfigDict(extra="forbid")
 
     age_min: int | None = Field(..., ge=18, le=120)
     age_max: int | None = Field(..., ge=18, le=120)
-    gender: RestrictionGender | None
+    gender: EventGender | None
     justification: RestrictionJustification
     label: str = Field(..., min_length=1, max_length=LABEL_MAX_LENGTH)
     justification_text: str = Field(..., min_length=1, max_length=120)
 
     @classmethod
-    def from_entity(cls, restriction: EventRestriction) -> EventRestrictionResponse | None:
+    def from_entity(cls, restriction: EventRestrictionEntity) -> EventRestriction | None:
         if restriction.justification is None:
             return None
         return cls(
             age_min=restriction.age_min,
             age_max=restriction.age_max,
-            gender=restriction.gender,
+            gender=EventGender(restriction.gender) if restriction.gender else None,
             justification=restriction.justification,
             label=restriction_label(restriction),
             justification_text=translate(
@@ -243,14 +268,14 @@ class EventAttributes(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    skill_level: SkillLevel | None
+    skill_level: EventSkillLevel | None
     equipment: str | None = Field(..., min_length=1, max_length=300)
     cost_outside: EventCostOutside | None
 
     @classmethod
     def from_entity(cls, event: Event) -> EventAttributes:
         return cls(
-            skill_level=event.skill_level,
+            skill_level=EventSkillLevel(event.skill_level) if event.skill_level else None,
             equipment=event.equipment,
             cost_outside=EventCostOutside.from_entity(event.cost) if event.cost else None,
         )
@@ -363,7 +388,7 @@ class EventViewerState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_saved: bool
-    participation_status: ParticipationStatusValue | None
+    participation_status: ParticipationStatus | None
     waitlist_position: int | None = Field(..., ge=1)
     join_availability: JoinAvailability
 
@@ -371,7 +396,9 @@ class EventViewerState(BaseModel):
     def from_dto(cls, dto: ViewerStateDto) -> EventViewerState:
         return cls(
             is_saved=dto.is_saved,
-            participation_status=dto.participation_status,
+            participation_status=(
+                ParticipationStatus(dto.participation_status) if dto.participation_status else None
+            ),
             waitlist_position=dto.waitlist_position,
             join_availability=dto.join_availability,
         )
@@ -390,7 +417,9 @@ class _EventPageBody(BaseModel):
     title: str = Field(..., min_length=5, max_length=80)
     description: str = Field(..., min_length=20, max_length=2000)
     category: CatalogItem
-    languages: list[EventLanguage] = Field(..., min_length=1)
+    languages: list[EventLanguage] = Field(
+        ..., min_length=1, json_schema_extra={"uniqueItems": True}
+    )
     start_at: datetime
     end_at: datetime
     location: EventLocation
@@ -400,7 +429,7 @@ class _EventPageBody(BaseModel):
     seats_left: int = Field(..., ge=0)
     is_full: bool
     join_policy: JoinPolicy
-    restriction: EventRestrictionResponse | None
+    restriction: EventRestriction | None
     attributes: EventAttributes
     photos: list[MediaImage] = Field(..., max_length=5)
     organizer: EventOrganizer
@@ -428,7 +457,7 @@ def _body_values(dto: EventPageDto) -> dict[str, object]:
         "is_full": dto.seats_left == 0,
         "join_policy": event.join_policy,
         "restriction": (
-            EventRestrictionResponse.from_entity(event.restriction) if event.restriction else None
+            EventRestriction.from_entity(event.restriction) if event.restriction else None
         ),
         "attributes": EventAttributes.from_entity(event),
         "photos": [MediaImage.from_value(photo) for photo in dto.photos],
@@ -456,24 +485,25 @@ def _viewer(dto: EventPageDto) -> EventViewerState:
 class EventGuestView(_EventPageBody):
     """Public Event page for a guest: no viewer state, no participant data (BRQ-12 S1, R1, R3)."""
 
-    audience: Literal["guest"] = "guest"
+    audience: Literal["guest"]
     cancellation: EventCancellation | None
 
     @classmethod
     def from_dto(cls, dto: EventPageDto) -> EventGuestView:
-        return cls(**_body_values(dto), cancellation=_public_cancellation(dto))  # type: ignore[arg-type]
+        return cls(**_body_values(dto), audience="guest", cancellation=_public_cancellation(dto))  # type: ignore[arg-type]
 
 
 class EventPublicView(_EventPageBody):
     """Public Event page for a signed-in user who is not a member (BRQ-05 S6.1, R11)."""
 
-    audience: Literal["public"] = "public"
+    audience: Literal["public"]
     cancellation: EventCancellation | None
     viewer: EventViewerState
 
     @classmethod
     def from_dto(cls, dto: EventPageDto) -> EventPublicView:
         return cls(
+            audience="public",
             **_body_values(dto),  # type: ignore[arg-type]
             cancellation=_public_cancellation(dto),
             viewer=_viewer(dto),
@@ -484,13 +514,14 @@ class EventMemberView(_EventPageBody):
     """Event page of a going participant; for a Private Event the only view with the details
     (BRQ-05 S6.2, R11, R12; BRQ-12 A10, R3)."""
 
-    audience: Literal["member"] = "member"
+    audience: Literal["member"]
     cancellation: EventCancellation | None
     viewer: EventViewerState
 
     @classmethod
     def from_dto(cls, dto: EventPageDto) -> EventMemberView:
         return cls(
+            audience="member",
             **_body_values(dto),  # type: ignore[arg-type]
             cancellation=_public_cancellation(dto),
             viewer=_viewer(dto),
@@ -504,7 +535,7 @@ class EventRestrictedView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_id: UUID
-    audience: Literal["restricted"] = "restricted"
+    audience: Literal["restricted"]
     type: EventType
     state: EventState
     title: str = Field(..., min_length=5, max_length=80)
@@ -517,6 +548,7 @@ class EventRestrictedView(BaseModel):
     def from_dto(cls, dto: EventPageDto) -> EventRestrictedView:
         event = dto.event
         return cls(
+            audience="restricted",
             event_id=event.id,
             type=event.type,
             state=event.state,
@@ -532,7 +564,7 @@ class EventOrganizerView(_EventPageBody):
     """The author's view: everything plus counts, «Действия», review and moderation state
     (BRQ-04 S2, S4, S6, S8, R12, R15, A5, A6, A10, A22; BRQ-05 4.2)."""
 
-    audience: Literal["organizer"] = "organizer"
+    audience: Literal["organizer"]
     cancellation: EventOrganizerCancellation | None
     participation_counts: EventParticipationCounts
     available_actions: list[AuthorAction]
@@ -554,6 +586,7 @@ class EventOrganizerView(_EventPageBody):
         if counts is None:
             raise ValueError("the organizer page has the participation counts")
         return cls(
+            audience="organizer",
             **_body_values(dto),  # type: ignore[arg-type]
             cancellation=(
                 EventOrganizerCancellation(

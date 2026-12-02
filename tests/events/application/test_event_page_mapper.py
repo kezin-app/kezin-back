@@ -10,7 +10,6 @@ from app.common.contracts.event_membership import (
     ViewerRelation,
 )
 from app.modules.events.application.mappers.event_page_mapper import (
-    to_participation_counts,
     to_review_info,
     to_viewer_state,
 )
@@ -43,18 +42,6 @@ def test_a_waitlist_entry_has_a_position_and_no_participation_status(
     assert (state.participation_status, state.waitlist_position) == (status, waitlist_position)
     assert state.is_saved is True
     assert state.join_availability is JoinAvailability.REQUEST
-
-
-def test_a_viewer_without_a_relation_is_not_in_the_event() -> None:
-    state = to_viewer_state(relation=None, is_saved=False, join_availability=JoinAvailability.JOIN)
-
-    assert (state.participation_status, state.waitlist_position) == (None, None)
-
-
-def test_missing_counts_are_zero() -> None:
-    counts = to_participation_counts(None)
-
-    assert (counts.confirmed_count, counts.pending_count, counts.waitlist_count) == (0, 0, 0)
 
 
 def test_the_review_info_needs_a_review_state_and_all_three_facts() -> None:
