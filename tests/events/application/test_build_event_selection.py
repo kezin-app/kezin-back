@@ -224,3 +224,48 @@ def test_the_filters_pass_through_to_the_criteria() -> None:
     assert criteria.languages == (EventLanguage.KK,)
     assert (criteria.date_from, criteria.date_to) == (date(2026, 12, 5), date(2026, 12, 9))
     assert criteria.query == "chess"
+
+
+@pytest.mark.parametrize(("sort_key", "title_first"), [("relevance", True), ("start_at", False)])
+def test_a_search_never_ranks_by_profile_or_groups_by_time(
+    sort_key: str, title_first: bool
+) -> None:
+    district = uuid4()
+    stored = FeedPreferences("personalized", (uuid4(),), None, None)
+    query = _query(sort_key=sort_key, district_id=district, query="chess")
+
+    criteria = asyncio.run(
+        build_event_selection(
+            query=query,
+            viewer_id=uuid4(),
+            now=NOW,
+            ranked=False,
+            search=True,
+            catalogs=FakeCatalogs(),  # type: ignore[arg-type]
+            blocks=FakeBlocks(),  # type: ignore[arg-type]
+            preferences=FakePreferences(stored),  # type: ignore[arg-type]
+        )
+    )
+
+    assert criteria.ranking is None
+    assert criteria.group_by_time is False
+    assert criteria.title_match_first is title_first
+    assert criteria.district_id == district
+
+
+def test_a_search_refuses_an_unknown_sort_key() -> None:
+    with pytest.raises(ApplicationError) as error:
+        asyncio.run(
+            build_event_selection(
+                query=_query(sort_key="created_at", query="chess"),
+                viewer_id=None,
+                now=NOW,
+                ranked=False,
+                search=True,
+                catalogs=FakeCatalogs(),  # type: ignore[arg-type]
+                blocks=FakeBlocks(),  # type: ignore[arg-type]
+                preferences=FakePreferences(FeedPreferences("personalized", (), None, None)),  # type: ignore[arg-type]
+            )
+        )
+
+    assert error.value.code == "INVALID_SORT_KEY"
