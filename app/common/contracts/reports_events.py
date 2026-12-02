@@ -1,4 +1,4 @@
-"""Events consumed from reports. Owner: reports. Consumer: users.
+"""Events consumed from reports. Owner: reports. Consumers: users, media.
 
 The names and versions of the five reports events users subscribes to (`_events.md`). Reports
 declares and emits them in `app/modules/reports/domain/events.py` (with the other reports
@@ -18,3 +18,8 @@ AGE_CHECK_EXPIRED: Final = "reports.age_check.expired"
 AGE_CHECK_EXPIRED_VERSION: Final = 1
 AGE_CHECK_CONFIRMED: Final = "reports.age_check.confirmed"
 AGE_CHECK_CONFIRMED_VERSION: Final = 1
+# Consumed by media (epic 8, story 8); reports declares and emits them.
+MODERATION_ACTION_FINALIZED: Final = "reports.moderation_action.finalized"
+MODERATION_ACTION_FINALIZED_VERSION: Final = 1
+CASE_PURGED: Final = "reports.case.purged"
+CASE_PURGED_VERSION: Final = 1

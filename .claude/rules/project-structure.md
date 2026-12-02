@@ -66,6 +66,7 @@ app/common/
     automated_decisions.py  blocks.py  organizer_event_stats.py  event_facts.py
     event_membership.py  reliability.py  attendance_stats.py  working_days.py  app_config.py
     feed_preferences.py  personal_data_export.py
+  admin/                 # admin kit: principal, roles, staff_idempotent, audit_write/audit_access, paging, setup_link
   authorization/
     entities.py  enums.py  exceptions.py  repositories.py
     redis_store.py  restricted_session.py  restriction.py  staff_guard.py
