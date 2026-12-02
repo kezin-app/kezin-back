@@ -13,6 +13,8 @@ from app.modules.users.domain.enums import (
     ConsentType,
     DataExportSource,
     DataExportStatus,
+    DataSubjectRequestKind,
+    DataSubjectRequestStatus,
     DeletionEventReason,
     DeletionReason,
     DeletionSource,
@@ -23,6 +25,7 @@ from app.modules.users.domain.enums import (
     IdentityFlagReason,
     InterfaceLanguage,
     Language,
+    ReceivedVia,
     SpokenLanguage,
     StatusChangeCause,
     UserRole,
@@ -212,6 +215,7 @@ class AppAccount:
     settings: AccountSettings
     is_commercial: bool
     created_at: datetime
+    avatar_media_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +256,7 @@ class AppProfile:
     is_commercial: bool
     commercial_set_by: CommercialSetBy | None
     created_at: datetime
+    commercial_set_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,6 +301,8 @@ class NewAccountDeletion:
     reason: DeletionReason
     requested_at: datetime
     due_on: date
+    actor_id: UUID | None = None
+    verified_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +318,9 @@ class AccountDeletion:
     sign_in_blocked_at: datetime | None
     due_on: date
     status: DeletionStatus
+    held_scopes: tuple[HeldScope, ...] = ()
+    completed_at: datetime | None = None
+    actor_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +393,8 @@ class NewDataExport:
     source: DataExportSource
     requested_at: datetime
     due_on: date
+    actor_id: UUID | None = None
+    verified_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -438,3 +450,174 @@ class DataExportsExpiry:
 
     expired: int
     failed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserSearch:
+    """The filters of the staff user list (BRQ-13 S3 step 1). `user_ids` is `None` for no id
+    restriction; `display_name` is a case-insensitive substring; `staff` selects staff rows
+    instead of app users."""
+
+    user_ids: tuple[UUID, ...] | None = None
+    display_name: str | None = None
+    statuses: tuple[UserStatus, ...] = ()
+    staff: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserRow:
+    """One row of the staff user list; the phone is read through `IdentityReader`."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    display_name: str | None
+    avatar_media_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserRecord:
+    """The users row behind the staff profile (users.md §2.1). `city_id` and the profile fields
+    are `None` for a staff row or after erasure."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    status_until: datetime | None
+    status_reason_code: str | None
+    status_case_id: UUID | None
+    display_name: str | None
+    avatar_media_id: UUID | None
+    cover_media_id: UUID | None
+    city_id: UUID | None
+    interface_language: InterfaceLanguage
+    is_commercial: bool
+    commercial_set_by: CommercialSetBy | None
+    deletion_due_on: date | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffRef:
+    """A staff member named in an admin view (`AdminStaffRef`)."""
+
+    user_id: UUID
+    display_name: str | None
+    role: UserRole
+
+
+@dataclass(frozen=True, slots=True)
+class AdminLegalHoldRecord:
+    """A legal hold as the staff profile shows it (users.md §2.7)."""
+
+    id: UUID
+    user_id: UUID
+    reason: str
+    case_id: UUID | None
+    placed_by: UUID
+    placed_at: datetime
+    released_at: datetime | None
+    released_by: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class AdminAgeReviewRecord:
+    """An age review with the dates of its flag, as staff see it (users.md §2.4, §2.5). The
+    dates exist only until the purge 30 days after the decision."""
+
+    id: UUID
+    flag_id: UUID
+    status: AgeReviewStatus
+    first_date_of_birth: date | None
+    attempted_date_of_birth: date
+    flagged_until: datetime
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: UUID | None
+    decision_note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class AgeReviewDecision:
+    """A staff decision on an open age review."""
+
+    status: AgeReviewStatus
+    decided_at: datetime
+    decided_by: UUID
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class NewLegalHold:
+    """A legal hold to insert (users.md §2.7). The held module, object type and ids name the
+    related data; they are NOT NULL, so a hold without a case names the account (DEC-C2)."""
+
+    reason: str
+    case_id: UUID | None
+    placed_by: UUID
+    placed_at: datetime
+    scope: str
+    held_module: str
+    held_object_type: str
+    held_object_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StaffRow:
+    """The users row of a staff member (role is not `user`), read under lock for a change."""
+
+    user_id: UUID
+    role: UserRole
+    status: UserStatus
+    display_name: str | None
+    authorization_version: int
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewDataSubjectRequest:
+    """A request registered by staff, before the code is sent (users.md §2.9)."""
+
+    kind: DataSubjectRequestKind
+    received_via: ReceivedVia
+    received_at: datetime
+    note: str | None
+    created_by: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DataSubjectRequest:
+    """A stored data-subject request. `due_on` is the due date of the export or deletion it
+    started (10 and 15 working days from the execution), `None` before it is executed."""
+
+    id: UUID
+    user_id: UUID
+    kind: DataSubjectRequestKind
+    status: DataSubjectRequestStatus
+    received_via: ReceivedVia
+    received_at: datetime
+    note: str | None
+    challenge_id: UUID | None
+    verification_sent_at: datetime | None
+    verification_expires_at: datetime | None
+    verified_at: datetime | None
+    executed_at: datetime | None
+    export_id: UUID | None
+    deletion_id: UUID | None
+    failed_attempts: int
+    created_by: UUID
+    created_at: datetime
+    due_on: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HoldLabel:
+    """What the staff deletion monitor shows of a legal hold behind a held scope (DEC-C8): its
+    scope label, the reason it was placed for and the case it names."""
+
+    hold_id: UUID
+    scope: str
+    reason: str
+    case_id: UUID | None

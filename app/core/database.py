@@ -94,7 +94,9 @@ def load_model_metadata() -> None:
     import app.modules.blocks.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.catalogs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.events.infrastructure.persistence.sqlalchemy_models  # noqa: F401
+    import app.modules.invitations.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.media.infrastructure.persistence.sqlalchemy_models  # noqa: F401
+    import app.modules.places.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.reports.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.users.infrastructure.persistence.sqlalchemy_models  # noqa: F401
