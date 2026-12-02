@@ -11,7 +11,6 @@ from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
-from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.open_matters import OpenMattersReader
@@ -33,7 +32,6 @@ EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     ),
     (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
     (dependencies.get_moderation_restriction_reader, ModerationRestrictionReader, "reports"),
-    (dependencies.get_event_join_right_reader, EventJoinRightReader, "invitations"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [

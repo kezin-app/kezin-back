@@ -32,6 +32,19 @@ class SqlAlchemyInvitationRepository:
         )
         return frozenset(rows.scalars())
 
+    async def has_active_invitation(self, event_id: UUID, user_id: UUID) -> bool:
+        found = await self._session.execute(
+            select(InvitationModel.id)
+            .where(
+                InvitationModel.event_id == event_id,
+                InvitationModel.recipient_id == user_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+            .limit(1)
+        )
+        return found.first() is not None
+
     async def lock_sender_quota(self, sender_id: UUID) -> None:
         key = (sender_id.int >> 64) - (1 << 63)
         await self._session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})

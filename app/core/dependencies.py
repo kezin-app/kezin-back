@@ -34,7 +34,7 @@ from app.common.contracts.eligibility import (
 )
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
-from app.common.contracts.event_join_rights import EventJoinRightReader
+from app.common.contracts.event_join_rights import EventJoinRightReader, PrivateLinkUseService
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
@@ -180,7 +180,6 @@ from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
     NoAttendanceRecordReader,
 )
-from app.modules.events.infrastructure.integrations.no_join_right_reader import NoJoinRightReader
 from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
     NoParticipationTermsApplier,
 )
@@ -194,6 +193,16 @@ from app.modules.events.infrastructure.persistence.sqlalchemy_repositories impor
     SqlAlchemyEventRepository,
 )
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationRepository,
+)
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
+    SqlAlchemyPrivateLinkRepository,
+)
+from app.modules.invitations.public.event_join_right_reader import InvitationsEventJoinRightReader
+from app.modules.invitations.public.private_link_use_service import (
+    InvitationsPrivateLinkUseService,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -528,8 +537,17 @@ def get_moderation_restriction_reader() -> ModerationRestrictionReader:
     return NoRestrictionReader()
 
 
-def get_event_join_right_reader() -> EventJoinRightReader:
-    return NoJoinRightReader()
+# Owner: invitations (epic 16), bound to the real reader over the request session; it replaces
+# the events `INTERIM (epic 14)` `NoJoinRightReader`. `PrivateLinkUseService` is a writing port
+# for participations: it takes the caller's session on each call.
+def get_event_join_right_reader(session: AsyncSession = Depends(get_db)) -> EventJoinRightReader:
+    return InvitationsEventJoinRightReader(
+        session, get_event_reader(), SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
+    )
+
+
+def get_private_link_use_service() -> PrivateLinkUseService:
+    return InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, get_event_reader())
 
 
 def get_attendance_record_reader() -> AttendanceRecordReader:
