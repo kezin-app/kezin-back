@@ -37,6 +37,12 @@ from app.core.outbox import dispatcher as dispatcher_module
 from app.core.outbox.delivery import ATTEMPT_LIMIT_REASON, DeliveryOutcome, EventDelivery
 from app.core.outbox.dispatcher import DISPATCHER_SUBSCRIBER, JobDeferrer, OutboxDispatcher
 from app.core.outbox.store import JOB_REQUEST_AGGREGATE_TYPE, OutboxStore
+from app.modules.audits.application.jobs import (
+    PURGE_ACCESS_LOG_CRON,
+    PURGE_ACCESS_LOG_JOB_NAME,
+    VERIFY_CHAIN_CRON,
+    VERIFY_CHAIN_JOB_NAME,
+)
 from app.modules.auth.application.jobs import (
     EXPIRE_STAFF_SETUP_TOKENS_CRON,
     EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME,
@@ -49,6 +55,22 @@ from app.modules.legal_documents.application.jobs import (
     ACTIVATE_DUE_VERSIONS_CRON,
     ACTIVATE_DUE_VERSIONS_JOB_NAME,
 )
+from app.modules.media.application.jobs import (
+    PURGE_ABANDONED_UPLOADS_CRON,
+    PURGE_ABANDONED_UPLOADS_JOB_NAME,
+    PURGE_ORPHANS_CRON,
+    PURGE_ORPHANS_JOB_NAME,
+    PURGE_REMOVED_CRON,
+    PURGE_REMOVED_JOB_NAME,
+)
+from app.modules.reports.application.jobs import (
+    CLOSE_ANSWERED_CASES_CRON,
+    CLOSE_ANSWERED_CASES_JOB_NAME,
+    DISPATCH_MODERATION_ACTIONS_CRON,
+    DISPATCH_MODERATION_ACTIONS_JOB_NAME,
+    EXPIRE_AUTOMATED_DECISIONS_CRON,
+    EXPIRE_AUTOMATED_DECISIONS_JOB_NAME,
+)
 from app.modules.users.application.jobs import (
     EXPIRE_DATA_EXPORTS_CRON,
     EXPIRE_DATA_EXPORTS_JOB_NAME,
@@ -56,7 +78,9 @@ from app.modules.users.application.jobs import (
     EXPIRE_IDENTITY_FLAGS_JOB_NAME,
     PROCESS_ACCOUNT_DELETIONS_CRON,
     PROCESS_ACCOUNT_DELETIONS_JOB_NAME,
+    RELEASE_HELD_SCOPES_CRON,
 )
+from app.modules.users.domain.rules.legal_holds import RELEASE_HELD_SCOPES_JOB_NAME
 from app.worker import heartbeat_is_fresh
 from tests.outbox_harness import (
     CREATE_EFFECTS_TABLE,
@@ -886,8 +910,17 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         EXPIRE_DATA_EXPORTS_JOB_NAME: EXPIRE_DATA_EXPORTS_CRON,
         EXPIRE_IDENTITY_FLAGS_JOB_NAME: EXPIRE_IDENTITY_FLAGS_CRON,
         PROCESS_ACCOUNT_DELETIONS_JOB_NAME: PROCESS_ACCOUNT_DELETIONS_CRON,
+        RELEASE_HELD_SCOPES_JOB_NAME: RELEASE_HELD_SCOPES_CRON,
         ACTIVATE_DUE_VERSIONS_JOB_NAME: ACTIVATE_DUE_VERSIONS_CRON,
         EXPIRE_STAFF_SETUP_TOKENS_JOB_NAME: EXPIRE_STAFF_SETUP_TOKENS_CRON,
+        CLOSE_ANSWERED_CASES_JOB_NAME: CLOSE_ANSWERED_CASES_CRON,
+        PURGE_ABANDONED_UPLOADS_JOB_NAME: PURGE_ABANDONED_UPLOADS_CRON,
+        PURGE_ORPHANS_JOB_NAME: PURGE_ORPHANS_CRON,
+        PURGE_REMOVED_JOB_NAME: PURGE_REMOVED_CRON,
+        DISPATCH_MODERATION_ACTIONS_JOB_NAME: DISPATCH_MODERATION_ACTIONS_CRON,
+        EXPIRE_AUTOMATED_DECISIONS_JOB_NAME: EXPIRE_AUTOMATED_DECISIONS_CRON,
+        PURGE_ACCESS_LOG_JOB_NAME: PURGE_ACCESS_LOG_CRON,
+        VERIFY_CHAIN_JOB_NAME: VERIFY_CHAIN_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

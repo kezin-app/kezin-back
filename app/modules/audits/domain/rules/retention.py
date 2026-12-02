@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 ALMATY = ZoneInfo("Asia/Almaty")
@@ -16,3 +16,14 @@ def purge_after(occurred_at: datetime) -> date:
         return day.replace(year=year, month=month)
     except ValueError:
         return day.replace(year=year, month=month, day=28)
+
+
+def almaty_day(moment: datetime) -> date:
+    """The Almaty calendar day of a moment."""
+    return moment.astimezone(ALMATY).date()
+
+
+def almaty_day_bounds(day: date) -> tuple[datetime, datetime]:
+    """The half-open interval `[start, end)` of an Almaty calendar day, as aware datetimes."""
+    start = datetime.combine(day, time.min, tzinfo=ALMATY)
+    return start, datetime.combine(day + timedelta(days=1), time.min, tzinfo=ALMATY)

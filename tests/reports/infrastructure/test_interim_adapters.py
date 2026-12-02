@@ -3,7 +3,6 @@ import inspect
 import pkgutil
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
@@ -11,11 +10,12 @@ import pytest
 
 from app.common.contracts.chat_messages import ChatMessageReader
 from app.common.contracts.invitation_files import InvitationAdminReader
-from app.common.contracts.media import MediaAttachmentService, MediaNotFound
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.core import dependencies
 from app.modules.reports.infrastructure import integrations
 
+# Modules of the package that are real implementations, not stand-ins for an unbuilt owner.
+NOT_INTERIM = frozenset({"memory_stop_word_cache"})
 PACKAGE = "app.modules.reports.infrastructure.integrations."
 BINDINGS: list[tuple[Callable[[], Any], type, str, str]] = [
     (dependencies.get_event_moderation_target_reader, ModerationTargetReader, "events", "14"),
@@ -26,7 +26,6 @@ BINDINGS: list[tuple[Callable[[], Any], type, str, str]] = [
         "invitations",
         "16",
     ),
-    (dependencies.get_media_attachment_service, MediaAttachmentService, "media", "8"),
     (dependencies.get_invitation_admin_reader, InvitationAdminReader, "invitations", "16"),
     (dependencies.get_chat_message_reader, ChatMessageReader, "chats", "19"),
 ]
@@ -70,7 +69,11 @@ def test_interim_adapter_implements_every_port_method_with_its_signature(
 
 def test_every_adapter_module_of_the_integrations_package_is_bound() -> None:
     bound = {type(getter()).__module__ for getter, *_ in BINDINGS}
-    present = {PACKAGE + module.name for module in pkgutil.iter_modules(integrations.__path__)}
+    present = {
+        PACKAGE + module.name
+        for module in pkgutil.iter_modules(integrations.__path__)
+        if module.name not in NOT_INTERIM
+    }
 
     assert present == bound
 
@@ -99,20 +102,6 @@ def test_interim_target_readers_return_none() -> None:
         ):
             for target_type in reader.supported_types:
                 assert await reader.snapshot(target_type, uuid4(), None) is None
-
-    asyncio.run(scenario())
-
-
-def test_interim_media_service_refuses_every_id_and_releases_nothing() -> None:
-    async def scenario() -> None:
-        service = dependencies.get_media_attachment_service()
-        media_id = uuid4()
-
-        with pytest.raises(MediaNotFound):
-            await service.attach(None, uuid4(), [media_id], "report_evidence", "reports")  # type: ignore[arg-type]
-        assert await service.attach(None, uuid4(), [], "report_evidence", "reports") == {}  # type: ignore[arg-type]
-        assert await service.release(None, [media_id], "reports") is None  # type: ignore[arg-type]
-        assert await service.retain(None, [media_id], datetime.now(UTC), "r9") is None  # type: ignore[arg-type]
 
     asyncio.run(scenario())
 

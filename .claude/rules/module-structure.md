@@ -14,6 +14,7 @@ Applies to everything under `app/modules/`. Every module uses the same folders, 
 app/modules/<module>/
   api/                              # HTTP only
     router.py                       # endpoints; each calls one use case
+    admin_<resource>_router.py      # optional, one per admin resource (staff endpoints)
     schemas.py                      # request and response models
     dependencies.py                 # builds use cases for Depends()
     errors.py                       # ERROR_STATUS: error code -> HTTP status

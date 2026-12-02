@@ -48,9 +48,6 @@ from app.modules.users.application.use_cases.request_account_deletion import (
 )
 from app.modules.users.domain.enums import DeletionReason, UserStatus
 from app.modules.users.domain.exceptions import DeletionAlreadyRequestedError
-from app.modules.users.infrastructure.integrations.empty_event_membership_reader import (
-    EmptyEventMembershipReader,
-)
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
@@ -82,7 +79,11 @@ from tests.integration_helpers import (
     run_db_operation,
 )
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
-from tests.users.fakes import MediaReaderFake, WeekdayWorkingDayCalendarReader
+from tests.users.fakes import (
+    EmptyMembershipsFake,
+    MediaReaderFake,
+    WeekdayWorkingDayCalendarReader,
+)
 from tests.users.integration.test_account_holds_integration import Stack
 from tests.users.integration.test_account_holds_integration import _run as run_with_stack
 from tests.users.integration.test_register_user_api_integration import _body, _register
@@ -261,7 +262,7 @@ class UnavailableEvents(EmptyEventReader):
         raise DependencyUnavailableError("events")
 
 
-class MembershipsWithCounts(EmptyEventMembershipReader):
+class MembershipsWithCounts(EmptyMembershipsFake):
     def __init__(self, going: Mapping[UUID, int], own: UserActiveParticipationCounts) -> None:
         self.going = going
         self.own = own
@@ -286,14 +287,14 @@ class MembershipsWithCounts(EmptyEventMembershipReader):
         return self.own
 
 
-class UnavailableCounts(EmptyEventMembershipReader):
+class UnavailableCounts(EmptyMembershipsFake):
     async def get_counts(
         self, event_ids: Sequence[UUID]
     ) -> Mapping[UUID, EventParticipationCounts]:
         raise DependencyUnavailableError("participations")
 
 
-class UnavailableMemberships(EmptyEventMembershipReader):
+class UnavailableMemberships(EmptyMembershipsFake):
     async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
         raise DependencyUnavailableError("participations")
 

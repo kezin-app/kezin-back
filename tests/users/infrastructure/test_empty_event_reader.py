@@ -13,10 +13,13 @@ def test_nobody_organizes_an_upcoming_event() -> None:
     assert asyncio.run(READER.list_upcoming_event_ids_by_organizer(uuid4())) == ()
 
 
+def test_an_event_id_is_unknown() -> None:
+    assert asyncio.run(READER.get_event(uuid4())) is None
+
+
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: READER.get_event(uuid4()),
         lambda: READER.get_events([uuid4()]),
         lambda: READER.get_viewer_summaries([uuid4()], uuid4(), "ru"),
         lambda: READER.list_recommended_event_ids(uuid4(), [], datetime.now(UTC), 10),
