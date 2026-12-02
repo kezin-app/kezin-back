@@ -269,6 +269,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("invitations.invitation.sent"),
             EventDefinition("invitations.sender_restriction.applied"),
             EventDefinition("invitations.sender_restriction.lifted", 2),
+            # Emitted by attendances.
+            EventDefinition("attendances.record.created"),
+            EventDefinition("attendances.record.removed"),
+            EventDefinition("attendances.recording.corrected"),
+            EventDefinition("attendances.event.evaluated"),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
             # Emitted by blocks.

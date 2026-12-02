@@ -82,6 +82,11 @@ INVITATIONS_TABLES = {
     "invitations",
     "invitation_cooldowns",
 }
+ATTENDANCES_TABLES = {
+    "attendance_event_states",
+    "attendance_records",
+    "attendance_correction_logs",
+}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -97,6 +102,7 @@ MODEL_TABLES = (
     | BLOCKS_TABLES
     | PLACES_TABLES
     | INVITATIONS_TABLES
+    | ATTENDANCES_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -130,7 +136,8 @@ _KEY_CONSTRAINT_NAMES = """
           'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves',
           'block',
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
-          'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns'
+          'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
+          'attendance_event_states', 'attendance_records', 'attendance_correction_logs'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -378,6 +385,22 @@ def test_invitations_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert INVITATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_attendances_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0030_attendances_schema")
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0029_blocks_schema")
+
+    assert ATTENDANCES_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(
