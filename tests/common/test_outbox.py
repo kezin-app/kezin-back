@@ -305,6 +305,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.cooldown_on_moderation_action_ended",
         "invitations.cooldown_on_moderation_action_reverted",
         "invitations.expire_link_on_cancelled",
+        "invitations.mark_reported_on_case_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
         "auth.erase_deleted_user",
