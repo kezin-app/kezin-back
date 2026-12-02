@@ -173,6 +173,8 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -263,6 +265,7 @@ from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
+    finalize_photo_decisions_job,
 )
 from app.modules.reports.application.subscribers import reload_stop_words_subscriber
 from app.modules.reports.domain.events import REPORTS_EVENTS
@@ -315,7 +318,6 @@ from app.modules.users.domain.interfaces.integrations import DataExportStorageSo
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
-from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
     EmptyOpenMattersReader,
@@ -463,8 +465,10 @@ def get_automated_decision_service() -> AutomatedDecisionService:
     )
 
 
-def get_block_reader() -> BlockReader:
-    return EmptyBlockReader()
+# Owner: blocks. Consumers: users, and later events, participations, invitations, chats and
+# notifications. Built per request over the request session; one-directional (blocks.md §1.1).
+def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
+    return BlocksBlockReader(session)
 
 
 def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
@@ -854,6 +858,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
     "blocks": BLOCKS_PLACEHOLDER_EVENTS,
     "places": PLACES_EVENTS,
@@ -1109,6 +1114,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             media=get_worker_media_attachment_service(),
         ),
         dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        finalize_photo_decisions_job(
             actions_for=SqlAlchemyModerationActionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),

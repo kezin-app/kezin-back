@@ -1,5 +1,85 @@
-from fastapi import APIRouter
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Header, Path, Response
+
+from app.core.authentication import OptionalPrincipalDep
+from app.modules.events.api.dependencies import GetEventUseCaseDep, GuestRateLimitDep
+from app.modules.events.api.schemas import EventDetailResponse, build_event_detail
+from app.modules.events.domain.enums import EventAudience
 
 # The `/v1/events` routes are added by stories 4-11 and `/v1/admin/events` by story 16. The
 # router is registered once in `app/main.py` with the module skeleton (story 2).
 router = APIRouter(tags=["events"])
+
+# Guest-callable with an optional token (`security: [{}, UserBearer]`): the optional principal
+# reads the header itself, so the OpenAPI document declares the contract's two alternatives.
+OPTIONAL_BEARER: dict[str, Any] = {"security": [{}, {"UserBearer": []}]}
+
+GUEST_CACHE_CONTROL = "public, max-age=300"
+SIGNED_IN_CACHE_CONTROL = "private, no-store"
+
+AcceptLanguageHeader = Annotated[
+    str | None,
+    Header(
+        alias="Accept-Language",
+        description="Response language for system strings (en, kk, ru). Unsupported or missing → ru.",
+    ),
+]
+ClientPlatformHeader = Annotated[
+    Literal["ios", "android", "web"] | None,
+    Header(
+        alias="X-Client-Platform",
+        description="Client platform, used for the version gate and per-platform config.",
+    ),
+]
+AppVersionHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-App-Version",
+        pattern=r"^\d+\.\d+\.\d+$",
+        description="Installed app version (semver). Trace BRQ-01 S9, R15.",
+    ),
+]
+ClientInstanceHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-Client-Instance",
+        min_length=16,
+        max_length=64,
+        description=(
+            "Random value generated per app install, used only as a rate-limit key for guests; "
+            "never stored with any user data or analytics."
+        ),
+    ),
+]
+
+
+@router.get(
+    "/events/{event_id}",
+    operation_id="events_get_event",
+    response_model=EventDetailResponse,
+    summary="Get an event page",
+    openapi_extra=OPTIONAL_BEARER,
+    dependencies=[GuestRateLimitDep],
+)
+async def events_get_event(
+    event_id: Annotated[
+        UUID, Path(description="Event id (also the public link id, `/{lang}/e/{eventId}`).")
+    ],
+    use_case: GetEventUseCaseDep,
+    principal: OptionalPrincipalDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+) -> EventDetailResponse:
+    """One audience-specific view of an event; whatever hides it answers EVENT_NOT_FOUND."""
+    page = await use_case.execute(event_id, principal.user_id if principal else None)
+    if page.audience is EventAudience.GUEST:
+        response.headers["Cache-Control"] = GUEST_CACHE_CONTROL
+        response.headers["Vary"] = "Accept-Language"
+    else:
+        response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
+    return build_event_detail(page)

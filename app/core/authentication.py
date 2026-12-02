@@ -1,12 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.common.authorization.entities import CurrentPrincipal, StaffPrincipal
 from app.common.authorization.enums import StaffRole, UserRole
 from app.common.authorization.restricted_session import (
+    mark_restricted_session_gate,
+    reject_restricted_session,
     restricted_session_allowed,
     restricted_session_gate,
     session_authenticator,
@@ -83,6 +85,26 @@ get_current_principal = restricted_session_gate(_authenticate_access_token)
 get_restricted_session_principal = restricted_session_allowed(_authenticate_access_token)
 
 
+_BEARER_SCHEME = "bearer"
+
+
+@mark_restricted_session_gate
+async def get_optional_principal(
+    request: Request,
+    service: Annotated[AuthAccessTokenService, Depends(get_access_token_service)],
+) -> CurrentPrincipal | None:
+    """The guest-or-user dependency of an operation with `security: [{}, UserBearer]`: no
+    `Authorization` header is a guest (`None`); a header is validated like the default user
+    dependency, so a bad or restricted token is refused and never read as a guest."""
+    authorization = request.headers.get("Authorization")
+    if authorization is None:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != _BEARER_SCHEME or not token.strip():
+        raise UnauthorizedError()
+    return reject_restricted_session(await service.authenticate(token.strip()))
+
+
 async def get_current_user_id(
     principal: Annotated[CurrentPrincipal, Depends(get_current_principal)],
 ) -> UUID:
@@ -118,6 +140,7 @@ def require_roles(*allowed_roles: UserRole):
     return dependency
 
 
+OptionalPrincipalDep = Annotated[CurrentPrincipal | None, Depends(get_optional_principal)]
 CurrentUserIdDep = Annotated[UUID, Depends(get_current_user_id)]
 CurrentSessionIdDep = Annotated[UUID, Depends(get_current_session_id)]
 CurrentPrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
