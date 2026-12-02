@@ -1,8 +1,24 @@
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
+from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, literal_column, select
+from geoalchemy2 import Geography
+from sqlalchemy import (
+    ARRAY,
+    Date,
+    String,
+    and_,
+    bindparam,
+    case,
+    cast,
+    func,
+    literal_column,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement, Select
 
 from app.modules.events.domain.entities import (
     Event,
@@ -11,6 +27,7 @@ from app.modules.events.domain.entities import (
     EventMembershipFacts,
     EventPhoto,
     EventRestriction,
+    FeedCriteria,
     GeoPoint,
     MeetingPoint,
 )
@@ -26,6 +43,7 @@ from app.modules.events.domain.enums import (
     ReviewReason,
     SkillLevel,
 )
+from app.modules.events.domain.rules.time_groups import end_of_week
 from app.modules.events.infrastructure.persistence.sqlalchemy_models import (
     EventModel,
     EventPhotoModel,
@@ -146,6 +164,95 @@ def to_event(
     )
 
 
+ALMATY_TIME_ZONE = "Asia/Almaty"
+SATURDAY_ISODOW = 6
+SUNDAY_ISODOW = 7
+
+
+def _local_day() -> ColumnElement[Any]:
+    return cast(func.timezone(ALMATY_TIME_ZONE, EventModel.start_at), Date)
+
+
+def _time_group_rank(criteria: FeedCriteria) -> ColumnElement[int]:
+    """The SQL twin of `domain.rules.time_groups.time_group`, as the rank of the group."""
+    today = criteria.now.astimezone(ZoneInfo(ALMATY_TIME_ZONE)).date()
+    local_day = _local_day()
+    return case(
+        (local_day <= today, 0),
+        (local_day == today + timedelta(days=1), 1),
+        (
+            and_(
+                func.extract("isodow", local_day).in_((SATURDAY_ISODOW, SUNDAY_ISODOW)),
+                local_day <= end_of_week(today),
+            ),
+            2,
+        ),
+        else_=3,
+    )
+
+
+def _feed_conditions(criteria: FeedCriteria) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [
+        EventModel.state == EventState.PUBLISHED.value,
+        EventModel.type == EventType.PUBLIC.value,
+        EventModel.deleted_at.is_(None),
+        EventModel.city_id == criteria.city_id,
+        EventModel.start_at >= criteria.starts_after,
+    ]
+    if criteria.excluded_organizer_ids:
+        conditions.append(EventModel.organizer_id.not_in(criteria.excluded_organizer_ids))
+    if criteria.category_ids:
+        conditions.append(EventModel.category_id.in_(criteria.category_ids))
+    if criteria.languages:
+        languages = bindparam(
+            "feed_languages",
+            [language.value for language in criteria.languages],
+            type_=ARRAY(String(8)),
+        )
+        conditions.append(EventModel.languages.op("&&")(languages))
+    if criteria.date_from is not None:
+        conditions.append(_local_day() >= criteria.date_from)
+    if criteria.date_to is not None:
+        conditions.append(_local_day() <= criteria.date_to)
+    if criteria.district_id is not None:
+        conditions.append(EventModel.district_id == criteria.district_id)
+    if criteria.query is not None:
+        conditions.append(
+            EventModel.search_text.ilike(_contains_pattern(criteria.query), escape="\\")
+        )
+    return conditions
+
+
+def _contains_pattern(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _feed_order(criteria: FeedCriteria) -> list[Any]:
+    """Time group, then (personalized) interest match and proximity, then start and id."""
+    order: list[Any] = [_time_group_rank(criteria)]
+    ranking = criteria.ranking
+    if ranking is not None:
+        if ranking.interest_ids:
+            order.append(case((EventModel.category_id.in_(ranking.interest_ids), 0), else_=1))
+        if ranking.district_id is not None:
+            order.append(case((EventModel.district_id == ranking.district_id, 0), else_=1))
+        if ranking.near is not None:
+            near = cast(
+                func.ST_SetSRID(
+                    func.ST_MakePoint(ranking.near.longitude, ranking.near.latitude), 4326
+                ),
+                Geography(geometry_type="POINT", srid=4326),
+            )
+            order.append(func.ST_Distance(EventModel.location_point, near))
+    order.extend([EventModel.start_at, EventModel.id])
+    return order
+
+
+def _feed_select(criteria: FeedCriteria) -> Select[Any]:
+    return select(EventModel.id).where(*_feed_conditions(criteria))
+
+
 class SqlAlchemyEventRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -220,3 +327,69 @@ class SqlAlchemyEventRepository:
             )
         )
         return saved is not None
+
+    async def select_feed_event_ids(
+        self, criteria: FeedCriteria, *, offset: int = 0, limit: int | None = None
+    ) -> Sequence[UUID]:
+        statement = _feed_select(criteria).order_by(*_feed_order(criteria))
+        if limit is not None:
+            statement = statement.offset(offset).limit(limit)
+        return list(await self._session.scalars(statement))
+
+    async def count_feed_events(self, criteria: FeedCriteria) -> int:
+        statement = select(func.count()).select_from(_feed_select(criteria).subquery())
+        return int(await self._session.scalar(statement) or 0)
+
+    async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, Event]:
+        if not event_ids:
+            return {}
+        rows = await self._session.execute(
+            select(EventModel, _LOCATION_LAT, _LOCATION_LNG, _MEETING_LAT, _MEETING_LNG).where(
+                EventModel.id.in_(set(event_ids)), EventModel.deleted_at.is_(None)
+            )
+        )
+        return {
+            model.id: to_event(
+                model,
+                location_lat=location_lat,
+                location_lng=location_lng,
+                meeting_lat=meeting_lat,
+                meeting_lng=meeting_lng,
+            )
+            for model, location_lat, location_lng, meeting_lat, meeting_lng in rows
+        }
+
+    async def list_photos_for_events(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, Sequence[EventPhoto]]:
+        if not event_ids:
+            return {}
+        models = await self._session.scalars(
+            select(EventPhotoModel)
+            .where(EventPhotoModel.event_id.in_(set(event_ids)))
+            .order_by(EventPhotoModel.event_id, EventPhotoModel.position)
+        )
+        photos: dict[UUID, list[EventPhoto]] = {}
+        for model in models:
+            photos.setdefault(model.event_id, []).append(
+                EventPhoto(
+                    id=model.id,
+                    event_id=model.event_id,
+                    media_id=model.media_id,
+                    alt_text=model.alt_text,
+                    position=model.position,
+                )
+            )
+        return photos
+
+    async def get_saved_event_ids(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> frozenset[UUID]:
+        if not event_ids:
+            return frozenset()
+        saved = await self._session.scalars(
+            select(EventSaveModel.event_id).where(
+                EventSaveModel.user_id == user_id, EventSaveModel.event_id.in_(set(event_ids))
+            )
+        )
+        return frozenset(saved)

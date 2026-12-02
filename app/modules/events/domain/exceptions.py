@@ -9,3 +9,14 @@ class EventNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("EVENT_NOT_FOUND")
+
+
+class CityInvalidError(ApplicationError):
+    """`city_id` is not an active catalog city."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "CITY_INVALID", {"field_errors": [{"field_name": "city_id", "message": "city_invalid"}]}
+        )

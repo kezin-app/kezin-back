@@ -82,3 +82,20 @@ class AuthorAction(StrEnum):
     DUPLICATE = "duplicate"
     INVITE_LINK = "invite_link"
     CANCEL = "cancel"
+
+
+class TimeGroup(StrEnum):
+    TODAY = "today"
+    TOMORROW = "tomorrow"
+    THIS_WEEKEND = "this_weekend"
+    LATER = "later"
+
+
+class FeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class FeedSortKey(StrEnum):
+    RELEVANCE = "relevance"
+    START_AT = "start_at"
