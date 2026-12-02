@@ -120,3 +120,31 @@ class ReportAutomatedDecisionNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("REPORT_AUTOMATED_DECISION_NOT_FOUND")
+
+
+class ReportAppealSubjectNotFoundError(ApplicationError):
+    """The subject does not exist or is not the caller's (REPORT_APPEAL_SUBJECT_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_APPEAL_SUBJECT_NOT_FOUND")
+
+
+class ReportAppealWindowClosedError(ApplicationError):
+    """The appeal window passed or the measure was already lifted (REPORT_APPEAL_WINDOW_CLOSED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_APPEAL_WINDOW_CLOSED")
+
+
+class ReportAppealAlreadyFiledError(ApplicationError):
+    """The subject already has its one appeal (REPORT_APPEAL_ALREADY_FILED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_APPEAL_ALREADY_FILED")
+
+
+class ReportAppealNotAllowedError(ApplicationError):
+    """The subject cannot be appealed (no reply yet, an appeal itself) (REPORT_APPEAL_NOT_ALLOWED)."""
+
+    def __init__(self) -> None:
+        super().__init__("REPORT_APPEAL_NOT_ALLOWED")

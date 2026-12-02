@@ -291,4 +291,10 @@ def _case_model(case: NewCase) -> ReportCaseModel:
         review_due_at=case.review_due_at,
         created_at=case.created_at,
         updated_at=case.created_at,
+        appeal_subject_type=(
+            None if case.appeal_subject_type is None else case.appeal_subject_type.value
+        ),
+        appeal_of_case_id=case.appeal_of_case_id,
+        appeal_of_action_id=case.appeal_of_action_id,
+        appeal_of_automated_decision_id=case.appeal_of_automated_decision_id,
     )
