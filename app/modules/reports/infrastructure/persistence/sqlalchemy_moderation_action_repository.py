@@ -7,7 +7,11 @@ from sqlalchemy import ColumnElement, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.modules.reports.domain.entities import ModerationActionRecord, NewModerationAction
+from app.modules.reports.domain.entities import (
+    FinalizationState,
+    ModerationActionRecord,
+    NewModerationAction,
+)
 from app.modules.reports.domain.enums import (
     ActionType,
     ActorKind,
@@ -183,4 +187,74 @@ class SqlAlchemyModerationActionRepository:
             update(M)
             .where(M.id == action_id)
             .values(age_check_outcome="expired", age_check_decided_at=at)
+        )
+
+    async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:
+        rows = await self._session.execute(
+            select(M.id)
+            .where(
+                M.finalized_emitted_at.is_(None),
+                M.action_type.in_(
+                    (ActionType.HIDE_PROFILE_PHOTO.value, ActionType.HIDE_CONTENT.value)
+                ),
+                M.target_type.in_(
+                    (
+                        TargetType.AVATAR.value,
+                        TargetType.COVER_PHOTO.value,
+                        TargetType.PHOTO.value,
+                    )
+                ),
+                M.rejected_at.is_(None),
+                M.appeal_until.is_not(None),
+                M.appeal_until <= now,
+                ~_reverted(M.id),
+            )
+            .order_by(M.appeal_until, M.id)
+            .limit(limit)
+        )
+        return list(rows.scalars())
+
+    async def finalization_state(self, action_id: UUID) -> FinalizationState | None:
+        action = await self.lock_action(action_id)
+        if action is None:
+            return None
+        model = (
+            await self._session.execute(select(M.finalized_emitted_at).where(M.id == action_id))
+        ).scalar_one()
+        case = None
+        pending = False
+        if action.case_id is not None:
+            case = (
+                await self._session.execute(
+                    select(ReportCaseModel.status, ReportCaseModel.due_at).where(
+                        ReportCaseModel.id == action.case_id
+                    )
+                )
+            ).first()
+            pending = bool(
+                (
+                    await self._session.execute(
+                        select(
+                            exists().where(
+                                ReportCaseModel.kind == "appeal",
+                                ReportCaseModel.appeal_of_action_id == action_id,
+                                ReportCaseModel.status != "closed",
+                            )
+                        )
+                    )
+                ).scalar_one()
+            )
+        return FinalizationState(
+            action=action,
+            finalized=model is not None,
+            is_system_hide=action.actor_kind is ActorKind.SYSTEM,
+            has_pending_appeal=pending,
+            case_decided=case is not None
+            and case.status in ("decided", "answered", "appealed", "closed"),
+            case_due_at=None if case is None else case.due_at,
+        )
+
+    async def mark_finalized_emitted(self, action_id: UUID, at: datetime) -> None:
+        await self._session.execute(
+            update(M).where(M.id == action_id).values(finalized_emitted_at=at)
         )

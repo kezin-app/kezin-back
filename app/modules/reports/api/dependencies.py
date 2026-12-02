@@ -46,6 +46,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_case_view_reposit
 from app.modules.reports.infrastructure.persistence.sqlalchemy_decision_repository import (
     SqlAlchemyDecisionRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+    SqlAlchemyModerationActionRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
 )
@@ -97,6 +100,7 @@ def create_report_use_case(
     return CreateReportUseCase(
         SqlAlchemyReportCaseRepository(session),
         SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyModerationActionRepository(session),
         target_readers,
         media,
         outbox,

@@ -67,3 +67,35 @@ class ActorKind(StrEnum):
     ORGANIZER = "organizer"
     MODERATOR = "moderator"
     SYSTEM = "system"
+
+
+class EventAudience(StrEnum):
+    ORGANIZER = "organizer"
+    MEMBER = "member"
+    PUBLIC = "public"
+    GUEST = "guest"
+    RESTRICTED = "restricted"
+
+
+class AuthorAction(StrEnum):
+    EDIT = "edit"
+    DUPLICATE = "duplicate"
+    INVITE_LINK = "invite_link"
+    CANCEL = "cancel"
+
+
+class TimeGroup(StrEnum):
+    TODAY = "today"
+    TOMORROW = "tomorrow"
+    THIS_WEEKEND = "this_weekend"
+    LATER = "later"
+
+
+class FeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class FeedSortKey(StrEnum):
+    RELEVANCE = "relevance"
+    START_AT = "start_at"

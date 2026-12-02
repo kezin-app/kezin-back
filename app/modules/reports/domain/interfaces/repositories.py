@@ -9,6 +9,7 @@ from app.modules.reports.domain.entities import (
     CaseToClose,
     CaseViewRecord,
     DecisionRecord,
+    FinalizationState,
     ModerationActionRecord,
     NewAutomatedDecision,
     NewCase,
@@ -132,6 +133,16 @@ class ModerationActionRepository(Protocol):
     async def list_due_age_checks(self, now: datetime, limit: int) -> Sequence[UUID]:
         """Suspected-minor actions whose age check is due and undecided."""
         ...
+
+    async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Image hides whose appeal window passed and whose `finalized` was never emitted."""
+        ...
+
+    async def finalization_state(self, action_id: UUID) -> FinalizationState | None:
+        """Lock the action and read its finalization facts; None when it is gone."""
+        ...
+
+    async def mark_finalized_emitted(self, action_id: UUID, at: datetime) -> None: ...
 
     async def mark_applied_emitted(self, action_id: UUID, at: datetime) -> None: ...
 
