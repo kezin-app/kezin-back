@@ -51,6 +51,9 @@ class PlaceSummary:
     is_archived: bool
 
 
+class PlaceNotFound(Exception): ...  # PLACE_NOT_FOUND (404); get_day_hours of an unknown id
+
+
 class PlaceCatalogReader(Protocol):
     async def get_places(
         self, place_ids: Sequence[UUID], language: str

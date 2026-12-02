@@ -2,13 +2,17 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.invitations.domain.entities import PrivateLink
 from app.modules.invitations.domain.enums import ExpiredReason, PrivateLinkStatus
 from app.modules.invitations.domain.exceptions import PrivateLinkAlreadyActiveError
-from app.modules.invitations.infrastructure.persistence.sqlalchemy_models import PrivateLinkModel
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_models import (
+    PrivateLinkModel,
+    PrivateLinkRedemptionModel,
+)
 
 ACTIVE_LINK_INDEX = "uq_private_links_event_active"
 
@@ -34,6 +38,22 @@ def link_from_model(model: PrivateLinkModel) -> PrivateLink:
 class SqlAlchemyPrivateLinkRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def get(self, link_id: UUID, *, for_update: bool = False) -> PrivateLink | None:
+        statement = select(PrivateLinkModel).where(PrivateLinkModel.id == link_id)
+        if for_update:
+            statement = statement.with_for_update()
+        model = (await self._session.execute(statement)).scalar_one_or_none()
+        return None if model is None else link_from_model(model)
+
+    async def record_redemption(
+        self, *, link_id: UUID, user_id: UUID, event_id: UUID, now: datetime
+    ) -> None:
+        await self._session.execute(
+            insert(PrivateLinkRedemptionModel)
+            .values(private_link_id=link_id, user_id=user_id, event_id=event_id, redeemed_at=now)
+            .on_conflict_do_nothing(index_elements=["private_link_id", "user_id"])
+        )
 
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False

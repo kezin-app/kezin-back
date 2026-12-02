@@ -1,9 +1,21 @@
-from datetime import datetime
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.invitations.domain.entities import PrivateLink
+from app.modules.invitations.domain.entities import Invitation, InvitationCooldown, PrivateLink
 from app.modules.invitations.domain.enums import ExpiredReason, PrivateLinkStatus
+
+
+@dataclass(frozen=True, slots=True)
+class NewInvitation:
+    event_id: UUID
+    sender_id: UUID
+    recipient_id: UUID
+    delivered: bool
+    sender_local_date: date
+    created_at: datetime
 
 
 class UnitOfWork(Protocol):
@@ -13,6 +25,14 @@ class UnitOfWork(Protocol):
 
 
 class PrivateLinkRepository(Protocol):
+    async def get(self, link_id: UUID, *, for_update: bool = False) -> PrivateLink | None: ...
+
+    async def record_redemption(
+        self, *, link_id: UUID, user_id: UUID, event_id: UUID, now: datetime
+    ) -> None:
+        """One redemption per user and link; a second one changes nothing."""
+        ...
+
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False
     ) -> PrivateLink | None:
@@ -45,3 +65,27 @@ class PrivateLinkRepository(Protocol):
         expired_reason: ExpiredReason | None = None,
         replaced_by_id: UUID | None = None,
     ) -> None: ...
+
+
+class InvitationRepository(Protocol):
+    async def list_invited_recipient_ids(
+        self, *, event_id: UUID, sender_id: UUID, recipient_ids: Collection[UUID]
+    ) -> frozenset[UUID]:
+        """Of `recipient_ids`, those the sender already invited to the event."""
+        ...
+
+    async def lock_sender_quota(self, sender_id: UUID) -> None:
+        """Serializes the sender's batches until the transaction ends (advisory lock)."""
+        ...
+
+    async def count_sent_on(self, sender_id: UUID, local_date: date) -> int:
+        """Rows of the sender for the Almaty day, delivered or not (both count)."""
+        ...
+
+    async def insert_many(self, invitations: Sequence[NewInvitation]) -> Sequence[Invitation]: ...
+
+
+class InvitationCooldownRepository(Protocol):
+    async def get_latest_active(self, user_id: UUID, now: datetime) -> InvitationCooldown | None:
+        """The active cooldown row with the latest `until` that is still in the future."""
+        ...
