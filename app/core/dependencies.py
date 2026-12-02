@@ -198,6 +198,7 @@ from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
     expire_on_cancelled_subscriber,
+    mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
     request_expiry_on_published_subscriber,
 )
@@ -208,6 +209,12 @@ from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_re
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
     SqlAlchemyPrivateLinkRepository,
+)
+from app.modules.invitations.public.invitation_admin_reader import (
+    InvitationsInvitationAdminReader,
+)
+from app.modules.invitations.public.invitation_moderation_target_reader import (
+    InvitationsModerationTargetReader,
 )
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -265,12 +272,6 @@ from app.modules.reports.infrastructure.integrations.empty_chat_message_reader i
 )
 from app.modules.reports.infrastructure.integrations.empty_event_target_reader import (
     EmptyEventTargetReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_invitation_admin_reader import (
-    EmptyInvitationAdminReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
-    EmptyInvitationTargetReader,
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
@@ -599,8 +600,9 @@ def get_message_moderation_target_reader() -> ModerationTargetReader:
     return EmptyMessageTargetReader()
 
 
-def get_invitation_moderation_target_reader() -> ModerationTargetReader:
-    return EmptyInvitationTargetReader()
+# Owner: invitations (epic 16). Replaces the reports `INTERIM (epic 10)` adapter for `invitation`.
+def get_invitation_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
+    return InvitationsModerationTargetReader(SqlAlchemyInvitationRepository(session))
 
 
 # The reports registry of `ModerationTargetReader`s keyed by target type (story 10-3). users
@@ -612,7 +614,7 @@ def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetR
         UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
         get_event_moderation_target_reader(),
         get_message_moderation_target_reader(),
-        get_invitation_moderation_target_reader(),
+        get_invitation_moderation_target_reader(session),
     )
 
 
@@ -627,8 +629,10 @@ def validate_moderation_target_readers() -> None:
     build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
 
 
-def get_invitation_admin_reader() -> InvitationAdminReader:
-    return EmptyInvitationAdminReader()
+def get_invitation_admin_reader(session: AsyncSession = Depends(get_db)) -> InvitationAdminReader:
+    return InvitationsInvitationAdminReader(
+        SqlAlchemyInvitationRepository(session), SqlAlchemyInvitationCooldownRepository(session)
+    )
 
 
 def get_chat_message_reader() -> ChatMessageReader:
@@ -920,6 +924,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        mark_reported_subscriber(SqlAlchemyInvitationRepository),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
