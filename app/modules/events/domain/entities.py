@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import TypedDict
 from uuid import UUID
 
@@ -183,3 +183,37 @@ class StateColumns(TypedDict, total=False):
     cancellation_counted: bool | None
     completed_at: datetime | None
     started_emitted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedRanking:
+    """The ranking inputs of the personalized order: they reorder, they never exclude."""
+
+    interest_ids: tuple[UUID, ...]
+    district_id: UUID | None
+    near: GeoPoint | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedCriteria:
+    """One selection of Public events for the feed, its count and search (BRQ-03 R1-R6).
+
+    `starts_after` is the earliest start still listed; `excluded_organizer_ids` are the users who
+    blocked the viewer; `district_id` is a filter, never a ranking input; `ranking` is `None` for
+    the order by start time only. A feed groups by time first; a search orders by title match
+    (relevance) or by start time alone.
+    """
+
+    city_id: UUID
+    now: datetime
+    starts_after: datetime
+    excluded_organizer_ids: frozenset[UUID]
+    category_ids: tuple[UUID, ...]
+    languages: tuple[EventLanguage, ...]
+    date_from: date | None
+    date_to: date | None
+    district_id: UUID | None
+    query: str | None
+    ranking: FeedRanking | None
+    group_by_time: bool = True
+    title_match_first: bool = False

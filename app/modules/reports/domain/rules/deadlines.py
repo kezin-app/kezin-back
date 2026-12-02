@@ -13,6 +13,8 @@ APPEAL_WINDOW = timedelta(days=14)
 APPEAL_TARGET = timedelta(days=10)
 APPEAL_REVIEW_WORKING_DAYS = 3
 ALERT_SHARE_PERCENT = 80
+# A review case opened by a stop-word hide: a moderator decides within 24 h (BRQ-04 S5 step 3).
+EVENT_AUTO_HIDE_REVIEW_TARGET = timedelta(hours=24)
 
 _TRIAGE = {
     Severity.S1: timedelta(hours=4),

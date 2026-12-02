@@ -1,7 +1,6 @@
 """The `INTERIM (epic 14)` adapters answer truthfully for modules that do not exist yet."""
 
 import asyncio
-import datetime as dt
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -15,7 +14,6 @@ from app.common.contracts.event_membership import (
     ViewerRelation,
 )
 from app.common.contracts.participation_terms import EventAudienceSnapshot
-from app.common.contracts.place_catalog import PlaceAvailabilityStatus
 from app.modules.events.domain.entities import EventMembershipFacts
 from app.modules.events.domain.enums import EventState, JoinPolicy
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
@@ -27,12 +25,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 )
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
-)
-from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
-    NoPlacesCatalogReader,
-)
-from app.modules.events.infrastructure.integrations.no_restriction_reader import (
-    NoRestrictionReader,
 )
 
 
@@ -137,27 +129,10 @@ def test_participation_terms_write_nothing_and_snapshot_nobody() -> None:
     assert run(applier.set_joinable(cast(Any, None), uuid4(), False, "hidden")) == empty
 
 
-def test_no_place_exists_and_availability_is_unknown() -> None:
-    places = NoPlacesCatalogReader()
-    place_id, today = uuid4(), dt.date(2026, 12, 1)
-
-    assert run(places.get_places([place_id], "ru")) == {}
-    hours = run(places.get_day_hours(place_id, today, "ru"))
-    assert (hours.date, hours.intervals, hours.checked_at) == (today, (), None)
-    assert (
-        run(places.check_availability(place_id, datetime.now(UTC), datetime.now(UTC)))
-        is PlaceAvailabilityStatus.UNKNOWN
-    )
-
-
-def test_nobody_is_restricted_holds_a_join_right_or_has_attendance_records() -> None:
+def test_nobody_holds_a_join_right_or_has_attendance_records() -> None:
     event_id, user_id = uuid4(), uuid4()
     attendances = NoAttendanceRecordReader()
 
-    assert (
-        run(NoRestrictionReader().get_active_restriction(user_id, "no_public_event_creation"))
-        is None
-    )
     right = run(NoJoinRightReader().get_join_right(event_id, user_id))
     assert (right.granted, right.via) == (False, None)
     assert run(attendances.has_participant_record(event_id)) is False

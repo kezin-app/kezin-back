@@ -1,43 +1,51 @@
 from __future__ import annotations
 
-import datetime as dt
-from datetime import datetime
+from datetime import date as DateValue
+from datetime import datetime, time
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.event_membership import JoinAvailability
 from app.common.localization.service import translate
-from app.common.responses.address import Address
+from app.common.pagination.schemas import PaginationMeta
+from app.common.pagination.utils import build_pagination_meta
+from app.common.responses.address import Address, GeoPoint
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
+    CardViewerStateDto,
     CreateEventCommand,
     EventAttributesChoice,
+    EventCardDto,
+    EventCardPageDto,
     EventLocationChoice,
     EventLocationDto,
-    EventOrganizerCancellationDto,
-    EventOrganizerDto,
-    EventOrganizerViewDto,
-    EventParticipationCountsDto,
+    EventPageDto,
     EventPhotoChoice,
-    EventPlaceCardDto,
     EventPublishResult,
-    EventReviewInfoDto,
     EventWarningDto,
+    OrganizerBlockDto,
+    ParticipationCountsDto,
+    PlaceCardDto,
     PlaceHoursDto,
+    ReviewInfoDto,
+    ViewerStateDto,
 )
-from app.modules.events.domain.entities import EventCost, GeoPoint, MeetingPoint
+from app.modules.events.domain.entities import Event, EventCost, MeetingPoint
 from app.modules.events.domain.entities import EventRestriction as EventRestrictionEntity
+from app.modules.events.domain.entities import GeoPoint as EventGeoPoint
 from app.modules.events.domain.enums import (
     ActorKind,
     AuthorAction,
     CancelReasonCode,
+    EventAudience,
     EventLanguage,
     EventState,
     EventType,
-    EventWarningCode,
     JoinPolicy,
     RestrictionGender,
     RestrictionJustification,
@@ -45,10 +53,38 @@ from app.modules.events.domain.enums import (
     SkillLevel,
 )
 
-# Contract schemas of events.yaml for the write operations; class names match the component
-# names. The enums are inlined with the values of the contract's components.
+# Contract schemas of events.yaml; class names match the component names.
 
-SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
+LABEL_MAX_LENGTH = 60
+END_OF_DAY = "24:00"
+REVIEW_REASON_NAMES: dict[ReviewReason, str] = {
+    ReviewReason.PILOT: "pilot_pre_review",
+    ReviewReason.TWO_PERSON: "two_person_public_event",
+    ReviewReason.GENDER_RESTRICTED: "gender_restriction",
+    ReviewReason.STOP_WORD_AMBIGUOUS: "ambiguous_stop_word_match",
+    ReviewReason.STOP_WORD_AUTO_HIDDEN: "post_publication_review",
+}
+ReviewReasonValue = Literal[
+    "pilot_pre_review",
+    "post_publication_review",
+    "two_person_public_event",
+    "gender_restriction",
+    "ambiguous_stop_word_match",
+]
+WarningCodeValue = Literal[
+    "place_closed_at_event_time", "place_closed_for_season", "start_within_60_minutes"
+]
+
+
+class ParticipationStatus(StrEnum):
+    """Participation states of `ParticipationStatus` in the contract."""
+
+    GOING = "going"
+    PENDING = "pending"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+    LEFT = "left"
 
 
 class EventGender(StrEnum):
@@ -63,21 +99,706 @@ class EventSkillLevel(StrEnum):
     ADVANCED = "advanced"
 
 
-class EventReviewReasonCode(StrEnum):
-    PILOT_PRE_REVIEW = "pilot_pre_review"
-    POST_PUBLICATION_REVIEW = "post_publication_review"
-    TWO_PERSON_PUBLIC_EVENT = "two_person_public_event"
-    GENDER_RESTRICTION = "gender_restriction"
-    AMBIGUOUS_STOP_WORD_MATCH = "ambiguous_stop_word_match"
+PlaceKindValue = Literal["nature", "venue"]
+PlaceAvailabilityValue = Literal["open", "closed", "closed_for_season", "unknown"]
+HoursTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-4]):[0-5]\d$")]
 
 
-_REVIEW_REASON_CODES = {
-    ReviewReason.PILOT: EventReviewReasonCode.PILOT_PRE_REVIEW,
-    ReviewReason.TWO_PERSON: EventReviewReasonCode.TWO_PERSON_PUBLIC_EVENT,
-    ReviewReason.GENDER_RESTRICTED: EventReviewReasonCode.GENDER_RESTRICTION,
-    ReviewReason.STOP_WORD_AMBIGUOUS: EventReviewReasonCode.AMBIGUOUS_STOP_WORD_MATCH,
-    ReviewReason.STOP_WORD_AUTO_HIDDEN: EventReviewReasonCode.POST_PUBLICATION_REVIEW,
-}
+def _to_point(point: EventGeoPoint) -> GeoPoint:
+    return GeoPoint(lat=point.latitude, lng=point.longitude)
+
+
+def _clock_text(value: time, *, closing: bool) -> str:
+    if closing and value == time(0, 0):
+        return END_OF_DAY
+    return value.strftime("%H:%M")
+
+
+class EventTimeInterval(BaseModel):
+    """Opening interval of the place; local time Asia/Almaty, 24:00 = end of day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    opens: HoursTime
+    closes: HoursTime
+
+
+class EventPlaceHours(BaseModel):
+    """Hours of the place on the event date, not today (BRQ-04 S7.6, AC18, R14, A20)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date: DateValue
+    is_closed: bool
+    intervals: list[EventTimeInterval]
+    access_note: str | None = Field(..., min_length=1, max_length=300)
+    availability: PlaceAvailabilityValue
+    checked_at: DateValue | None
+
+    @classmethod
+    def from_dto(cls, dto: PlaceHoursDto) -> EventPlaceHours:
+        return cls(
+            date=dto.on_date,
+            is_closed=dto.is_closed,
+            intervals=[
+                EventTimeInterval(
+                    opens=_clock_text(interval.opens, closing=False),
+                    closes=_clock_text(interval.closes, closing=True),
+                )
+                for interval in dto.intervals
+            ],
+            access_note=dto.access_note,
+            availability=dto.availability.value,
+            checked_at=dto.checked_at,
+        )
+
+
+class EventPlaceCard(BaseModel):
+    """Place card on the event page (BRQ-04 S7.6, AC16, AC18)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: UUID
+    name: str = Field(..., min_length=1, max_length=120)
+    kind: PlaceKindValue
+    kind_label: str = Field(..., min_length=1, max_length=80)
+    cover: MediaImage | None
+    hours: EventPlaceHours
+
+    @classmethod
+    def from_dto(cls, dto: PlaceCardDto) -> EventPlaceCard:
+        return cls(
+            place_id=dto.place_id,
+            name=dto.name,
+            kind=dto.kind,
+            kind_label=dto.kind_label,
+            cover=MediaImage.from_value(dto.cover) if dto.cover is not None else None,
+            hours=EventPlaceHours.from_dto(dto.hours),
+        )
+
+
+class EventLocation(BaseModel):
+    """Event Location; `district` is derived server-side (Decision Q-DISTRICT)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    city: CatalogItem
+    district: CatalogItem | None
+    place: EventPlaceCard | None
+
+    @classmethod
+    def from_dto(cls, dto: EventLocationDto) -> EventLocation:
+        return cls(
+            address=Address(text=dto.address, point=_to_point(dto.point)),
+            city=CatalogItem.from_value(dto.city),
+            district=_optional_item(dto.district),
+            place=EventPlaceCard.from_dto(dto.place) if dto.place is not None else None,
+        )
+
+
+class EventMeetingPoint(BaseModel):
+    """Optional Meeting Point, separate from the Event Location (BRQ-04 R6, 4.7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    note: str | None = Field(..., min_length=1, max_length=200)
+
+    @classmethod
+    def from_entity(cls, meeting_point: MeetingPoint) -> EventMeetingPoint:
+        return cls(
+            address=Address(text=meeting_point.address, point=_to_point(meeting_point.point)),
+            note=meeting_point.note,
+        )
+
+
+def restriction_label(restriction: EventRestrictionEntity) -> str:
+    """The localized card label: gender, then the age range («Только для женщин, 18–35»)."""
+    parts: list[str] = []
+    if restriction.gender is RestrictionGender.FEMALE:
+        parts.append(translate("event_restriction_label_female"))
+    elif restriction.gender is RestrictionGender.MALE:
+        parts.append(translate("event_restriction_label_male"))
+    if restriction.age_min is not None and restriction.age_max is not None:
+        parts.append(f"{restriction.age_min}–{restriction.age_max}")
+    elif restriction.age_min is not None:
+        parts.append(
+            translate("event_restriction_label_age_from").format(age_min=restriction.age_min)
+        )
+    elif restriction.age_max is not None:
+        parts.append(
+            translate("event_restriction_label_age_to").format(age_max=restriction.age_max)
+        )
+    return ", ".join(parts)[:LABEL_MAX_LENGTH]
+
+
+class EventRestriction(BaseModel):
+    """Declared restriction, shown as a label; it never filters the feed (BRQ-04 R5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    age_min: int | None = Field(..., ge=18, le=120)
+    age_max: int | None = Field(..., ge=18, le=120)
+    gender: EventGender | None
+    justification: RestrictionJustification
+    label: str = Field(..., min_length=1, max_length=LABEL_MAX_LENGTH)
+    justification_text: str = Field(..., min_length=1, max_length=120)
+
+    @classmethod
+    def from_entity(cls, restriction: EventRestrictionEntity) -> EventRestriction | None:
+        if restriction.justification is None:
+            return None
+        return cls(
+            age_min=restriction.age_min,
+            age_max=restriction.age_max,
+            gender=EventGender(restriction.gender) if restriction.gender else None,
+            justification=restriction.justification,
+            label=restriction_label(restriction),
+            justification_text=translate(
+                f"event_restriction_justification_{restriction.justification.value}"
+            ),
+        )
+
+
+class EventCostOutside(BaseModel):
+    """Cost outside Kezin: amount and what it covers (BRQ-04 A4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount_kzt: int = Field(..., ge=0)
+    covers: str = Field(..., min_length=1, max_length=200)
+    how_paid: str | None = Field(..., min_length=1, max_length=200)
+
+    @classmethod
+    def from_entity(cls, cost: EventCost) -> EventCostOutside:
+        return cls(amount_kzt=cost.amount_kzt, covers=cost.covers, how_paid=cost.how_paid)
+
+
+class EventAttributes(BaseModel):
+    """Informational attributes; never join restrictions (BRQ-04 S1.2, R5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skill_level: EventSkillLevel | None
+    equipment: str | None = Field(..., min_length=1, max_length=300)
+    cost_outside: EventCostOutside | None
+
+    @classmethod
+    def from_entity(cls, event: Event) -> EventAttributes:
+        return cls(
+            skill_level=EventSkillLevel(event.skill_level) if event.skill_level else None,
+            equipment=event.equipment,
+            cost_outside=EventCostOutside.from_entity(event.cost) if event.cost else None,
+        )
+
+
+class EventOrganizer(BaseModel):
+    """Organizer block of cards and pages; wording never says «verified» (BRQ-02 R3, R15)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: PersonRef
+    is_commercial: bool
+    events_created: int = Field(..., ge=0)
+    events_attended: int = Field(..., ge=0)
+    attendance_rate_percent: int | None = Field(..., ge=0, le=100)
+    cancellations_90d: int | None = Field(..., ge=0)
+    force_majeure_cancellations_90d: int | None = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, dto: OrganizerBlockDto) -> EventOrganizer:
+        return cls(
+            person=PersonRef.from_value(dto.person),
+            is_commercial=dto.person.is_commercial,
+            events_created=dto.events_created,
+            events_attended=dto.events_attended,
+            attendance_rate_percent=dto.attendance_rate_percent,
+            cancellations_90d=dto.cancellations_90d,
+            force_majeure_cancellations_90d=dto.force_majeure_cancellations_90d,
+        )
+
+
+def _reason_label(code: CancelReasonCode) -> str:
+    return translate(f"event_cancel_reason_{code.value}")
+
+
+class EventCancellation(BaseModel):
+    """Shown on a cancelled event page: the reason category only (BRQ-12 A2, BRQ-04 S3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cancelled_at: datetime
+    reason_code: CancelReasonCode
+    reason_label: str = Field(..., min_length=1, max_length=120)
+
+
+class EventOrganizerCancellation(BaseModel):
+    """Cancellation as the author sees it (BRQ-04 S3, R9, A10, A11)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cancelled_at: datetime
+    reason_code: CancelReasonCode
+    reason_label: str = Field(..., min_length=1, max_length=120)
+    reason_text: str | None = Field(..., min_length=1, max_length=500)
+    cancelled_by: ActorKind
+    counted_in_reputation: bool
+
+
+class EventParticipationCounts(BaseModel):
+    """Counts for the author (BRQ-05 4.2, S4.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed_count: int = Field(..., ge=0)
+    unconfirmed_count: int = Field(..., ge=0)
+    pending_count: int = Field(..., ge=0)
+    waitlist_count: int = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, dto: ParticipationCountsDto) -> EventParticipationCounts:
+        return cls(
+            confirmed_count=dto.confirmed_count,
+            unconfirmed_count=dto.unconfirmed_count,
+            pending_count=dto.pending_count,
+            waitlist_count=dto.waitlist_count,
+        )
+
+
+class EventReviewInfo(BaseModel):
+    """Review status for the author (BRQ-04 S4.1, R10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reasons: list[ReviewReasonValue] = Field(..., min_length=1)
+    requested_at: datetime
+    due_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: ReviewInfoDto) -> EventReviewInfo:
+        return cls(
+            reasons=[REVIEW_REASON_NAMES[reason] for reason in dto.reasons],  # type: ignore[misc]
+            requested_at=dto.requested_at,
+            due_at=dto.due_at,
+        )
+
+
+class EventWarning(BaseModel):
+    """Non-blocking warning returned on publish or save (BRQ-04 A19, A3, AC17)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: WarningCodeValue
+    message: str = Field(..., min_length=1, max_length=300)
+    place_hours: EventPlaceHours | None
+
+
+class EventViewerState(BaseModel):
+    """The signed-in viewer's own state: participation and saves (BRQ-03 S1.4, A1, A2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_saved: bool
+    participation_status: ParticipationStatus | None
+    waitlist_position: int | None = Field(..., ge=1)
+    join_availability: JoinAvailability
+
+    @classmethod
+    def from_dto(cls, dto: ViewerStateDto) -> EventViewerState:
+        return cls(
+            is_saved=dto.is_saved,
+            participation_status=(
+                ParticipationStatus(dto.participation_status) if dto.participation_status else None
+            ),
+            waitlist_position=dto.waitlist_position,
+            join_availability=dto.join_availability,
+        )
+
+
+def _optional_item(item: CatalogItemValue | None) -> CatalogItem | None:
+    return CatalogItem.from_value(item) if item is not None else None
+
+
+class _EventPageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    type: EventType
+    state: EventState
+    title: str = Field(..., min_length=5, max_length=80)
+    description: str = Field(..., min_length=20, max_length=2000)
+    category: CatalogItem
+    languages: list[EventLanguage] = Field(
+        ..., min_length=1, json_schema_extra={"uniqueItems": True}
+    )
+    start_at: datetime
+    end_at: datetime
+    location: EventLocation
+    meeting_point: EventMeetingPoint | None
+    capacity: int = Field(..., ge=2)
+    joined_count: int = Field(..., ge=0)
+    seats_left: int = Field(..., ge=0)
+    is_full: bool
+    join_policy: JoinPolicy
+    restriction: EventRestriction | None
+    attributes: EventAttributes
+    photos: list[MediaImage] = Field(..., max_length=5)
+    organizer: EventOrganizer
+
+
+def _body_values(dto: EventPageDto) -> dict[str, object]:
+    event = dto.event
+    return {
+        "event_id": event.id,
+        "type": event.type,
+        "state": event.state,
+        "title": event.title,
+        "description": event.description,
+        "category": CatalogItem.from_value(dto.category),
+        "languages": list(event.languages),
+        "start_at": event.start_at,
+        "end_at": event.end_at,
+        "location": EventLocation.from_dto(dto.location),
+        "meeting_point": (
+            EventMeetingPoint.from_entity(event.meeting_point) if event.meeting_point else None
+        ),
+        "capacity": event.capacity,
+        "joined_count": dto.joined_count,
+        "seats_left": dto.seats_left,
+        "is_full": dto.seats_left == 0,
+        "join_policy": event.join_policy,
+        "restriction": (
+            EventRestriction.from_entity(event.restriction) if event.restriction else None
+        ),
+        "attributes": EventAttributes.from_entity(event),
+        "photos": [MediaImage.from_value(photo) for photo in dto.photos],
+        "organizer": EventOrganizer.from_dto(dto.organizer),
+    }
+
+
+def _public_cancellation(dto: EventPageDto) -> EventCancellation | None:
+    cancellation = dto.event.cancellation
+    if cancellation is None:
+        return None
+    return EventCancellation(
+        cancelled_at=cancellation.cancelled_at,
+        reason_code=cancellation.reason_code,
+        reason_label=_reason_label(cancellation.reason_code),
+    )
+
+
+def _viewer(dto: EventPageDto) -> EventViewerState:
+    if dto.viewer is None:
+        raise ValueError("a signed-in page has the viewer's state")
+    return EventViewerState.from_dto(dto.viewer)
+
+
+class EventGuestView(_EventPageBody):
+    """Public Event page for a guest: no viewer state, no participant data (BRQ-12 S1, R1, R3)."""
+
+    audience: Literal["guest"]
+    cancellation: EventCancellation | None
+
+    @classmethod
+    def from_dto(cls, dto: EventPageDto) -> EventGuestView:
+        return cls(**_body_values(dto), audience="guest", cancellation=_public_cancellation(dto))  # type: ignore[arg-type]
+
+
+class EventPublicView(_EventPageBody):
+    """Public Event page for a signed-in user who is not a member (BRQ-05 S6.1, R11)."""
+
+    audience: Literal["public"]
+    cancellation: EventCancellation | None
+    viewer: EventViewerState
+
+    @classmethod
+    def from_dto(cls, dto: EventPageDto) -> EventPublicView:
+        return cls(
+            audience="public",
+            **_body_values(dto),  # type: ignore[arg-type]
+            cancellation=_public_cancellation(dto),
+            viewer=_viewer(dto),
+        )
+
+
+class EventMemberView(_EventPageBody):
+    """Event page of a going participant; for a Private Event the only view with the details
+    (BRQ-05 S6.2, R11, R12; BRQ-12 A10, R3)."""
+
+    audience: Literal["member"]
+    cancellation: EventCancellation | None
+    viewer: EventViewerState
+
+    @classmethod
+    def from_dto(cls, dto: EventPageDto) -> EventMemberView:
+        return cls(
+            audience="member",
+            **_body_values(dto),  # type: ignore[arg-type]
+            cancellation=_public_cancellation(dto),
+            viewer=_viewer(dto),
+        )
+
+
+class EventRestrictedView(BaseModel):
+    """Private Event page of a non-member with a request, a waitlist entry or a join right: only
+    title, dates, organizer and the Private type (Decision Q-EVENTS-3; BRQ-12 R3, A10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    audience: Literal["restricted"]
+    type: EventType
+    state: EventState
+    title: str = Field(..., min_length=5, max_length=80)
+    start_at: datetime
+    end_at: datetime
+    organizer: EventOrganizer
+    viewer: EventViewerState
+
+    @classmethod
+    def from_dto(cls, dto: EventPageDto) -> EventRestrictedView:
+        event = dto.event
+        return cls(
+            audience="restricted",
+            event_id=event.id,
+            type=event.type,
+            state=event.state,
+            title=event.title,
+            start_at=event.start_at,
+            end_at=event.end_at,
+            organizer=EventOrganizer.from_dto(dto.organizer),
+            viewer=_viewer(dto),
+        )
+
+
+class EventOrganizerView(_EventPageBody):
+    """The author's view: everything plus counts, «Действия», review and moderation state
+    (BRQ-04 S2, S4, S6, S8, R12, R15, A5, A6, A10, A22; BRQ-05 4.2)."""
+
+    audience: Literal["organizer"]
+    cancellation: EventOrganizerCancellation | None
+    participation_counts: EventParticipationCounts
+    available_actions: list[AuthorAction]
+    review: EventReviewInfo | None
+    return_reason: str | None = Field(..., min_length=1, max_length=1000)
+    hidden_reason: str | None = Field(..., min_length=1, max_length=1000)
+    join_policy_adjusted: bool
+    cancellation_counts_in_reputation: bool
+    warnings: list[EventWarning]
+    first_published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: EventPageDto) -> EventOrganizerView:
+        event = dto.event
+        cancellation = event.cancellation
+        counts = dto.participation_counts
+        if counts is None:
+            raise ValueError("the organizer page has the participation counts")
+        return cls(
+            audience="organizer",
+            **_body_values(dto),  # type: ignore[arg-type]
+            cancellation=(
+                EventOrganizerCancellation(
+                    cancelled_at=cancellation.cancelled_at,
+                    reason_code=cancellation.reason_code,
+                    reason_label=_reason_label(cancellation.reason_code),
+                    reason_text=cancellation.reason_text,
+                    cancelled_by=cancellation.cancelled_by,
+                    counted_in_reputation=bool(cancellation.counted),
+                )
+                if cancellation
+                else None
+            ),
+            participation_counts=EventParticipationCounts.from_dto(counts),
+            available_actions=list(dto.available_actions),
+            review=EventReviewInfo.from_dto(dto.review) if dto.review else None,
+            return_reason=event.return_reason,
+            hidden_reason=event.hidden_reason,
+            join_policy_adjusted=event.join_policy_adjusted,
+            cancellation_counts_in_reputation=dto.cancellation_counts_in_reputation,
+            warnings=[],
+            first_published_at=event.first_published_at,
+            created_at=event.created_at,
+            updated_at=event.updated_at,
+        )
+
+
+EventDetailResponse = Annotated[
+    EventGuestView | EventPublicView | EventMemberView | EventRestrictedView | EventOrganizerView,
+    Field(discriminator="audience"),
+]
+
+
+def build_event_detail(dto: EventPageDto) -> EventDetailResponse:
+    """The view of the audience the page was resolved for."""
+    match dto.audience:
+        case EventAudience.ORGANIZER:
+            return EventOrganizerView.from_dto(dto)
+        case EventAudience.MEMBER:
+            return EventMemberView.from_dto(dto)
+        case EventAudience.PUBLIC:
+            return EventPublicView.from_dto(dto)
+        case EventAudience.RESTRICTED:
+            return EventRestrictedView.from_dto(dto)
+        case EventAudience.GUEST:
+            return EventGuestView.from_dto(dto)
+
+
+class SpokenLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+    OTHER = "other"
+
+
+class EventTimeGroup(StrEnum):
+    TODAY = "today"
+    TOMORROW = "tomorrow"
+    THIS_WEEKEND = "this_weekend"
+    LATER = "later"
+
+
+class EventFeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class EventCardViewer(BaseModel):
+    """Card status of the signed-in viewer: joined, requested or waitlisted (BRQ-03 S1.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_saved: bool
+    participation_status: ParticipationStatus | None
+    waitlist_position: int | None = Field(..., ge=1)
+
+    @classmethod
+    def from_dto(cls, dto: CardViewerStateDto) -> EventCardViewer:
+        return cls(
+            is_saved=dto.is_saved,
+            participation_status=(
+                ParticipationStatus(dto.participation_status) if dto.participation_status else None
+            ),
+            waitlist_position=dto.waitlist_position,
+        )
+
+
+class EventCard(BaseModel):
+    """Feed and search card for guests; no participant data (BRQ-03 4.7, BRQ-12 S2.2, R1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    type: EventType
+    state: EventState
+    title: str = Field(..., min_length=5, max_length=80)
+    start_at: datetime
+    end_at: datetime
+    time_group: EventTimeGroup
+    cover: MediaImage | None
+    category: CatalogItem
+    city: CatalogItem
+    district: CatalogItem | None
+    location_label: str = Field(..., min_length=1, max_length=120)
+    capacity: int = Field(..., ge=2)
+    joined_count: int = Field(..., ge=0)
+    seats_left: int = Field(..., ge=0)
+    is_full: bool
+    restriction_label: str | None = Field(..., min_length=1, max_length=LABEL_MAX_LENGTH)
+    organizer: EventOrganizer
+
+    @classmethod
+    def from_dto(cls, dto: EventCardDto) -> EventCard:
+        return cls(**_card_values(dto))
+
+
+class EventViewerCard(EventCard):
+    """The card of a signed-in user: the guest card plus the viewer's own state."""
+
+    viewer: EventCardViewer
+
+    @classmethod
+    def from_dto(cls, dto: EventCardDto) -> EventViewerCard:
+        if dto.viewer is None:
+            raise ValueError("a signed-in card has the viewer's state")
+        return cls(**_card_values(dto), viewer=EventCardViewer.from_dto(dto.viewer))
+
+
+def _card_values(dto: EventCardDto) -> dict[str, Any]:
+    event = dto.event
+    return {
+        "event_id": event.id,
+        "type": event.type,
+        "state": event.state,
+        "title": event.title,
+        "start_at": event.start_at,
+        "end_at": event.end_at,
+        "time_group": EventTimeGroup(dto.time_group.value),
+        "cover": MediaImage.from_value(dto.cover) if dto.cover else None,
+        "category": CatalogItem.from_value(dto.category),
+        "city": CatalogItem.from_value(dto.city),
+        "district": _optional_item(dto.district),
+        "location_label": dto.location_label,
+        "capacity": event.capacity,
+        "joined_count": dto.joined_count,
+        "seats_left": dto.seats_left,
+        "is_full": dto.seats_left == 0,
+        "restriction_label": (
+            restriction_label(event.restriction) if event.restriction is not None else None
+        ),
+        "organizer": EventOrganizer.from_dto(dto.organizer),
+    }
+
+
+class EventCardPageResponse(BaseModel):
+    """Guest page of cards."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[EventCard]
+    pagination: PaginationMeta
+
+
+class EventViewerCardPageResponse(BaseModel):
+    """Signed-in page of cards."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[EventViewerCard]
+    pagination: PaginationMeta
+
+
+EventFeedResponse = EventCardPageResponse | EventViewerCardPageResponse
+
+
+def build_event_feed(dto: EventCardPageDto) -> EventFeedResponse:
+    """Guests get `EventCardPageResponse`, signed-in users `EventViewerCardPageResponse`."""
+    pagination = build_pagination_meta(
+        page=dto.page_number, limit=dto.limit, total_items=dto.total_items
+    )
+    if dto.is_signed_in:
+        return EventViewerCardPageResponse(
+            items=[EventViewerCard.from_dto(card) for card in dto.items], pagination=pagination
+        )
+    return EventCardPageResponse(
+        items=[EventCard.from_dto(card) for card in dto.items], pagination=pagination
+    )
+
+
+class EventFeedCountResponse(BaseModel):
+    """Live count for the «Показать N встреч» button (BRQ-03 S3.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(..., ge=0)
+
+
+# Write operations: the requests of `events_create_event` and the shared inputs.
+
+SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
 
 
 class EventLocationInput(BaseModel):
@@ -92,7 +813,7 @@ class EventLocationInput(BaseModel):
             address=None if self.address is None else self.address.text,
             point=None
             if self.address is None
-            else GeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+            else EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
         )
 
 
@@ -105,7 +826,7 @@ class EventMeetingPointInput(BaseModel):
     def to_entity(self) -> MeetingPoint:
         return MeetingPoint(
             address=self.address.text,
-            point=GeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+            point=EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
             note=self.note,
         )
 
@@ -137,21 +858,6 @@ class EventPhotoInput(BaseModel):
         return EventPhotoChoice(media_id=self.media_id, alt_text=self.alt_text)
 
 
-class EventCostOutside(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    amount_kzt: int = Field(..., ge=0)
-    covers: str = Field(..., min_length=1, max_length=200)
-    how_paid: str | None = Field(..., min_length=1, max_length=200)
-
-    @classmethod
-    def from_entity(cls, cost: EventCost) -> EventCostOutside:
-        return cls(amount_kzt=cost.amount_kzt, covers=cost.covers, how_paid=cost.how_paid)
-
-    def to_entity(self) -> EventCost:
-        return EventCost(amount_kzt=self.amount_kzt, covers=self.covers, how_paid=self.how_paid)
-
-
 class EventAttributesInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -163,7 +869,13 @@ class EventAttributesInput(BaseModel):
         return EventAttributesChoice(
             skill_level=None if self.skill_level is None else SkillLevel(self.skill_level.value),
             equipment=self.equipment,
-            cost=None if self.cost_outside is None else self.cost_outside.to_entity(),
+            cost=None
+            if self.cost_outside is None
+            else EventCost(
+                amount_kzt=self.cost_outside.amount_kzt,
+                covers=self.cost_outside.covers,
+                how_paid=self.cost_outside.how_paid,
+            ),
         )
 
 
@@ -226,319 +938,12 @@ class EventCreateRequest(BaseModel):
         )
 
 
-class EventTimeInterval(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    opens: str = Field(..., pattern=r"^([01]\d|2[0-4]):[0-5]\d$")
-    closes: str = Field(..., pattern=r"^([01]\d|2[0-4]):[0-5]\d$")
-
-
-class EventPlaceHours(BaseModel):
-    """Hours of the place on the event date, not today (BRQ-04 S7.6, AC18, R14, A20)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    date: dt.date
-    is_closed: bool
-    intervals: list[EventTimeInterval]
-    access_note: str | None = Field(..., min_length=1, max_length=300)
-    availability: Literal["open", "closed", "closed_for_season", "unknown"]
-    checked_at: dt.date | None
-
-    @classmethod
-    def from_dto(cls, dto: PlaceHoursDto) -> EventPlaceHours:
-        return cls(
-            date=dto.date,
-            is_closed=dto.is_closed,
-            intervals=[
-                EventTimeInterval(
-                    opens=interval.opens.strftime("%H:%M"), closes=interval.closes.strftime("%H:%M")
-                )
-                for interval in dto.intervals
-            ],
-            access_note=dto.access_note,
-            availability=dto.availability.value,
-            checked_at=dto.checked_at,
-        )
-
-
-class EventPlaceCard(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    place_id: UUID
-    name: str = Field(..., min_length=1, max_length=120)
-    kind: Literal["nature", "venue"]
-    kind_label: str = Field(..., min_length=1, max_length=80)
-    cover: MediaImage | None
-    hours: EventPlaceHours
-
-    @classmethod
-    def from_dto(cls, dto: EventPlaceCardDto) -> EventPlaceCard:
-        return cls(
-            place_id=dto.place_id,
-            name=dto.name,
-            kind="nature" if dto.kind == "nature" else "venue",
-            kind_label=dto.kind_label,
-            cover=None if dto.cover is None else MediaImage.from_value(dto.cover),
-            hours=EventPlaceHours.from_dto(dto.hours),
-        )
-
-
-class EventLocation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    address: Address
-    city: CatalogItem
-    district: CatalogItem | None
-    place: EventPlaceCard | None
-
-    @classmethod
-    def from_dto(cls, dto: EventLocationDto) -> EventLocation:
-        return cls(
-            address=_address(dto.address, dto.point),
-            city=CatalogItem.from_value(dto.city),
-            district=None if dto.district is None else CatalogItem.from_value(dto.district),
-            place=None if dto.place is None else EventPlaceCard.from_dto(dto.place),
-        )
-
-
-class EventMeetingPoint(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    address: Address
-    note: str | None = Field(..., min_length=1, max_length=200)
-
-    @classmethod
-    def from_entity(cls, meeting_point: MeetingPoint) -> EventMeetingPoint:
-        return cls(
-            address=_address(meeting_point.address, meeting_point.point), note=meeting_point.note
-        )
-
-
-class EventRestriction(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    age_min: int | None = Field(..., ge=18, le=120)
-    age_max: int | None = Field(..., ge=18, le=120)
-    gender: EventGender | None
-    justification: RestrictionJustification
-    label: str = Field(..., min_length=1, max_length=60)
-    justification_text: str = Field(..., min_length=1, max_length=120)
-
-    @classmethod
-    def from_entity(cls, restriction: EventRestrictionEntity) -> EventRestriction:
-        justification = (
-            restriction.justification or RestrictionJustification.COMFORT_AND_TRUST_IN_GROUP
-        )
-        return cls(
-            age_min=restriction.age_min,
-            age_max=restriction.age_max,
-            gender=None if restriction.gender is None else EventGender(restriction.gender.value),
-            justification=justification,
-            label=_restriction_label(restriction),
-            justification_text=translate(f"event_justification_{justification.value}"),
-        )
-
-
-class EventAttributes(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    skill_level: EventSkillLevel | None
-    equipment: str | None = Field(..., min_length=1, max_length=300)
-    cost_outside: EventCostOutside | None
-
-
-class EventOrganizer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    person: PersonRef
-    is_commercial: bool
-    events_created: int = Field(..., ge=0)
-    events_attended: int = Field(..., ge=0)
-    attendance_rate_percent: int | None = Field(..., ge=0, le=100)
-    cancellations_90d: int | None = Field(..., ge=0)
-    force_majeure_cancellations_90d: int | None = Field(..., ge=0)
-
-    @classmethod
-    def from_dto(cls, dto: EventOrganizerDto) -> EventOrganizer:
-        return cls(
-            person=PersonRef.from_value(dto.person),
-            is_commercial=dto.person.is_commercial,
-            events_created=dto.events_created,
-            events_attended=dto.events_attended,
-            attendance_rate_percent=dto.attendance_rate_percent,
-            cancellations_90d=dto.cancellations_90d,
-            force_majeure_cancellations_90d=dto.force_majeure_cancellations_90d,
-        )
-
-
-class EventOrganizerCancellation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    cancelled_at: datetime
-    reason_code: CancelReasonCode
-    reason_label: str = Field(..., min_length=1, max_length=120)
-    reason_text: str | None = Field(..., min_length=1, max_length=500)
-    cancelled_by: ActorKind
-    counted_in_reputation: bool
-
-    @classmethod
-    def from_dto(cls, dto: EventOrganizerCancellationDto) -> EventOrganizerCancellation:
-        return cls(
-            cancelled_at=dto.cancelled_at,
-            reason_code=dto.reason_code,
-            reason_label=translate(f"event_cancel_reason_{dto.reason_code.value}"),
-            reason_text=dto.reason_text,
-            cancelled_by=dto.cancelled_by,
-            counted_in_reputation=dto.counted_in_reputation,
-        )
-
-
-class EventParticipationCounts(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    confirmed_count: int = Field(..., ge=0)
-    unconfirmed_count: int = Field(..., ge=0)
-    pending_count: int = Field(..., ge=0)
-    waitlist_count: int = Field(..., ge=0)
-
-    @classmethod
-    def from_dto(cls, dto: EventParticipationCountsDto) -> EventParticipationCounts:
-        return cls(
-            confirmed_count=dto.confirmed_count,
-            unconfirmed_count=dto.unconfirmed_count,
-            pending_count=dto.pending_count,
-            waitlist_count=dto.waitlist_count,
-        )
-
-
-class EventReviewInfo(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    reasons: list[EventReviewReasonCode] = Field(..., min_length=1)
-    requested_at: datetime
-    due_at: datetime
-
-    @classmethod
-    def from_dto(cls, dto: EventReviewInfoDto) -> EventReviewInfo:
-        return cls(
-            reasons=[_REVIEW_REASON_CODES[reason] for reason in dto.reasons],
-            requested_at=dto.requested_at,
-            due_at=dto.due_at,
-        )
-
-
-class EventWarning(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    code: EventWarningCode
-    message: str = Field(..., min_length=1, max_length=300)
-    place_hours: EventPlaceHours | None
-
-    @classmethod
-    def from_dto(cls, dto: EventWarningDto) -> EventWarning:
-        return cls(
-            code=dto.code,
-            message=translate(f"event_warning_{dto.code.value}"),
-            place_hours=None
-            if dto.place_hours is None
-            else EventPlaceHours.from_dto(dto.place_hours),
-        )
-
-
-class EventOrganizerView(BaseModel):
-    """The author's view: everything plus counts, actions, review and moderation state."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    event_id: UUID
-    audience: Literal["organizer"]
-    type: EventType
-    state: EventState
-    title: str = Field(..., min_length=5, max_length=80)
-    description: str = Field(..., min_length=20, max_length=2000)
-    category: CatalogItem
-    languages: Annotated[
-        list[SpokenLanguageValue],
-        Field(min_length=1, json_schema_extra={"uniqueItems": True}),
-    ]
-    start_at: datetime
-    end_at: datetime
-    location: EventLocation
-    meeting_point: EventMeetingPoint | None
-    capacity: int = Field(..., ge=2)
-    joined_count: int = Field(..., ge=0)
-    seats_left: int = Field(..., ge=0)
-    is_full: bool
-    join_policy: JoinPolicy
-    restriction: EventRestriction | None
-    attributes: EventAttributes
-    photos: list[MediaImage] = Field(..., max_length=5)
-    organizer: EventOrganizer
-    cancellation: EventOrganizerCancellation | None
-    participation_counts: EventParticipationCounts
-    available_actions: list[AuthorAction]
-    review: EventReviewInfo | None
-    return_reason: str | None = Field(..., min_length=1, max_length=1000)
-    hidden_reason: str | None = Field(..., min_length=1, max_length=1000)
-    join_policy_adjusted: bool
-    cancellation_counts_in_reputation: bool
-    warnings: list[EventWarning]
-    first_published_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
-
-    @classmethod
-    def from_dto(cls, dto: EventOrganizerViewDto) -> EventOrganizerView:
-        return cls(
-            event_id=dto.event_id,
-            audience="organizer",
-            type=dto.type,
-            state=dto.state,
-            title=dto.title,
-            description=dto.description,
-            category=CatalogItem.from_value(dto.category),
-            languages=[language.value for language in dto.languages],
-            start_at=dto.start_at,
-            end_at=dto.end_at,
-            location=EventLocation.from_dto(dto.location),
-            meeting_point=None
-            if dto.meeting_point is None
-            else EventMeetingPoint.from_entity(dto.meeting_point),
-            capacity=dto.capacity,
-            joined_count=dto.joined_count,
-            seats_left=dto.seats_left,
-            is_full=dto.is_full,
-            join_policy=dto.join_policy,
-            restriction=None
-            if dto.restriction is None
-            else EventRestriction.from_entity(dto.restriction),
-            attributes=EventAttributes(
-                skill_level=None
-                if dto.attributes.skill_level is None
-                else EventSkillLevel(dto.attributes.skill_level.value),
-                equipment=dto.attributes.equipment,
-                cost_outside=None
-                if dto.attributes.cost is None
-                else EventCostOutside.from_entity(dto.attributes.cost),
-            ),
-            photos=[MediaImage.from_value(photo) for photo in dto.photos],
-            organizer=EventOrganizer.from_dto(dto.organizer),
-            cancellation=None
-            if dto.cancellation is None
-            else EventOrganizerCancellation.from_dto(dto.cancellation),
-            participation_counts=EventParticipationCounts.from_dto(dto.participation_counts),
-            available_actions=list(dto.available_actions),
-            review=None if dto.review is None else EventReviewInfo.from_dto(dto.review),
-            return_reason=dto.return_reason,
-            hidden_reason=dto.hidden_reason,
-            join_policy_adjusted=dto.join_policy_adjusted,
-            cancellation_counts_in_reputation=dto.cancellation_counts_in_reputation,
-            warnings=[EventWarning.from_dto(warning) for warning in dto.warnings],
-            first_published_at=dto.first_published_at,
-            created_at=dto.created_at,
-            updated_at=dto.updated_at,
-        )
+def _warning(dto: EventWarningDto) -> EventWarning:
+    return EventWarning(
+        code=dto.code.value,
+        message=translate(f"event_warning_{dto.code.value}"),
+        place_hours=None if dto.place_hours is None else EventPlaceHours.from_dto(dto.place_hours),
+    )
 
 
 class EventPublishResponse(BaseModel):
@@ -551,29 +956,10 @@ class EventPublishResponse(BaseModel):
 
     @classmethod
     def from_dto(cls, dto: EventPublishResult) -> EventPublishResponse:
+        warnings = [_warning(warning) for warning in dto.warnings]
         return cls(
-            event=EventOrganizerView.from_dto(dto.event),
+            event=EventOrganizerView.from_dto(dto.page).model_copy(update={"warnings": warnings}),
             outcome="published" if dto.outcome is EventState.PUBLISHED else "under_review",
             join_policy_adjusted=dto.join_policy_adjusted,
-            warnings=[EventWarning.from_dto(warning) for warning in dto.warnings],
+            warnings=warnings,
         )
-
-
-def _address(text: str, point: GeoPoint) -> Address:
-    return Address.model_validate(
-        {"text": text, "point": {"lat": point.latitude, "lng": point.longitude}}
-    )
-
-
-def _restriction_label(restriction: EventRestrictionEntity) -> str:
-    parts: list[str] = []
-    if restriction.gender is not None:
-        parts.append(translate(f"event_restriction_gender_{restriction.gender.value}"))
-    age_min, age_max = restriction.age_min, restriction.age_max
-    if age_min is not None and age_max is not None:
-        parts.append(f"{age_min}–{age_max}")
-    elif age_min is not None:
-        parts.append(translate("event_restriction_age_from").format(min=age_min))
-    elif age_max is not None:
-        parts.append(translate("event_restriction_age_up_to").format(max=age_max))
-    return ", ".join(parts)
