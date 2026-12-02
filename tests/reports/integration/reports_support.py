@@ -233,3 +233,40 @@ def seed_decision(user_id: UUID, **columns: Any) -> UUID:
 
     run_db_operation(insert)
     return decision_id
+
+
+def seed_stop_word(term: str, *, severity: str = "clear", language: str = "ru") -> UUID:
+    from app.modules.reports.domain.rules.stop_words import normalize_text
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_models import StopWordModel
+
+    word_id = uuid4()
+
+    async def insert(session: AsyncSession) -> None:
+        session.add(
+            StopWordModel(
+                id=word_id,
+                term=term,
+                normalized_term=normalize_text(term),
+                language=language,
+                severity=severity,
+                added_by_staff_id=uuid4(),
+            )
+        )
+        await session.commit()
+
+    run_db_operation(insert)
+    return word_id
+
+
+def archive_stop_word(word_id: UUID) -> None:
+    from app.modules.reports.infrastructure.persistence.sqlalchemy_models import StopWordModel
+
+    async def write(session: AsyncSession) -> None:
+        await session.execute(
+            update(StopWordModel)
+            .where(StopWordModel.id == word_id)
+            .values(archived_at=datetime.now(UTC))
+        )
+        await session.commit()
+
+    run_db_operation(write)

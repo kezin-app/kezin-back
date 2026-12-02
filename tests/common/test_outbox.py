@@ -289,6 +289,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
         "auth.erase_deleted_user",
+        "reports.reload_stop_words",
         "media.erase_user_media",
         "media.hide_on_moderation",
         "media.purge_released_hold",
