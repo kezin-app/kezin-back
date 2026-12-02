@@ -30,3 +30,68 @@ class PlaceNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("PLACE_NOT_FOUND")
+
+
+class CatalogItemInvalidError(ApplicationError):
+    """A city, district or category of the body is unknown or inactive (owner catalogs)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, field_name: str) -> None:
+        super().__init__("CATALOG_ITEM_INVALID", _field_error(field_name, "catalog_item_invalid"))
+
+
+class PlaceKindFieldsInvalidError(ApplicationError):
+    """The fields do not fit the kind: hours and exceptions belong to venues, access rules to
+    nature places."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, field_name: str) -> None:
+        super().__init__(
+            "PLACE_KIND_FIELDS_INVALID", _field_error(field_name, "place_kind_fields_invalid")
+        )
+
+
+class PlaceHoursInvalidError(ApplicationError):
+    """Opening hours, an exception or a season window cannot be stored."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, field_name: str) -> None:
+        super().__init__("PLACE_HOURS_INVALID", _field_error(field_name, "place_hours_invalid"))
+
+
+class PlacePhotoInvalidError(ApplicationError):
+    """A photo is listed twice or cannot be attached (unknown, not ready, not a place photo)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("PLACE_PHOTO_INVALID", _field_error("photos", "place_photo_invalid"))
+
+
+class PlacePhotoAltTextRequiredError(ApplicationError):
+    """A photo has no Russian alt text."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "PLACE_PHOTO_ALT_TEXT_REQUIRED",
+            _field_error("photos", "place_photo_alt_text_required"),
+        )
+
+
+class PlaceArchivedError(ApplicationError):
+    """An archived place cannot be edited or archived again."""
+
+    def __init__(self) -> None:
+        super().__init__("PLACE_ARCHIVED")
+
+
+class PlaceNotArchivedError(ApplicationError):
+    """Only an archived place can be restored."""
+
+    def __init__(self) -> None:
+        super().__init__("PLACE_NOT_ARCHIVED")

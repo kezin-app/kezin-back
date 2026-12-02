@@ -213,3 +213,33 @@ class AdminPlaceDto:
     updated_by: AdminStaffRefDto | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminPhotoInputDto:
+    media_id: UUID
+    alt_text: Mapping[str, str | None]
+
+
+@dataclass(frozen=True, slots=True)
+class UpsertPlaceCommand:
+    """The body of `admin_places_create_place` and `admin_places_update_place`."""
+
+    city_id: UUID
+    district_id: UUID | None
+    kind: str
+    subtype: str
+    names: Mapping[str, str]
+    short_description: Mapping[str, str | None] | None
+    description: Mapping[str, str | None] | None
+    address: str
+    lat: float
+    lng: float
+    opening_hours: WeeklyHoursDto | None
+    hours_exceptions: tuple[AdminHoursExceptionDto, ...]
+    access: AdminAccessDto | None
+    how_to_get: Mapping[str, str | None] | None
+    tips: Mapping[str, str | None] | None
+    photos: tuple[AdminPhotoInputDto, ...]
+    category_ids: tuple[UUID, ...]
+    confirm_checked: bool
