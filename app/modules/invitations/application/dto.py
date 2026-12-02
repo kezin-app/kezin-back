@@ -3,6 +3,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventRefValue
+from app.common.contracts.people import PersonRefValue
 from app.modules.invitations.domain.enums import PrivateLinkStatus
 
 
@@ -51,3 +52,29 @@ class PrivateLinkOpenDto:
     organizer_display_name: str | None = None
     event: EventRefValue | None = None
     already_member: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SharePayloadDto:
+    event_id: UUID
+    link_kind: str
+    has_link: bool
+    url: str | None
+    subject: str
+    text: str
+    can_manage_link: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateDto:
+    person: PersonRefValue
+    already_member: bool
+    already_invited: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CandidatePageDto:
+    items: tuple[CandidateDto, ...]
+    page: int
+    limit: int
+    total_items: int

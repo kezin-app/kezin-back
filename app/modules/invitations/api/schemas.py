@@ -7,11 +7,16 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.common.pagination.schemas import PaginationMeta
+from app.common.pagination.utils import build_pagination_meta
 from app.common.responses.event_ref import EventRef
+from app.common.responses.person_ref import PersonRef
 from app.modules.invitations.application.dto import (
+    CandidatePageDto,
     CreateLinkCommand,
     PrivateLinkDto,
     PrivateLinkOpenDto,
+    SharePayloadDto,
     UpdateLinkCommand,
 )
 from app.modules.invitations.domain.enums import PrivateLinkStatus
@@ -165,3 +170,71 @@ def redeem_response(
     return InvitationPrivateLinkAccepted(
         state="accepted", event=EventRef.from_value(dto.event), already_member=dto.already_member
     )
+
+
+class InvitationLinkKind(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+
+
+class InvitationSharePayloadResponse(BaseModel):
+    """Share sheet payload (BRQ-07 S1, R1, R4, A1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    link_kind: InvitationLinkKind
+    has_link: bool = Field(
+        ..., description="False for a Private Event without an active private link (A1)."
+    )
+    url: str | None = Field(..., json_schema_extra={"format": "uri"})
+    subject: str = Field(..., max_length=80)
+    text: str = Field(..., max_length=1000)
+    can_manage_link: bool
+
+    @classmethod
+    def from_dto(cls, dto: SharePayloadDto) -> Self:
+        return cls(
+            event_id=dto.event_id,
+            link_kind=InvitationLinkKind(dto.link_kind),
+            has_link=dto.has_link,
+            url=dto.url,
+            subject=dto.subject,
+            text=dto.text,
+            can_manage_link=dto.can_manage_link,
+        )
+
+
+class InvitationCandidateItem(BaseModel):
+    """A person found by display name (BRQ-07 S4 step 1, R8)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: PersonRef
+    already_member: bool
+    already_invited: bool = Field(
+        ..., description="Already invited to this event by the caller (no status beyond that, R9)."
+    )
+
+
+class InvitationCandidatePageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InvitationCandidateItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: CandidatePageDto) -> Self:
+        return cls(
+            items=[
+                InvitationCandidateItem(
+                    person=PersonRef.from_value(item.person),
+                    already_member=item.already_member,
+                    already_invited=item.already_invited,
+                )
+                for item in dto.items
+            ],
+            pagination=build_pagination_meta(
+                page=dto.page, limit=dto.limit, total_items=dto.total_items
+            ),
+        )

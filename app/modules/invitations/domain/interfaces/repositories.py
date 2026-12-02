@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -53,3 +54,11 @@ class PrivateLinkRepository(Protocol):
         expired_reason: ExpiredReason | None = None,
         replaced_by_id: UUID | None = None,
     ) -> None: ...
+
+
+class InvitationRepository(Protocol):
+    async def list_invited_recipient_ids(
+        self, *, event_id: UUID, sender_id: UUID, recipient_ids: Collection[UUID]
+    ) -> frozenset[UUID]:
+        """Of `recipient_ids`, those the sender already invited to the event."""
+        ...
