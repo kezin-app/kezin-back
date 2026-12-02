@@ -258,5 +258,6 @@
   "user_not_found": "Пользователь не найден",
   "validation_failed": "Ошибка валидации",
   "value_too_large": "Значение слишком большое",
-  "value_too_small": "Значение слишком маленькое"
+  "value_too_small": "Значение слишком маленькое",
+  "report_invitation_file_title": "Приглашения от {name}"
 }

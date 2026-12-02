@@ -3,7 +3,12 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
+    AdminCaseFilter,
+    AdminCaseListEntry,
+    AdminQueueEntry,
+    AdminQueueFilter,
     AppealableAction,
     AppealableCase,
     AppealableDecision,
@@ -21,6 +26,7 @@ from app.modules.reports.domain.entities import (
     NewModerationAction,
     PurgedCases,
     RejectedActionRef,
+    ReplyTemplateRecord,
     ReviewCaseRef,
     StopWordFingerprint,
     StopWordTerm,
@@ -30,6 +36,7 @@ from app.modules.reports.domain.enums import (
     Category,
     CloseReason,
     LiftReason,
+    ReplyTemplatePurpose,
     TargetType,
 )
 
@@ -284,4 +291,46 @@ class RetentionRepository(Protocol):
     async def purge(self, case_ids: Sequence[UUID]) -> PurgedCases:
         """Delete the cases with their history, evidence links, snapshots and empty groups; keep
         the action log by clearing its case link. Returns what media can delete."""
+        ...
+
+
+class AdminQueueRepository(Protocol):
+    async def list_queue(
+        self,
+        filters: AdminQueueFilter,
+        *,
+        now: datetime,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminQueueEntry], int]:
+        """Open cases (received, triaged, decided), one entry per case, case group or invitation
+        file. Raises `InvalidSortKeyError`."""
+        ...
+
+    async def list_cases(
+        self,
+        filters: AdminCaseFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminCaseListEntry], int]:
+        """Raises `InvalidSortKeyError`."""
+        ...
+
+
+class ReplyTemplateRepository(Protocol):
+    async def list_active(
+        self,
+        purposes: Sequence[ReplyTemplatePurpose],
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[ReplyTemplateRecord], int]:
+        """The latest active version of each template. Raises `InvalidSortKeyError`."""
         ...

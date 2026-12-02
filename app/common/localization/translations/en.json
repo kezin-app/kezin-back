@@ -258,5 +258,6 @@
   "user_not_found": "User not found",
   "validation_failed": "Validation failed",
   "value_too_large": "Value is too large",
-  "value_too_small": "Value is too small"
+  "value_too_small": "Value is too small",
+  "report_invitation_file_title": "Invitations of {name}"
 }

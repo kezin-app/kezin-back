@@ -1,0 +1,170 @@
+[
+  {
+    "code": "report_reply_action_taken",
+    "purpose": "report_reply",
+    "outcome": "action_taken",
+    "texts": {
+      "en": {
+        "title": "Action taken",
+        "body": "Thank you for your report {case_number}. We reviewed it and took action. For privacy reasons we do not share details of the measure."
+      },
+      "ru": {
+        "title": "Приняты меры",
+        "body": "Спасибо за обращение {case_number}. Мы рассмотрели его и приняли меры. Подробности принятых мер не раскрываются в целях защиты конфиденциальности."
+      },
+      "kk": {
+        "title": "Шара қабылданды",
+        "body": "{case_number} өтініші үшін рахмет. Біз оны қарап шықтық және шара қабылдадық. Құпиялылықты қорғау үшін шара мәліметтері жария етілмейді."
+      }
+    },
+    "position": 1,
+    "version": 1
+  },
+  {
+    "code": "report_reply_no_violation_found",
+    "purpose": "report_reply",
+    "outcome": "no_violation_found",
+    "texts": {
+      "en": {
+        "title": "No violation found",
+        "body": "Thank you for your report {case_number}. We reviewed it and found no violation of the community rules. If you disagree, you can appeal within 14 days."
+      },
+      "ru": {
+        "title": "Нарушений не найдено",
+        "body": "Спасибо за обращение {case_number}. Мы рассмотрели его и не нашли нарушения правил сообщества. Если вы не согласны, вы можете подать апелляцию в течение 14 дней."
+      },
+      "kk": {
+        "title": "Бұзушылық табылмады",
+        "body": "{case_number} өтініші үшін рахмет. Біз оны қарап шықтық және қауымдастық ережелерінің бұзылуын таппадық. Келіспесеңіз, 14 күн ішінде апелляция бере аласыз."
+      }
+    },
+    "position": 2,
+    "version": 1
+  },
+  {
+    "code": "guest_reply_action_taken",
+    "purpose": "guest_reply",
+    "outcome": "action_taken",
+    "texts": {
+      "en": {
+        "title": "Action taken",
+        "body": "Thank you for your report {case_number}. We reviewed it and took action. For privacy reasons we do not share details of the measure."
+      },
+      "ru": {
+        "title": "Приняты меры",
+        "body": "Спасибо за обращение {case_number}. Мы рассмотрели его и приняли меры. Подробности принятых мер не раскрываются в целях защиты конфиденциальности."
+      },
+      "kk": {
+        "title": "Шара қабылданды",
+        "body": "{case_number} өтініші үшін рахмет. Біз оны қарап шықтық және шара қабылдадық. Құпиялылықты қорғау үшін шара мәліметтері жария етілмейді."
+      }
+    },
+    "position": 3,
+    "version": 1
+  },
+  {
+    "code": "guest_reply_no_violation_found",
+    "purpose": "guest_reply",
+    "outcome": "no_violation_found",
+    "texts": {
+      "en": {
+        "title": "No violation found",
+        "body": "Thank you for your complaint {case_number}. We reviewed it and found no violation of the community rules."
+      },
+      "ru": {
+        "title": "Нарушений не найдено",
+        "body": "Спасибо за обращение {case_number}. Мы рассмотрели его и не нашли нарушения правил сообщества."
+      },
+      "kk": {
+        "title": "Бұзушылық табылмады",
+        "body": "{case_number} өтініші үшін рахмет. Біз оны қарап шықтық және қауымдастық ережелерінің бұзылуын таппадық."
+      }
+    },
+    "position": 4,
+    "version": 1
+  },
+  {
+    "code": "appeal_decision_upheld",
+    "purpose": "appeal_decision",
+    "outcome": "upheld",
+    "texts": {
+      "en": {
+        "title": "Appeal upheld",
+        "body": "We reviewed your appeal {case_number} and upheld it. The decision was reversed."
+      },
+      "ru": {
+        "title": "Апелляция удовлетворена",
+        "body": "Мы рассмотрели вашу апелляцию {case_number} и удовлетворили её. Решение отменено."
+      },
+      "kk": {
+        "title": "Апелляция қанағаттандырылды",
+        "body": "Біз {case_number} апелляцияңызды қарап шықтық және қанағаттандырдық. Шешім күші жойылды."
+      }
+    },
+    "position": 5,
+    "version": 1
+  },
+  {
+    "code": "appeal_decision_rejected",
+    "purpose": "appeal_decision",
+    "outcome": "rejected",
+    "texts": {
+      "en": {
+        "title": "Appeal rejected",
+        "body": "We reviewed your appeal {case_number}. The decision stays in force. This answer is final."
+      },
+      "ru": {
+        "title": "Апелляция отклонена",
+        "body": "Мы рассмотрели вашу апелляцию {case_number}. Решение остаётся в силе. Этот ответ окончательный."
+      },
+      "kk": {
+        "title": "Апелляция қабылданбады",
+        "body": "Біз {case_number} апелляцияңызды қарап шықтық. Шешім күшінде қалады. Бұл жауап түпкілікті."
+      }
+    },
+    "position": 6,
+    "version": 1
+  },
+  {
+    "code": "invitation_file_action_taken",
+    "purpose": "invitation_file",
+    "outcome": "action_taken",
+    "texts": {
+      "en": {
+        "title": "Action taken",
+        "body": "Thank you for your report {case_number}. Action taken."
+      },
+      "ru": {
+        "title": "Приняты меры",
+        "body": "Спасибо за обращение {case_number}. Приняты меры."
+      },
+      "kk": {
+        "title": "Шара қабылданды",
+        "body": "{case_number} өтініші үшін рахмет. Шара қабылданды."
+      }
+    },
+    "position": 7,
+    "version": 1
+  },
+  {
+    "code": "invitation_file_no_violation_found",
+    "purpose": "invitation_file",
+    "outcome": "no_violation_found",
+    "texts": {
+      "en": {
+        "title": "No violation found",
+        "body": "Thank you for your report {case_number}. No violation found."
+      },
+      "ru": {
+        "title": "Нарушений не найдено",
+        "body": "Спасибо за обращение {case_number}. Нарушений не найдено."
+      },
+      "kk": {
+        "title": "Бұзушылық табылмады",
+        "body": "{case_number} өтініші үшін рахмет. Бұзушылық табылмады."
+      }
+    },
+    "position": 8,
+    "version": 1
+  }
+]

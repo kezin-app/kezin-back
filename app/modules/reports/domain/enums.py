@@ -178,3 +178,9 @@ class ReplyTemplatePurpose(StrEnum):
     APPEAL_DECISION = "appeal_decision"
     INVITATION_FILE = "invitation_file"
     GUEST_REPLY = "guest_reply"
+
+
+class QueueItemKind(StrEnum):
+    CASE = "case"
+    CASE_GROUP = "case_group"
+    INVITATION_FILE = "invitation_file"

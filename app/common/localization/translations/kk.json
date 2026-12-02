@@ -258,5 +258,6 @@
   "user_not_found": "Пайдаланушы табылмады",
   "validation_failed": "Валидация қатесі",
   "value_too_large": "Мән тым үлкен",
-  "value_too_small": "Мән тым кіші"
+  "value_too_small": "Мән тым кіші",
+  "report_invitation_file_title": "{name} шақырулары"
 }
