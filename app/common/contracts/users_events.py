@@ -10,3 +10,6 @@ from typing import Final
 
 LEGAL_HOLD_RELEASED: Final = "users.legal_hold.released"
 LEGAL_HOLD_RELEASED_VERSION: Final = 1
+
+USER_MERGED: Final = "users.user.merged"
+USER_MERGED_VERSION: Final = 1

@@ -227,6 +227,14 @@ class AppealRepository(Protocol):
         ...
 
 
+class MergeRepository(Protocol):
+    async def reattribute(self, provisional_user_id: UUID, merged_into_user_id: UUID) -> int:
+        """Move the cases and case groups of the provisional account to the account it was merged
+        into (Q-AUTH-1); a case that would break a unique index of the target stays. Returns the
+        number of cases moved."""
+        ...
+
+
 class EventReviewRepository(Protocol):
     async def find_review_case(self, event_id: UUID, review_round: int) -> ReviewCaseRef | None: ...
 

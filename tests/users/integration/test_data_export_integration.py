@@ -727,6 +727,7 @@ def test_a_bound_provider_writes_its_section_under_its_module(
     client: TestClient, store: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: (_SyntheticEventsProvider(),))
+    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
     user = create_authenticated_user(client, store)
     export_id = _request(client, user.access_token).json()["export_id"]
 

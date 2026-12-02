@@ -293,6 +293,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.apply_event_published",
         "reports.apply_event_review_requested",
         "reports.apply_event_unpublished",
+        "reports.reattribute_merged_cases",
         "reports.reload_stop_words",
         "media.erase_user_media",
         "media.hide_on_moderation",
