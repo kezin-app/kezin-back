@@ -238,6 +238,8 @@ from app.modules.reports.application.jobs import (
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
     finalize_photo_decisions_job,
+    flag_case_deadlines_job,
+    purge_retained_cases_job,
 )
 from app.modules.reports.application.subscribers import (
     event_review_subscribers,
@@ -275,6 +277,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repo
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
     SqlAlchemyCaseNumberRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_deadline_repository import (
+    SqlAlchemyDeadlineRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_event_review_repository import (
     SqlAlchemyEventReviewRepository,
 )
@@ -286,6 +291,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_retention_repository import (
+    SqlAlchemyRetentionRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
     SqlAlchemyStopWordRepository,
@@ -1135,6 +1143,13 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         ),
         dispatch_moderation_actions_job(
             actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        flag_case_deadlines_job(
+            deadlines_for=SqlAlchemyDeadlineRepository, alerts=get_staff_alert_service()
+        ),
+        purge_retained_cases_job(
+            retention_for=SqlAlchemyRetentionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
         finalize_photo_decisions_job(

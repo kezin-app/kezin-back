@@ -11,6 +11,7 @@ from app.modules.reports.domain.entities import (
     CaseRecord,
     CaseToClose,
     CaseViewRecord,
+    DeadlineCase,
     DecisionRecord,
     FinalizationState,
     ModerationActionRecord,
@@ -18,6 +19,7 @@ from app.modules.reports.domain.entities import (
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    PurgedCases,
     RejectedActionRef,
     ReviewCaseRef,
     StopWordFingerprint,
@@ -259,4 +261,27 @@ class EventReviewRepository(Protocol):
     async def reopen_case(self, case_id: UUID, at: datetime) -> bool:
         """Put a decided, answered or closed case back to `received` (adversary F8); False when
         it is already open."""
+        ...
+
+
+class DeadlineRepository(Protocol):
+    async def list_candidates(self, limit: int) -> Sequence[UUID]:
+        """Cases not answered yet that still lack the 80 % or the overdue mark."""
+        ...
+
+    async def lock_case(self, case_id: UUID) -> DeadlineCase | None: ...
+
+    async def mark(
+        self, case_id: UUID, *, alerted_at: datetime | None, overdue_at: datetime | None
+    ) -> None: ...
+
+
+class RetentionRepository(Protocol):
+    async def list_purgeable(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Closed cases whose `retention_until` passed, with no police report (D-E10-4)."""
+        ...
+
+    async def purge(self, case_ids: Sequence[UUID]) -> PurgedCases:
+        """Delete the cases with their history, evidence links, snapshots and empty groups; keep
+        the action log by clearing its case link. Returns what media can delete."""
         ...

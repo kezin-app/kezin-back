@@ -391,3 +391,25 @@ class RejectedActionRef:
     id: UUID
     case_id: UUID | None
     action_type: ActionType
+
+
+@dataclass(frozen=True)
+class DeadlineCase:
+    """A case with the clocks the deadline job reads (reports.md §2.1)."""
+
+    id: UUID
+    case_number: str
+    status: CaseStatus
+    received_at: datetime
+    due_at: datetime
+    review_due_at: datetime | None
+    alerted: bool
+    overdue: bool
+
+
+@dataclass(frozen=True)
+class PurgedCases:
+    """What a retention purge removed: the case ids and the images media can delete now."""
+
+    case_ids: tuple[UUID, ...]
+    media_ids: tuple[UUID, ...]
