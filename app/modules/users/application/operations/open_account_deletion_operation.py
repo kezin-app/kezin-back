@@ -38,6 +38,8 @@ async def open_account_deletion(
     event_reason: DeletionEventReason,
     due_on: date,
     now: datetime,
+    actor_id: UUID | None = None,
+    verified_at: datetime | None = None,
     before_event: Callable[[], Awaitable[None]] | None = None,
 ) -> AccountDeletion:
     """Inserts the `user_deletions` row in `sign_in_blocked`, writes the deletion dates and
@@ -51,12 +53,23 @@ async def open_account_deletion(
     record `granted = false`, method `deletion`, no documents, and `users.consent.changed`
     (users.md §3, C5 `on --> off: deletion`); nothing is written otherwise.
 
+    `actor_id` and `verified_at` are set for a staff-executed data-subject request (the staff
+    member, and the time the person's code was confirmed); a user's request has neither and
+    `verified_at` is `now`.
+
     Raises `DeletionAlreadyRequestedError` when the user already has an open request (nothing
     is written). Never commits.
     """
     deletion = await deletions.insert_deletion(
         user_id,
-        NewAccountDeletion(source=source, reason=reason, requested_at=now, due_on=due_on),
+        NewAccountDeletion(
+            source=source,
+            reason=reason,
+            requested_at=now,
+            due_on=due_on,
+            actor_id=actor_id,
+            verified_at=verified_at,
+        ),
     )
     if deletion is None:
         raise DeletionAlreadyRequestedError()

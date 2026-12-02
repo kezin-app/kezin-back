@@ -19,9 +19,13 @@ from app.modules.users.api.dependencies import (
     PreviewAccountDeletionUseCaseDep,
     RecordConsentUseCaseDep,
     RegisterUserUseCaseDep,
+    RemoveAvatarUseCaseDep,
+    RemoveCoverUseCaseDep,
     RequestAccountDeletionUseCaseDep,
     RequestDataExportUseCaseDep,
+    SetAvatarUseCaseDep,
     SetCommercialStatusUseCaseDep,
+    SetCoverUseCaseDep,
     UpdateOwnProfileUseCaseDep,
     UpdateSettingsUseCaseDep,
 )
@@ -38,6 +42,7 @@ from app.modules.users.api.schemas import (
     UserDeletionRequest,
     UserDeletionResponse,
     UserOwnProfileResponse,
+    UserPhotoRequest,
     UserProfileUpdateRequest,
     UserPublicProfileResponse,
     UserRegistrationRequest,
@@ -351,6 +356,88 @@ async def users_update_own_profile(
 ) -> UserOwnProfileResponse:
     result = await use_case.execute(user_id, body.to_command(language=get_locale()))
     return UserOwnProfileResponse.from_dto(result)
+
+
+@router.put(
+    "/me/avatar",
+    operation_id="users_set_avatar",
+    response_model=UserOwnProfileResponse,
+    summary="Set the avatar from an uploaded image.",
+)
+async def users_set_avatar(
+    user_id: CurrentUserIdDep,
+    body: UserPhotoRequest,
+    use_case: SetAvatarUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    """Attaches a ready media object of purpose `avatar` owned by the user. Also used by "Undo"
+    after a removal, with the previous media id, while that media still exists (A21). The previous
+    avatar is detached and purged later. Errors: MEDIA_NOT_FOUND (404), MEDIA_NOT_READY (409),
+    MEDIA_PURPOSE_MISMATCH (422). Trace: BRQ-02 S9.1-S9.3, S9.5, A19, A21, R14, AC17."""
+    return UserOwnProfileResponse.from_dto(
+        await use_case.execute(user_id, body.media_id, get_locale())
+    )
+
+
+@router.delete(
+    "/me/avatar",
+    operation_id="users_remove_avatar",
+    response_model=UserOwnProfileResponse,
+    summary="Remove the avatar.",
+)
+async def users_remove_avatar(
+    user_id: CurrentUserIdDep,
+    use_case: RemoveAvatarUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    """Removes without confirmation; the media object stays restorable for "Undo" until the
+    orphan purge. Trace: BRQ-02 S9.5, A21."""
+    return UserOwnProfileResponse.from_dto(await use_case.execute(user_id, get_locale()))
+
+
+@router.put(
+    "/me/cover",
+    operation_id="users_set_cover",
+    response_model=UserOwnProfileResponse,
+    summary="Set the cover photo from an uploaded image.",
+)
+async def users_set_cover(
+    user_id: CurrentUserIdDep,
+    body: UserPhotoRequest,
+    use_case: SetCoverUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    """Attaches a ready media object of purpose `cover`. On failure the previous cover stays;
+    nothing is half-saved (A14). Also used by "Undo" (A21, AC18). Errors: MEDIA_NOT_FOUND (404),
+    MEDIA_NOT_READY (409), MEDIA_PURPOSE_MISMATCH (422).
+    Trace: BRQ-02 S9.1-S9.3, S9.5, A14, A19, A21, R12, R14, AC12, AC16, AC18."""
+    return UserOwnProfileResponse.from_dto(
+        await use_case.execute(user_id, body.media_id, get_locale())
+    )
+
+
+@router.delete(
+    "/me/cover",
+    operation_id="users_remove_cover",
+    response_model=UserOwnProfileResponse,
+    summary="Remove the cover photo.",
+)
+async def users_remove_cover(
+    user_id: CurrentUserIdDep,
+    use_case: RemoveCoverUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> UserOwnProfileResponse:
+    """The default mountain cover is shown at once (A15, AC18); "Undo" re-attaches the previous
+    media with PUT while it still exists. Trace: BRQ-02 S9.5, A15, A21, AC18."""
+    return UserOwnProfileResponse.from_dto(await use_case.execute(user_id, get_locale()))
 
 
 @router.put(

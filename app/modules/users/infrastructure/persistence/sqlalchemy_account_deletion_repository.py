@@ -45,6 +45,18 @@ def _deletion_entity(model: UserDeletionModel) -> AccountDeletion:
         sign_in_blocked_at=model.sign_in_blocked_at,
         due_on=model.due_on,
         status=DeletionStatus(model.status),
+        held_scopes=tuple(_held_scope_entity(item) for item in model.held_scopes or ()),
+        completed_at=model.completed_at,
+        actor_id=model.actor_id,
+    )
+
+
+def _held_scope_entity(item: dict[str, Any]) -> HeldScope:
+    return HeldScope(
+        hold_id=UUID(item["hold_id"]),
+        module=item["module"],
+        object_type=item["object_type"],
+        object_ids=tuple(UUID(object_id) for object_id in item["object_ids"]),
     )
 
 
@@ -72,10 +84,11 @@ class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
                 source=deletion.source.value,
                 reason=deletion.reason.value,
                 requested_at=deletion.requested_at,
-                verified_at=deletion.requested_at,
+                verified_at=deletion.verified_at or deletion.requested_at,
                 sign_in_blocked_at=deletion.requested_at,
                 due_on=deletion.due_on,
                 status=DeletionStatus.SIGN_IN_BLOCKED.value,
+                actor_id=deletion.actor_id,
             )
             .on_conflict_do_nothing(
                 index_elements=[UserDeletionModel.user_id],
@@ -117,6 +130,30 @@ class SqlAlchemyAccountDeletionRepository(AccountDeletionRepository):
             .where(
                 UserDeletionModel.id == deletion_id,
                 UserDeletionModel.status == DeletionStatus.SIGN_IN_BLOCKED.value,
+            )
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        row = result.scalar_one_or_none()
+        return _deletion_entity(row) if row is not None else None
+
+    async def list_partially_held(
+        self, *, limit: int, after: AccountDeletion | None = None
+    ) -> Sequence[AccountDeletion]:
+        statement = select(UserDeletionModel).where(
+            UserDeletionModel.status == DeletionStatus.PARTIALLY_HELD.value
+        )
+        if after is not None:
+            statement = statement.where(UserDeletionModel.id > after.id)
+        result = await self._session.execute(statement.order_by(UserDeletionModel.id).limit(limit))
+        return [_deletion_entity(row) for row in result.scalars()]
+
+    async def lock_partially_held(self, deletion_id: UUID) -> AccountDeletion | None:
+        result = await self._session.execute(
+            select(UserDeletionModel)
+            .where(
+                UserDeletionModel.id == deletion_id,
+                UserDeletionModel.status == DeletionStatus.PARTIALLY_HELD.value,
             )
             .with_for_update(skip_locked=True)
             .execution_options(populate_existing=True)
