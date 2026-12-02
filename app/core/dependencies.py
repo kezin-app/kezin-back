@@ -25,7 +25,6 @@ from app.common.contracts.automated_decisions import (
     AutomatedDecisionService,
 )
 from app.common.contracts.blocks import BlockReader
-from app.common.contracts.blocks_events import BLOCKS_PLACEHOLDER_EVENTS
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
 from app.common.contracts.consents import ConsentStatusReader
@@ -860,7 +859,6 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "media": MEDIA_EVENTS,
     "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
-    "blocks": BLOCKS_PLACEHOLDER_EVENTS,
     "places": PLACES_EVENTS,
 }
 

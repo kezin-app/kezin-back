@@ -265,8 +265,6 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("events.event.photo_removed"),
             EventDefinition("events.event.data_purged"),
             EventDefinition("events.moderation_action.rejected"),
-            # Consumed-event placeholder until the blocks epic (invitations story 16-11).
-            EventDefinition("blocks.block.created"),
             # Emitted by invitations.
             EventDefinition("invitations.invitation.sent"),
             EventDefinition("invitations.sender_restriction.applied"),
