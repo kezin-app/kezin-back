@@ -51,6 +51,18 @@ from app.modules.events.domain.enums import (
 SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
 
 
+class EventGender(StrEnum):
+    FEMALE = "female"
+    MALE = "male"
+
+
+class EventSkillLevel(StrEnum):
+    ANY = "any"
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
 class EventReviewReasonCode(StrEnum):
     PILOT_PRE_REVIEW = "pilot_pre_review"
     POST_PUBLICATION_REVIEW = "post_publication_review"
@@ -103,14 +115,14 @@ class EventRestrictionInput(BaseModel):
 
     age_min: int | None = Field(..., ge=18, le=120)
     age_max: int | None = Field(..., ge=18, le=120)
-    gender: RestrictionGender | None = Field(...)
+    gender: EventGender | None = Field(...)
     justification: RestrictionJustification
 
     def to_entity(self) -> EventRestrictionEntity:
         return EventRestrictionEntity(
             age_min=self.age_min,
             age_max=self.age_max,
-            gender=self.gender,
+            gender=None if self.gender is None else RestrictionGender(self.gender.value),
             justification=self.justification,
         )
 
@@ -143,13 +155,13 @@ class EventCostOutside(BaseModel):
 class EventAttributesInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    skill_level: SkillLevel | None = None
+    skill_level: EventSkillLevel | None = None
     equipment: str | None = Field(default=None, min_length=1, max_length=300)
     cost_outside: EventCostOutside | None = None
 
     def to_choice(self) -> EventAttributesChoice:
         return EventAttributesChoice(
-            skill_level=self.skill_level,
+            skill_level=None if self.skill_level is None else SkillLevel(self.skill_level.value),
             equipment=self.equipment,
             cost=None if self.cost_outside is None else self.cost_outside.to_entity(),
         )
@@ -308,7 +320,7 @@ class EventRestriction(BaseModel):
 
     age_min: int | None = Field(..., ge=18, le=120)
     age_max: int | None = Field(..., ge=18, le=120)
-    gender: RestrictionGender | None
+    gender: EventGender | None
     justification: RestrictionJustification
     label: str = Field(..., min_length=1, max_length=60)
     justification_text: str = Field(..., min_length=1, max_length=120)
@@ -321,7 +333,7 @@ class EventRestriction(BaseModel):
         return cls(
             age_min=restriction.age_min,
             age_max=restriction.age_max,
-            gender=restriction.gender,
+            gender=None if restriction.gender is None else EventGender(restriction.gender.value),
             justification=justification,
             label=_restriction_label(restriction),
             justification_text=translate(f"event_justification_{justification.value}"),
@@ -331,7 +343,7 @@ class EventRestriction(BaseModel):
 class EventAttributes(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    skill_level: SkillLevel | None
+    skill_level: EventSkillLevel | None
     equipment: str | None = Field(..., min_length=1, max_length=300)
     cost_outside: EventCostOutside | None
 
@@ -440,7 +452,7 @@ class EventOrganizerView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_id: UUID
-    audience: Literal["organizer"] = "organizer"
+    audience: Literal["organizer"]
     type: EventType
     state: EventState
     title: str = Field(..., min_length=5, max_length=80)
@@ -480,6 +492,7 @@ class EventOrganizerView(BaseModel):
     def from_dto(cls, dto: EventOrganizerViewDto) -> EventOrganizerView:
         return cls(
             event_id=dto.event_id,
+            audience="organizer",
             type=dto.type,
             state=dto.state,
             title=dto.title,
@@ -501,7 +514,9 @@ class EventOrganizerView(BaseModel):
             if dto.restriction is None
             else EventRestriction.from_entity(dto.restriction),
             attributes=EventAttributes(
-                skill_level=dto.attributes.skill_level,
+                skill_level=None
+                if dto.attributes.skill_level is None
+                else EventSkillLevel(dto.attributes.skill_level.value),
                 equipment=dto.attributes.equipment,
                 cost_outside=None
                 if dto.attributes.cost is None
