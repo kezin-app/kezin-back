@@ -138,7 +138,10 @@ async def open_case(
             await media.release(session, evidence, OWNER_MODULE, case_id)
         return OpenedCase(existing, is_existing=True)
 
-    if target_id is not None:
+    if command.target_type is TargetType.INVITATION:
+        # One-tap invitation reports join the sender's file, not a file of the invitation.
+        await cases.group_on_sender(case_id, new_case.target_owner_user_id, new_case.due_at)
+    elif target_id is not None:
         await cases.group_on_target(
             case_id, command.target_type, target_id, new_case.target_owner_user_id
         )

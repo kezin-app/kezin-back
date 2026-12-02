@@ -10,6 +10,8 @@ from app.core.authentication import CurrentUserIdDep, RestrictedSessionAllowed
 from app.core.idempotency import idempotent
 from app.core.security import guest_rate_limit
 from app.modules.reports.api.dependencies import (
+    CreateGuestComplaintUseCaseDep,
+    CreateInvitationSpamReportUseCaseDep,
     CreateReportUseCaseDep,
     GetAutomatedDecisionUseCaseDep,
     GetReportCaseUseCaseDep,
@@ -24,6 +26,9 @@ from app.modules.reports.api.schemas import (
     ReportCategoryPageResponse,
     ReportCreateRequest,
     ReportDecisionResponse,
+    ReportGuestComplaintRequest,
+    ReportGuestComplaintResponse,
+    ReportInvitationSpamRequest,
     ReportTargetType,
 )
 from app.modules.reports.domain.enums import TargetType
@@ -206,3 +211,62 @@ async def reports_get_automated_decision(
     return ReportAutomatedDecisionResponse.from_dto(
         await use_case.execute(principal.user_id, automated_decision_id)
     )
+
+
+@router.post(
+    "/invitation-spam",
+    operation_id="reports_create_invitation_spam_report",
+    response_model=ReportCaseCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="One-tap spam report on an in-app invitation",
+    responses={
+        200: {"model": ReportCaseCreatedResponse, "description": "Existing case returned."},
+        **IDEMPOTENCY_RESPONSES,
+    },
+)
+async def reports_create_invitation_spam_report(
+    body: ReportInvitationSpamRequest,
+    user_id: CurrentUserIdDep,
+    idempotency: Annotated[
+        IdempotentRequest, Depends(idempotent("reports_create_invitation_spam_report"))
+    ],
+    use_case: CreateInvitationSpamReportUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> Response:
+    """Case on the invitation, category R11, no description, joined to the sender's open
+    invitation-report file; the sender gets no notice (BRQ-10 R7). The third such report on one
+    sender's invitations within 30 days applies the 30-day invitation cooldown as an automated
+    decision. Repeating the report returns the existing case (`is_existing`).
+    Errors: REPORT_TARGET_NOT_FOUND (404), IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_KEY_IN_PROGRESS
+    (409).
+    Trace: BRQ-11 A13, R2, R7, AC13; BRQ-07 S4 step 4, A6, R5, R10, AC8, AC12; BRQ-10 R7, AC14;
+    BRQ-13 S9, A24, A25."""
+    stored = await use_case.execute(user_id, body.invitation_id, idempotency)
+    return stored_http_response(stored)
+
+
+@router.post(
+    "/guest-complaints",
+    operation_id="reports_create_guest_complaint",
+    response_model=ReportGuestComplaintResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a guest complaint from the web form",
+    openapi_extra=NO_SECURITY,
+    dependencies=[Depends(guest_rate_limit())],
+)
+async def reports_create_guest_complaint(
+    body: ReportGuestComplaintRequest,
+    use_case: CreateGuestComplaintUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ReportGuestComplaintResponse:
+    """No sign-in. A guest complains about a Published Public Event or about Kezin itself; the
+    e-mail is the reply address, kept on the case only. Rate limited per IP and
+    `X-Client-Instance`. Errors: REPORT_TARGET_NOT_FOUND (404), REPORT_CATEGORY_NOT_ALLOWED,
+    REPORT_TARGET_ID_REQUIRED, REPORT_OFFLINE_DATE_REQUIRED (422), RATE_LIMITED (429).
+    Trace: BRQ-11 4.2 (Guest), A1, R2, R3, AC3; BRQ-01 A6, R3; BRQ-13 4.3."""
+    return ReportGuestComplaintResponse.from_dto(await use_case.execute(body.to_command()))

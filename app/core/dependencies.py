@@ -187,9 +187,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
 )
-from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
-    NoPlacesCatalogReader,
-)
 from app.modules.events.infrastructure.integrations.no_restriction_reader import (
     NoRestrictionReader,
 )
@@ -237,11 +234,13 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
 )
+from app.modules.reports.application.subscribers import reload_stop_words_subscriber
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -261,6 +260,9 @@ from app.modules.reports.infrastructure.integrations.empty_invitation_target_rea
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
 )
+from app.modules.reports.infrastructure.integrations.memory_stop_word_cache import (
+    MemoryStopWordCache,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
     SqlAlchemyAutomatedDecisionRepository,
 )
@@ -270,8 +272,12 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repo
 from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
     SqlAlchemyModerationActionRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
+    SqlAlchemyStopWordRepository,
+)
 from app.modules.reports.public.automated_decision_reader import ReportsAutomatedDecisionReader
 from app.modules.reports.public.automated_decision_service import ReportsAutomatedDecisionService
+from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -305,7 +311,6 @@ from app.modules.users.infrastructure.integrations.empty_reliability_reader impo
 from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
     LoggingStaffAlertSender,
 )
-from app.modules.users.infrastructure.integrations.pass_text_screener import PassTextScreener
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -388,6 +393,11 @@ def get_event_activity_reader() -> EventActivityReader:
     return EmptyEventActivityReader()
 
 
+# Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
+def get_place_catalog_reader(session: AsyncSession = Depends(get_db)) -> PlaceCatalogReader:
+    return PlacesPlaceCatalogReader(session)
+
+
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
 # adapters). Each is bound to an `INTERIM (epic 3)` adapter in the users module that answers
 # truthfully for a module that does not exist; the owner's epic rebinds the port here.
@@ -400,8 +410,16 @@ def get_legal_document_version_reader(
     return LegalDocumentsVersionReader(SqlAlchemyLegalDocumentRepository(session))
 
 
-def get_text_screening_service() -> TextScreeningService:
-    return PassTextScreener()
+# One list of active stop words per process (reports.md §2.9): the API process re-checks the table
+# every 30 seconds, the worker reloads it on `reports.stop_word.changed`.
+_STOP_WORD_CACHE = MemoryStopWordCache()
+
+
+# Owner: reports. Consumers: users (display names), events (titles, descriptions, captions).
+def get_text_screening_service(
+    session: AsyncSession = Depends(get_db),
+) -> TextScreeningService:
+    return ReportsTextScreeningService(session, SqlAlchemyStopWordRepository, _STOP_WORD_CACHE)
 
 
 def get_open_matters_reader() -> OpenMattersReader:
@@ -504,10 +522,6 @@ def get_event_membership_reader(
 # Writing port: takes the caller's session as an argument.
 def get_participation_terms_service() -> ParticipationTermsService:
     return NoParticipationTermsApplier()
-
-
-def get_place_catalog_reader() -> PlaceCatalogReader:
-    return NoPlacesCatalogReader()
 
 
 def get_moderation_restriction_reader() -> ModerationRestrictionReader:
@@ -837,6 +851,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
     audit = build_audit_service(events)
 
     return (
+        reload_stop_words_subscriber(SqlAlchemyStopWordRepository, _STOP_WORD_CACHE),
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
         reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
         apply_moderation_hold_subscriber(
