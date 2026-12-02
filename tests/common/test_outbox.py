@@ -272,6 +272,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             # Emitted by media.
             EventDefinition("media.media.rejected"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
+            EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),

@@ -84,6 +84,7 @@
   "invitation_cooldown_reason_automated": "Бірнеше шақыруыңызға спам деп шағым түсті",
   "invitation_cooldown_reason_moderator": "Шақыру жіберуді модератор шектеді",
   "invitation_daily_limit_reached": "Күндік шақыру лимитіне жеттіңіз",
+  "invitation_declined": "Шақыру қабылданбады",
   "invitation_not_active": "Бұл шақыруға жауап берілген",
   "invitation_not_found": "Шақыру табылмады",
   "language_en": "Ағылшын тілі",

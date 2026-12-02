@@ -34,6 +34,7 @@ EMITTED = {
     "events.moderation_action.rejected": 1,
 }
 CONSUMED_PLACEHOLDERS = {
+    "participations.participation.joined": 1,
     "participations.participation.ended": 1,
     "media.media.rejected": 1,  # declared by the media module
     "media.media.hidden": 1,

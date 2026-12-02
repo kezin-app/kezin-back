@@ -2,7 +2,7 @@ from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.invitations.domain.entities import Invitation, InvitationCooldown
@@ -61,6 +61,49 @@ class SqlAlchemyInvitationRepository:
         self._session.add_all(models)
         await self._session.flush()
         return [invitation_from_model(model) for model in models]
+
+    async def list_active_received(self, recipient_id: UUID) -> Sequence[Invitation]:
+        rows = await self._session.execute(
+            select(InvitationModel).where(
+                InvitationModel.recipient_id == recipient_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+        )
+        return [invitation_from_model(model) for model in rows.scalars()]
+
+    async def get_received(self, invitation_id: UUID, recipient_id: UUID) -> Invitation | None:
+        model = (
+            await self._session.execute(
+                select(InvitationModel)
+                .where(
+                    InvitationModel.id == invitation_id,
+                    InvitationModel.recipient_id == recipient_id,
+                    InvitationModel.delivered.is_(True),
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        return None if model is None else invitation_from_model(model)
+
+    async def mark_declined(self, invitation_id: UUID, decided_at: datetime) -> None:
+        await self._session.execute(
+            update(InvitationModel)
+            .where(InvitationModel.id == invitation_id)
+            .values(status=InvitationStatus.DECLINED.value, decided_at=decided_at)
+        )
+
+    async def accept_sent(self, *, event_id: UUID, recipient_id: UUID, decided_at: datetime) -> int:
+        result = await self._session.execute(
+            update(InvitationModel)
+            .where(
+                InvitationModel.event_id == event_id,
+                InvitationModel.recipient_id == recipient_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+            )
+            .values(status=InvitationStatus.ACCEPTED.value, decided_at=decided_at)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
 
 
 def invitation_from_model(model: InvitationModel) -> Invitation:

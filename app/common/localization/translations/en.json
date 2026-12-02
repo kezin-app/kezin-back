@@ -84,6 +84,7 @@
   "invitation_cooldown_reason_automated": "Several of your invitations were reported as spam",
   "invitation_cooldown_reason_moderator": "Sending invitations is restricted by a moderator",
   "invitation_daily_limit_reached": "You have reached the daily limit of invitations",
+  "invitation_declined": "The invitation has been declined",
   "invitation_not_active": "This invitation has already been answered",
   "invitation_not_found": "Invitation not found",
   "language_en": "English",
