@@ -4,6 +4,9 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.reports.domain.entities import (
+    AppealableAction,
+    AppealableCase,
+    AppealableDecision,
     AutomatedDecisionRecord,
     CaseRecord,
     CaseToClose,
@@ -201,4 +204,22 @@ class StopWordRepository(Protocol):
 
     async def fingerprint(self) -> StopWordFingerprint:
         """Row counts and the latest change time of the list, a cheap staleness check."""
+        ...
+
+
+class AppealRepository(Protocol):
+    async def lock_own_case(self, user_id: UUID, case_id: UUID) -> AppealableCase | None:
+        """Lock the caller's own `report` or `guest_complaint` case; None for any other id."""
+        ...
+
+    async def get_own_action(self, user_id: UUID, action_id: UUID) -> AppealableAction | None:
+        """A decision addressed to the caller (not an approval, restore or lift, not rejected)."""
+        ...
+
+    async def get_own_decision(self, user_id: UUID, decision_id: UUID) -> AppealableDecision | None:
+        """Lock an automated decision of the caller."""
+        ...
+
+    async def mark_appealed(self, case_id: UUID, at: datetime) -> None:
+        """Set the case `appealed` and write the history row."""
         ...

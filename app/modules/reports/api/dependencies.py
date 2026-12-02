@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import SqlAlchemyUnitOfWork, get_db
@@ -16,7 +17,9 @@ from app.core.dependencies import (
     get_media_reader,
     get_moderation_target_readers,
     get_person_reader,
+    get_working_day_calendar_reader,
 )
+from app.modules.reports.application.use_cases.create_appeal import CreateAppealUseCase
 from app.modules.reports.application.use_cases.create_guest_complaint import (
     CreateGuestComplaintUseCase,
 )
@@ -33,6 +36,9 @@ from app.modules.reports.application.use_cases.get_report_decision import (
 )
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_appeal_repository import (
+    SqlAlchemyAppealRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
     SqlAlchemyAutomatedDecisionRepository,
@@ -189,3 +195,24 @@ def create_guest_complaint_use_case(
 CreateGuestComplaintUseCaseDep = Annotated[
     CreateGuestComplaintUseCase, Depends(create_guest_complaint_use_case)
 ]
+
+
+def create_appeal_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateAppealUseCase:
+    return CreateAppealUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyAppealRepository(session),
+        working_days,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateAppealUseCaseDep = Annotated[CreateAppealUseCase, Depends(create_appeal_use_case)]
