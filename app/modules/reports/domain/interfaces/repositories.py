@@ -14,6 +14,8 @@ from app.modules.reports.domain.entities import (
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    StopWordFingerprint,
+    StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
@@ -59,6 +61,17 @@ class ReportCaseRepository(Protocol):
         """Insert the snapshot, the case, its `received` history row and the evidence links in
         one savepoint. Raises `OpenCaseConflictError` when the duplicate indexes reject it; the
         savepoint is rolled back and the caller's transaction stays usable."""
+        ...
+
+    async def group_on_sender(
+        self, case_id: UUID, sender_user_id: UUID | None, due_at: datetime
+    ) -> None:
+        """Attach a one-tap invitation report to the sender's open `invitation_sender` group,
+        opening it when there is none (BRQ-13 S9); keeps `nearest_due_at` the earliest."""
+        ...
+
+    async def count_invitation_spam(self, sender_user_id: UUID, since: datetime) -> int:
+        """R11 cases against the sender's invitations created since `since` (BRQ-07 R5)."""
         ...
 
     async def group_on_target(
@@ -167,4 +180,14 @@ class AutomatedDecisionRepository(Protocol):
 
     async def find_open_appeal(self, decision_id: UUID) -> UUID | None:
         """The appeal case of the decision that is not closed."""
+        ...
+
+
+class StopWordRepository(Protocol):
+    async def list_active(self) -> Sequence[StopWordTerm]:
+        """Terms that are not archived."""
+        ...
+
+    async def fingerprint(self) -> StopWordFingerprint:
+        """Row counts and the latest change time of the list, a cheap staleness check."""
         ...

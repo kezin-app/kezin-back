@@ -17,6 +17,12 @@ from app.core.dependencies import (
     get_moderation_target_readers,
     get_person_reader,
 )
+from app.modules.reports.application.use_cases.create_guest_complaint import (
+    CreateGuestComplaintUseCase,
+)
+from app.modules.reports.application.use_cases.create_invitation_spam_report import (
+    CreateInvitationSpamReportUseCase,
+)
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
 from app.modules.reports.application.use_cases.get_automated_decision import (
     GetAutomatedDecisionUseCase,
@@ -133,4 +139,49 @@ def get_automated_decision_use_case(
 
 GetAutomatedDecisionUseCaseDep = Annotated[
     GetAutomatedDecisionUseCase, Depends(get_automated_decision_use_case)
+]
+
+
+def create_invitation_spam_report_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateInvitationSpamReportUseCase:
+    return CreateInvitationSpamReportUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyAutomatedDecisionRepository(session),
+        target_readers,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateInvitationSpamReportUseCaseDep = Annotated[
+    CreateInvitationSpamReportUseCase, Depends(create_invitation_spam_report_use_case)
+]
+
+
+def create_guest_complaint_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateGuestComplaintUseCase:
+    return CreateGuestComplaintUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        target_readers,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateGuestComplaintUseCaseDep = Annotated[
+    CreateGuestComplaintUseCase, Depends(create_guest_complaint_use_case)
 ]
