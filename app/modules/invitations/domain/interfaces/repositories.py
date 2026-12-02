@@ -13,6 +13,14 @@ class UnitOfWork(Protocol):
 
 
 class PrivateLinkRepository(Protocol):
+    async def get(self, link_id: UUID, *, for_update: bool = False) -> PrivateLink | None: ...
+
+    async def record_redemption(
+        self, *, link_id: UUID, user_id: UUID, event_id: UUID, now: datetime
+    ) -> None:
+        """One redemption per user and link; a second one changes nothing."""
+        ...
+
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False
     ) -> PrivateLink | None:
