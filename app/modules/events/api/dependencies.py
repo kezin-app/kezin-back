@@ -35,6 +35,8 @@ from app.core.dependencies import (
 )
 from app.modules.events.application.dto import EventViewReaders
 from app.modules.events.application.use_cases.create_event import CreateEventUseCase
+from app.modules.events.application.use_cases.delete_event import DeleteEventUseCase
+from app.modules.events.application.use_cases.publish_event import PublishEventUseCase
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
 )
@@ -90,3 +92,45 @@ def create_event_use_case(
 
 
 CreateEventUseCaseDep = Annotated[CreateEventUseCase, Depends(create_event_use_case)]
+
+
+def publish_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    readers: EventViewReaders = Depends(event_view_readers),
+    eligibility: OrganizerEligibilityReader = Depends(get_organizer_eligibility_reader),
+    restrictions: ModerationRestrictionReader = Depends(get_moderation_restriction_reader),
+    screening: TextScreeningService = Depends(get_text_screening_service),
+    app_config: AppConfigReader = Depends(get_app_config_reader),
+    terms: ParticipationTermsService = Depends(get_participation_terms_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> PublishEventUseCase:
+    return PublishEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        readers,
+        eligibility,
+        restrictions,
+        screening,
+        app_config,
+        terms,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def delete_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> DeleteEventUseCase:
+    return DeleteEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+PublishEventUseCaseDep = Annotated[PublishEventUseCase, Depends(publish_event_use_case)]
+DeleteEventUseCaseDep = Annotated[DeleteEventUseCase, Depends(delete_event_use_case)]

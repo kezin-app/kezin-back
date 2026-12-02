@@ -123,3 +123,19 @@ def event_review_requested_event(
             "always_review": event.always_review,
         },
     )
+
+
+def event_deleted_event(event: Event, *, deleted_at: datetime) -> DomainEvent:
+    """`events.event.deleted` v1: the author deleted a returned draft that was never published."""
+    return DomainEvent(
+        name=EVENT_DELETED,
+        version=EVENT_DELETED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": deleted_at,
+            "deleted_at": deleted_at,
+        },
+    )

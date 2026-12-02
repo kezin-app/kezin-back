@@ -5,6 +5,15 @@ from app.common.exceptions.base import ApplicationError
 from app.common.responses.error_response import ErrorPresentation
 
 
+class EventNotFoundError(ApplicationError):
+    """The event does not exist or the viewer may not see it; the reason is never revealed."""
+
+    presentation = ErrorPresentation.FULL_SCREEN
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_FOUND")
+
+
 def _field_error(field_name: str, code: str) -> dict[str, list[dict[str, str]]]:
     return {"field_errors": [{"field_name": field_name, "message": code.lower()}]}
 
@@ -141,3 +150,39 @@ class EventTransitionNotAllowedError(RuntimeError):
 
     def __init__(self, from_state: str, to_state: str) -> None:
         super().__init__(f"event transition {from_state} -> {to_state} is not allowed")
+
+
+class EventActionForbiddenError(ApplicationError):
+    """The caller is not the organizer of the event (EVENT_ACTION_FORBIDDEN)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_ACTION_FORBIDDEN")
+
+
+class EventNotPublishableError(ApplicationError):
+    """Only a draft can be published again (EVENT_NOT_PUBLISHABLE; BRQ-04 S4.2)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_PUBLISHABLE")
+
+
+class EventAlreadyStartedError(ApplicationError):
+    """An ever-published draft cannot resume once its start has passed (EVENT_ALREADY_STARTED;
+    Decision Q-EVENTS-16)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_ALREADY_STARTED")
+
+
+class EventNotDeletableError(ApplicationError):
+    """Only a returned draft can be deleted (EVENT_NOT_DELETABLE; BRQ-04 4.6)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_DELETABLE")
+
+
+class EventDeleteNotAllowedError(ApplicationError):
+    """An ever-published event is cancelled, never deleted (EVENT_DELETE_NOT_ALLOWED; AD-16)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_DELETE_NOT_ALLOWED")

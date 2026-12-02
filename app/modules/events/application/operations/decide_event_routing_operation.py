@@ -3,8 +3,9 @@ from uuid import UUID
 from app.common.contracts.app_config import AppConfigReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.text_screening import ScreeningVerdict
+from app.modules.events.application.dto import EventTransition, PublishTransition, ReviewTransition
 from app.modules.events.domain.entities import EventRestriction
-from app.modules.events.domain.enums import EventType
+from app.modules.events.domain.enums import EventState, EventType, PublishVia
 from app.modules.events.domain.rules.review_routing import ReviewRouting, route_event_for_review
 
 PILOT_PRE_REVIEW_KEY = "events.pilot_pre_review_enabled"
@@ -37,3 +38,10 @@ async def decide_event_routing(
         pilot_enabled=pilot_enabled,
         recorded_events_held=recorded_events_held,
     )
+
+
+def routing_transition(routing: ReviewRouting, via: PublishVia) -> EventTransition:
+    """The state change a routing decision asks `transition_event` for."""
+    if routing.target_state is EventState.PUBLISHED:
+        return PublishTransition(via, routing.post_review_flagged)
+    return ReviewTransition(routing.reasons, routing.always_review)

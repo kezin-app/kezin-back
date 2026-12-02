@@ -54,6 +54,7 @@
   "event_content_prohibited": "The text breaks Kezin rules",
   "event_cost_details_required": "Say what the cost covers",
   "event_delete_not_allowed": "A published event cannot be deleted; cancel it instead",
+  "event_deleted": "The draft was deleted",
   "event_end_before_start": "The end must be later than the start",
   "event_justification_age_appropriate_activity": "Activity suited to the age",
   "event_justification_comfort_and_trust_in_group": "Comfort and trust in the group",
