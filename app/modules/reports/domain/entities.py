@@ -67,6 +67,7 @@ class NewCase:
     appeal_of_case_id: UUID | None = None
     appeal_of_action_id: UUID | None = None
     appeal_of_automated_decision_id: UUID | None = None
+    review_round: int | None = None
 
 
 @dataclass(frozen=True)
@@ -372,3 +373,21 @@ class AppealableDecision:
     id: UUID
     status: AutomatedDecisionStatus
     has_appeal: bool
+
+
+@dataclass(frozen=True)
+class ReviewCaseRef:
+    """An `event_review` case of an event round."""
+
+    id: UUID
+    review_round: int
+    status: CaseStatus
+
+
+@dataclass(frozen=True)
+class RejectedActionRef:
+    """The action an owner module rejected (reports.md §2.7 `rejected_at`)."""
+
+    id: UUID
+    case_id: UUID | None
+    action_type: ActionType

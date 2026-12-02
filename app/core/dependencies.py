@@ -265,7 +265,10 @@ from app.modules.reports.application.jobs import (
     expire_automated_decisions_job,
     finalize_photo_decisions_job,
 )
-from app.modules.reports.application.subscribers import reload_stop_words_subscriber
+from app.modules.reports.application.subscribers import (
+    event_review_subscribers,
+    reload_stop_words_subscriber,
+)
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -294,8 +297,17 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decisio
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
     SqlAlchemyCaseClosingRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
+    SqlAlchemyCaseNumberRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_event_review_repository import (
+    SqlAlchemyEventReviewRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
     SqlAlchemyModerationActionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
+    SqlAlchemyReportCaseRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
     SqlAlchemyStopWordRepository,
@@ -879,6 +891,15 @@ def build_subscribers() -> tuple[Subscriber, ...]:
 
     return (
         reload_stop_words_subscriber(SqlAlchemyStopWordRepository, _STOP_WORD_CACHE),
+        *event_review_subscribers(
+            reviews_for=SqlAlchemyEventReviewRepository,
+            closing_for=SqlAlchemyCaseClosingRepository,
+            cases_for=SqlAlchemyReportCaseRepository,
+            numbers_for=SqlAlchemyCaseNumberRepository,
+            decisions_for=SqlAlchemyAutomatedDecisionRepository,
+            outbox_for=outbox_for,
+            media=get_worker_media_attachment_service(),
+        ),
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
         reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
         apply_moderation_hold_subscriber(

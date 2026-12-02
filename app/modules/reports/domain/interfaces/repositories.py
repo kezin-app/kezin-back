@@ -18,6 +18,8 @@ from app.modules.reports.domain.entities import (
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    RejectedActionRef,
+    ReviewCaseRef,
     StopWordFingerprint,
     StopWordTerm,
 )
@@ -222,4 +224,31 @@ class AppealRepository(Protocol):
 
     async def mark_appealed(self, case_id: UUID, at: datetime) -> None:
         """Set the case `appealed` and write the history row."""
+        ...
+
+
+class EventReviewRepository(Protocol):
+    async def find_review_case(self, event_id: UUID, review_round: int) -> ReviewCaseRef | None: ...
+
+    async def list_open_review_cases(self, event_id: UUID) -> Sequence[UUID]:
+        """Ids of the event's `event_review` cases that are not closed."""
+        ...
+
+    async def next_review_round(self, event_id: UUID) -> int:
+        """The round after the highest one the event has (1 when none)."""
+        ...
+
+    async def add_snapshot(self, snapshot: NewCaseSnapshot) -> None: ...
+
+    async def get_rejected_action(self, action_id: UUID) -> RejectedActionRef | None:
+        """Lock the action an owner rejected; None when it does not exist."""
+        ...
+
+    async def mark_rejected(self, action_id: UUID, reason: str, at: datetime) -> None:
+        """Set `rejected_at` and `rejection_reason`; a second call changes nothing."""
+        ...
+
+    async def reopen_case(self, case_id: UUID, at: datetime) -> bool:
+        """Put a decided, answered or closed case back to `received` (adversary F8); False when
+        it is already open."""
         ...

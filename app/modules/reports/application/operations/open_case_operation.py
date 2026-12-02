@@ -74,6 +74,10 @@ class OpenCaseCommand:
     evidence_media_ids: Sequence[UUID]
     appeal: AppealLink | None = None
     review_due_at: datetime | None = None
+    # An `event_review` case copies the deadlines events computed (BRQ-04 S4, BRQ-13 R1).
+    review_round: int | None = None
+    due_at_override: datetime | None = None
+    target_due_at_override: datetime | None = None
 
 
 async def open_case(
@@ -127,15 +131,17 @@ async def open_case(
         contact_allowed=command.contact_allowed,
         is_depicted_person=command.is_depicted_person,
         status=CaseStatus.RECEIVED,
-        due_at=due_at(now),
+        due_at=command.due_at_override or due_at(now),
         triage_due_at=triage_due_at(now, severity),
-        target_due_at=(
+        target_due_at=command.target_due_at_override
+        or (
             appeal_target_due_at(now)
             if command.kind is CaseKind.APPEAL
             else target_due_at(now, severity)
         ),
         review_due_at=command.review_due_at,
         created_at=now,
+        review_round=command.review_round,
         appeal_subject_type=None if command.appeal is None else command.appeal.subject_type,
         appeal_of_case_id=None if command.appeal is None else command.appeal.case_id,
         appeal_of_action_id=None if command.appeal is None else command.appeal.action_id,
@@ -175,7 +181,7 @@ async def open_case(
     if command.target_type is TargetType.INVITATION:
         # One-tap invitation reports join the sender's file, not a file of the invitation.
         await cases.group_on_sender(case_id, new_case.target_owner_user_id, new_case.due_at)
-    elif target_id is not None:
+    elif target_id is not None and command.kind is not CaseKind.EVENT_REVIEW:
         await cases.group_on_target(
             case_id, command.target_type, target_id, new_case.target_owner_user_id
         )
