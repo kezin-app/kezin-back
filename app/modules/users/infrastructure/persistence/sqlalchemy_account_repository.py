@@ -68,6 +68,7 @@ def _app_profile_entity(model: UserModel) -> AppProfile:
             None if model.commercial_set_by is None else CommercialSetBy(model.commercial_set_by)
         ),
         created_at=model.created_at,
+        commercial_set_at=model.commercial_set_at,
     )
 
 
@@ -157,6 +158,19 @@ class SqlAlchemyAccountRepository(AccountRepository):
                 is_commercial=change.is_commercial,
                 commercial_set_by=change.set_by.value,
                 commercial_set_at=change.set_at,
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+    async def clear_commercial(self, user_id: UUID, now: datetime) -> None:
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(
+                is_commercial=False,
+                commercial_set_by=None,
+                commercial_set_at=None,
                 updated_at=now,
             )
             .execution_options(synchronize_session=False)

@@ -14,6 +14,8 @@ from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.core import dependencies
 from app.modules.reports.infrastructure import integrations
 
+# Modules of the package that are real implementations, not stand-ins for an unbuilt owner.
+NOT_INTERIM = frozenset({"memory_stop_word_cache"})
 PACKAGE = "app.modules.reports.infrastructure.integrations."
 BINDINGS: list[tuple[Callable[[], Any], type, str, str]] = [
     (dependencies.get_event_moderation_target_reader, ModerationTargetReader, "events", "14"),
@@ -67,7 +69,11 @@ def test_interim_adapter_implements_every_port_method_with_its_signature(
 
 def test_every_adapter_module_of_the_integrations_package_is_bound() -> None:
     bound = {type(getter()).__module__ for getter, *_ in BINDINGS}
-    present = {PACKAGE + module.name for module in pkgutil.iter_modules(integrations.__path__)}
+    present = {
+        PACKAGE + module.name
+        for module in pkgutil.iter_modules(integrations.__path__)
+        if module.name not in NOT_INTERIM
+    }
 
     assert present == bound
 

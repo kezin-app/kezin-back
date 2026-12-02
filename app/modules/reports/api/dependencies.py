@@ -4,22 +4,56 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts.media import MediaAttachmentService
+from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
+from app.common.contracts.people import PersonReader
+from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_event_outbox,
     get_media_attachment_service,
+    get_media_reader,
     get_moderation_target_readers,
+    get_person_reader,
+    get_working_day_calendar_reader,
+)
+from app.modules.reports.application.use_cases.create_appeal import CreateAppealUseCase
+from app.modules.reports.application.use_cases.create_guest_complaint import (
+    CreateGuestComplaintUseCase,
+)
+from app.modules.reports.application.use_cases.create_invitation_spam_report import (
+    CreateInvitationSpamReportUseCase,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.get_automated_decision import (
+    GetAutomatedDecisionUseCase,
+)
+from app.modules.reports.application.use_cases.get_report_case import GetReportCaseUseCase
+from app.modules.reports.application.use_cases.get_report_decision import (
+    GetReportDecisionUseCase,
+)
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_appeal_repository import (
+    SqlAlchemyAppealRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
+    SqlAlchemyAutomatedDecisionRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
     SqlAlchemyCaseNumberRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_view_repository import (
+    SqlAlchemyCaseViewRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_decision_repository import (
+    SqlAlchemyDecisionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
+    SqlAlchemyModerationActionRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
@@ -72,6 +106,7 @@ def create_report_use_case(
     return CreateReportUseCase(
         SqlAlchemyReportCaseRepository(session),
         SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyModerationActionRepository(session),
         target_readers,
         media,
         outbox,
@@ -81,3 +116,103 @@ def create_report_use_case(
 
 
 CreateReportUseCaseDep = Annotated[CreateReportUseCase, Depends(create_report_use_case)]
+
+
+def get_report_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    media: MediaReader = Depends(get_media_reader),
+) -> GetReportCaseUseCase:
+    return GetReportCaseUseCase(SqlAlchemyCaseViewRepository(session), people, media)
+
+
+GetReportCaseUseCaseDep = Annotated[GetReportCaseUseCase, Depends(get_report_case_use_case)]
+
+
+def get_report_decision_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+) -> GetReportDecisionUseCase:
+    return GetReportDecisionUseCase(SqlAlchemyDecisionRepository(session), people)
+
+
+GetReportDecisionUseCaseDep = Annotated[
+    GetReportDecisionUseCase, Depends(get_report_decision_use_case)
+]
+
+
+def get_automated_decision_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> GetAutomatedDecisionUseCase:
+    return GetAutomatedDecisionUseCase(SqlAlchemyAutomatedDecisionRepository(session))
+
+
+GetAutomatedDecisionUseCaseDep = Annotated[
+    GetAutomatedDecisionUseCase, Depends(get_automated_decision_use_case)
+]
+
+
+def create_invitation_spam_report_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateInvitationSpamReportUseCase:
+    return CreateInvitationSpamReportUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyAutomatedDecisionRepository(session),
+        target_readers,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateInvitationSpamReportUseCaseDep = Annotated[
+    CreateInvitationSpamReportUseCase, Depends(create_invitation_spam_report_use_case)
+]
+
+
+def create_guest_complaint_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateGuestComplaintUseCase:
+    return CreateGuestComplaintUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        target_readers,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateGuestComplaintUseCaseDep = Annotated[
+    CreateGuestComplaintUseCase, Depends(create_guest_complaint_use_case)
+]
+
+
+def create_appeal_use_case(
+    session: AsyncSession = Depends(get_db),
+    working_days: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateAppealUseCase:
+    return CreateAppealUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        SqlAlchemyAppealRepository(session),
+        working_days,
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateAppealUseCaseDep = Annotated[CreateAppealUseCase, Depends(create_appeal_use_case)]

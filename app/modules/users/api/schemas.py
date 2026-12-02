@@ -1,19 +1,49 @@
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
+from app.common.admin.paging import build_admin_page
+from app.common.authorization.exceptions import localized_status_reason
 from app.common.contracts.legal_documents import LegalDocumentType
 from app.common.contracts.sessions import IssuedTokens, SessionDevice
+from app.common.localization.service import translate
+from app.common.pagination.schemas import PaginationMeta, PaginationParams
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage
+from app.common.responses.staff_ref import AdminStaffRef, AdminUserRoleValue
 from app.modules.users.application.dto import (
     AcceptAcknowledgmentCommand,
     AccountDeletionDto,
     AcknowledgmentStateDto,
+    AdminAccountDeletionDto,
+    AdminAccountDeletionPageDto,
+    AdminAgeReviewDto,
+    AdminAgeReviewPageDto,
+    AdminCommercialBadgeDto,
+    AdminDataSubjectRequestDto,
+    AdminDataSubjectRequestPageDto,
+    AdminHeldScopeDto,
+    AdminLegalHoldDto,
+    AdminStaffAccountCreatedDto,
+    AdminStaffAccountDto,
+    AdminStaffAccountPageDto,
+    AdminStaffSetupLinkDto,
+    AdminUserListItemDto,
+    AdminUserPageDto,
+    AdminUserProfileDto,
+    AdminUserStatsDto,
     ConsentsDto,
     ConsentStateDto,
     CurrentUserDto,
@@ -34,6 +64,7 @@ from app.modules.users.application.dto import (
 from app.modules.users.domain.entities import (
     AccountSettings,
     Acknowledgment,
+    ConsentRecord,
     DeletionPreview,
     DocumentVersion,
 )
@@ -46,6 +77,7 @@ from app.modules.users.domain.enums import (
     Gender,
     InterfaceLanguage,
     SpokenLanguage,
+    UserStatus,
 )
 
 # Contract schemas of `users_register_user` (users.yaml). Class names match the contract
@@ -813,3 +845,646 @@ class UserDataExportDownloadResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: DataExportDownloadDto) -> UserDataExportDownloadResponse:
         return cls(url=dto.url, url_expires_at=dto.url_expires_at, size_bytes=dto.size_bytes)
+
+
+# Contract schemas of the staff user search and profile (users.admin.yaml; BRQ-13 S3 steps 1-2).
+
+AdminAccountStatus = Literal["active", "suspended", "banned", "deletion_requested", "deleted"]
+AdminUserAccessReason = Literal[
+    "case_review", "data_subject_request", "authority_request", "user_support", "legal_hold_review"
+]
+AdminUserSearchBy = Literal["auto", "phone", "display_name", "user_id", "event_id"]
+AdminUserRoleKind = Literal["user", "staff"]
+AdminSignInMethod = Literal["sms", "apple", "google"]
+
+_SIGN_IN_METHOD_BY_PROVIDER: dict[str, AdminSignInMethod] = {
+    "phone": "sms",
+    "apple": "apple",
+    "google": "google",
+}
+# The contract lists four consent methods; the two system methods read as their user-facing kin.
+_CONSENT_METHOD_BY_STORED: dict[ConsentMethod, str] = {
+    ConsentMethod.REGISTRATION: "registration",
+    ConsentMethod.SETTINGS: "settings",
+    ConsentMethod.PUSH_LINK: "settings",
+    ConsentMethod.RE_CONSENT: "re_consent",
+    ConsentMethod.TEXT_CHANGED: "re_consent",
+    ConsentMethod.DELETION: "deletion",
+}
+
+
+class AdminUserListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str | None = Field(..., max_length=40, description="Null after erasure.")
+    avatar: MediaImage | None
+    phone_last4: str | None = Field(
+        ...,
+        pattern=r"^\d{4}$",
+        description="Last 4 digits of the registered phone; null without a phone.",
+    )
+    status: AdminAccountStatus
+    role: AdminUserRoleValue
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminUserListItemDto) -> AdminUserListItem:
+        return cls(
+            user_id=dto.user_id,
+            display_name=dto.display_name,
+            avatar=None if dto.avatar is None else MediaImage.from_value(dto.avatar),
+            phone_last4=dto.phone_last4,
+            status=dto.status.value,
+            role=dto.role.value,
+            created_at=dto.created_at,
+        )
+
+
+class AdminUserStats(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    events_created: int = Field(..., ge=0)
+    events_held: int = Field(..., ge=0)
+    events_attended: int = Field(..., ge=0)
+    cancellations_90d: int = Field(..., ge=0)
+    attendance_rate_percent: int | None = Field(..., ge=0, le=100)
+    reliability_percent: int | None = Field(..., ge=0, le=100)
+    reliability_confirmations_counted: int = Field(..., ge=0, le=10)
+    reliability_restricted: bool
+
+    @classmethod
+    def from_dto(cls, dto: AdminUserStatsDto) -> AdminUserStats:
+        return cls(
+            events_created=dto.events_created,
+            events_held=dto.events_held,
+            events_attended=dto.events_attended,
+            cancellations_90d=dto.cancellations_90d,
+            attendance_rate_percent=dto.attendance_rate_percent,
+            reliability_percent=dto.reliability_percent,
+            reliability_confirmations_counted=dto.reliability_confirmations_counted,
+            reliability_restricted=dto.reliability_restricted,
+        )
+
+
+class AdminLegalHoldResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hold_id: UUID
+    user_id: UUID
+    reason: str = Field(..., min_length=5, max_length=500)
+    case_id: UUID | None
+    placed_by: AdminStaffRef
+    placed_at: datetime
+    released_at: datetime | None
+    released_by: AdminStaffRef | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminLegalHoldDto) -> AdminLegalHoldResponse:
+        return cls(
+            hold_id=dto.hold_id,
+            user_id=dto.user_id,
+            reason=dto.reason,
+            case_id=dto.case_id,
+            placed_by=AdminStaffRef.of(
+                dto.placed_by.user_id, dto.placed_by.display_name, dto.placed_by.role.value
+            ),
+            placed_at=dto.placed_at,
+            released_at=dto.released_at,
+            released_by=(
+                None
+                if dto.released_by is None
+                else AdminStaffRef.of(
+                    dto.released_by.user_id,
+                    dto.released_by.display_name,
+                    dto.released_by.role.value,
+                )
+            ),
+        )
+
+
+class AdminUserConsentDocument(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_type: LegalDocumentType
+    version: str = Field(..., max_length=10)
+
+
+class AdminUserConsentRecord(BaseModel):
+    """One row of the consent history (C1, C2, C5). Trace BRQ-13 S3 step 2; BRQ-02 R6."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consent_type: Literal["c1", "c2", "c5"]
+    granted: bool
+    documents: list[AdminUserConsentDocument]
+    method: Literal["registration", "settings", "re_consent", "deletion"]
+    recorded_at: datetime
+
+    @classmethod
+    def from_record(cls, record: ConsentRecord) -> AdminUserConsentRecord:
+        return cls(
+            consent_type=record.consent_type.value,
+            granted=record.granted,
+            documents=[
+                AdminUserConsentDocument(
+                    document_type=document.document_type, version=document.version
+                )
+                for document in record.documents
+            ],
+            method=_CONSENT_METHOD_BY_STORED[record.method],  # type: ignore[arg-type]
+            recorded_at=record.recorded_at,
+        )
+
+
+class AdminUserPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminUserListItem]
+    pagination: PaginationMeta
+
+
+class AdminUserProfileCommon(BaseModel):
+    """Fields every staff audience sees; never the date of birth (BRQ-13 S3 step 2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str | None = Field(..., max_length=40)
+    avatar: MediaImage | None
+    cover: MediaImage | None
+    role: AdminUserRoleValue
+    status: AdminAccountStatus
+    status_until: datetime | None
+    status_reason: str | None = Field(..., description="Localized reason of a suspension or ban.")
+    status_case_id: UUID | None
+    city: CatalogItem | None
+    interface_language: Literal["system", "ru", "kk", "en"]
+    is_commercial: bool
+    commercial_set_by: Literal["user", "moderator"] | None
+    sign_in_methods: list[AdminSignInMethod]
+    phone_verified: bool
+    deletion_due_on: date | None
+    created_at: datetime
+    stats: AdminUserStats
+    legal_holds: list[AdminLegalHoldResponse]
+
+
+class AdminUserProfileFullView(AdminUserProfileCommon):
+    """Admin and super_admin view (BRQ-13 R7)."""
+
+    view: Literal["full"]
+    phone: str | None = Field(..., description="Full registered phone (E.164); Admin only (R7).")
+    consents: list[AdminUserConsentRecord]
+
+
+class AdminUserProfileCaseLinkedView(AdminUserProfileCommon):
+    """Moderator view with a case link (BRQ-13 4.2, AC8)."""
+
+    view: Literal["case_linked"]
+    phone_last4: str | None = Field(..., pattern=r"^\d{4}$")
+    consents: list[AdminUserConsentRecord]
+    linked_case_id: UUID
+
+
+class AdminUserProfileBasicView(AdminUserProfileCommon):
+    """Support, and moderator without a case link; no consents, masked phone (BRQ-13 AC8)."""
+
+    view: Literal["basic"]
+    phone_last4: str | None = Field(..., pattern=r"^\d{4}$")
+
+
+AdminUserProfileResponse = Annotated[
+    AdminUserProfileFullView | AdminUserProfileCaseLinkedView | AdminUserProfileBasicView,
+    Field(discriminator="view"),
+]
+
+
+def admin_user_page_response(
+    page: AdminUserPageDto, params: PaginationParams
+) -> AdminUserPageResponse:
+    built = build_admin_page(
+        [AdminUserListItem.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminUserPageResponse(items=built.items, pagination=built.pagination)
+
+
+def admin_user_profile_response(
+    dto: AdminUserProfileDto,
+) -> AdminUserProfileFullView | AdminUserProfileCaseLinkedView | AdminUserProfileBasicView:
+    common: dict[str, Any] = {
+        "user_id": dto.user_id,
+        "display_name": dto.display_name,
+        "avatar": None if dto.avatar is None else MediaImage.from_value(dto.avatar),
+        "cover": None if dto.cover is None else MediaImage.from_value(dto.cover),
+        "role": dto.role.value,
+        "status": dto.status.value,
+        "status_until": dto.status_until,
+        "status_reason": (
+            localized_status_reason(dto.status_reason_code)
+            if dto.status in (UserStatus.SUSPENDED, UserStatus.BANNED)
+            else None
+        ),
+        "status_case_id": dto.status_case_id,
+        "city": None if dto.city is None else CatalogItem.from_value(dto.city),
+        "interface_language": dto.interface_language.value,
+        "is_commercial": dto.is_commercial,
+        "commercial_set_by": None if dto.commercial_set_by is None else dto.commercial_set_by.value,
+        "sign_in_methods": [_SIGN_IN_METHOD_BY_PROVIDER[method] for method in dto.sign_in_methods],
+        "phone_verified": dto.phone_verified,
+        "deletion_due_on": dto.deletion_due_on,
+        "created_at": dto.created_at,
+        "stats": AdminUserStats.from_dto(dto.stats),
+        "legal_holds": [AdminLegalHoldResponse.from_dto(hold) for hold in dto.legal_holds],
+    }
+    consents = [AdminUserConsentRecord.from_record(record) for record in dto.consents or ()]
+    if dto.view == "full":
+        return AdminUserProfileFullView(view="full", phone=dto.phone, consents=consents, **common)
+    if dto.view == "case_linked" and dto.linked_case_id is not None:
+        return AdminUserProfileCaseLinkedView(
+            view="case_linked",
+            phone_last4=dto.phone_last4,
+            consents=consents,
+            linked_case_id=dto.linked_case_id,
+            **common,
+        )
+    return AdminUserProfileBasicView(view="basic", phone_last4=dto.phone_last4, **common)
+
+
+# Contract schemas of the Commercial badge and age-review operations (users.admin.yaml; BRQ-02
+# S7, A11; BRQ-01 A14, AC10).
+
+AdminAgeReviewStatus = Literal["open", "refused", "allowed"]
+
+
+class AdminUserCommercialBadgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_commercial: bool
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+
+class AdminUserCommercialBadgeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    is_commercial: bool
+    commercial_set_by: Literal["user", "moderator"] | None
+    commercial_set_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminCommercialBadgeDto) -> AdminUserCommercialBadgeResponse:
+        return cls(
+            user_id=dto.user_id,
+            is_commercial=dto.is_commercial,
+            commercial_set_by=None
+            if dto.commercial_set_by is None
+            else dto.commercial_set_by.value,
+            commercial_set_at=dto.commercial_set_at,
+        )
+
+
+class AdminAgeReview(BaseModel):
+    """A retry with another date of birth while the identity is flagged. The dates are shown to
+    staff only and erased 30 days after the decision. Trace BRQ-01 A14, AC10."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_id: UUID
+    status: AdminAgeReviewStatus
+    first_date_of_birth: date | None
+    attempted_date_of_birth: date | None
+    flagged_until: datetime
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: AdminStaffRef | None
+    decision_note: str | None = Field(..., max_length=500)
+
+    @classmethod
+    def from_dto(cls, dto: AdminAgeReviewDto) -> AdminAgeReview:
+        decider = dto.decided_by
+        return cls(
+            review_id=dto.review_id,
+            status=dto.status.value,
+            first_date_of_birth=dto.first_date_of_birth,
+            attempted_date_of_birth=dto.attempted_date_of_birth,
+            flagged_until=dto.flagged_until,
+            created_at=dto.created_at,
+            decided_at=dto.decided_at,
+            decided_by=(
+                None
+                if decider is None
+                else AdminStaffRef.of(decider.user_id, decider.display_name, decider.role.value)
+            ),
+            decision_note=dto.decision_note,
+        )
+
+
+class AdminAgeReviewDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["refused", "allowed"]
+    note: str = Field(..., min_length=5, max_length=500)
+
+
+class AdminAgeReviewPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAgeReview]
+    pagination: PaginationMeta
+
+
+def admin_age_review_page_response(
+    page: AdminAgeReviewPageDto, params: PaginationParams
+) -> AdminAgeReviewPageResponse:
+    built = build_admin_page(
+        [AdminAgeReview.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminAgeReviewPageResponse(items=built.items, pagination=built.pagination)
+
+
+# Contract schemas of the legal-hold operations (users.admin.yaml; BRQ-13 A11, R6).
+
+
+class AdminLegalHoldCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=5, max_length=500)
+    case_id: UUID | None = Field(
+        ..., description="Reports case behind the hold, when there is one."
+    )
+
+
+class AdminReasonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(
+        ..., min_length=5, max_length=1000, description="Logged with the action (BRQ-13 R6, R7)."
+    )
+
+
+# Contract schemas of the staff account operations (users.admin.yaml; BRQ-13 4.2, 4.3, A17, R11).
+
+StaffRoleValue = Literal["super_admin", "admin", "moderator", "support"]
+AdminStaffAccountState = Literal["invited", "active", "locked", "disabled"]
+
+
+class AdminStaffAccount(BaseModel):
+    """Trace BRQ-13 4.7 staffAccount (id, role, last sign-in; no MFA state)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str = Field(..., min_length=2, max_length=40)
+    email: EmailStr = Field(..., max_length=254)
+    role: StaffRoleValue
+    is_emergency: bool
+    account_state: AdminStaffAccountState
+    last_sign_in_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffAccountDto) -> AdminStaffAccount:
+        return cls(
+            user_id=dto.user_id,
+            display_name=dto.display_name,
+            email=dto.email,
+            role=dto.role.value,  # type: ignore[arg-type]
+            is_emergency=dto.is_emergency,
+            account_state=dto.account_state,  # type: ignore[arg-type]
+            last_sign_in_at=dto.last_sign_in_at,
+            created_at=dto.created_at,
+        )
+
+
+class AdminStaffAccountPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminStaffAccount]
+    pagination: PaginationMeta
+
+
+def admin_staff_account_page_response(
+    page: AdminStaffAccountPageDto, params: PaginationParams
+) -> AdminStaffAccountPageResponse:
+    built = build_admin_page(
+        [AdminStaffAccount.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminStaffAccountPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminStaffAccountCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr = Field(..., max_length=254)
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)
+    ]
+    role: StaffRoleValue
+    is_emergency: bool = Field(
+        ..., description="Emergency admin account (A17); only with role super_admin."
+    )
+
+
+class AdminStaffSetupLinkResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    setup_url: str = Field(
+        ...,
+        json_schema_extra={"format": "uri"},
+        description="One-time password setup link; shown once, only its hash is stored.",
+    )
+    expires_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffSetupLinkDto) -> AdminStaffSetupLinkResponse:
+        return cls(setup_url=dto.setup_url, expires_at=dto.expires_at)
+
+
+class AdminStaffAccountCreatedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account: AdminStaffAccount
+    setup: AdminStaffSetupLinkResponse
+
+    @classmethod
+    def from_dto(cls, dto: AdminStaffAccountCreatedDto) -> AdminStaffAccountCreatedResponse:
+        return cls(
+            account=AdminStaffAccount.from_dto(dto.account),
+            setup=AdminStaffSetupLinkResponse.from_dto(dto.setup),
+        )
+
+
+class AdminStaffRoleChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: StaffRoleValue
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+
+class AdminStaffSessionRevocationResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revoked_sessions: int = Field(..., ge=0)
+
+
+# Contract schemas of the data-subject request and deletion monitor operations
+# (users.admin.yaml; BRQ-13 S3 step 3, A11, A12, R7, R8, 4.6).
+
+AdminDataSubjectRequestKind = Literal["export", "deletion"]
+AdminDataSubjectRequestStatus = Literal["awaiting_verification", "verified", "executed", "rejected"]
+AdminDataSubjectRequestReceivedVia = Literal["email", "letter", "phone_call", "other"]
+AdminAccountDeletionStatus = Literal["requested", "sign_in_blocked", "completed", "partially_held"]
+
+
+class AdminDataSubjectRequestCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: AdminDataSubjectRequestKind
+    received_via: AdminDataSubjectRequestReceivedVia
+    received_at: datetime
+    note: str | None = Field(..., max_length=1000)
+
+
+class AdminDataSubjectRequestVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., pattern=r"^\d{6}$")
+
+
+class AdminDataSubjectRequestResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    user_id: UUID
+    kind: AdminDataSubjectRequestKind
+    status: AdminDataSubjectRequestStatus
+    received_via: AdminDataSubjectRequestReceivedVia
+    received_at: datetime
+    note: str | None = Field(..., max_length=1000)
+    verification_sent_at: datetime | None
+    verification_expires_at: datetime | None
+    verified_at: datetime | None
+    executed_at: datetime | None
+    due_on: date | None = Field(
+        ..., description="Export 10 working days, deletion 15 working days from execution (R8)."
+    )
+    export_id: UUID | None
+    deletion_id: UUID | None
+    created_by: AdminStaffRef
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminDataSubjectRequestDto) -> AdminDataSubjectRequestResponse:
+        request, creator = dto.request, dto.created_by
+        return cls(
+            request_id=request.id,
+            user_id=request.user_id,
+            kind=request.kind.value,
+            status=request.status.value,
+            received_via=request.received_via.value,
+            received_at=request.received_at,
+            note=request.note,
+            verification_sent_at=request.verification_sent_at,
+            verification_expires_at=request.verification_expires_at,
+            verified_at=request.verified_at,
+            executed_at=request.executed_at,
+            due_on=request.due_on,
+            export_id=request.export_id,
+            deletion_id=request.deletion_id,
+            created_by=AdminStaffRef.of(creator.user_id, creator.display_name, creator.role.value),
+            created_at=request.created_at,
+        )
+
+
+class AdminDataSubjectRequestPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminDataSubjectRequestResponse]
+    pagination: PaginationMeta
+
+
+def admin_data_subject_request_page_response(
+    page: AdminDataSubjectRequestPageDto, params: PaginationParams
+) -> AdminDataSubjectRequestPageResponse:
+    built = build_admin_page(
+        [AdminDataSubjectRequestResponse.from_dto(item) for item in page.items],
+        params,
+        page.total_items,
+    )
+    return AdminDataSubjectRequestPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminAccountDeletionHeldScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope: str = Field(..., max_length=100)
+    reason: str = Field(..., max_length=500)
+    case_id: UUID | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminHeldScopeDto) -> AdminAccountDeletionHeldScope:
+        return cls(
+            scope=dto.scope,
+            reason=dto.reason if dto.reason is not None else translate("held_scope_open_case"),
+            case_id=dto.case_id,
+        )
+
+
+class AdminAccountDeletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    deletion_id: UUID
+    user_id: UUID
+    source: Literal["user", "staff"]
+    reason: Literal["user_request", "consent_withdrawn", "data_subject_request", "under_age"]
+    status: AdminAccountDeletionStatus
+    requested_at: datetime
+    verified_at: datetime | None
+    sign_in_blocked_at: datetime | None
+    due_on: date
+    due_soon: bool
+    completed_at: datetime | None
+    held_scopes: list[AdminAccountDeletionHeldScope]
+    executed_by: AdminStaffRef | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminAccountDeletionDto) -> AdminAccountDeletion:
+        deletion, executor = dto.deletion, dto.executed_by
+        return cls(
+            deletion_id=deletion.id,
+            user_id=deletion.user_id,
+            source=deletion.source.value,
+            reason=deletion.reason.value,
+            status=deletion.status.value,
+            requested_at=deletion.requested_at,
+            verified_at=deletion.verified_at,
+            sign_in_blocked_at=deletion.sign_in_blocked_at,
+            due_on=deletion.due_on,
+            due_soon=dto.due_soon,
+            completed_at=deletion.completed_at,
+            held_scopes=[
+                AdminAccountDeletionHeldScope.from_dto(scope) for scope in dto.held_scopes
+            ],
+            executed_by=(
+                None
+                if executor is None
+                else AdminStaffRef.of(executor.user_id, executor.display_name, executor.role.value)
+            ),
+        )
+
+
+class AdminAccountDeletionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAccountDeletion]
+    pagination: PaginationMeta
+
+
+def admin_account_deletion_page_response(
+    page: AdminAccountDeletionPageDto, params: PaginationParams
+) -> AdminAccountDeletionPageResponse:
+    built = build_admin_page(
+        [AdminAccountDeletion.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminAccountDeletionPageResponse(items=built.items, pagination=built.pagination)

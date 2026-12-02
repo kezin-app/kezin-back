@@ -345,7 +345,10 @@ def test_an_erased_account_frees_its_phone_for_a_new_registration(
         )
         return list(rows.scalars().all())
 
-    assert run_db_operation(inbox) == [ERASE_DELETED_USER_SUBSCRIBER]
+    assert sorted(run_db_operation(inbox)) == [
+        ERASE_DELETED_USER_SUBSCRIBER,
+        "media.erase_user_media",
+    ]
 
     # Consents kept (Q-USERS-6), and so are the request and its hold.
     assert (
@@ -435,7 +438,7 @@ def test_held_data_is_listed_and_leaves_the_request_partially_held(
     )
     matter = OpenMatter(case_id=uuid4(), module="media", object_type="media", object_ids=())
     monkeypatch.setattr(
-        dependencies, "get_open_matters_reader", lambda: OneOpenMatter(user.id, matter)
+        dependencies, "get_worker_open_matters_reader", lambda: OneOpenMatter(user.id, matter)
     )
 
     _run_job(integration_settings)

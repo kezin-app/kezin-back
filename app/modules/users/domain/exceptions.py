@@ -268,3 +268,143 @@ class PhotoMediaPurposeMismatchError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("MEDIA_PURPOSE_MISMATCH")
+
+
+class SearchQueryInvalidError(ApplicationError):
+    """The search text does not fit the chosen search mode (BRQ-13 S3 step 1)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("SEARCH_QUERY_INVALID")
+
+
+class AdminCaseLinkInvalidError(ApplicationError):
+    """The `case_id` is not a case in which the user is the reporter or the target's owner
+    (BRQ-13 R7, DEC-C11)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_CASE_LINK_INVALID")
+
+
+class AdminAgeReviewNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_AGE_REVIEW_NOT_FOUND")
+
+
+class AdminAgeReviewAlreadyDecidedError(ApplicationError):
+    """The review is no longer `open`: a second decision is refused."""
+
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_AGE_REVIEW_ALREADY_DECIDED")
+
+
+class AdminLegalHoldNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_LEGAL_HOLD_NOT_FOUND")
+
+
+class AdminLegalHoldAlreadyReleasedError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_LEGAL_HOLD_ALREADY_RELEASED")
+
+
+class AdminStaffNotFoundError(ApplicationError):
+    """The id is not a staff account (no users row, or an app user): DEC-C4 names the code."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_NOT_FOUND")
+
+
+class AdminStaffEmailTakenError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_EMAIL_TAKEN")
+
+
+class AdminStaffEmergencyRoleInvalidError(ApplicationError):
+    """`is_emergency` is only for the role `super_admin` (BRQ-13 A17)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_EMERGENCY_ROLE_INVALID")
+
+
+class AdminStaffSelfChangeForbiddenError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_SELF_CHANGE_FORBIDDEN")
+
+
+class AdminStaffLastSuperAdminError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_LAST_SUPER_ADMIN")
+
+
+class AdminDsrNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_NOT_FOUND")
+
+
+class AdminDsrAlreadyOpenError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_ALREADY_OPEN")
+
+
+class AdminDsrPhoneMissingError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_PHONE_MISSING")
+
+
+class AdminDsrNotVerifiedError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_NOT_VERIFIED")
+
+
+class AdminDsrInvalidStateError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_INVALID_STATE")
+
+
+class AdminDsrVerificationExpiredError(ApplicationError):
+    presentation = ErrorPresentation.ALERT
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_DSR_VERIFICATION_EXPIRED")
+
+
+class OtpCodeInvalidError(ApplicationError):
+    """A wrong data-subject verification code. The code is registered by auth (400)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("OTP_CODE_INVALID")
+
+
+class OtpDeliveryFailedError(ApplicationError):
+    """The verification SMS could not be sent. The code is registered by auth (503)."""
+
+    presentation = ErrorPresentation.SNACKBAR
+
+    def __init__(self) -> None:
+        super().__init__("OTP_DELIVERY_FAILED")

@@ -27,6 +27,7 @@ USERS_TABLES = {
     "user_deletions",
     "user_legal_holds",
     "user_data_exports",
+    "user_data_subject_requests",
 }
 RETIRED_TEMPLATE_AUTH_TABLES = {"user_devices", "user_sessions"}
 
@@ -68,6 +69,19 @@ EVENTS_TABLES = {
     "event_state_transitions",
     "event_saves",
 }
+BLOCKS_TABLES = {"block"}
+PLACES_TABLES = {
+    "places",
+    "place_hours_exceptions",
+    "place_photos",
+    "place_categories",
+}
+INVITATIONS_TABLES = {
+    "private_links",
+    "private_link_redemptions",
+    "invitations",
+    "invitation_cooldowns",
+}
 MODEL_TABLES = (
     TEMPLATE_TABLES
     | USERS_TABLES
@@ -80,6 +94,9 @@ MODEL_TABLES = (
     | AUDITS_TABLES
     | REPORTS_TABLES
     | EVENTS_TABLES
+    | BLOCKS_TABLES
+    | PLACES_TABLES
+    | INVITATIONS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -96,7 +113,7 @@ _KEY_CONSTRAINT_NAMES = """
           'users',
           'user_account_holds', 'user_consent_records', 'user_acknowledgments',
           'user_identity_flags', 'user_age_reviews', 'user_deletions', 'user_legal_holds',
-          'user_data_exports',
+          'user_data_exports', 'user_data_subject_requests',
           'idempotency_keys', 'outbox_events', 'event_inbox', 'outbox_dead_letters',
           'auth_identities', 'auth_sessions', 'auth_staff_credentials',
           'auth_user_activity_days',
@@ -110,7 +127,10 @@ _KEY_CONSTRAINT_NAMES = """
           'report_target_snapshot', 'report_case_evidence', 'report_case_counter',
           'moderation_action', 'automated_decision', 'stop_word',
           'report_case_police_reports', 'report_reply_template',
-          'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves'
+          'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves',
+          'block',
+          'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
+          'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -310,6 +330,54 @@ def test_events_downgrade_drops_the_five_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert EVENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_blocks_downgrade_drops_the_table_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0029_blocks_schema")
+    assert BLOCKS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0028_places_schema")
+
+    assert BLOCKS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert BLOCKS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_places_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0028_places_schema")
+    assert PLACES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0027_users_data_subject_requests")
+
+    assert PLACES_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert PLACES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_invitations_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0026_invitations_schema")
+    assert INVITATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0025_events_schema")
+
+    assert INVITATIONS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert INVITATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

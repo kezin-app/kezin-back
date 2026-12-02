@@ -1,9 +1,19 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.media import MediaImageValue
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.reports.domain.enums import Category, TargetType
+from app.modules.reports.domain.enums import (
+    ActionType,
+    AppealOutcome,
+    AppealSubjectType,
+    CaseKind,
+    CaseOutcome,
+    Category,
+    RestrictionKind,
+    TargetType,
+)
 
 
 @dataclass(frozen=True)
@@ -31,3 +41,143 @@ class ReportCategoryDto:
 class ReportCategoryPageDto:
     items: tuple[ReportCategoryDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class CaseTargetDto:
+    target_type: TargetType
+    target_id: UUID | None
+    title: str
+
+
+@dataclass(frozen=True)
+class CaseTimelineEntryDto:
+    status: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class CaseReplyDto:
+    text: str
+    replied_at: datetime
+    outcome: CaseOutcome | None
+    appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class AppealSubjectDto:
+    subject_type: AppealSubjectType
+    subject_id: UUID
+    title: str
+
+
+@dataclass(frozen=True)
+class ReportCaseDto:
+    """The reporter's or appellant's view of an own case (reports.yaml `ReportCaseResponse`)."""
+
+    case_id: UUID
+    case_number: str
+    kind: CaseKind
+    target: CaseTargetDto
+    category_code: Category
+    category_label: str
+    description: str | None
+    evidence: tuple[MediaImageValue, ...]
+    happened_offline: bool
+    offline_date: date | None
+    contact_allowed: bool
+    status: str
+    created_at: datetime
+    due_at: datetime
+    review_due_at: datetime | None
+    timeline: tuple[CaseTimelineEntryDto, ...]
+    reply: CaseReplyDto | None
+    appeal_until: datetime | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
+    appeal_of: AppealSubjectDto | None
+
+
+@dataclass(frozen=True)
+class DecisionRuleDto:
+    code: str
+    title: str
+
+
+@dataclass(frozen=True)
+class ReportDecisionDto:
+    """The affected user's notice of a moderation action (reports.yaml `ReportDecisionResponse`).
+    Never carries the reporter or the reporter's text (R4)."""
+
+    moderation_action_id: UUID
+    decision_type: ActionType
+    title: str
+    restriction_kind: RestrictionKind | None
+    target: CaseTargetDto
+    rule: DecisionRuleDto
+    facts: str
+    decided_at: datetime
+    starts_at: datetime
+    ends_at: datetime | None
+    status: str
+    appeal_until: datetime | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
+
+
+@dataclass(frozen=True)
+class AutomatedDecisionMetricDto:
+    label: str
+    value: int
+    threshold: int
+    unit: str
+    comparison_text: str
+
+
+@dataclass(frozen=True)
+class AutomatedDecisionDto:
+    """The affected user's notice of an automated measure (reports.yaml
+    `ReportAutomatedDecisionResponse`)."""
+
+    automated_decision_id: UUID
+    decision_type: str
+    title: str
+    explanation: str
+    metric: AutomatedDecisionMetricDto
+    how_to_lift: str
+    subject: CaseTargetDto | None
+    applied_at: datetime
+    ends_at: datetime | None
+    status: str
+    lifted_at: datetime | None
+    lift_reason: str | None
+    can_appeal: bool
+    appeal_case_id: UUID | None
+    appeal_status: str | None
+    appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class CreateGuestComplaintCommand:
+    email: str
+    target_type: TargetType
+    event_id: UUID | None
+    category: Category
+    description: str
+    happened_offline: bool
+    offline_date: date | None
+
+
+@dataclass(frozen=True)
+class GuestComplaintAckDto:
+    case_number: str
+    created_at: datetime
+    due_at: datetime
+
+
+@dataclass(frozen=True)
+class CreateAppealCommand:
+    subject_type: AppealSubjectType
+    subject_id: UUID
+    description: str | None
+    evidence_media_ids: tuple[UUID, ...]

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 
 @dataclass(frozen=True)
 class JoinRight:
@@ -22,3 +24,25 @@ class EventJoinRightReader(Protocol):
 
     # granted = an active in-app invitation to the user, or a still-active private link the user
     # redeemed
+
+
+class PrivateLinkInvalid(Exception):
+    """PRIVATE_LINK_INVALID (410): the link is revoked, replaced, expired or out of uses."""
+
+
+class PrivateLinkUseService(Protocol):
+    """Owner: invitations. Consumer: participations.
+
+    A writing port (AD-3): it runs on the caller's session and never commits. Participations
+    calls it in the transaction that accepts a Join relying on a redeemed private link, after its
+    counter lock. Lock order: participations' event counter row, then the `private_links` row
+    (`FOR UPDATE`), then the `private_link_redemptions` row.
+    """
+
+    async def record_join_use(self, session: AsyncSession, event_id: UUID, user_id: UUID) -> None:
+        """Counts one use of the active private link the user redeemed, once per (link, user).
+
+        A no-op when the use is already counted. Raises `PrivateLinkInvalid` when the link is no
+        longer valid or its `max_uses` is reached.
+        """
+        ...

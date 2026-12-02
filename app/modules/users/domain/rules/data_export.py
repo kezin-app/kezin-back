@@ -16,6 +16,9 @@ from app.modules.users.domain.enums import DataExportStatus
 
 EXPORT_REQUEST_INTERVAL: Final = timedelta(hours=24)
 EXPORT_DUE_WORKING_DAYS: Final = 15
+# A staff-run export (a data-subject request) is due 10 working days after its execution
+# (BRQ-13 R8; Q-USERS-8; DEC-C9).
+STAFF_EXPORT_DUE_WORKING_DAYS: Final = 10
 EXPORT_LINK_LIFETIME: Final = timedelta(days=7)
 DOWNLOAD_URL_SECONDS: Final = 300
 EXPORT_CONTENT_TYPE: Final = "application/json"
