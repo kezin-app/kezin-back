@@ -1,15 +1,17 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.common.responses.event_ref import EventRef
 from app.modules.invitations.application.dto import (
     CreateLinkCommand,
     PrivateLinkDto,
+    PrivateLinkOpenDto,
     UpdateLinkCommand,
 )
 from app.modules.invitations.domain.enums import PrivateLinkStatus
@@ -78,3 +80,88 @@ class InvitationPrivateLinkUpdateRequest(BaseModel):
             max_uses=self.max_uses,
             fields=frozenset(self.model_fields_set),
         )
+
+
+class InvitationPrivateLinkPreviewRequest(BaseModel):
+    """Token taken from the private link URL."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(..., min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class InvitationPrivateLinkRedeemRequest(InvitationPrivateLinkPreviewRequest):
+    pass
+
+
+class InvitationPrivateLinkActivePreview(BaseModel):
+    """Guest view of a valid private link. Absent by design: event id, address, coordinates,
+    Meeting Point, participants, chat (BRQ-07 R6, AC10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["active"]
+    title: str = Field(..., min_length=5, max_length=80)
+    start_date: date = Field(..., description="Event date in Asia/Almaty (BRQ-07 R6).")
+    start_at: datetime
+    organizer_display_name: str = Field(..., min_length=1, max_length=40)
+    is_private: Literal[True]
+
+
+class InvitationPrivateLinkCancelledPreview(BaseModel):
+    """The "Event cancelled" view: the title only (BRQ-12 A11)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["cancelled"]
+    title: str = Field(..., min_length=5, max_length=80)
+    is_private: Literal[True]
+
+
+class InvitationPrivateLinkAccepted(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["accepted"]
+    event: EventRef
+    already_member: bool
+
+
+InvitationPrivateLinkPreviewResponse = Annotated[
+    InvitationPrivateLinkActivePreview | InvitationPrivateLinkCancelledPreview,
+    Field(discriminator="state"),
+]
+InvitationPrivateLinkRedeemResponse = Annotated[
+    InvitationPrivateLinkAccepted | InvitationPrivateLinkCancelledPreview,
+    Field(discriminator="state"),
+]
+
+
+def preview_response(
+    dto: PrivateLinkOpenDto,
+) -> InvitationPrivateLinkActivePreview | InvitationPrivateLinkCancelledPreview:
+    if dto.state == "cancelled":
+        return InvitationPrivateLinkCancelledPreview(
+            state="cancelled", title=dto.title, is_private=True
+        )
+    assert dto.start_date is not None and dto.start_at is not None  # noqa: S101
+    assert dto.organizer_display_name is not None  # noqa: S101
+    return InvitationPrivateLinkActivePreview(
+        state="active",
+        title=dto.title,
+        start_date=dto.start_date,
+        start_at=dto.start_at,
+        organizer_display_name=dto.organizer_display_name,
+        is_private=True,
+    )
+
+
+def redeem_response(
+    dto: PrivateLinkOpenDto,
+) -> InvitationPrivateLinkAccepted | InvitationPrivateLinkCancelledPreview:
+    if dto.state == "cancelled" or dto.event is None:
+        return InvitationPrivateLinkCancelledPreview(
+            state="cancelled", title=dto.title, is_private=True
+        )
+    return InvitationPrivateLinkAccepted(
+        state="accepted", event=EventRef.from_value(dto.event), already_member=dto.already_member
+    )
