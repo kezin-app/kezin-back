@@ -6,6 +6,7 @@ from app.common.exceptions.registry import ContractErrorCode, ErrorRegistry, Err
 from app.modules.app_configs.api.errors import ERROR_STATUS as APP_CONFIGS_ERROR_STATUS
 from app.modules.audits.api.errors import ERROR_STATUS as AUDITS_ERROR_STATUS
 from app.modules.auth.api.errors import ERROR_STATUS as AUTH_ERROR_STATUS
+from app.modules.blocks.api.errors import ERROR_STATUS as BLOCKS_ERROR_STATUS
 from app.modules.catalogs.api.errors import ERROR_STATUS as CATALOGS_ERROR_STATUS
 from app.modules.events.api.errors import ERROR_STATUS as EVENTS_ERROR_STATUS
 from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
@@ -27,6 +28,7 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "app_configs": APP_CONFIGS_ERROR_STATUS,
     "audits": AUDITS_ERROR_STATUS,
     "auth": AUTH_ERROR_STATUS,
+    "blocks": BLOCKS_ERROR_STATUS,
     "catalogs": CATALOGS_ERROR_STATUS,
     "events": EVENTS_ERROR_STATUS,
     "geo": GEO_ERROR_STATUS,
