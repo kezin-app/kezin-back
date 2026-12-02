@@ -271,6 +271,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("invitations.sender_restriction.lifted", 2),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Emitted by blocks.
+            EventDefinition("blocks.block.created"),
+            EventDefinition("blocks.block.removed"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("participations.participation.ended"),
             EventDefinition("places.place.updated"),
