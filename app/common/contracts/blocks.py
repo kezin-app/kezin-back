@@ -1,7 +1,5 @@
 """Block port. Owner: blocks. Consumers: events, participations, invitations, chats,
 notifications, users.
-
-Until the blocks epic, users binds it to an interim adapter in which nobody blocked anybody.
 """
 
 from collections.abc import Collection

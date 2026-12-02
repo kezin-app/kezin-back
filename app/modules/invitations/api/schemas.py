@@ -17,6 +17,7 @@ from app.modules.invitations.application.dto import (
     PrivateLinkDto,
     PrivateLinkOpenDto,
     QuotaDto,
+    ReceivedPageDto,
     SendResultDto,
     SharePayloadDto,
     UpdateLinkCommand,
@@ -319,5 +320,40 @@ class InvitationQuotaResponse(BaseModel):
                 applied_at=cooldown.applied_at,
                 until=cooldown.until,
                 appealable=cooldown.appealable,
+            ),
+        )
+
+
+class InvitationReceivedItem(BaseModel):
+    """An active invitation to the caller (BRQ-07 S4 step 2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    invitation_id: UUID
+    event: EventRef
+    sender: PersonRef
+    created_at: datetime
+
+
+class InvitationReceivedPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InvitationReceivedItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: ReceivedPageDto) -> Self:
+        return cls(
+            items=[
+                InvitationReceivedItem(
+                    invitation_id=item.invitation_id,
+                    event=EventRef.from_value(item.event),
+                    sender=PersonRef.from_value(item.sender),
+                    created_at=item.created_at,
+                )
+                for item in dto.items
+            ],
+            pagination=build_pagination_meta(
+                page=dto.page, limit=dto.limit, total_items=dto.total_items
             ),
         )

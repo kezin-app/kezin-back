@@ -60,6 +60,15 @@ def restricted_session_gate(authenticate: Callable[..., Any]) -> PrincipalDepend
     return current_principal
 
 
+def mark_restricted_session_gate[Dependency: Callable[..., Any]](
+    dependency: Dependency,
+) -> Dependency:
+    """Mark a dependency that rejects a restricted session itself, like the default user
+    dependency; the route test counts it as gated."""
+    setattr(dependency, _RESTRICTED_SESSION_ATTRIBUTE, _REJECTED)
+    return dependency
+
+
 def restricted_session_allowed(authenticate: Callable[..., Any]) -> PrincipalDependency:
     """The only opt-in: a validated principal, restricted or not.
 

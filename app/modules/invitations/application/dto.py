@@ -106,3 +106,19 @@ class QuotaDto:
     remaining_today: int
     resets_at: datetime
     cooldown: CooldownDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReceivedInvitationDto:
+    invitation_id: UUID
+    event: EventRefValue
+    sender: PersonRefValue
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ReceivedPageDto:
+    items: tuple[ReceivedInvitationDto, ...]
+    page: int
+    limit: int
+    total_items: int
