@@ -15,6 +15,7 @@ from app.modules.reports.application.dto import (
     CaseReplyDto,
     CaseTargetDto,
     CaseTimelineEntryDto,
+    CreateAppealCommand,
     CreateGuestComplaintCommand,
     CreateReportCommand,
     DecisionRuleDto,
@@ -594,3 +595,36 @@ class ReportGuestComplaintResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: GuestComplaintAckDto) -> ReportGuestComplaintResponse:
         return cls(case_number=dto.case_number, created_at=dto.created_at, due_at=dto.due_at)
+
+
+class ReportAppealCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject_type: ReportAppealSubjectType
+    subject_id: UUID = Field(
+        ..., description="Case id (case_reply), moderation action id or automated decision id."
+    )
+    description: str | None = Field(
+        ...,
+        min_length=20,
+        max_length=1000,
+        description="Optional context from the user (Q-REPORTS-12); 20-1 000 characters when given.",
+    )
+    evidence_media_ids: list[UUID] = Field(
+        ..., max_length=3, json_schema_extra={"uniqueItems": True}
+    )
+
+    @field_validator("evidence_media_ids")
+    @classmethod
+    def _unique_evidence(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("items must be unique")
+        return value
+
+    def to_command(self) -> CreateAppealCommand:
+        return CreateAppealCommand(
+            subject_type=AppealSubjectType(self.subject_type.value),
+            subject_id=self.subject_id,
+            description=self.description,
+            evidence_media_ids=tuple(self.evidence_media_ids),
+        )

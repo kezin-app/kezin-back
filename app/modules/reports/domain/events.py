@@ -86,8 +86,12 @@ def case_created_event(case: NewCase, *, target_title: str) -> DomainEvent:
             "created_at": case.created_at,
             "due_at": case.due_at,
             "review_due_at": case.review_due_at,
-            "appeal_subject_type": None,
-            "appeal_subject_id": None,
+            "appeal_subject_type": (
+                None if case.appeal_subject_type is None else case.appeal_subject_type.value
+            ),
+            "appeal_subject_id": case.appeal_of_case_id
+            or case.appeal_of_action_id
+            or case.appeal_of_automated_decision_id,
         },
     )
 
