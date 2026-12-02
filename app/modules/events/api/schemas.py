@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date as DateValue
 from datetime import datetime, time
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,10 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.event_membership import JoinAvailability
 from app.common.localization.service import translate
+from app.common.pagination.schemas import PaginationMeta
+from app.common.pagination.utils import build_pagination_meta
 from app.common.responses.address import Address, GeoPoint
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
+    CardViewerStateDto,
+    EventCardDto,
+    EventCardPageDto,
     EventLocationDto,
     EventPageDto,
     OrganizerBlockDto,
@@ -633,3 +638,152 @@ def build_event_detail(dto: EventPageDto) -> EventDetailResponse:
             return EventRestrictedView.from_dto(dto)
         case EventAudience.GUEST:
             return EventGuestView.from_dto(dto)
+
+
+class SpokenLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+    OTHER = "other"
+
+
+class EventTimeGroup(StrEnum):
+    TODAY = "today"
+    TOMORROW = "tomorrow"
+    THIS_WEEKEND = "this_weekend"
+    LATER = "later"
+
+
+class EventFeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class EventCardViewer(BaseModel):
+    """Card status of the signed-in viewer: joined, requested or waitlisted (BRQ-03 S1.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_saved: bool
+    participation_status: ParticipationStatus | None
+    waitlist_position: int | None = Field(..., ge=1)
+
+    @classmethod
+    def from_dto(cls, dto: CardViewerStateDto) -> EventCardViewer:
+        return cls(
+            is_saved=dto.is_saved,
+            participation_status=(
+                ParticipationStatus(dto.participation_status) if dto.participation_status else None
+            ),
+            waitlist_position=dto.waitlist_position,
+        )
+
+
+class EventCard(BaseModel):
+    """Feed and search card for guests; no participant data (BRQ-03 4.7, BRQ-12 S2.2, R1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    type: EventType
+    state: EventState
+    title: str = Field(..., min_length=5, max_length=80)
+    start_at: datetime
+    end_at: datetime
+    time_group: EventTimeGroup
+    cover: MediaImage | None
+    category: CatalogItem
+    city: CatalogItem
+    district: CatalogItem | None
+    location_label: str = Field(..., min_length=1, max_length=120)
+    capacity: int = Field(..., ge=2)
+    joined_count: int = Field(..., ge=0)
+    seats_left: int = Field(..., ge=0)
+    is_full: bool
+    restriction_label: str | None = Field(..., min_length=1, max_length=LABEL_MAX_LENGTH)
+    organizer: EventOrganizer
+
+    @classmethod
+    def from_dto(cls, dto: EventCardDto) -> EventCard:
+        return cls(**_card_values(dto))
+
+
+class EventViewerCard(EventCard):
+    """The card of a signed-in user: the guest card plus the viewer's own state."""
+
+    viewer: EventCardViewer
+
+    @classmethod
+    def from_dto(cls, dto: EventCardDto) -> EventViewerCard:
+        if dto.viewer is None:
+            raise ValueError("a signed-in card has the viewer's state")
+        return cls(**_card_values(dto), viewer=EventCardViewer.from_dto(dto.viewer))
+
+
+def _card_values(dto: EventCardDto) -> dict[str, Any]:
+    event = dto.event
+    return {
+        "event_id": event.id,
+        "type": event.type,
+        "state": event.state,
+        "title": event.title,
+        "start_at": event.start_at,
+        "end_at": event.end_at,
+        "time_group": EventTimeGroup(dto.time_group.value),
+        "cover": MediaImage.from_value(dto.cover) if dto.cover else None,
+        "category": CatalogItem.from_value(dto.category),
+        "city": CatalogItem.from_value(dto.city),
+        "district": _optional_item(dto.district),
+        "location_label": dto.location_label,
+        "capacity": event.capacity,
+        "joined_count": dto.joined_count,
+        "seats_left": dto.seats_left,
+        "is_full": dto.seats_left == 0,
+        "restriction_label": (
+            restriction_label(event.restriction) if event.restriction is not None else None
+        ),
+        "organizer": EventOrganizer.from_dto(dto.organizer),
+    }
+
+
+class EventCardPageResponse(BaseModel):
+    """Guest page of cards."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[EventCard]
+    pagination: PaginationMeta
+
+
+class EventViewerCardPageResponse(BaseModel):
+    """Signed-in page of cards."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[EventViewerCard]
+    pagination: PaginationMeta
+
+
+EventFeedResponse = EventCardPageResponse | EventViewerCardPageResponse
+
+
+def build_event_feed(dto: EventCardPageDto) -> EventFeedResponse:
+    """Guests get `EventCardPageResponse`, signed-in users `EventViewerCardPageResponse`."""
+    pagination = build_pagination_meta(
+        page=dto.page_number, limit=dto.limit, total_items=dto.total_items
+    )
+    if dto.is_signed_in:
+        return EventViewerCardPageResponse(
+            items=[EventViewerCard.from_dto(card) for card in dto.items], pagination=pagination
+        )
+    return EventCardPageResponse(
+        items=[EventCard.from_dto(card) for card in dto.items], pagination=pagination
+    )
+
+
+class EventFeedCountResponse(BaseModel):
+    """Live count for the «Показать N встреч» button (BRQ-03 S3.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(..., ge=0)

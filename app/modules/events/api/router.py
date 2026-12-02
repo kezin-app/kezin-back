@@ -4,8 +4,21 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Path, Response
 
 from app.core.authentication import OptionalPrincipalDep
-from app.modules.events.api.dependencies import GetEventUseCaseDep, GuestRateLimitDep
-from app.modules.events.api.schemas import EventDetailResponse, build_event_detail
+from app.modules.events.api.dependencies import (
+    CountFeedUseCaseDep,
+    FeedCountQueryDep,
+    FeedQueryDep,
+    GetEventUseCaseDep,
+    GuestRateLimitDep,
+    ListFeedUseCaseDep,
+)
+from app.modules.events.api.schemas import (
+    EventDetailResponse,
+    EventFeedCountResponse,
+    EventFeedResponse,
+    build_event_detail,
+    build_event_feed,
+)
 from app.modules.events.domain.enums import EventAudience
 
 # The `/v1/events` routes are added by stories 4-11 and `/v1/admin/events` by story 16. The
@@ -83,3 +96,58 @@ async def events_get_event(
     else:
         response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
     return build_event_detail(page)
+
+
+def _set_feed_cache_headers(response: Response, *, is_signed_in: bool) -> None:
+    if is_signed_in:
+        response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
+    else:
+        response.headers["Cache-Control"] = GUEST_CACHE_CONTROL
+        response.headers["Vary"] = "Accept-Language"
+
+
+@router.get(
+    "/feed",
+    operation_id="events_list_feed",
+    response_model=EventFeedResponse,
+    summary="Get the feed",
+    openapi_extra=OPTIONAL_BEARER,
+    dependencies=[GuestRateLimitDep],
+)
+async def events_list_feed(
+    use_case: ListFeedUseCaseDep,
+    query: FeedQueryDep,
+    principal: OptionalPrincipalDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+) -> EventFeedResponse:
+    """Public events of the city in time-group order; guests get cards, users get viewer cards."""
+    page = await use_case.execute(query, principal.user_id if principal else None)
+    _set_feed_cache_headers(response, is_signed_in=page.is_signed_in)
+    return build_event_feed(page)
+
+
+@router.get(
+    "/feed/count",
+    operation_id="events_count_feed",
+    response_model=EventFeedCountResponse,
+    summary="Count feed matches",
+    openapi_extra=OPTIONAL_BEARER,
+    dependencies=[GuestRateLimitDep],
+)
+async def events_count_feed(
+    use_case: CountFeedUseCaseDep,
+    query: FeedCountQueryDep,
+    principal: OptionalPrincipalDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+) -> EventFeedCountResponse:
+    """The number of events the feed would list for the same filters."""
+    count = await use_case.execute(query, principal.user_id if principal else None)
+    _set_feed_cache_headers(response, is_signed_in=principal is not None)
+    return EventFeedCountResponse(count=count)
