@@ -1,22 +1,26 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Header, Path, status
+from fastapi import APIRouter, Body, Depends, Header, Path, Query, status
 
 from app.common.localization.service import translate
 from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import CurrentUserIdDep
 from app.core.security import guest_rate_limit
 from app.modules.invitations.api.dependencies import (
+    CandidateListDep,
     CreatePrivateLinkUseCaseDep,
     GetPrivateLinkUseCaseDep,
+    GetSharePayloadUseCaseDep,
     PreviewPrivateLinkUseCaseDep,
     RedeemPrivateLinkUseCaseDep,
     RegeneratePrivateLinkUseCaseDep,
     RevokePrivateLinkUseCaseDep,
+    SearchInvitationCandidatesUseCaseDep,
     UpdatePrivateLinkUseCaseDep,
 )
 from app.modules.invitations.api.schemas import (
+    InvitationCandidatePageResponse,
     InvitationPrivateLinkAccepted,
     InvitationPrivateLinkActivePreview,
     InvitationPrivateLinkCancelledPreview,
@@ -27,6 +31,7 @@ from app.modules.invitations.api.schemas import (
     InvitationPrivateLinkRedeemResponse,
     InvitationPrivateLinkResponse,
     InvitationPrivateLinkUpdateRequest,
+    InvitationSharePayloadResponse,
     preview_response,
     redeem_response,
 )
@@ -74,7 +79,7 @@ ClientInstanceHeader = Annotated[
 ]
 NO_SECURITY: dict[str, Any] = {"security": []}
 
-# The `/v1/invitations` routes are added by stories 4-6.
+# The send, quota, received and decline routes are added by stories 5 and 6.
 
 
 @router.post(
@@ -229,4 +234,50 @@ async def invitations_regenerate_private_link(
     PRIVATE_LINK_EXPIRY_INVALID (422). Trace: BRQ-07 S3 step 4, AC6, AC14, AC15."""
     return InvitationPrivateLinkResponse.from_dto(
         await use_case.execute(event_id, user_id, body.to_command())
+    )
+
+
+@router.get(
+    "/invitations/share-payload",
+    operation_id="invitations_get_share_payload",
+    response_model=InvitationSharePayloadResponse,
+    summary="Share sheet payload of an event",
+)
+async def invitations_get_share_payload(
+    event_id: Annotated[UUID, Query(description="The event to invite to.")],
+    user_id: CurrentUserIdDep,
+    use_case: GetSharePayloadUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> InvitationSharePayloadResponse:
+    """Public link with address for a Public Event; the current private link and never the Event
+    Location or Meeting Point for a Private Event. Text and subject in the request language.
+    Errors: EVENT_NOT_FOUND (404). Trace: BRQ-07 S1, S2, A1, A2, R1, R2, R4, AC1, AC2."""
+    return InvitationSharePayloadResponse.from_dto(await use_case.execute(event_id, user_id))
+
+
+@router.get(
+    "/invitations/candidates",
+    operation_id="invitations_search_candidates",
+    response_model=InvitationCandidatePageResponse,
+    summary="Find people to invite by display name",
+)
+async def invitations_search_candidates(
+    event_id: Annotated[UUID, Query(description="The event to invite to.")],
+    query: Annotated[
+        str, Query(min_length=2, max_length=40, description="Display name fragment (BRQ-07 R8).")
+    ],
+    request: CandidateListDep,
+    user_id: CurrentUserIdDep,
+    use_case: SearchInvitationCandidatesUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> InvitationCandidatePageResponse:
+    """Display name only. Sort key `display_name` (best match first); any other is
+    INVALID_SORT_KEY. Errors: EVENT_NOT_FOUND (404), INVALID_SORT_KEY (422).
+    Trace: BRQ-07 S4 step 1, R1, R8, AC16."""
+    return InvitationCandidatePageResponse.from_dto(
+        await use_case.execute(event_id, user_id, query, request)
     )

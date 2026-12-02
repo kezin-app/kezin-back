@@ -218,6 +218,8 @@
   "session_not_found": "Сессия не найдена",
   "session_revoked": "Сессия отозвана",
   "setup_token_invalid": "Ссылка для установки пароля недействительна. Попросите новую у супер-администратора",
+  "share_text_private": "{title}\n{when}\nВас приглашают на закрытое событие. Откройте ссылку, чтобы присоединиться: {url}",
+  "share_text_public": "{title}\n{when}\n{address}\n{url}",
   "signed_out": "Вы вышли из аккаунта",
   "sms_phone_challenge_code": "Код Kezin: {code}. Назовите его сотруднику Kezin, чтобы подтвердить ваш запрос о данных. Больше никому не сообщайте его.",
   "sms_sign_in_code": "Код Kezin: {code}. Никому не сообщайте его.",

@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.people import PersonReader
+from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
@@ -19,6 +20,9 @@ from app.modules.invitations.application.use_cases.create_private_link import (
     CreatePrivateLinkUseCase,
 )
 from app.modules.invitations.application.use_cases.get_private_link import GetPrivateLinkUseCase
+from app.modules.invitations.application.use_cases.get_share_payload import (
+    GetSharePayloadUseCase,
+)
 from app.modules.invitations.application.use_cases.preview_private_link import (
     PreviewPrivateLinkUseCase,
 )
@@ -31,12 +35,18 @@ from app.modules.invitations.application.use_cases.regenerate_private_link impor
 from app.modules.invitations.application.use_cases.revoke_private_link import (
     RevokePrivateLinkUseCase,
 )
+from app.modules.invitations.application.use_cases.search_invitation_candidates import (
+    SearchInvitationCandidatesUseCase,
+)
 from app.modules.invitations.application.use_cases.update_private_link import (
     UpdatePrivateLinkUseCase,
 )
 from app.modules.invitations.domain.interfaces.integrations import PrivateLinkTokenCodec
 from app.modules.invitations.infrastructure.integrations.hmac_link_token_codec import (
     HmacLinkTokenCodec,
+)
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationRepository,
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
     SqlAlchemyPrivateLinkRepository,
@@ -122,6 +132,49 @@ def redeem_private_link_use_case(
     return RedeemPrivateLinkUseCase(events, membership, blocks, links, codec, unit_of_work)
 
 
+def get_invitation_repository(
+    session: AsyncSession = Depends(get_db),
+) -> SqlAlchemyInvitationRepository:
+    return SqlAlchemyInvitationRepository(session)
+
+
+def get_share_payload_use_case(
+    events: EventReader = Depends(get_event_reader),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    links: SqlAlchemyPrivateLinkRepository = Depends(get_private_link_repository),
+    codec: PrivateLinkTokenCodec = Depends(get_private_link_token_codec),
+) -> GetSharePayloadUseCase:
+    return GetSharePayloadUseCase(events, membership, links, codec)
+
+
+def search_invitation_candidates_use_case(
+    events: EventReader = Depends(get_event_reader),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    people: PersonReader = Depends(get_person_reader),
+    invitations: SqlAlchemyInvitationRepository = Depends(get_invitation_repository),
+) -> SearchInvitationCandidatesUseCase:
+    return SearchInvitationCandidatesUseCase(events, membership, people, invitations)
+
+
+def candidate_list_params(
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.ASC,
+    sort_key: Annotated[
+        str,
+        Query(min_length=1, description="Column to sort by. Invalid -> INVALID_SORT_KEY (422)."),
+    ] = "display_name",
+) -> BaseListRequest:
+    return build_base_list_request(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+
+
+CandidateListDep = Annotated[BaseListRequest, Depends(candidate_list_params)]
+GetSharePayloadUseCaseDep = Annotated[GetSharePayloadUseCase, Depends(get_share_payload_use_case)]
+SearchInvitationCandidatesUseCaseDep = Annotated[
+    SearchInvitationCandidatesUseCase, Depends(search_invitation_candidates_use_case)
+]
 PreviewPrivateLinkUseCaseDep = Annotated[
     PreviewPrivateLinkUseCase, Depends(preview_private_link_use_case)
 ]
