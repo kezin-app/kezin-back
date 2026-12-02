@@ -195,7 +195,11 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.application.subscribers import accept_on_join_subscriber
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -909,6 +913,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_sign_in_subscriber(audit, UsersAccountReader),
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
+        accept_on_join_subscriber(SqlAlchemyInvitationRepository),
     )
 
 

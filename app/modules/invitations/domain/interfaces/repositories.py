@@ -84,6 +84,21 @@ class InvitationRepository(Protocol):
 
     async def insert_many(self, invitations: Sequence[NewInvitation]) -> Sequence[Invitation]: ...
 
+    async def list_active_received(self, recipient_id: UUID) -> Sequence[Invitation]:
+        """Delivered invitations in status `sent` addressed to the user (reported, declined and
+        accepted ones never show)."""
+        ...
+
+    async def get_received(self, invitation_id: UUID, recipient_id: UUID) -> Invitation | None:
+        """The invitation when it is the user's and delivered, else None."""
+        ...
+
+    async def mark_declined(self, invitation_id: UUID, decided_at: datetime) -> None: ...
+
+    async def accept_sent(self, *, event_id: UUID, recipient_id: UUID, decided_at: datetime) -> int:
+        """Every `sent` invitation of (event, recipient) becomes `accepted`; returns the count."""
+        ...
+
 
 class InvitationCooldownRepository(Protocol):
     async def get_latest_active(self, user_id: UUID, now: datetime) -> InvitationCooldown | None:
