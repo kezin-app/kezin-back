@@ -78,3 +78,31 @@ class CandidatePageDto:
     page: int
     limit: int
     total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class SendResultDto:
+    """No per-recipient outcome by design (BRQ-07 A7, R9)."""
+
+    remaining_today: int
+    resets_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class CooldownDto:
+    cooldown_id: UUID
+    decision_id: UUID
+    source: str
+    reason: str
+    applied_at: datetime
+    until: datetime
+    appealable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaDto:
+    daily_limit: int
+    sent_today: int
+    remaining_today: int
+    resets_at: datetime
+    cooldown: CooldownDto | None

@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.pagination.utils import build_pagination_meta
@@ -16,6 +16,8 @@ from app.modules.invitations.application.dto import (
     CreateLinkCommand,
     PrivateLinkDto,
     PrivateLinkOpenDto,
+    QuotaDto,
+    SendResultDto,
     SharePayloadDto,
     UpdateLinkCommand,
 )
@@ -236,5 +238,86 @@ class InvitationCandidatePageResponse(BaseModel):
             ],
             pagination=build_pagination_meta(
                 page=dto.page, limit=dto.limit, total_items=dto.total_items
+            ),
+        )
+
+
+class InvitationSendRequest(BaseModel):
+    """Invitation batch (BRQ-07 S4 step 1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    recipient_user_ids: list[UUID] = Field(..., min_length=1, max_length=30)
+
+    @field_validator("recipient_user_ids")
+    @classmethod
+    def _unique(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("recipient_user_ids must be unique")
+        return value
+
+
+class InvitationSendResponse(BaseModel):
+    """Deliberately carries no per-recipient outcome (A7, R9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    remaining_today: int = Field(..., ge=0)
+    resets_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: SendResultDto) -> Self:
+        return cls(remaining_today=dto.remaining_today, resets_at=dto.resets_at)
+
+
+class InvitationCooldownSource(StrEnum):
+    AUTOMATED = "automated"
+    MODERATOR = "moderator"
+
+
+class InvitationCooldown(BaseModel):
+    """The caller's own cooldown, a projection of the reports decision (AD-17)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cooldown_id: UUID
+    decision_id: UUID = Field(
+        ..., description="Decision id in reports; the Appeal action files an appeal on it."
+    )
+    source: InvitationCooldownSource
+    reason: str = Field(..., description="Localized reason; never names reporters (BRQ-10 R7).")
+    applied_at: datetime
+    until: datetime
+    appealable: bool
+
+
+class InvitationQuotaResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    daily_limit: int = Field(..., ge=1)
+    sent_today: int = Field(..., ge=0)
+    remaining_today: int = Field(..., ge=0)
+    resets_at: datetime
+    cooldown: InvitationCooldown | None
+
+    @classmethod
+    def from_dto(cls, dto: QuotaDto) -> Self:
+        cooldown = dto.cooldown
+        return cls(
+            daily_limit=dto.daily_limit,
+            sent_today=dto.sent_today,
+            remaining_today=dto.remaining_today,
+            resets_at=dto.resets_at,
+            cooldown=None
+            if cooldown is None
+            else InvitationCooldown(
+                cooldown_id=cooldown.cooldown_id,
+                decision_id=cooldown.decision_id,
+                source=InvitationCooldownSource(cooldown.source),
+                reason=cooldown.reason,
+                applied_at=cooldown.applied_at,
+                until=cooldown.until,
+                appealable=cooldown.appealable,
             ),
         )
