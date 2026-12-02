@@ -1,5 +1,6 @@
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
+from contextlib import asynccontextmanager
 from functools import cache
 from types import MappingProxyType
 
@@ -71,7 +72,7 @@ from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
-from app.core.database import LazySessionSource, SqlAlchemyUnitOfWork, get_db
+from app.core.database import SqlAlchemyUnitOfWork, create_engine, create_session_maker, get_db
 from app.core.integrations.providers import (
     build_geocoding_provider,
     build_push_provider,
@@ -193,9 +194,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
 )
-from app.modules.events.infrastructure.integrations.no_restriction_reader import (
-    NoRestrictionReader,
-)
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
@@ -212,6 +210,7 @@ from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
     expire_on_cancelled_subscriber,
+    mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
     request_expiry_on_published_subscriber,
 )
@@ -222,6 +221,12 @@ from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_re
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
     SqlAlchemyPrivateLinkRepository,
+)
+from app.modules.invitations.public.invitation_admin_reader import (
+    InvitationsInvitationAdminReader,
+)
+from app.modules.invitations.public.invitation_moderation_target_reader import (
+    InvitationsModerationTargetReader,
 )
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -269,8 +274,14 @@ from app.modules.reports.application.jobs import (
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
     finalize_photo_decisions_job,
+    flag_case_deadlines_job,
+    purge_retained_cases_job,
 )
-from app.modules.reports.application.subscribers import reload_stop_words_subscriber
+from app.modules.reports.application.subscribers import (
+    event_review_subscribers,
+    reattribute_merged_cases_subscriber,
+    reload_stop_words_subscriber,
+)
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
@@ -280,12 +291,6 @@ from app.modules.reports.infrastructure.integrations.empty_chat_message_reader i
 )
 from app.modules.reports.infrastructure.integrations.empty_event_target_reader import (
     EmptyEventTargetReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_invitation_admin_reader import (
-    EmptyInvitationAdminReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
-    EmptyInvitationTargetReader,
 )
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
@@ -299,14 +304,39 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decisio
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
     SqlAlchemyCaseClosingRepository,
 )
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
+    SqlAlchemyCaseNumberRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_deadline_repository import (
+    SqlAlchemyDeadlineRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_event_review_repository import (
+    SqlAlchemyEventReviewRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_merge_repository import (
+    SqlAlchemyMergeRepository,
+)
 from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
     SqlAlchemyModerationActionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
+    SqlAlchemyReportCaseRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_retention_repository import (
+    SqlAlchemyRetentionRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
     SqlAlchemyStopWordRepository,
 )
 from app.modules.reports.public.automated_decision_reader import ReportsAutomatedDecisionReader
 from app.modules.reports.public.automated_decision_service import ReportsAutomatedDecisionService
+from app.modules.reports.public.moderation_restriction_reader import (
+    ReportsModerationRestrictionReader,
+)
+from app.modules.reports.public.open_matters_reader import ReportsOpenMattersReader
+from app.modules.reports.public.personal_data_export_reader import (
+    ReportsPersonalDataExportReader,
+)
 from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
 from app.modules.users.application.jobs import (
     build_data_export_job,
@@ -326,9 +356,6 @@ from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
-)
-from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
-    EmptyOpenMattersReader,
 )
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
@@ -446,8 +473,35 @@ def get_text_screening_service(
     return ReportsTextScreeningService(session, SqlAlchemyStopWordRepository, _STOP_WORD_CACHE)
 
 
-def get_open_matters_reader() -> OpenMattersReader:
-    return EmptyOpenMattersReader()
+@asynccontextmanager
+async def _own_session() -> AsyncIterator[AsyncSession]:
+    """A session of its own for a port that has no caller session (a job's reader, the export
+    provider). One short-lived engine per call: these run rarely, and an engine must not outlive
+    the event loop that made it."""
+    settings = get_settings()
+    engine = create_engine(
+        settings.database_url_async, connect_timeout=settings.database_connect_timeout, pool_size=1
+    )
+    try:
+        async with create_session_maker(engine)() as session:
+            yield session
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def _given(session: AsyncSession) -> AsyncIterator[AsyncSession]:
+    yield session
+
+
+# Owner: reports. Consumer: users (held scopes of an erasure). The API variant reads on the
+# request session; the jobs of users have no session and take the worker variant.
+def get_open_matters_reader(session: AsyncSession = Depends(get_db)) -> OpenMattersReader:
+    return ReportsOpenMattersReader(lambda: _given(session))
+
+
+def get_worker_open_matters_reader() -> OpenMattersReader:
+    return ReportsOpenMattersReader(_own_session)
 
 
 # Owner: reports. Consumer: users (the restriction reason and appeal state of the own profile).
@@ -562,8 +616,11 @@ def get_event_reader(
     return EventsEventReader(SqlAlchemyEventRepository(session), memberships, media, places)
 
 
-def get_moderation_restriction_reader() -> ModerationRestrictionReader:
-    return NoRestrictionReader()
+# Owner: reports. Consumer: events (organizing restriction).
+def get_moderation_restriction_reader(
+    session: AsyncSession = Depends(get_db),
+) -> ModerationRestrictionReader:
+    return ReportsModerationRestrictionReader(session)
 
 
 def get_event_join_right_reader() -> EventJoinRightReader:
@@ -622,8 +679,9 @@ def get_message_moderation_target_reader() -> ModerationTargetReader:
     return EmptyMessageTargetReader()
 
 
-def get_invitation_moderation_target_reader() -> ModerationTargetReader:
-    return EmptyInvitationTargetReader()
+# Owner: invitations (epic 16). Replaces the reports `INTERIM (epic 10)` adapter for `invitation`.
+def get_invitation_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
+    return InvitationsModerationTargetReader(SqlAlchemyInvitationRepository(session))
 
 
 # The reports registry of `ModerationTargetReader`s keyed by target type (story 10-3). users
@@ -635,7 +693,7 @@ def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetR
         UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
         get_event_moderation_target_reader(),
         get_message_moderation_target_reader(),
-        get_invitation_moderation_target_reader(),
+        get_invitation_moderation_target_reader(session),
     )
 
 
@@ -650,8 +708,10 @@ def validate_moderation_target_readers() -> None:
     build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
 
 
-def get_invitation_admin_reader() -> InvitationAdminReader:
-    return EmptyInvitationAdminReader()
+def get_invitation_admin_reader(session: AsyncSession = Depends(get_db)) -> InvitationAdminReader:
+    return InvitationsInvitationAdminReader(
+        SqlAlchemyInvitationRepository(session), SqlAlchemyInvitationCooldownRepository(session)
+    )
 
 
 def get_chat_message_reader() -> ChatMessageReader:
@@ -891,6 +951,16 @@ def build_subscribers() -> tuple[Subscriber, ...]:
 
     return (
         reload_stop_words_subscriber(SqlAlchemyStopWordRepository, _STOP_WORD_CACHE),
+        reattribute_merged_cases_subscriber(SqlAlchemyMergeRepository),
+        *event_review_subscribers(
+            reviews_for=SqlAlchemyEventReviewRepository,
+            closing_for=SqlAlchemyCaseClosingRepository,
+            cases_for=SqlAlchemyReportCaseRepository,
+            numbers_for=SqlAlchemyCaseNumberRepository,
+            decisions_for=SqlAlchemyAutomatedDecisionRepository,
+            outbox_for=outbox_for,
+            media=get_worker_media_attachment_service(),
+        ),
         erase_deleted_user_subscriber(SqlAlchemyAuthRepository),
         reset_marketing_consents_subscriber(SqlAlchemyConsentRepository, outbox_for),
         apply_moderation_hold_subscriber(
@@ -944,6 +1014,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        mark_reported_subscriber(SqlAlchemyInvitationRepository),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
@@ -974,7 +1045,7 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events"})
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "reports"})
 USERS_EXPORT_SECTION = "users"
 
 
@@ -982,13 +1053,11 @@ class ExportProviderRegistryError(RuntimeError):
     """The export providers do not match the modules that must provide one."""
 
 
-# The export job passes providers no session, so a provider opens its own read sessions on an
-# engine created from the settings on first use.
-_export_sessions = LazySessionSource(get_settings)
-
-
 def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
-    return (EventsPersonalDataExportService(_export_sessions, SqlAlchemyEventRepository),)
+    return (
+        EventsPersonalDataExportService(_own_session, SqlAlchemyEventRepository),
+        ReportsPersonalDataExportReader(_own_session),
+    )
 
 
 def build_export_providers(
@@ -1074,7 +1143,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             unit_of_work_for=SqlAlchemyUnitOfWork,
             storage=export_storage,
             delete_idempotency_keys=delete_for_principal,
-            open_matters=get_open_matters_reader(),
+            open_matters=get_worker_open_matters_reader(),
             working_days_for=get_working_day_calendar_reader,
             sessions=get_worker_session_service(events, access_state),
             access_state=access_state,
@@ -1084,7 +1153,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             deletions_for=SqlAlchemyAccountDeletionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
             unit_of_work_for=SqlAlchemyUnitOfWork,
-            open_matters=get_open_matters_reader(),
+            open_matters=get_worker_open_matters_reader(),
         ),
         build_data_export_job(
             exports_for=SqlAlchemyDataExportRepository,
@@ -1130,6 +1199,13 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         ),
         dispatch_moderation_actions_job(
             actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        flag_case_deadlines_job(
+            deadlines_for=SqlAlchemyDeadlineRepository, alerts=get_staff_alert_service()
+        ),
+        purge_retained_cases_job(
+            retention_for=SqlAlchemyRetentionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
         finalize_photo_decisions_job(

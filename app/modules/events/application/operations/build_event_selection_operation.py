@@ -22,6 +22,7 @@ async def build_event_selection(
     viewer_id: UUID | None,
     now: datetime,
     ranked: bool,
+    search: bool = False,
     catalogs: CatalogReader,
     blocks: BlockReader,
     preferences: FeedPreferencesReader,
@@ -31,9 +32,11 @@ async def build_event_selection(
     The city defaults to the user's profile city, then to the default city. The users who blocked
     the viewer never appear as organizers (one direction only, BRQ-12 R2). With `ranked`, a
     personalized request orders by interest match and proximity, and `district_id` is then a
-    ranking input; in every other case `district_id` is a filter. Nothing here reads gender or age.
+    ranking input; in every other case `district_id` is a filter. A search never ranks by profile
+    or groups by time: relevance puts title matches before description matches, then start time.
+    Nothing here reads gender or age.
     """
-    sort_key = _resolve_sort_key(query.sort_key) if ranked else None
+    sort_key = _resolve_sort_key(query.sort_key) if ranked or search else None
     stored = await preferences.get_feed_preferences(viewer_id) if viewer_id is not None else None
     city_id = await _resolve_city(query.city_id, stored, catalogs)
     mode = stored.mode if stored is not None else (query.mode or FeedMode.PERSONALIZED.value)
@@ -42,7 +45,7 @@ async def build_event_selection(
     if sort_key is None:
         sort_key = FeedSortKey.RELEVANCE if personalized else FeedSortKey.START_AT
     ranking = None
-    if ranked and personalized and sort_key is FeedSortKey.RELEVANCE:
+    if ranked and not search and personalized and sort_key is FeedSortKey.RELEVANCE:
         ranking = FeedRanking(
             interest_ids=tuple(interest_ids),
             district_id=query.district_id,
@@ -61,6 +64,8 @@ async def build_event_selection(
         district_id=None if ranking is not None else query.district_id,
         query=query.query,
         ranking=ranking,
+        group_by_time=not search,
+        title_match_first=search and sort_key is FeedSortKey.RELEVANCE,
     )
 
 

@@ -33,6 +33,44 @@ class SqlAlchemyInvitationRepository:
         )
         return frozenset(rows.scalars())
 
+    async def get(self, invitation_id: UUID) -> Invitation | None:
+        model = await self._session.get(InvitationModel, invitation_id)
+        return None if model is None else invitation_from_model(model)
+
+    async def mark_reported(
+        self, invitation_id: UUID, *, case_id: UUID, decided_at: datetime
+    ) -> bool:
+        result = await self._session.execute(
+            update(InvitationModel)
+            .where(
+                InvitationModel.id == invitation_id,
+                InvitationModel.status != InvitationStatus.REPORTED.value,
+            )
+            .values(
+                status=InvitationStatus.REPORTED.value,
+                report_case_id=case_id,
+                decided_at=decided_at,
+            )
+        )
+        return result.rowcount > 0  # type: ignore[attr-defined]
+
+    async def count_sent(self, sender_id: UUID, *, since: datetime | None) -> int:
+        statement = select(func.count()).where(InvitationModel.sender_id == sender_id)
+        if since is not None:
+            statement = statement.where(InvitationModel.created_at >= since)
+        return (await self._session.execute(statement)).scalar_one()
+
+    async def count_reported(self, sender_id: UUID, *, since: datetime) -> int:
+        return (
+            await self._session.execute(
+                select(func.count()).where(
+                    InvitationModel.sender_id == sender_id,
+                    InvitationModel.status == InvitationStatus.REPORTED.value,
+                    InvitationModel.decided_at >= since,
+                )
+            )
+        ).scalar_one()
+
     async def lock_sender_quota(self, sender_id: UUID) -> None:
         key = (sender_id.int >> 64) - (1 << 63)
         await self._session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})

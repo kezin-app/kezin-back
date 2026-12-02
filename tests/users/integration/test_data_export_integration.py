@@ -650,8 +650,9 @@ def test_an_export_is_built_by_the_worker_and_downloaded_through_its_presigned_u
 
     text = fetched.content.decode("utf-8")
     document = json.loads(text)
-    assert sorted(document) == ["events", "users"]
+    assert sorted(document) == ["events", "reports", "users"]
     assert document["events"] == {"organized_events": [], "saved_events": []}
+    assert document["reports"] == {"cases": [], "decisions": [], "automated_decisions": []}
     users = document["users"]
     assert set(users) == {
         "profile",
@@ -728,6 +729,7 @@ def test_a_bound_provider_writes_its_section_under_its_module(
     client: TestClient, store: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: (_SyntheticEventsProvider(),))
+    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
     user = create_authenticated_user(client, store)
     export_id = _request(client, user.access_token).json()["export_id"]
 
