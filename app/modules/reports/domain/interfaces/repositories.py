@@ -63,6 +63,17 @@ class ReportCaseRepository(Protocol):
         savepoint is rolled back and the caller's transaction stays usable."""
         ...
 
+    async def group_on_sender(
+        self, case_id: UUID, sender_user_id: UUID | None, due_at: datetime
+    ) -> None:
+        """Attach a one-tap invitation report to the sender's open `invitation_sender` group,
+        opening it when there is none (BRQ-13 S9); keeps `nearest_due_at` the earliest."""
+        ...
+
+    async def count_invitation_spam(self, sender_user_id: UUID, since: datetime) -> int:
+        """R11 cases against the sender's invitations created since `since` (BRQ-07 R5)."""
+        ...
+
     async def group_on_target(
         self, case_id: UUID, target_type: TargetType, target_id: UUID, owner_user_id: UUID | None
     ) -> None:
