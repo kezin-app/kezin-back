@@ -36,3 +36,35 @@ class RequestPageDto:
     page: int
     limit: int
     total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineEntryDto:
+    status_detail: StatusDetail
+    occurred_at: datetime
+    note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ActionDto:
+    kind: str
+    available_until: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class RefsDto:
+    event_id: UUID | None
+    participation_id: UUID | None
+    export_id: UUID | None
+    case_id: UUID | None
+    decision_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestDetailDto:
+    item: RequestItemDto
+    timeline: tuple[TimelineEntryDto, ...]
+    reason: str | None
+    reply_outcome: str | None
+    actions: tuple[ActionDto, ...]
+    refs: RefsDto

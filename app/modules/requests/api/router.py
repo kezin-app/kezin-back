@@ -1,14 +1,17 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Header, Path, Query
 
 from app.core.authentication import RestrictedSessionUserIdDep
 from app.modules.requests.api.dependencies import (
     GetRequestSummaryUseCaseDep,
+    GetRequestUseCaseDep,
     ListRequestsUseCaseDep,
     RequestListDep,
 )
 from app.modules.requests.api.schemas import (
+    RequestDetailResponse,
     RequestGroup,
     RequestPageResponse,
     RequestSummaryResponse,
@@ -88,3 +91,23 @@ async def requests_get_summary(
 ) -> RequestSummaryResponse:
     """Trace: BRQ-02 S8.1, AC14."""
     return RequestSummaryResponse(active_count=await use_case.execute(user_id))
+
+
+@router.get(
+    "/{request_id}",
+    operation_id="requests_get_request",
+    response_model=RequestDetailResponse,
+    summary="One request with its timeline and actions",
+)
+async def requests_get_request(
+    request_id: Annotated[UUID, Path()],
+    user_id: RestrictedSessionUserIdDep,
+    use_case: GetRequestUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> RequestDetailResponse:
+    """Owner only; another user's or a purged id is REQUEST_NOT_FOUND (404), after which the
+    client opens the list. Trace: BRQ-02 S8.4, A18, R13, AC14, AC15; BRQ-05 S2.3, AC15;
+    BRQ-11 S2.2, S2.3, S4.2, A8; BRQ-10 A10, AC11, AC12."""
+    return RequestDetailResponse.from_detail(await use_case.execute(user_id, request_id))

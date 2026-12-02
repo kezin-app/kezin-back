@@ -38,3 +38,10 @@ class Request:
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineEntry:
+    status_detail: StatusDetail
+    note_code: str | None
+    occurred_at: datetime
