@@ -10,10 +10,13 @@ from app.core.security import guest_rate_limit
 from app.modules.invitations.api.dependencies import (
     CandidateListDep,
     CreatePrivateLinkUseCaseDep,
+    DeclineInvitationUseCaseDep,
     GetInvitationQuotaUseCaseDep,
     GetPrivateLinkUseCaseDep,
     GetSharePayloadUseCaseDep,
+    ListReceivedInvitationsUseCaseDep,
     PreviewPrivateLinkUseCaseDep,
+    ReceivedListDep,
     RedeemPrivateLinkUseCaseDep,
     RegeneratePrivateLinkUseCaseDep,
     RevokePrivateLinkUseCaseDep,
@@ -34,6 +37,7 @@ from app.modules.invitations.api.schemas import (
     InvitationPrivateLinkResponse,
     InvitationPrivateLinkUpdateRequest,
     InvitationQuotaResponse,
+    InvitationReceivedPageResponse,
     InvitationSendRequest,
     InvitationSendResponse,
     InvitationSharePayloadResponse,
@@ -83,8 +87,6 @@ ClientInstanceHeader = Annotated[
     ),
 ]
 NO_SECURITY: dict[str, Any] = {"security": []}
-
-# The received and decline routes are added by story 6.
 
 
 @router.post(
@@ -327,3 +329,45 @@ async def invitations_get_quota(
 ) -> InvitationQuotaResponse:
     """Trace: BRQ-07 R5, A6, AC8."""
     return InvitationQuotaResponse.from_dto(await use_case.execute(user_id))
+
+
+@router.get(
+    "/invitations/received",
+    operation_id="invitations_list_received",
+    response_model=InvitationReceivedPageResponse,
+    summary="Active invitations received by the caller",
+)
+async def invitations_list_received(
+    request: ReceivedListDep,
+    user_id: CurrentUserIdDep,
+    use_case: ListReceivedInvitationsUseCaseDep,
+    event_id: Annotated[UUID | None, Query()] = None,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> InvitationReceivedPageResponse:
+    """Status sent, delivered, event not started. Sort key `created_at`; any other is
+    INVALID_SORT_KEY (422). Trace: BRQ-07 S4 step 2, R9, 4.6."""
+    return InvitationReceivedPageResponse.from_dto(
+        await use_case.execute(user_id, event_id, request)
+    )
+
+
+@router.post(
+    "/invitations/{invitation_id}/decline",
+    operation_id="invitations_decline_invitation",
+    response_model=SuccessResponse,
+    summary="Decline an invitation silently",
+)
+async def invitations_decline_invitation(
+    invitation_id: Annotated[UUID, Path()],
+    user_id: CurrentUserIdDep,
+    use_case: DeclineInvitationUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> SuccessResponse:
+    """The sender is never told. Errors: INVITATION_NOT_FOUND (404), INVITATION_NOT_ACTIVE (409).
+    Trace: BRQ-07 S4 step 3, R9, AC13."""
+    await use_case.execute(user_id, invitation_id)
+    return SuccessResponse(message=translate("invitation_declined"))
