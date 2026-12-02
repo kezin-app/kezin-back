@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -117,6 +117,74 @@ class SqlAlchemyReportCaseRepository:
             due_at=case.due_at,
             review_due_at=case.review_due_at,
         )
+
+    async def group_on_sender(
+        self, case_id: UUID, sender_user_id: UUID | None, due_at: datetime
+    ) -> None:
+        if sender_user_id is None:
+            return
+        case = await self._session.get(ReportCaseModel, case_id)
+        if case is None:
+            return
+        group = await self._open_sender_group(sender_user_id)
+        if group is None:
+            group = await self._create_sender_group(sender_user_id, due_at)
+        elif group.nearest_due_at > due_at:
+            group.nearest_due_at = due_at
+        case.group_id = group.id
+        await self._session.flush()
+
+    async def count_invitation_spam(self, sender_user_id: UUID, since: datetime) -> int:
+        return int(
+            (
+                await self._session.execute(
+                    select(func.count())
+                    .select_from(ReportCaseModel)
+                    .where(
+                        ReportCaseModel.target_owner_user_id == sender_user_id,
+                        ReportCaseModel.target_type == TargetType.INVITATION.value,
+                        ReportCaseModel.category == Category.R11.value,
+                        ReportCaseModel.created_at >= since,
+                    )
+                )
+            ).scalar_one()
+        )
+
+    async def _open_sender_group(self, sender_user_id: UUID) -> ReportCaseGroupModel | None:
+        return (
+            await self._session.execute(
+                select(ReportCaseGroupModel)
+                .where(
+                    ReportCaseGroupModel.kind == GroupKind.INVITATION_SENDER.value,
+                    ReportCaseGroupModel.subject_user_id == sender_user_id,
+                    ReportCaseGroupModel.status == GroupStatus.OPEN.value,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+
+    async def _create_sender_group(
+        self, sender_user_id: UUID, due_at: datetime
+    ) -> ReportCaseGroupModel:
+        group = ReportCaseGroupModel(
+            id=uuid4(),
+            kind=GroupKind.INVITATION_SENDER.value,
+            target_type=None,
+            target_id=None,
+            subject_user_id=sender_user_id,
+            status=GroupStatus.OPEN.value,
+            nearest_due_at=due_at,
+        )
+        try:
+            async with self._session.begin_nested():
+                self._session.add(group)
+                await self._session.flush()
+        except IntegrityError:
+            existing = await self._open_sender_group(sender_user_id)
+            if existing is None:
+                raise
+            return existing
+        return group
 
     async def group_on_target(
         self, case_id: UUID, target_type: TargetType, target_id: UUID, owner_user_id: UUID | None

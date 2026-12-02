@@ -3,13 +3,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Path, status
 
+from app.common.localization.service import translate
+from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import CurrentUserIdDep
 from app.modules.media.api.dependencies import (
     CompleteUploadUseCaseDep,
     CreateUploadUseCaseDep,
+    DeleteMediaUseCaseDep,
     GetMediaUseCaseDep,
+    UpdateAltDescriptionUseCaseDep,
 )
 from app.modules.media.api.schemas import (
+    MediaAltTextRequest,
     MediaObjectResponse,
     MediaUploadRequest,
     MediaUploadResponse,
@@ -107,3 +112,47 @@ async def media_complete_upload(
     MEDIA_UNSUPPORTED_FORMAT, MEDIA_UNREADABLE (422), DEPENDENCY_UNAVAILABLE (503).
     Trace: BRQ-02 S9.3, A14, A19, R12, AC16; BRQ-04 R7; BRQ-11 4.7; BRQ-14 R8."""
     return MediaObjectResponse.from_dto(await use_case.execute(media_id=media_id, user_id=user_id))
+
+
+@router.patch(
+    "/{media_id}",
+    operation_id="media_update_alt_text",
+    response_model=MediaObjectResponse,
+    summary='Set or clear the alt text ("Photo description").',
+)
+async def media_update_alt_text(
+    media_id: Annotated[UUID, Path()],
+    body: MediaAltTextRequest,
+    user_id: CurrentUserIdDep,
+    use_case: UpdateAltDescriptionUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> MediaObjectResponse:
+    """Up to 120 characters, trimmed; empty or null clears it. Optional for avatar and cover;
+    event photos need it before publishing, which events checks. Errors: MEDIA_NOT_FOUND (404).
+    Trace: BRQ-02 S9.4, R12, AC12; BRQ-04 R7."""
+    return MediaObjectResponse.from_dto(
+        await use_case.execute(media_id=media_id, user_id=user_id, alt_text=body.alt_text)
+    )
+
+
+@router.delete(
+    "/{media_id}",
+    operation_id="media_delete_media",
+    response_model=SuccessResponse,
+    summary="Discard an own media object that is not in use.",
+)
+async def media_delete_media(
+    media_id: Annotated[UUID, Path()],
+    user_id: CurrentUserIdDep,
+    use_case: DeleteMediaUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> SuccessResponse:
+    """For an upload the user abandoned. An attached image is removed through its owner's
+    operation instead (e.g. users_remove_cover). Errors: MEDIA_NOT_FOUND (404), MEDIA_IN_USE (409).
+    Trace: BRQ-02 S9, A14."""
+    await use_case.execute(media_id=media_id, user_id=user_id)
+    return SuccessResponse(message=translate("media_discarded"))

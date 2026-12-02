@@ -7,6 +7,7 @@ from app.common.contracts.legal_documents import (
     LegalDocumentVersion,
     LegalDocumentVersionReader,
 )
+from app.common.contracts.media import MediaReader
 from app.modules.users.application.dto import AcknowledgmentStateDto, CurrentUserDto
 from app.modules.users.application.operations.compute_pending_consents_operation import (
     compute_pending_consents,
@@ -36,7 +37,8 @@ class GetCurrentUserUseCase:
     only when it wrote. The phone and the sign-in methods are the caller's own, read through
     `IdentityReader`. `pending_consents` comes from `compute_pending_consents`, the computation
     `/v1/users/me/consents` uses too (users.md §2.2); each acknowledgment state is computed from
-    the latest row of its type against the current versions (users.md §2.3).
+    the latest row of its type against the current versions (users.md §2.3). The avatar is the
+    ready, visible image through `MediaReader` (BRQ-02 A16), else null.
     """
 
     def __init__(
@@ -46,6 +48,7 @@ class GetCurrentUserUseCase:
         identities: IdentityReader,
         legal_documents: LegalDocumentVersionReader,
         unit_of_work: UnitOfWork,
+        media: MediaReader | None = None,
         clock: Clock = utc_now,
     ) -> None:
         self._accounts = accounts
@@ -53,6 +56,7 @@ class GetCurrentUserUseCase:
         self._identities = identities
         self._legal_documents = legal_documents
         self._unit_of_work = unit_of_work
+        self._media = media
         self._clock = clock
 
     async def execute(self, user_id: UUID, request_language: str) -> CurrentUserDto:
@@ -83,6 +87,12 @@ class GetCurrentUserUseCase:
             ORGANIZER_DOCUMENT_TYPES, request_language
         )
 
+        avatar = None
+        if self._media is not None and account.avatar_media_id is not None:
+            avatar = (await self._media.get_images([account.avatar_media_id])).get(
+                account.avatar_media_id
+            )
+
         return CurrentUserDto(
             user_id=account.user_id,
             status=account.status,
@@ -100,6 +110,7 @@ class GetCurrentUserUseCase:
             pending_consents=pending_consents,
             is_commercial=account.is_commercial,
             created_at=account.created_at,
+            avatar=avatar,
         )
 
     async def _commit(self) -> None:
