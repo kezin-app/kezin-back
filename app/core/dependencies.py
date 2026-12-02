@@ -187,9 +187,6 @@ from app.modules.events.infrastructure.integrations.no_participation_terms_appli
 from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
     NoParticipationsMembershipReader,
 )
-from app.modules.events.infrastructure.integrations.no_places_catalog_reader import (
-    NoPlacesCatalogReader,
-)
 from app.modules.events.infrastructure.integrations.no_restriction_reader import (
     NoRestrictionReader,
 )
@@ -237,6 +234,7 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
@@ -388,6 +386,11 @@ def get_event_activity_reader() -> EventActivityReader:
     return EmptyEventActivityReader()
 
 
+# Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
+def get_place_catalog_reader(session: AsyncSession = Depends(get_db)) -> PlaceCatalogReader:
+    return PlacesPlaceCatalogReader(session)
+
+
 # Ports users consumes from owners that are not built yet (users-design.md, interim owner
 # adapters). Each is bound to an `INTERIM (epic 3)` adapter in the users module that answers
 # truthfully for a module that does not exist; the owner's epic rebinds the port here.
@@ -504,10 +507,6 @@ def get_event_membership_reader(
 # Writing port: takes the caller's session as an argument.
 def get_participation_terms_service() -> ParticipationTermsService:
     return NoParticipationTermsApplier()
-
-
-def get_place_catalog_reader() -> PlaceCatalogReader:
-    return NoPlacesCatalogReader()
 
 
 def get_moderation_restriction_reader() -> ModerationRestrictionReader:
