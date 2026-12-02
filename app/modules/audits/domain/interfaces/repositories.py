@@ -1,9 +1,15 @@
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Protocol
+from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.audits.domain.entities import (
     AccessEntryFields,
+    AccessEntryFilter,
     ActionEntryFields,
+    ActionEntryFilter,
+    ActionEntryRecord,
     StoredActionEntry,
 )
 
@@ -31,6 +37,37 @@ class AuditAccessRepository(Protocol):
         """Delete the entries with `purge_after < today` under the purge setting and return the
         count. The setting holds only inside the caller's transaction and is cleared again."""
         ...
+
+
+class AuditReadRepository(Protocol):
+    """The admin reads. `sort_key` is one of `AUDIT_SORT_KEYS`; entries with the same time keep
+    a stable order."""
+
+    async def list_action_entries(
+        self,
+        entry_filter: ActionEntryFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> Sequence[ActionEntryRecord]: ...
+
+    async def count_action_entries(self, entry_filter: ActionEntryFilter) -> int: ...
+
+    async def get_action_entry(self, entry_id: UUID) -> ActionEntryRecord | None: ...
+
+    async def list_access_entries(
+        self,
+        entry_filter: AccessEntryFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> Sequence[AccessEntryFields]: ...
+
+    async def count_access_entries(self, entry_filter: AccessEntryFilter) -> int: ...
 
 
 class AuditChainRepository(Protocol):
