@@ -20,3 +20,15 @@ class CityInvalidError(ApplicationError):
         super().__init__(
             "CITY_INVALID", {"field_errors": [{"field_name": "city_id", "message": "city_invalid"}]}
         )
+
+
+class SearchQueryTooShortError(ApplicationError):
+    """The search text has fewer than 2 characters once trimmed (BRQ-03 S4.2)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "SEARCH_QUERY_TOO_SHORT",
+            {"field_errors": [{"field_name": "q", "message": "search_query_too_short"}]},
+        )
