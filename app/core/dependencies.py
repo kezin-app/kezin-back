@@ -303,6 +303,10 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_reposit
 from app.modules.reports.public.automated_decision_reader import ReportsAutomatedDecisionReader
 from app.modules.reports.public.automated_decision_service import ReportsAutomatedDecisionService
 from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
+from app.modules.requests.application.subscribers import join_request_subscribers
+from app.modules.requests.infrastructure.persistence.sqlalchemy_request_projection_repository import (
+    SqlAlchemyRequestProjectionRepository,
+)
 from app.modules.users.application.jobs import (
     build_data_export_job,
     expire_data_exports_job,
@@ -932,6 +936,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        *join_request_subscribers(
+            SqlAlchemyRequestProjectionRepository, UsersAccountReader, get_event_reader()
+        ),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
