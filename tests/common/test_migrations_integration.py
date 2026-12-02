@@ -69,6 +69,7 @@ EVENTS_TABLES = {
     "event_state_transitions",
     "event_saves",
 }
+BLOCKS_TABLES = {"block"}
 PLACES_TABLES = {
     "places",
     "place_hours_exceptions",
@@ -93,6 +94,7 @@ MODEL_TABLES = (
     | AUDITS_TABLES
     | REPORTS_TABLES
     | EVENTS_TABLES
+    | BLOCKS_TABLES
     | PLACES_TABLES
     | INVITATIONS_TABLES
 )
@@ -126,6 +128,7 @@ _KEY_CONSTRAINT_NAMES = """
           'moderation_action', 'automated_decision', 'stop_word',
           'report_case_police_reports', 'report_reply_template',
           'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves',
+          'block',
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
           'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns'
       )
@@ -327,6 +330,22 @@ def test_events_downgrade_drops_the_five_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert EVENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_blocks_downgrade_drops_the_table_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0029_blocks_schema")
+    assert BLOCKS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0028_places_schema")
+
+    assert BLOCKS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert BLOCKS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_places_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(

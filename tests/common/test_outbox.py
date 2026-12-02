@@ -271,6 +271,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("invitations.sender_restriction.lifted", 2),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Emitted by blocks.
+            EventDefinition("blocks.block.created"),
+            EventDefinition("blocks.block.removed"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
@@ -336,6 +339,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
         "reports.expire_automated_decisions",
+        "reports.finalize_photo_decisions",
         "users.build_data_export",
         "users.expire_data_exports",
         "users.expire_identity_flags",
@@ -360,6 +364,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "users.expire_data_exports",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
+        "reports.finalize_photo_decisions",
         "reports.expire_automated_decisions",
         "audits.purge_access_log",
         "audits.verify_chain",
