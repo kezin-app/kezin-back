@@ -1,10 +1,20 @@
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Header, Response, status
+from fastapi import APIRouter, Header, Path, Response, status
 
+from app.common.pagination.schemas import PaginationDep
 from app.core.authentication import CurrentUserIdDep
-from app.modules.blocks.api.dependencies import CreateBlockUseCaseDep
-from app.modules.blocks.api.schemas import BlockCreateRequest, BlockResponse
+from app.modules.blocks.api.dependencies import (
+    CreateBlockUseCaseDep,
+    DeleteBlockUseCaseDep,
+    ListBlocksUseCaseDep,
+)
+from app.modules.blocks.api.schemas import (
+    BlockCreateRequest,
+    BlockEntryPageResponse,
+    BlockResponse,
+)
 
 router = APIRouter(prefix="/blocks", tags=["blocks"])
 
@@ -63,3 +73,44 @@ async def blocks_create_block(
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return BlockResponse.from_dto(created.entry)
+
+
+@router.get(
+    "",
+    operation_id="blocks_list_blocks",
+    response_model=BlockEntryPageResponse,
+    summary="List the users the caller has blocked",
+)
+async def blocks_list_blocks(
+    user_id: CurrentUserIdDep,
+    use_case: ListBlocksUseCaseDep,
+    request: PaginationDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> BlockEntryPageResponse:
+    """Settings → Blocked users: the caller's own blocks, newest first. Blocks of the caller by
+    others are never listed or revealed. Sort key: `created_at` (default). Errors:
+    INVALID_SORT_KEY (422). Trace: BRQ-11 S3 step 2; BRQ-09 R4."""
+    return BlockEntryPageResponse.from_dto(await use_case.execute(user_id, request))
+
+
+@router.delete(
+    "/{blocked_user_id}",
+    operation_id="blocks_delete_block",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Unblock a user",
+)
+async def blocks_delete_block(
+    blocked_user_id: Annotated[UUID, Path(description="User id of the blocked person.")],
+    user_id: CurrentUserIdDep,
+    use_case: DeleteBlockUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> Response:
+    """ "Unblock" in Settings → Blocked users, and the 5-second "Undo" after blocking. The block
+    row is deleted; the other user is not notified. Removals from events made by the block are not
+    undone. Errors: BLOCK_NOT_FOUND (404). Trace: BRQ-11 S3 step 2, R6; BRQ-09 S3 step 2, R4."""
+    await use_case.execute(user_id, blocked_user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

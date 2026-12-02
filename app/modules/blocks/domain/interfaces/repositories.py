@@ -17,6 +17,18 @@ class BlockRepository(Protocol):
 
     async def get(self, blocker_id: UUID, blocked_id: UUID) -> Block | None: ...
 
+    async def delete(self, blocker_id: UUID, blocked_id: UUID) -> Block | None:
+        """Delete the pair and return the removed row, or None when no such block exists."""
+        ...
+
+    async def list_by_blocker(
+        self, blocker_id: UUID, *, newest_first: bool, offset: int, limit: int
+    ) -> list[Block]:
+        """The blocker's own blocks by `created_at`, ties by id so pages are stable."""
+        ...
+
+    async def count_by_blocker(self, blocker_id: UUID) -> int: ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

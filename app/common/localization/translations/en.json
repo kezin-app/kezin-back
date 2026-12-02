@@ -22,6 +22,7 @@
   "admin_staff_self_change_forbidden": "You cannot change your own account",
   "audit_entry_not_found": "Audit entry not found",
   "audit_write_failed": "The action could not be recorded in the audit log",
+  "block_not_found": "No block of this user was found",
   "block_target_not_allowed": "This user cannot be blocked",
   "block_target_not_found": "This user was not found",
   "cannot_block_self": "You cannot block yourself",
