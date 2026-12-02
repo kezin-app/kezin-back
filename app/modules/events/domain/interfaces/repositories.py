@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -7,7 +8,13 @@ from app.modules.events.domain.entities import (
     EventMembershipFacts,
     EventPhoto,
     FeedCriteria,
+    SavedEventRef,
 )
+from app.modules.events.domain.enums import SavedSortKey
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
 
 
 class EventRepository(Protocol):
@@ -50,3 +57,18 @@ class EventRepository(Protocol):
     async def get_saved_event_ids(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> frozenset[UUID]: ...
+
+    async def add_save(self, user_id: UUID, event_id: UUID, saved_at: datetime) -> None:
+        """Save an event for a user; saving it again changes nothing."""
+        ...
+
+    async def remove_save(self, user_id: UUID, event_id: UUID) -> None:
+        """Remove a save; removing one that does not exist changes nothing."""
+        ...
+
+    async def list_saved_event_refs(
+        self, user_id: UUID, *, sort_key: SavedSortKey, descending: bool
+    ) -> Sequence[SavedEventRef]:
+        """The user's saved events that exist, are not deleted and are not draft, under review or
+        hidden, ordered by start or by save time (event id breaks ties)."""
+        ...
