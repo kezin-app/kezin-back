@@ -33,6 +33,19 @@ class SqlAlchemyInvitationRepository:
         )
         return frozenset(rows.scalars())
 
+    async def has_active_invitation(self, event_id: UUID, user_id: UUID) -> bool:
+        found = await self._session.execute(
+            select(InvitationModel.id)
+            .where(
+                InvitationModel.event_id == event_id,
+                InvitationModel.recipient_id == user_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+            .limit(1)
+        )
+        return found.first() is not None
+
     async def get(self, invitation_id: UUID) -> Invitation | None:
         model = await self._session.get(InvitationModel, invitation_id)
         return None if model is None else invitation_from_model(model)

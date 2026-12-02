@@ -10,7 +10,6 @@ from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
-from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
@@ -29,7 +28,6 @@ EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
         "participations",
     ),
     (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
-    (dependencies.get_event_join_right_reader, EventJoinRightReader, "invitations"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
