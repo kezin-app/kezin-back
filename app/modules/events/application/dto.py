@@ -260,6 +260,14 @@ class EventUpdateResult:
 
 
 @dataclass(frozen=True)
+class EventCancelResult:
+    """`EventCancelResponse`."""
+
+    event: EventOrganizerViewDto
+    counted_in_reputation: bool
+
+
+@dataclass(frozen=True)
 class PublishTransition:
     """T1 and T7 of `_lifecycle.md`: the event becomes visible (a first publication or a resume)."""
 
@@ -286,7 +294,16 @@ class HideTransition:
     matched_stop_word_ids: tuple[UUID, ...] = ()
 
 
-EventTransition = PublishTransition | ReviewTransition | HideTransition
+@dataclass(frozen=True)
+class CancelTransition:
+    """T8: the event is cancelled (`set_joinable(False)`; `events.event.cancelled`)."""
+
+    reason_code: CancelReasonCode
+    reason_text: str | None
+    counted: bool
+
+
+EventTransition = PublishTransition | ReviewTransition | HideTransition | CancelTransition
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,15 @@ EDITABLE_STATES = frozenset({EventState.DRAFT, EventState.UNDER_REVIEW, EventSta
 CANCELLABLE_STATES = frozenset({EventState.UNDER_REVIEW, EventState.PUBLISHED})
 
 
+def can_cancel(
+    *, state: EventState, first_published_at: datetime | None, end_at: datetime, now: datetime
+) -> bool:
+    """Cancel is offered from review, published, or an ever-published draft, until the end
+    (BRQ-04 S3, S8; Decision Q-EVENTS-6)."""
+    is_returned_after_publication = state is EventState.DRAFT and first_published_at is not None
+    return (state in CANCELLABLE_STATES or is_returned_after_publication) and now < end_at
+
+
 def available_author_actions(
     *,
     event_type: EventType,
@@ -27,7 +36,6 @@ def available_author_actions(
     actions.append(AuthorAction.DUPLICATE)
     if event_type is EventType.PRIVATE and state in CANCELLABLE_STATES and now < start_at:
         actions.append(AuthorAction.INVITE_LINK)
-    is_returned_after_publication = state is EventState.DRAFT and first_published_at is not None
-    if (state in CANCELLABLE_STATES or is_returned_after_publication) and now < end_at:
+    if can_cancel(state=state, first_published_at=first_published_at, end_at=end_at, now=now):
         actions.append(AuthorAction.CANCEL)
     return tuple(actions)

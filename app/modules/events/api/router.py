@@ -7,17 +7,21 @@ from app.common.localization.service import get_locale, translate
 from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import CurrentUserIdDep
 from app.modules.events.api.dependencies import (
+    CancelEventUseCaseDep,
     CreateEventUseCaseDep,
     DeleteEventUseCaseDep,
     PublishEventUseCaseDep,
     UpdateEventUseCaseDep,
 )
 from app.modules.events.api.schemas import (
+    EventCancelRequest,
+    EventCancelResponse,
     EventCreateRequest,
     EventPublishResponse,
     EventUpdateRequest,
     EventUpdateResponse,
 )
+from app.modules.events.domain.enums import CancelReasonCode
 
 # The `/v1/events` and `/v1/feed` routes are added by stories 4-11 and `/v1/admin/events` by
 # story 16. The router is registered once in `app/main.py` with the module skeleton (story 2).
@@ -136,3 +140,30 @@ async def events_update_event(
     Trace: BRQ-04 S2, S5.1, R2-R8, A8, A9, A16, A19, AC5, AC6; BRQ-05 A8, R6; BRQ-14 S3.2."""
     result = await use_case.execute(user_id, event_id, body.to_command(), get_locale())
     return EventUpdateResponse.from_dto(result)
+
+
+@router.post(
+    "/events/{event_id}/cancel",
+    operation_id="events_cancel_event",
+    response_model=EventCancelResponse,
+    summary="Cancel an event",
+)
+async def events_cancel_event(
+    event_id: UUID,
+    body: EventCancelRequest,
+    user_id: CurrentUserIdDep,
+    use_case: CancelEventUseCaseDep,
+) -> EventCancelResponse:
+    """Cancels an event from review, published, or an ever-published draft, before its end. A
+    reason is mandatory (`other` needs text). Joining closes in the same transaction and joined and
+    waitlisted users are in the event. Errors: EVENT_NOT_FOUND (404), EVENT_ACTION_FORBIDDEN
+    (403), EVENT_NOT_CANCELLABLE (409), EVENT_CANCEL_REASON_REQUIRED, VALIDATION_FAILED (422).
+    Trace: BRQ-04 S3, S8, R9, R15, A6, A10, AC7, AC8; BRQ-05 A7, A10; BRQ-12 A2."""
+    result = await use_case.execute(
+        user_id,
+        event_id,
+        CancelReasonCode(body.reason_code.value),
+        body.reason_text,
+        get_locale(),
+    )
+    return EventCancelResponse.from_dto(result)

@@ -212,3 +212,20 @@ class EventRestrictionAfterJoinError(ApplicationError):
             "EVENT_RESTRICTION_AFTER_JOIN",
             _field_error("restriction", "EVENT_RESTRICTION_AFTER_JOIN"),
         )
+
+
+class EventNotCancellableError(ApplicationError):
+    """The event is not in a cancellable state or has ended (EVENT_NOT_CANCELLABLE; BRQ-04 S3)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_CANCELLABLE")
+
+
+class EventCancelReasonRequiredError(ApplicationError):
+    """`other` needs a reason text (EVENT_CANCEL_REASON_REQUIRED; BRQ-04 R9)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_CANCEL_REASON_REQUIRED",
+            _field_error("reason_text", "EVENT_CANCEL_REASON_REQUIRED"),
+        )

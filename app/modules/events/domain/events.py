@@ -13,7 +13,7 @@ from uuid import UUID
 
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.events.domain.entities import Event
-from app.modules.events.domain.enums import PublishVia, ReviewReason
+from app.modules.events.domain.enums import EventState, PublishVia, ReviewReason
 
 EVENT_PUBLISHED: Final = "events.event.published"
 EVENT_PUBLISHED_VERSION: Final = 2
@@ -210,5 +210,41 @@ def event_hidden_event(
             "joined_user_ids": list(joined_user_ids),
             "waitlisted_user_ids": list(waitlisted_user_ids),
             "hidden_at": hidden_at,
+        },
+    )
+
+
+def event_cancelled_event(
+    event: Event,
+    *,
+    previous_state: EventState,
+    reason_code: str,
+    reason_text: str | None,
+    cancelled_by: str,
+    counted_in_reputation: bool,
+    joined_user_ids: tuple[UUID, ...],
+    waitlisted_user_ids: tuple[UUID, ...],
+    cancelled_at: datetime,
+) -> DomainEvent:
+    """`events.event.cancelled` v2: an organizer, moderator or system cancellation. The audience
+    is the snapshot `set_joinable(False)` returned in the same transaction (AD-4)."""
+    return DomainEvent(
+        name=EVENT_CANCELLED,
+        version=EVENT_CANCELLED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": cancelled_at,
+            "previous_state": previous_state.value,
+            "reason_code": reason_code,
+            "reason_text": reason_text,
+            "cancelled_by": cancelled_by,
+            "counted_in_reputation": counted_in_reputation,
+            "start_at": event.start_at,
+            "joined_user_ids": list(joined_user_ids),
+            "waitlisted_user_ids": list(waitlisted_user_ids),
+            "cancelled_at": cancelled_at,
         },
     )
