@@ -132,3 +132,30 @@ def test_the_complete_queries_lock_update_and_check_state(
         RejectionReason.UNREADABLE,
         None,
     )
+
+
+def test_alt_text_and_file_deleted_are_written_once(
+    integration_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    from datetime import timedelta
+
+    media = _media()
+
+    async def scenario() -> tuple[object, ...]:
+        async with integration_session_maker() as session:
+            session.add(media)
+            await session.commit()
+        async with integration_session_maker() as session:
+            repository = SqlAlchemyMediaObjectRepository(session)
+            owner = media.owner_user_id
+            await repository.update_alt_text(media.id, "A description")
+            first = (await repository.get_owned(media.id, owner)).alt_text  # type: ignore[union-attr]
+            await repository.update_alt_text(media.id, None)
+            cleared = (await repository.get_owned(media.id, owner)).alt_text  # type: ignore[union-attr]
+            await repository.mark_file_deleted(media.id, T0)
+            await repository.mark_file_deleted(media.id, T0 + timedelta(hours=1))  # keeps the first
+            await session.commit()
+            record = await repository.get_owned(media.id, owner)
+            return first, cleared, record.file_deleted_at, record.retain_until  # type: ignore[union-attr]
+
+    assert asyncio.run(scenario()) == ("A description", None, T0, None)

@@ -79,6 +79,16 @@ def test_one_repository_file_per_aggregate_is_allowed(tmp_path: Path) -> None:
     assert violations_of(tmp_path, extra) == []
 
 
+def test_one_admin_router_file_per_resource_is_allowed(tmp_path: Path) -> None:
+    extra = {"api/admin_users_router.py": "", "api/admin_age_reviews_router.py": ""}
+
+    assert violations_of(tmp_path, extra) == []
+
+
+def test_an_admin_router_file_must_follow_the_name_pattern(tmp_path: Path) -> None:
+    assert violations_of(tmp_path, {"api/admin_router.py": ""}) != []
+
+
 def test_valid_module_has_no_violations(tmp_path: Path) -> None:
     assert module_structure.check_module(write_module(tmp_path, VALID_MODULE)) == []
 

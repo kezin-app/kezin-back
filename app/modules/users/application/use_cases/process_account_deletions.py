@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.authorization.repositories import AccessStateStore
 from app.common.clock import Clock, utc_now
+from app.common.contracts.accounts import StaffRole
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.sessions import SessionService
+from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.modules.users.application.operations.apply_account_hold_operation import (
@@ -46,6 +48,7 @@ from app.modules.users.domain.rules.erasure import (
 logger = logging.getLogger(__name__)
 
 ERASURE_BATCH_SIZE: Final = 100
+_DUE_SOON_ALERT_ROLES: Final[tuple[StaffRole, ...]] = ("admin", "super_admin")
 
 
 class ProcessAccountDeletionsUseCase:
@@ -96,6 +99,7 @@ class ProcessAccountDeletionsUseCase:
         working_days: WorkingDayCalendarReader,
         sessions: SessionService,
         access_state: AccessStateStore,
+        alerts: StaffAlertService | None = None,
         clock: Clock = utc_now,
         batch_size: int = ERASURE_BATCH_SIZE,
     ) -> None:
@@ -113,6 +117,7 @@ class ProcessAccountDeletionsUseCase:
         self._working_days = working_days
         self._sessions = sessions
         self._access_state = access_state
+        self._alerts = alerts
         self._clock = clock
         self._batch_size = batch_size
 
@@ -127,7 +132,7 @@ class ProcessAccountDeletionsUseCase:
             # The listing transaction ends here: a request is erased on a connection of its own.
             await self._listing.rollback()
             for deletion in batch:
-                due_soon += self._warn_if_due_soon(deletion, due_soon_until)
+                due_soon += await self._report_if_due_soon(deletion, due_soon_until)
                 try:
                     erasure = await self._erase(deletion.id)
                 except Exception as error:
@@ -168,13 +173,43 @@ class ProcessAccountDeletionsUseCase:
         )
         return outcome
 
-    def _warn_if_due_soon(self, deletion: AccountDeletion, due_soon_until: date) -> int:
+    async def _report_if_due_soon(self, deletion: AccountDeletion, due_soon_until: date) -> int:
         if not is_due_soon(deletion.due_on, due_soon_until):
             return 0
         logger.warning(
             "account_deletion_due_soon user_id=%s due_on=%s", deletion.user_id, deletion.due_on
         )
+        await self._send_due_soon_alert(deletion)
         return 1
+
+    async def _send_due_soon_alert(self, deletion: AccountDeletion) -> None:
+        """The staff alert of a request close to its deadline (BRQ-13 R8; users.md §7). It goes
+        out in a session of its own, so the run's listing transaction does not undo it, and a
+        failing alert never stops the erasure."""
+        if self._alerts is None:
+            return
+        try:
+            async with self._new_session() as session:
+                unit_of_work = self._unit_of_work_for(session)
+                try:
+                    await self._alerts.send(
+                        session,
+                        "deletion_due_soon",
+                        _DUE_SOON_ALERT_ROLES,
+                        "deletion",
+                        deletion.id,
+                        {"due_on": deletion.due_on.isoformat()},
+                    )
+                    await unit_of_work.commit()
+                except BaseException:
+                    await unit_of_work.rollback()
+                    raise
+        except Exception as error:
+            logger.error(
+                "account_deletion_alert_failed deletion_id=%s error=%s",
+                deletion.id,
+                type(error).__name__,
+            )
 
     async def _erase(self, deletion_id: UUID) -> AccountErasure | None:
         async with self._new_session() as session:
