@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from geoalchemy2 import Geometry, WKTElement
-from sqlalchemy import cast, func, select, update
+from sqlalchemy import cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import ColumnElement
@@ -12,6 +12,7 @@ from sqlalchemy.sql.expression import ColumnElement
 from app.modules.events.domain.entities import (
     Event,
     EventCancellation,
+    EventChange,
     EventCost,
     EventPhoto,
     EventRestriction,
@@ -33,6 +34,7 @@ from app.modules.events.domain.enums import (
     SkillLevel,
 )
 from app.modules.events.infrastructure.persistence.sqlalchemy_models import (
+    EventChangeModel,
     EventModel,
     EventPhotoModel,
     EventStateTransitionModel,
@@ -211,6 +213,12 @@ def _insert_values(event: Event) -> dict[str, Any]:
     }
 
 
+# Written once at insert and never by an edit.
+_IMMUTABLE_COLUMNS = frozenset(
+    {"id", "organizer_id", "client_draft_id", "type", "state", "created_at"}
+)
+
+
 class SqlAlchemyEventLifecycleRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -292,6 +300,38 @@ class SqlAlchemyEventLifecycleRepository:
             .where(EventModel.id == event_id)
             .values(state=state.value, updated_at=updated_at, **columns)
         )
+
+    async def write_event_content(self, event: Event) -> None:
+        values = {
+            column: value
+            for column, value in _insert_values(event).items()
+            if column not in _IMMUTABLE_COLUMNS
+        }
+        await self._session.execute(
+            update(EventModel).where(EventModel.id == event.id).values(**values)
+        )
+
+    async def replace_photos(self, event_id: UUID, photos: Sequence[EventPhoto]) -> None:
+        await self._session.execute(
+            delete(EventPhotoModel).where(EventPhotoModel.event_id == event_id)
+        )
+        await self.insert_photos(photos)
+
+    async def insert_change(self, change: EventChange) -> None:
+        self._session.add(
+            EventChangeModel(
+                id=change.id,
+                event_id=change.event_id,
+                changed_fields=list(change.changed_fields),
+                old_values=change.old_values,
+                changed_at=change.changed_at,
+                within_two_hours_of_start=change.within_two_hours_of_start,
+                confirmed_count_at_change=change.confirmed_count_at_change,
+                left_after_change_count=change.left_after_change_count,
+                counted_as_cancellation=change.counted_as_cancellation,
+            )
+        )
+        await self._session.flush()
 
     async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
         await self._session.execute(

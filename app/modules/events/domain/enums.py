@@ -89,3 +89,8 @@ class EventWarningCode(StrEnum):
     PLACE_CLOSED_AT_EVENT_TIME = "place_closed_at_event_time"
     PLACE_CLOSED_FOR_SEASON = "place_closed_for_season"
     START_WITHIN_60_MINUTES = "start_within_60_minutes"
+
+
+class UpdateOutcome(StrEnum):
+    SAVED = "saved"
+    HIDDEN_PENDING_REVIEW = "hidden_pending_review"

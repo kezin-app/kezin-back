@@ -1,6 +1,7 @@
 import datetime as dt
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final, Literal, TypeVar
 from uuid import UUID
 
 from app.common.contracts.attendance_stats import AttendanceStatsReader
@@ -32,6 +33,7 @@ from app.modules.events.domain.enums import (
     PublishVia,
     ReviewReason,
     SkillLevel,
+    UpdateOutcome,
 )
 
 
@@ -75,6 +77,52 @@ class CreateEventCommand:
     restriction: EventRestriction | None
     attributes: EventAttributesChoice | None
     photos: tuple[EventPhotoChoice, ...]
+
+
+class Unset:
+    """Marks a field the request did not send, so `None` can still mean "clear it"."""
+
+    __slots__ = ()
+
+
+UNSET: Final = Unset()
+
+T = TypeVar("T")
+
+
+def pick(value: T | Unset, default: T) -> T:
+    """The sent value, or `default` when the field was not sent."""
+    return default if isinstance(value, Unset) else value
+
+
+@dataclass(frozen=True)
+class UpdateEventCommand:
+    """`events_update_event`: only the fields that are not `UNSET` change (BRQ-04 S2)."""
+
+    title: str | Unset = UNSET
+    description: str | Unset = UNSET
+    category_id: UUID | Unset = UNSET
+    languages: tuple[EventLanguage, ...] | Unset = UNSET
+    start_at: datetime | Unset = UNSET
+    end_at: datetime | Unset = UNSET
+    city_id: UUID | Unset = UNSET
+    location: EventLocationChoice | Unset = UNSET
+    meeting_point: MeetingPoint | None | Unset = UNSET
+    capacity: int | Unset = UNSET
+    join_policy: JoinPolicy | Unset = UNSET
+    restriction: EventRestriction | None | Unset = UNSET
+    attributes: EventAttributesChoice | None | Unset = UNSET
+    photos: tuple[EventPhotoChoice, ...] | Unset = UNSET
+
+
+@dataclass(frozen=True)
+class ResolvedLocation:
+    """An event location after the catalog checks: address, map point, place and district."""
+
+    address: str
+    point: GeoPoint
+    place_id: UUID | None
+    district_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -202,6 +250,16 @@ class EventPublishResult:
 
 
 @dataclass(frozen=True)
+class EventUpdateResult:
+    """`EventUpdateResponse`."""
+
+    event: EventOrganizerViewDto
+    outcome: UpdateOutcome
+    participants_notified: bool
+    warnings: tuple[EventWarningDto, ...]
+
+
+@dataclass(frozen=True)
 class PublishTransition:
     """T1 and T7 of `_lifecycle.md`: the event becomes visible (a first publication or a resume)."""
 
@@ -217,7 +275,18 @@ class ReviewTransition:
     always_review: bool
 
 
-EventTransition = PublishTransition | ReviewTransition
+@dataclass(frozen=True)
+class HideTransition:
+    """T6: a published event becomes `hidden` (`set_joinable(False)`; `events.event.hidden`)."""
+
+    reason_kind: Literal["stop_word_match", "moderator", "removed"]
+    reason: str
+    case_id: UUID | None = None
+    action_id: UUID | None = None
+    matched_stop_word_ids: tuple[UUID, ...] = ()
+
+
+EventTransition = PublishTransition | ReviewTransition | HideTransition
 
 
 @dataclass(frozen=True)

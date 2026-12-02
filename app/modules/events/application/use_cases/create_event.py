@@ -123,7 +123,7 @@ class CreateEventUseCase:
             catalogs=self._readers.catalogs,
             places=self._readers.places,
         )
-        verdict = await screen_event_text(
+        screened = await screen_event_text(
             title=command.title,
             description=command.description,
             photo_captions=[(photo.media_id, photo.alt_text) for photo in command.photos],
@@ -134,7 +134,7 @@ class CreateEventUseCase:
             event_type=command.type,
             capacity=command.capacity,
             restriction=command.restriction,
-            screening_verdict=verdict,
+            screening_verdict=screened.verdict,
             app_config=self._app_config,
             attendance_stats=self._readers.attendance_stats,
         )

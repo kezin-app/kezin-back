@@ -6,8 +6,10 @@ reserved: it is declared so consumers may be written against it, and nothing emi
 (Decision Q-EVENTS-8, DECISIONS.md).
 """
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.events.domain.entities import Event
@@ -137,5 +139,76 @@ def event_deleted_event(event: Event, *, deleted_at: datetime) -> DomainEvent:
             "type": event.type.value,
             "occurred_at": deleted_at,
             "deleted_at": deleted_at,
+        },
+    )
+
+
+def event_changed_event(
+    event: Event,
+    *,
+    changed_fields: tuple[str, ...],
+    old: Mapping[str, object],
+    new: Mapping[str, object],
+    schedule_or_place_changed: bool,
+    capacity_old: int,
+    joined_user_ids: tuple[UUID, ...],
+    waitlisted_user_ids: tuple[UUID, ...],
+    changed_at: datetime,
+) -> DomainEvent:
+    """`events.event.changed` v2 (events.md §6.1): an edit of a published or under-review event.
+    `old` and `new` hold `start_at`, `end_at`, `location_text` and `meeting_point_text`."""
+    return DomainEvent(
+        name=EVENT_CHANGED,
+        version=EVENT_CHANGED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": changed_at,
+            "changed_fields": list(changed_fields),
+            "old": dict(old),
+            "new": dict(new),
+            "schedule_or_place_changed": schedule_or_place_changed,
+            "capacity_old": capacity_old,
+            "capacity_new": event.capacity,
+            "joined_user_ids": list(joined_user_ids),
+            "waitlisted_user_ids": list(waitlisted_user_ids),
+            "changed_at": changed_at,
+        },
+    )
+
+
+def event_hidden_event(
+    event: Event,
+    *,
+    reason_kind: str,
+    reason: str,
+    case_id: UUID | None,
+    action_id: UUID | None,
+    matched_stop_word_ids: tuple[UUID, ...],
+    joined_user_ids: tuple[UUID, ...],
+    waitlisted_user_ids: tuple[UUID, ...],
+    hidden_at: datetime,
+) -> DomainEvent:
+    """`events.event.hidden` v2: a stop-word match after publication, a moderator hide or a
+    removal."""
+    return DomainEvent(
+        name=EVENT_HIDDEN,
+        version=EVENT_HIDDEN_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": hidden_at,
+            "reason_kind": reason_kind,
+            "reason": reason,
+            "case_id": case_id,
+            "action_id": action_id,
+            "matched_stop_word_ids": list(matched_stop_word_ids),
+            "joined_user_ids": list(joined_user_ids),
+            "waitlisted_user_ids": list(waitlisted_user_ids),
+            "hidden_at": hidden_at,
         },
     )

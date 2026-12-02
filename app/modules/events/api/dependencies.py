@@ -37,6 +37,7 @@ from app.modules.events.application.dto import EventViewReaders
 from app.modules.events.application.use_cases.create_event import CreateEventUseCase
 from app.modules.events.application.use_cases.delete_event import DeleteEventUseCase
 from app.modules.events.application.use_cases.publish_event import PublishEventUseCase
+from app.modules.events.application.use_cases.update_event import UpdateEventUseCase
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
 )
@@ -134,3 +135,26 @@ def delete_event_use_case(
 
 PublishEventUseCaseDep = Annotated[PublishEventUseCase, Depends(publish_event_use_case)]
 DeleteEventUseCaseDep = Annotated[DeleteEventUseCase, Depends(delete_event_use_case)]
+
+
+def update_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    readers: EventViewReaders = Depends(event_view_readers),
+    screening: TextScreeningService = Depends(get_text_screening_service),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    terms: ParticipationTermsService = Depends(get_participation_terms_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> UpdateEventUseCase:
+    return UpdateEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        readers,
+        screening,
+        media,
+        terms,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+UpdateEventUseCaseDep = Annotated[UpdateEventUseCase, Depends(update_event_use_case)]

@@ -186,3 +186,29 @@ class EventDeleteNotAllowedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("EVENT_DELETE_NOT_ALLOWED")
+
+
+class EventNotEditableError(ApplicationError):
+    """The event is cancelled, completed or hidden (EVENT_NOT_EDITABLE; BRQ-04 S2)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_EDITABLE")
+
+
+class EventCapacityBelowParticipantsError(ApplicationError):
+    """The new capacity leaves fewer seats than people joined (EVENT_CAPACITY_BELOW_PARTICIPANTS;
+    BRQ-04 A9, AC6)."""
+
+    def __init__(self, *, joined_count: int) -> None:
+        super().__init__("EVENT_CAPACITY_BELOW_PARTICIPANTS", {"joined_count": joined_count})
+
+
+class EventRestrictionAfterJoinError(ApplicationError):
+    """A restriction cannot be added or tightened once someone joined (EVENT_RESTRICTION_AFTER_JOIN;
+    BRQ-04 A9, Decision Q-EVENTS-11)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_RESTRICTION_AFTER_JOIN",
+            _field_error("restriction", "EVENT_RESTRICTION_AFTER_JOIN"),
+        )

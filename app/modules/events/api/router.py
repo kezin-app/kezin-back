@@ -10,8 +10,14 @@ from app.modules.events.api.dependencies import (
     CreateEventUseCaseDep,
     DeleteEventUseCaseDep,
     PublishEventUseCaseDep,
+    UpdateEventUseCaseDep,
 )
-from app.modules.events.api.schemas import EventCreateRequest, EventPublishResponse
+from app.modules.events.api.schemas import (
+    EventCreateRequest,
+    EventPublishResponse,
+    EventUpdateRequest,
+    EventUpdateResponse,
+)
 
 # The `/v1/events` and `/v1/feed` routes are added by stories 4-11 and `/v1/admin/events` by
 # story 16. The router is registered once in `app/main.py` with the module skeleton (story 2).
@@ -107,3 +113,26 @@ async def events_delete_event(
     Trace: BRQ-04 4.6 (Draft to Deleted), R12."""
     await use_case.execute(user_id, event_id)
     return SuccessResponse(message=translate("event_deleted"))
+
+
+@router.patch(
+    "/events/{event_id}",
+    operation_id="events_update_event",
+    response_model=EventUpdateResponse,
+    summary="Edit an event",
+)
+async def events_update_event(
+    event_id: UUID,
+    body: EventUpdateRequest,
+    user_id: CurrentUserIdDep,
+    use_case: UpdateEventUseCaseDep,
+) -> EventUpdateResponse:
+    """Edits the sent fields of an event before its start. Capacity cannot go below the joined
+    count and a restriction cannot be added or tightened once someone joined; changed text is
+    re-screened (a clear match refuses, a new match hides a published event). Errors:
+    EVENT_NOT_FOUND (404), EVENT_ACTION_FORBIDDEN (403), EVENT_NOT_EDITABLE,
+    EVENT_ALREADY_STARTED, EVENT_CAPACITY_BELOW_PARTICIPANTS, EVENT_RESTRICTION_AFTER_JOIN (409),
+    the create validation errors (422), RATE_LIMITED (429), DEPENDENCY_UNAVAILABLE (503).
+    Trace: BRQ-04 S2, S5.1, R2-R8, A8, A9, A16, A19, AC5, AC6; BRQ-05 A8, R6; BRQ-14 S3.2."""
+    result = await use_case.execute(user_id, event_id, body.to_command(), get_locale())
+    return EventUpdateResponse.from_dto(result)
