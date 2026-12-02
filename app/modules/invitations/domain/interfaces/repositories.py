@@ -104,3 +104,23 @@ class InvitationCooldownRepository(Protocol):
     async def get_latest_active(self, user_id: UUID, now: datetime) -> InvitationCooldown | None:
         """The active cooldown row with the latest `until` that is still in the future."""
         ...
+
+    async def create_if_absent(
+        self,
+        *,
+        user_id: UUID,
+        source: str,
+        decision_id: UUID,
+        applied_at: datetime,
+        until: datetime,
+        case_id: UUID | None,
+    ) -> InvitationCooldown | None:
+        """Inserts the projection row; None when the decision already has one (a redelivery or an
+        `applied` event that arrives after its end)."""
+        ...
+
+    async def end_by_decision(
+        self, decision_id: UUID, *, lift_reason: str, ended_at: datetime
+    ) -> InvitationCooldown | None:
+        """Ends the active row of the decision; None when it has none or is already ended."""
+        ...

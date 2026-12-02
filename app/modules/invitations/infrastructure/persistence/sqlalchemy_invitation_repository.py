@@ -3,6 +3,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.invitations.domain.entities import Invitation, InvitationCooldown
@@ -138,17 +139,64 @@ class SqlAlchemyInvitationCooldownRepository:
                 .limit(1)
             )
         ).scalar_one_or_none()
-        if model is None:
-            return None
-        return InvitationCooldown(
-            id=model.id,
-            user_id=model.user_id,
-            status=CooldownStatus(model.status),
-            source=CooldownSource(model.source),
-            decision_id=model.decision_id,
-            applied_at=model.applied_at,
-            until=model.until,
-            ended_at=model.ended_at,
-            lift_reason=model.lift_reason,
-            case_id=model.case_id,
-        )
+        return None if model is None else cooldown_from_model(model)
+
+    async def create_if_absent(
+        self,
+        *,
+        user_id: UUID,
+        source: str,
+        decision_id: UUID,
+        applied_at: datetime,
+        until: datetime,
+        case_id: UUID | None,
+    ) -> InvitationCooldown | None:
+        model = (
+            await self._session.execute(
+                insert(InvitationCooldownModel)
+                .values(
+                    user_id=user_id,
+                    source=source,
+                    decision_id=decision_id,
+                    applied_at=applied_at,
+                    until=until,
+                    case_id=case_id,
+                )
+                .on_conflict_do_nothing(index_elements=["decision_id"])
+                .returning(InvitationCooldownModel)
+            )
+        ).scalar_one_or_none()
+        return None if model is None else cooldown_from_model(model)
+
+    async def end_by_decision(
+        self, decision_id: UUID, *, lift_reason: str, ended_at: datetime
+    ) -> InvitationCooldown | None:
+        model = (
+            await self._session.execute(
+                update(InvitationCooldownModel)
+                .where(
+                    InvitationCooldownModel.decision_id == decision_id,
+                    InvitationCooldownModel.status == CooldownStatus.ACTIVE.value,
+                )
+                .values(
+                    status=CooldownStatus.ENDED.value, lift_reason=lift_reason, ended_at=ended_at
+                )
+                .returning(InvitationCooldownModel)
+            )
+        ).scalar_one_or_none()
+        return None if model is None else cooldown_from_model(model)
+
+
+def cooldown_from_model(model: InvitationCooldownModel) -> InvitationCooldown:
+    return InvitationCooldown(
+        id=model.id,
+        user_id=model.user_id,
+        status=CooldownStatus(model.status),
+        source=CooldownSource(model.source),
+        decision_id=model.decision_id,
+        applied_at=model.applied_at,
+        until=model.until,
+        ended_at=model.ended_at,
+        lift_reason=model.lift_reason,
+        case_id=model.case_id,
+    )

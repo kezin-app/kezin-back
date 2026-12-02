@@ -9,7 +9,14 @@ from app.common.contracts.media import MediaImageValue
 from app.common.contracts.people import PersonRefValue
 from app.common.contracts.place_catalog import PlaceAvailabilityStatus, TimeIntervalValue
 from app.modules.events.domain.entities import Event, GeoPoint
-from app.modules.events.domain.enums import AuthorAction, EventAudience, ReviewReason
+from app.modules.events.domain.enums import (
+    AuthorAction,
+    EventAudience,
+    EventLanguage,
+    FeedMode,
+    ReviewReason,
+    TimeGroup,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,3 +107,68 @@ class ResolvedEventDto:
     event: Event
     audience: EventAudience
     relation: UserEventRelation | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedQueryDto:
+    """What a feed, count or search request carries; defaults are resolved by the use case.
+
+    `near_lat` and `near_lng` are already rounded to 2 decimals and are never stored or logged.
+    """
+
+    page_number: int
+    limit: int
+    sort_key: str | None
+    city_id: UUID | None
+    district_id: UUID | None
+    near_lat: float | None
+    near_lng: float | None
+    mode: FeedMode | None
+    ranking_interest_ids: tuple[UUID, ...]
+    category_ids: tuple[UUID, ...]
+    date_from: date | None
+    date_to: date | None
+    languages: tuple[EventLanguage, ...]
+    has_free_seats: bool
+    query: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CardViewerStateDto:
+    is_saved: bool
+    participation_status: Literal["going", "pending"] | None
+    waitlist_position: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCardDto:
+    """One feed, search or saved card; `viewer` is empty on a guest card."""
+
+    event: Event
+    time_group: TimeGroup
+    cover: MediaImageValue | None
+    category: CatalogItemValue
+    city: CatalogItemValue
+    district: CatalogItemValue | None
+    location_label: str
+    joined_count: int
+    seats_left: int
+    organizer: OrganizerBlockDto
+    viewer: CardViewerStateDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCardPageDto:
+    items: tuple[EventCardDto, ...]
+    page_number: int
+    limit: int
+    total_items: int
+    is_signed_in: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EventIdPageDto:
+    """The ids of one page in feed order and how many events the selection holds."""
+
+    ids: tuple[UUID, ...]
+    total_items: int
