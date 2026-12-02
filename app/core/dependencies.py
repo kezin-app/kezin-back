@@ -193,7 +193,6 @@ from app.modules.events.infrastructure.integrations.no_restriction_reader import
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
-<<<<<<< HEAD
 from app.modules.events.public.event_activity_reader import EventsEventActivityReader
 from app.modules.events.public.event_reader import EventsEventReader
 from app.modules.events.public.organizer_event_stats_reader import (
@@ -202,9 +201,7 @@ from app.modules.events.public.organizer_event_stats_reader import (
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
 )
-=======
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
->>>>>>> origin/main
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
