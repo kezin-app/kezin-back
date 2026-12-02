@@ -21,6 +21,9 @@ from app.modules.reports.application.use_cases.dispatch_moderation_actions impor
 from app.modules.reports.application.use_cases.expire_automated_decisions import (
     ExpireAutomatedDecisionsUseCase,
 )
+from app.modules.reports.application.use_cases.finalize_photo_decisions import (
+    FinalizePhotoDecisionsUseCase,
+)
 from app.modules.reports.domain.interfaces.repositories import (
     AutomatedDecisionRepository,
     CaseClosingRepository,
@@ -35,6 +38,9 @@ CLOSE_ANSWERED_CASES_CRON: Final = "*/15 * * * *"
 DISPATCH_MODERATION_ACTIONS_JOB_NAME: Final = "reports.dispatch_moderation_actions"
 # Every minute (reports.md §7).
 DISPATCH_MODERATION_ACTIONS_CRON: Final = "* * * * *"
+FINALIZE_PHOTO_DECISIONS_JOB_NAME: Final = "reports.finalize_photo_decisions"
+# Hourly (reports.md §7).
+FINALIZE_PHOTO_DECISIONS_CRON: Final = "0 * * * *"
 EXPIRE_AUTOMATED_DECISIONS_JOB_NAME: Final = "reports.expire_automated_decisions"
 # Every 15 minutes (reports.md §7).
 EXPIRE_AUTOMATED_DECISIONS_CRON: Final = "*/15 * * * *"
@@ -124,4 +130,28 @@ def expire_automated_decisions_job(
         name=EXPIRE_AUTOMATED_DECISIONS_JOB_NAME,
         handler=run,
         cron=EXPIRE_AUTOMATED_DECISIONS_CRON,
+    )
+
+
+def finalize_photo_decisions_job(
+    *,
+    actions_for: Callable[[AsyncSession], ModerationActionRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        result = await FinalizePhotoDecisionsUseCase(
+            actions_for(session), outbox_for(session), session, clock=_run_clock(clock, args)
+        ).execute()
+        if result.finalized or result.failed:
+            logger.info(
+                "reports_photo_decisions_finalized finalized=%s failed=%s",
+                result.finalized,
+                result.failed,
+            )
+
+    return JobDefinition(
+        name=FINALIZE_PHOTO_DECISIONS_JOB_NAME,
+        handler=run,
+        cron=FINALIZE_PHOTO_DECISIONS_CRON,
     )

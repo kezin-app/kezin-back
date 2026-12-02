@@ -241,6 +241,7 @@ from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
     expire_automated_decisions_job,
+    finalize_photo_decisions_job,
 )
 from app.modules.reports.application.subscribers import reload_stop_words_subscriber
 from app.modules.reports.domain.events import REPORTS_EVENTS
@@ -1079,6 +1080,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             media=get_worker_media_attachment_service(),
         ),
         dispatch_moderation_actions_job(
+            actions_for=SqlAlchemyModerationActionRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        finalize_photo_decisions_job(
             actions_for=SqlAlchemyModerationActionRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),

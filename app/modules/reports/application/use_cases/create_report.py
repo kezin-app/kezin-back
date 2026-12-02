@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,17 +12,29 @@ from app.common.idempotency.completion import IdempotencyCompletion
 from app.common.idempotency.entities import StoredResponse
 from app.modules.reports.application.dto import CreateReportCommand
 from app.modules.reports.application.mappers.case_created_mapper import case_created_body
+from app.modules.reports.application.operations.create_moderation_action_operation import (
+    CreateActionCommand,
+    create_moderation_action,
+)
 from app.modules.reports.application.operations.open_case_operation import (
     OpenCaseCommand,
     open_case,
 )
-from app.modules.reports.domain.enums import CaseKind, CaseSource, TargetType
+from app.modules.reports.domain.enums import (
+    ActionType,
+    ActorKind,
+    CaseKind,
+    CaseSource,
+    Category,
+    TargetType,
+)
 from app.modules.reports.domain.exceptions import (
     CannotReportOwnContentError,
     ReportTargetNotFoundError,
 )
 from app.modules.reports.domain.interfaces.repositories import (
     CaseNumberRepository,
+    ModerationActionRepository,
     ReportCaseRepository,
     UnitOfWork,
 )
@@ -29,7 +42,10 @@ from app.modules.reports.domain.rules.report_validation import (
     report_local_date,
     validate_new_report,
 )
+from app.modules.reports.domain.rules.severity import default_severity
 
+IMAGE_RIGHTS_RULE = "R13"
+IMAGE_RIGHTS_REASON = "The person shown in the image objects to its publication (rule R13)."
 CREATED_STATUS = 201
 EXISTING_STATUS = 200
 
@@ -48,6 +64,7 @@ class CreateReportUseCase:
         self,
         cases: ReportCaseRepository,
         numbers: CaseNumberRepository,
+        actions: ModerationActionRepository,
         target_readers: Mapping[str, ModerationTargetReader],
         media: MediaAttachmentService,
         outbox: EventOutbox,
@@ -57,6 +74,7 @@ class CreateReportUseCase:
     ) -> None:
         self._cases = cases
         self._numbers = numbers
+        self._actions = actions
         self._target_readers = target_readers
         self._media = media
         self._outbox = outbox
@@ -101,6 +119,8 @@ class CreateReportUseCase:
             session=self._session,
             now=now,
         )
+        if command.is_depicted_person and not opened.is_existing and snapshot is not None:
+            await self._hide_image(opened.case.id, snapshot, command.target_type, now)
         stored = await completion.record(
             EXISTING_STATUS if opened.is_existing else CREATED_STATUS, case_created_body(opened)
         )
@@ -119,3 +139,35 @@ class CreateReportUseCase:
         if snapshot.owner_user_id == reporter_id:
             raise CannotReportOwnContentError
         return snapshot
+
+    async def _hide_image(
+        self,
+        case_id: UUID,
+        snapshot: ModerationTargetSnapshot,
+        target_type: TargetType,
+        now: datetime,
+    ) -> None:
+        """An R13 objection by the depicted person hides the image at once, in the report
+        transaction, by a system action (BRQ-11 S5, R8, R10, AC10). The decision is final only
+        after the appeal window, by `reports.finalize_photo_decisions`."""
+        hide = (
+            ActionType.HIDE_CONTENT
+            if target_type is TargetType.PHOTO
+            else ActionType.HIDE_PROFILE_PHOTO
+        )
+        await create_moderation_action(
+            CreateActionCommand(
+                action_type=hide,
+                actor_kind=ActorKind.SYSTEM,
+                target_type=target_type,
+                target_id=snapshot.target_id,
+                subject_user_id=snapshot.owner_user_id,
+                case_id=case_id,
+                rule_code=IMAGE_RIGHTS_RULE,
+                reason=IMAGE_RIGHTS_REASON,
+                severity=default_severity(Category.R13),
+            ),
+            actions=self._actions,
+            outbox=self._outbox,
+            now=now,
+        )

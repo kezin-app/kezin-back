@@ -207,6 +207,23 @@ def moderation_action_ended_event(
     )
 
 
+def moderation_action_finalized_event(action: ModerationActionRecord) -> DomainEvent:
+    """`reports.moderation_action.finalized` v1: the appeal window closed or the decision was
+    confirmed; media then removes the image (BRQ-11 R10; BRQ-13 A18)."""
+    return DomainEvent(
+        name=MODERATION_ACTION_FINALIZED,
+        version=MODERATION_ACTION_FINALIZED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "action_type": action.action_type.value,
+            "target_type": action.target_type.value,
+            "target_id": action.target_id,
+            "subject_user_id": action.subject_user_id,
+        },
+    )
+
+
 def age_check_expired_event(action: ModerationActionRecord, *, expired_at: datetime) -> DomainEvent:
     """`reports.age_check.expired` v1: the suspected minor did not refute within 7 days."""
     return DomainEvent(
