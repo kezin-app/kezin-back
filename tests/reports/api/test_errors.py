@@ -1,9 +1,12 @@
 from app.modules.reports.api.errors import ERROR_STATUS
 
-# Statuses of `_errors.md` for the codes `reports_create_report` emits (story 10-4).
+# Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) and `reports_get_automated_decision` (10-8) emit.
 EXPECTED = {
     "CANNOT_REPORT_OWN_CONTENT": 403,
+    "REPORT_AUTOMATED_DECISION_NOT_FOUND": 404,
+    "REPORT_CASE_NOT_FOUND": 404,
     "REPORT_CATEGORY_NOT_ALLOWED": 422,
+    "REPORT_DECISION_NOT_FOUND": 404,
     "REPORT_EVIDENCE_INVALID": 422,
     "REPORT_IMAGE_RIGHTS_TARGET_INVALID": 422,
     "REPORT_OFFLINE_DATE_REQUIRED": 422,

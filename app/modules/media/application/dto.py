@@ -64,3 +64,21 @@ class RemoveMedia:
 
     media_id: UUID
     action_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class EraseUserMedia:
+    """`users.user.deleted` v2: the held media (`held_all` when a media scope lists no ids)."""
+
+    user_id: UUID
+    held_ids: frozenset[UUID]
+    held_all: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseMediaHold:
+    """`users.legal_hold.released` for module media (`all_media` when it lists no ids)."""
+
+    user_id: UUID
+    media_ids: frozenset[UUID]
+    all_media: bool

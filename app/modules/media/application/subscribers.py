@@ -17,6 +17,7 @@ from app.common.contracts.reports_events import (
     MODERATION_ACTION_REVERTED,
     MODERATION_ACTION_REVERTED_VERSION,
 )
+from app.common.contracts.users_events import LEGAL_HOLD_RELEASED, LEGAL_HOLD_RELEASED_VERSION
 from app.common.events.envelope import EventEnvelope
 from app.common.events.outbox import EventOutbox
 from app.common.events.subscriber import Subscriber
@@ -26,10 +27,17 @@ from app.modules.media.application.mappers.moderation_event_mapper import (
     parse_purged_media_ids,
     parse_restore,
 )
+from app.modules.media.application.mappers.user_event_mapper import (
+    parse_legal_hold_released,
+    parse_user_deleted,
+)
+from app.modules.media.application.use_cases.erase_user_media import EraseUserMediaUseCase
 from app.modules.media.application.use_cases.hide_media import HideMediaUseCase
 from app.modules.media.application.use_cases.release_case_media import ReleaseCaseMediaUseCase
+from app.modules.media.application.use_cases.release_media_hold import ReleaseMediaHoldUseCase
 from app.modules.media.application.use_cases.remove_media import RemoveMediaUseCase
 from app.modules.media.application.use_cases.restore_media import RestoreMediaUseCase
+from app.modules.media.domain.interfaces.integrations import MediaFileStorageSource
 from app.modules.media.domain.interfaces.repositories import (
     MediaAttachmentRepository,
     MediaObjectRepository,
@@ -41,6 +49,10 @@ HIDE_ON_MODERATION_SUBSCRIBER: Final = "media.hide_on_moderation"
 RESTORE_ON_REVERT_SUBSCRIBER: Final = "media.restore_on_revert"
 REMOVE_ON_FINALIZE_SUBSCRIBER: Final = "media.remove_on_finalize"
 RELEASE_CASE_MEDIA_SUBSCRIBER: Final = "media.release_case_media"
+ERASE_USER_MEDIA_SUBSCRIBER: Final = "media.erase_user_media"
+PURGE_RELEASED_HOLD_SUBSCRIBER: Final = "media.purge_released_hold"
+USER_DELETED_EVENT: Final = "users.user.deleted"
+USER_DELETED_VERSION: Final = 2
 
 
 class _HideOnModerationSubscriber(Subscriber):
@@ -135,6 +147,78 @@ class _ReleaseCaseMediaSubscriber(Subscriber):
             len(media_ids),
             changed,
         )
+
+
+class _EraseUserMediaSubscriber(Subscriber):
+    """`users.user.deleted` v2 → release and purge the user's images, except held ones
+    (BRQ-02 S5.3, A8; adversary F9)."""
+
+    name = ERASE_USER_MEDIA_SUBSCRIBER
+    event_name = USER_DELETED_EVENT
+    event_version = USER_DELETED_VERSION
+
+    def __init__(
+        self,
+        media_for: Callable[[AsyncSession], MediaObjectRepository],
+        attachments_for: Callable[[AsyncSession], MediaAttachmentRepository],
+        files: MediaFileStorageSource,
+    ) -> None:
+        self._media_for = media_for
+        self._attachments_for = attachments_for
+        self._files = files
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        command = parse_user_deleted(event.payload)
+        async with self._files.open() as files:
+            discarded = await EraseUserMediaUseCase(
+                self._media_for(session), self._attachments_for(session), files
+            ).execute(command)
+        logger.info("media_erasure_handled outbox_id=%s discarded=%s", event.outbox_id, discarded)
+
+
+class _PurgeReleasedHoldSubscriber(Subscriber):
+    """`users.legal_hold.released` (module media) → erase the released images (adversary F9)."""
+
+    name = PURGE_RELEASED_HOLD_SUBSCRIBER
+    event_name = LEGAL_HOLD_RELEASED
+    event_version = LEGAL_HOLD_RELEASED_VERSION
+
+    def __init__(
+        self,
+        media_for: Callable[[AsyncSession], MediaObjectRepository],
+        attachments_for: Callable[[AsyncSession], MediaAttachmentRepository],
+        files: MediaFileStorageSource,
+    ) -> None:
+        self._media_for = media_for
+        self._attachments_for = attachments_for
+        self._files = files
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        command = parse_legal_hold_released(event.payload)
+        if command is None:
+            logger.info("media_hold_ignored outbox_id=%s", event.outbox_id)
+            return
+        async with self._files.open() as files:
+            discarded = await ReleaseMediaHoldUseCase(
+                self._media_for(session), self._attachments_for(session), files
+            ).execute(command)
+        logger.info("media_hold_released outbox_id=%s discarded=%s", event.outbox_id, discarded)
+
+
+def erase_user_media_subscriber(
+    media_for: Callable[[AsyncSession], MediaObjectRepository],
+    attachments_for: Callable[[AsyncSession], MediaAttachmentRepository],
+    files: MediaFileStorageSource,
+) -> Subscriber:
+    return _EraseUserMediaSubscriber(media_for, attachments_for, files)
+
+
+def purge_released_hold_subscriber(
+    media_for: Callable[[AsyncSession], MediaObjectRepository],
+    attachments_for: Callable[[AsyncSession], MediaAttachmentRepository],
+    files: MediaFileStorageSource,
+) -> Subscriber:
+    return _PurgeReleasedHoldSubscriber(media_for, attachments_for, files)
 
 
 def hide_on_moderation_subscriber(

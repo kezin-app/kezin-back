@@ -345,7 +345,10 @@ def test_an_erased_account_frees_its_phone_for_a_new_registration(
         )
         return list(rows.scalars().all())
 
-    assert run_db_operation(inbox) == [ERASE_DELETED_USER_SUBSCRIBER]
+    assert sorted(run_db_operation(inbox)) == [
+        ERASE_DELETED_USER_SUBSCRIBER,
+        "media.erase_user_media",
+    ]
 
     # Consents kept (Q-USERS-6), and so are the request and its hold.
     assert (
