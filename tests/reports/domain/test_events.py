@@ -1,5 +1,6 @@
-from app.common.contracts import events_events, reports_events
+from app.common.contracts import reports_events
 from app.core import dependencies
+from app.modules.events.domain import events as events_domain
 from app.modules.reports.domain import events
 
 EMITTED_BY_REPORTS = {
@@ -47,19 +48,112 @@ def test_constants_users_imports_equal_the_module_declarations() -> None:
     assert all(contract == module for contract, module in pairs)
 
 
-def test_consumed_events_of_events_are_declared_as_placeholders() -> None:
-    declared = {d.name: d.version for d in events_events.EVENTS_EVENTS}
+def test_consumed_events_of_events_are_declared_by_the_events_module() -> None:
+    declared = {d.name: d.version for d in events_domain.EVENTS_EVENTS}
 
-    assert declared == {
-        "events.event.published": 2,
-        "events.event.review_requested": 2,
-        "events.event.hidden": 2,
-        "events.event.unpublished": 2,
-        "events.moderation_action.rejected": 1,
-    }
+    assert (
+        declared.items()
+        >= {
+            "events.event.published": 2,
+            "events.event.review_requested": 2,
+            "events.event.hidden": 2,
+            "events.event.unpublished": 2,
+            "events.moderation_action.rejected": 1,
+        }.items()
+    )
 
 
-def test_composition_registers_reports_events_and_the_events_placeholders() -> None:
+def test_composition_registers_reports_events_and_the_events_events() -> None:
     assert dependencies.MODULE_EVENTS["reports"] == events.REPORTS_EVENTS
-    assert dependencies.MODULE_EVENTS["events"] == events_events.EVENTS_EVENTS
+    assert dependencies.MODULE_EVENTS["events"] == events_domain.EVENTS_EVENTS
     dependencies.build_event_registry()
+
+
+def test_case_created_event_carries_the_acknowledgment_and_never_the_text() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.modules.reports.domain.entities import NewCase
+    from app.modules.reports.domain.enums import (
+        CaseKind,
+        CaseSource,
+        CaseStatus,
+        Category,
+        Severity,
+        TargetType,
+    )
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    case = NewCase(
+        id=uuid4(),
+        case_number="KZ-2026-000001",
+        kind=CaseKind.REPORT,
+        source=CaseSource.APP,
+        reporter_user_id=uuid4(),
+        reporter_email=None,
+        target_type=TargetType.USER,
+        target_id=uuid4(),
+        target_owner_user_id=uuid4(),
+        snapshot_id=uuid4(),
+        category=Category.R6,
+        severity=Severity.S2,
+        description="x" * 20,
+        happened_offline=False,
+        offline_date=None,
+        contact_allowed=False,
+        is_depicted_person=False,
+        status=CaseStatus.RECEIVED,
+        due_at=now,
+        triage_due_at=now,
+        target_due_at=now,
+        review_due_at=None,
+        created_at=now,
+    )
+
+    event = events.case_created_event(case, target_title="Aigerim")
+
+    assert (event.name, event.version, event.aggregate_id) == ("reports.case.created", 1, case.id)
+    assert event.payload["target_title"] == "Aigerim"
+    assert event.payload["severity"] == "s2" and event.payload["status"] == "received"
+    assert "description" not in event.payload and "evidence_media_ids" not in event.payload
+
+
+def test_status_changed_event_carries_the_move_and_never_the_reply_text() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.modules.reports.domain.entities import CaseStatusChange
+    from app.modules.reports.domain.enums import (
+        CaseKind,
+        CaseOutcome,
+        CaseStatus,
+    )
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    reporter = uuid4()
+    change = CaseStatusChange(
+        case_id=uuid4(),
+        case_number="KZ-2026-000001",
+        kind=CaseKind.REPORT,
+        reporter_user_id=reporter,
+        reporter_email=None,
+        previous_status=CaseStatus.ANSWERED,
+        status=CaseStatus.CLOSED,
+        outcome=CaseOutcome.ACTION_TAKEN,
+        appeal_outcome=None,
+        appeal_until=now,
+        notify_subject_user_id=reporter,
+        occurred_at=now,
+    )
+
+    event = events.case_status_changed_event(change)
+
+    assert (event.name, event.version, event.aggregate_id) == (
+        "reports.case.status_changed",
+        1,
+        change.case_id,
+    )
+    assert event.payload["previous_status"] == "answered" and event.payload["status"] == "closed"
+    assert event.payload["outcome"] == "action_taken" and event.payload["appeal_outcome"] is None
+    assert event.payload["notify_subject_user_id"] == reporter
+    assert "reply_text" not in event.payload

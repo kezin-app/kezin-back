@@ -1,20 +1,12 @@
 from uuid import UUID
 
-from app.common.contracts.media import MediaImageValue
 from app.modules.media.application.dto import MediaObjectDto
-from app.modules.media.application.mappers.image_value_mapper import (
-    has_stored_file,
-    image_value,
-    public_image_value,
+from app.modules.media.application.operations.resolve_owner_image_operation import (
+    resolve_owner_image,
 )
-from app.modules.media.domain.entities import MediaRecord
 from app.modules.media.domain.exceptions import MediaNotFoundError
 from app.modules.media.domain.interfaces.integrations import ImageUrlSigner
 from app.modules.media.domain.interfaces.repositories import MediaObjectRepository
-from app.modules.media.domain.rules.state_transitions import is_displayable
-from app.modules.media.domain.rules.upload_limits import is_public_purpose
-
-OWN_IMAGE_TTL_SECONDS = 300
 
 
 class GetMediaUseCase:
@@ -42,15 +34,6 @@ class GetMediaUseCase:
             status=record.status,
             rejection_reason=record.rejection_reason,
             visibility=record.visibility,
-            image=await self._image(record),
+            image=await resolve_owner_image(record, self._signer, self._cdn_base_url),
             created_at=record.created_at,
         )
-
-    async def _image(self, record: MediaRecord) -> MediaImageValue | None:
-        if not is_displayable(record.status, record.visibility) or not has_stored_file(record):
-            return None
-        if is_public_purpose(record.purpose):
-            return public_image_value(record, self._cdn_base_url)
-        assert record.object_key is not None
-        url = await self._signer.sign_get(record.object_key, ttl_seconds=OWN_IMAGE_TTL_SECONDS)
-        return image_value(record, url=url)

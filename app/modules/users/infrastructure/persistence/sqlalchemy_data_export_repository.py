@@ -110,6 +110,8 @@ class SqlAlchemyDataExportRepository(DataExportRepository):
                 requested_at=export.requested_at,
                 due_on=export.due_on,
                 attempts=0,
+                actor_id=export.actor_id,
+                verified_at=export.verified_at,
             )
             .returning(UserDataExportModel)
         )

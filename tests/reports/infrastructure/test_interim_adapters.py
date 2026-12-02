@@ -3,7 +3,6 @@ import inspect
 import pkgutil
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
@@ -11,7 +10,6 @@ import pytest
 
 from app.common.contracts.chat_messages import ChatMessageReader
 from app.common.contracts.invitation_files import InvitationAdminReader
-from app.common.contracts.media import MediaAttachmentService, MediaNotFound
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.core import dependencies
 from app.modules.reports.infrastructure import integrations
@@ -26,7 +24,6 @@ BINDINGS: list[tuple[Callable[[], Any], type, str, str]] = [
         "invitations",
         "16",
     ),
-    (dependencies.get_media_attachment_service, MediaAttachmentService, "media", "8"),
     (dependencies.get_invitation_admin_reader, InvitationAdminReader, "invitations", "16"),
     (dependencies.get_chat_message_reader, ChatMessageReader, "chats", "19"),
 ]
@@ -99,20 +96,6 @@ def test_interim_target_readers_return_none() -> None:
         ):
             for target_type in reader.supported_types:
                 assert await reader.snapshot(target_type, uuid4(), None) is None
-
-    asyncio.run(scenario())
-
-
-def test_interim_media_service_refuses_every_id_and_releases_nothing() -> None:
-    async def scenario() -> None:
-        service = dependencies.get_media_attachment_service()
-        media_id = uuid4()
-
-        with pytest.raises(MediaNotFound):
-            await service.attach(None, uuid4(), [media_id], "report_evidence", "reports")  # type: ignore[arg-type]
-        assert await service.attach(None, uuid4(), [], "report_evidence", "reports") == {}  # type: ignore[arg-type]
-        assert await service.release(None, [media_id], "reports") is None  # type: ignore[arg-type]
-        assert await service.retain(None, [media_id], datetime.now(UTC), "r9") is None  # type: ignore[arg-type]
 
     asyncio.run(scenario())
 
