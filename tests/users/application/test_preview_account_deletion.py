@@ -13,11 +13,10 @@ from app.modules.users.application.use_cases.preview_account_deletion import (
     PreviewAccountDeletionUseCase,
 )
 from app.modules.users.domain.entities import DeletionPreview
-from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
-from tests.users.fakes import EmptyMembershipsFake
+from tests.users.fakes import EmptyEventReaderFake, EmptyMembershipsFake
 
 
-class EventsFake(EmptyEventReader):
+class EventsFake(EmptyEventReaderFake):
     def __init__(self, *event_ids: UUID, failing: bool = False) -> None:
         self.event_ids = event_ids
         self.failing = failing
@@ -79,7 +78,9 @@ def _preview(events: EventsFake, memberships: MembershipsFake, user_id: UUID) ->
 
 def test_the_interim_adapters_give_a_preview_of_zeros() -> None:
     preview = asyncio.run(
-        PreviewAccountDeletionUseCase(EmptyEventReader(), EmptyMembershipsFake()).execute(uuid4())
+        PreviewAccountDeletionUseCase(EmptyEventReaderFake(), EmptyMembershipsFake()).execute(
+            uuid4()
+        )
     )
 
     assert preview == DeletionPreview(

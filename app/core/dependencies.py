@@ -182,9 +182,6 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
     SqlAlchemyBlockRepository,
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
-from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
-    EmptyEventActivityReader,
-)
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
@@ -198,6 +195,14 @@ from app.modules.events.infrastructure.integrations.no_participations_membership
 )
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
+)
+from app.modules.events.public.event_activity_reader import EventsEventActivityReader
+from app.modules.events.public.event_reader import EventsEventReader
+from app.modules.events.public.organizer_event_stats_reader import (
+    EventsOrganizerEventStatsReader,
+)
+from app.modules.events.public.personal_data_export_service import (
+    EventsPersonalDataExportService,
 )
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
@@ -355,10 +360,6 @@ from app.modules.users.domain.interfaces.integrations import DataExportStorageSo
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
-from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
-from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_reader import (
-    EmptyOrganizerEventStatsReader,
-)
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
 )
@@ -441,10 +442,9 @@ def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader
     return CatalogsCatalogReader(session)
 
 
-# Owner: events (epic 14). Consumers: catalogs (popular categories), later places. Bound to the
-# `INTERIM (epic 4)` adapter that reports no events; the events epic rebinds it and deletes it.
-def get_event_activity_reader() -> EventActivityReader:
-    return EmptyEventActivityReader()
+# Owner: events (epic 14). Consumers: catalogs (popular categories), places (upcoming count).
+def get_event_activity_reader(session: AsyncSession = Depends(get_db)) -> EventActivityReader:
+    return EventsEventActivityReader(SqlAlchemyEventRepository(session))
 
 
 # Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
@@ -532,12 +532,11 @@ def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
     return BlocksBlockReader(session)
 
 
-def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
-    return EmptyOrganizerEventStatsReader()
-
-
-def get_event_reader() -> EventReader:
-    return EmptyEventReader()
+# Owner: events (epic 14). Consumer: users (profile stats).
+def get_organizer_event_stats_reader(
+    session: AsyncSession = Depends(get_db),
+) -> OrganizerEventStatsReader:
+    return EventsOrganizerEventStatsReader(SqlAlchemyEventRepository(session))
 
 
 def get_reliability_reader() -> ReliabilityReader:
@@ -605,6 +604,19 @@ def get_event_membership_reader(
 # Writing port: takes the caller's session as an argument.
 def get_participation_terms_service() -> ParticipationTermsService:
     return NoParticipationTermsApplier()
+
+
+# Owner: events (epic 14). Consumers: users (deletion preview, staff search), participations,
+# attendances, invitations, chats, plans, notifications, requests and analytics. Reads the events
+# tables; the cover comes from `MediaReader`, the place name from `PlaceCatalogReader` and the
+# address visibility from `EventMembershipReader`.
+def get_event_reader(
+    session: AsyncSession = Depends(get_db),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    media: MediaReader = Depends(get_media_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+) -> EventReader:
+    return EventsEventReader(SqlAlchemyEventRepository(session), memberships, media, places)
 
 
 # Owner: reports. Consumer: events (organizing restriction).
@@ -1045,7 +1057,7 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"reports"})
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "reports"})
 USERS_EXPORT_SECTION = "users"
 
 
@@ -1054,7 +1066,10 @@ class ExportProviderRegistryError(RuntimeError):
 
 
 def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
-    return (ReportsPersonalDataExportReader(_own_session),)
+    return (
+        EventsPersonalDataExportService(_own_session, SqlAlchemyEventRepository),
+        ReportsPersonalDataExportReader(_own_session),
+    )
 
 
 def build_export_providers(

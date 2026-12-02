@@ -160,6 +160,75 @@ class EventMembershipFacts:
 
 
 @dataclass(frozen=True, slots=True)
+class EventReadRecord:
+    """The columns of one event the `EventReader` port exposes, with the point as latitude and
+    longitude and the last material change read live from `event_changes`."""
+
+    id: UUID
+    organizer_id: UUID
+    type: EventType
+    state: EventState
+    title: str
+    category_id: UUID
+    city_id: UUID
+    start_at: datetime
+    end_at: datetime
+    capacity: int
+    join_policy: JoinPolicy
+    restriction: EventRestriction | None
+    place_id: UUID | None
+    location_address: str
+    location_lat: float
+    location_lng: float
+    meeting_point_address: str | None
+    cancelled_at: datetime | None
+    cancel_reason_code: CancelReasonCode | None
+    cancel_reason_text: str | None
+    first_published_at: datetime | None
+    last_material_change_at: datetime | None
+    review_round: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrganizerStatsRecord:
+    """Counts behind `OrganizerEventStats` for one organizer (D-E14-7)."""
+
+    organizer_id: UUID
+    events_created: int
+    events_held: int
+    counted_cancellations: int
+    counted_changes: int
+    force_majeure_cancellations: int
+
+
+@dataclass(frozen=True, slots=True)
+class ExportedEvent:
+    """One event of the requesting user as the data export shows it."""
+
+    id: UUID
+    type: EventType
+    state: EventState
+    title: str
+    description: str
+    category_id: UUID
+    languages: tuple[str, ...]
+    city_id: UUID
+    start_at: datetime
+    end_at: datetime
+    location_address: str
+    capacity: int
+    join_policy: JoinPolicy
+    created_at: datetime
+    first_published_at: datetime | None
+    cancelled_at: datetime | None
+    cancel_reason_code: CancelReasonCode | None
+    cancel_reason_text: str | None
+    completed_at: datetime | None
+    photo_alt_texts: tuple[str, ...]
+    changes: tuple[EventChange, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class FeedRanking:
     """The ranking inputs of the personalized order: they reorder, they never exclude."""
 
