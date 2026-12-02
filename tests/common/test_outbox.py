@@ -271,7 +271,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("invitations.sender_restriction.lifted", 2),
             # Emitted by media.
             EventDefinition("media.media.rejected"),
+            # Emitted by blocks.
+            EventDefinition("blocks.block.created"),
+            EventDefinition("blocks.block.removed"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
+            EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
@@ -287,6 +291,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_lockout",
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
+        "invitations.accept_on_join",
         "auth.erase_deleted_user",
         "reports.apply_event_hidden",
         "reports.apply_event_moderation_rejected",

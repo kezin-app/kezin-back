@@ -173,6 +173,8 @@ from app.modules.auth.public.registration_identity_service import (
 from app.modules.auth.public.session_service import AuthSessionService
 from app.modules.auth.public.staff_credential_reader import AuthStaffCredentialReader
 from app.modules.auth.public.staff_credential_service import AuthStaffCredentialService
+from app.modules.blocks.domain.events import BLOCKS_EVENTS
+from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
     EmptyEventActivityReader,
 )
@@ -191,7 +193,11 @@ from app.modules.events.infrastructure.integrations.no_participations_membership
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.invitations.application.subscribers import accept_on_join_subscriber
 from app.modules.invitations.domain.events import INVITATIONS_EVENTS
+from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationRepository,
+)
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentActivationRepository,
@@ -327,7 +333,6 @@ from app.modules.users.domain.interfaces.integrations import DataExportStorageSo
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
 )
-from app.modules.users.infrastructure.integrations.empty_block_reader import EmptyBlockReader
 from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_reader import (
     EmptyOrganizerEventStatsReader,
@@ -499,8 +504,10 @@ def get_automated_decision_service() -> AutomatedDecisionService:
     )
 
 
-def get_block_reader() -> BlockReader:
-    return EmptyBlockReader()
+# Owner: blocks. Consumers: users, and later events, participations, invitations, chats and
+# notifications. Built per request over the request session; one-directional (blocks.md §1.1).
+def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
+    return BlocksBlockReader(session)
 
 
 def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
@@ -890,6 +897,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "events": EVENTS_EVENTS,
     "participations": PARTICIPATIONS_EVENTS,
     "media": MEDIA_EVENTS,
+    "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
 }
@@ -971,6 +979,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_sign_in_subscriber(audit, UsersAccountReader),
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
+        accept_on_join_subscriber(SqlAlchemyInvitationRepository),
     )
 
 
