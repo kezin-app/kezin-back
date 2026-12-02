@@ -10,6 +10,7 @@ from app.core.security import guest_rate_limit
 from app.modules.invitations.api.dependencies import (
     CandidateListDep,
     CreatePrivateLinkUseCaseDep,
+    GetInvitationQuotaUseCaseDep,
     GetPrivateLinkUseCaseDep,
     GetSharePayloadUseCaseDep,
     PreviewPrivateLinkUseCaseDep,
@@ -17,6 +18,7 @@ from app.modules.invitations.api.dependencies import (
     RegeneratePrivateLinkUseCaseDep,
     RevokePrivateLinkUseCaseDep,
     SearchInvitationCandidatesUseCaseDep,
+    SendInvitationsUseCaseDep,
     UpdatePrivateLinkUseCaseDep,
 )
 from app.modules.invitations.api.schemas import (
@@ -31,6 +33,9 @@ from app.modules.invitations.api.schemas import (
     InvitationPrivateLinkRedeemResponse,
     InvitationPrivateLinkResponse,
     InvitationPrivateLinkUpdateRequest,
+    InvitationQuotaResponse,
+    InvitationSendRequest,
+    InvitationSendResponse,
     InvitationSharePayloadResponse,
     preview_response,
     redeem_response,
@@ -79,7 +84,7 @@ ClientInstanceHeader = Annotated[
 ]
 NO_SECURITY: dict[str, Any] = {"security": []}
 
-# The send, quota, received and decline routes are added by stories 5 and 6.
+# The received and decline routes are added by story 6.
 
 
 @router.post(
@@ -281,3 +286,44 @@ async def invitations_search_candidates(
     return InvitationCandidatePageResponse.from_dto(
         await use_case.execute(event_id, user_id, query, request)
     )
+
+
+@router.post(
+    "/invitations",
+    operation_id="invitations_send_invitations",
+    response_model=InvitationSendResponse,
+    summary="Send in-app invitations",
+)
+async def invitations_send_invitations(
+    body: InvitationSendRequest,
+    user_id: CurrentUserIdDep,
+    use_case: SendInvitationsUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> InvitationSendResponse:
+    """30 per Asia/Almaty day; a batch over the remaining quota is refused whole. The response
+    never carries per-recipient outcomes. Errors: EVENT_NOT_FOUND (404),
+    INVITATION_COOLDOWN_ACTIVE (403, `blocked_until`), EVENT_NOT_INVITABLE,
+    EVENT_ALREADY_STARTED (409), INVITATION_DAILY_LIMIT_REACHED (429, `retry_at`).
+    Trace: BRQ-07 S4 step 1, R1, R5, R8, A5, A6, A7, AC7, AC8, AC9."""
+    return InvitationSendResponse.from_dto(
+        await use_case.execute(user_id, body.event_id, body.recipient_user_ids)
+    )
+
+
+@router.get(
+    "/invitations/quota",
+    operation_id="invitations_get_quota",
+    response_model=InvitationQuotaResponse,
+    summary="Invitation quota and own cooldown",
+)
+async def invitations_get_quota(
+    user_id: CurrentUserIdDep,
+    use_case: GetInvitationQuotaUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> InvitationQuotaResponse:
+    """Trace: BRQ-07 R5, A6, AC8."""
+    return InvitationQuotaResponse.from_dto(await use_case.execute(user_id))

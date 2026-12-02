@@ -3,21 +3,28 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.accounts import AccountReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.people import PersonReader
+from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_account_reader,
     get_block_reader,
     get_event_membership_reader,
+    get_event_outbox,
     get_event_reader,
     get_person_reader,
 )
 from app.modules.invitations.application.use_cases.create_private_link import (
     CreatePrivateLinkUseCase,
+)
+from app.modules.invitations.application.use_cases.get_invitation_quota import (
+    GetInvitationQuotaUseCase,
 )
 from app.modules.invitations.application.use_cases.get_private_link import GetPrivateLinkUseCase
 from app.modules.invitations.application.use_cases.get_share_payload import (
@@ -38,6 +45,9 @@ from app.modules.invitations.application.use_cases.revoke_private_link import (
 from app.modules.invitations.application.use_cases.search_invitation_candidates import (
     SearchInvitationCandidatesUseCase,
 )
+from app.modules.invitations.application.use_cases.send_invitations import (
+    SendInvitationsUseCase,
+)
 from app.modules.invitations.application.use_cases.update_private_link import (
     UpdatePrivateLinkUseCase,
 )
@@ -46,6 +56,7 @@ from app.modules.invitations.infrastructure.integrations.hmac_link_token_codec i
     HmacLinkTokenCodec,
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_repository import (
+    SqlAlchemyInvitationCooldownRepository,
     SqlAlchemyInvitationRepository,
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
@@ -170,6 +181,47 @@ def candidate_list_params(
     )
 
 
+def get_cooldown_repository(
+    session: AsyncSession = Depends(get_db),
+) -> SqlAlchemyInvitationCooldownRepository:
+    return SqlAlchemyInvitationCooldownRepository(session)
+
+
+def send_invitations_use_case(
+    events: EventReader = Depends(get_event_reader),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    invitations: SqlAlchemyInvitationRepository = Depends(get_invitation_repository),
+    cooldowns: SqlAlchemyInvitationCooldownRepository = Depends(get_cooldown_repository),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    unit_of_work: SqlAlchemyUnitOfWork = Depends(get_unit_of_work),
+) -> SendInvitationsUseCase:
+    return SendInvitationsUseCase(
+        events,
+        membership,
+        people,
+        accounts,
+        blocks,
+        invitations,
+        cooldowns,
+        outbox,
+        unit_of_work,
+    )
+
+
+def get_invitation_quota_use_case(
+    invitations: SqlAlchemyInvitationRepository = Depends(get_invitation_repository),
+    cooldowns: SqlAlchemyInvitationCooldownRepository = Depends(get_cooldown_repository),
+) -> GetInvitationQuotaUseCase:
+    return GetInvitationQuotaUseCase(invitations, cooldowns)
+
+
+SendInvitationsUseCaseDep = Annotated[SendInvitationsUseCase, Depends(send_invitations_use_case)]
+GetInvitationQuotaUseCaseDep = Annotated[
+    GetInvitationQuotaUseCase, Depends(get_invitation_quota_use_case)
+]
 CandidateListDep = Annotated[BaseListRequest, Depends(candidate_list_params)]
 GetSharePayloadUseCaseDep = Annotated[GetSharePayloadUseCase, Depends(get_share_payload_use_case)]
 SearchInvitationCandidatesUseCaseDep = Annotated[

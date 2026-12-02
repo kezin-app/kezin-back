@@ -81,6 +81,8 @@
   "invalid_uuid": "Недопустимый идентификатор",
   "invalid_value": "Недопустимое значение",
   "invitation_cooldown_active": "Сейчас вы не можете отправлять приглашения",
+  "invitation_cooldown_reason_automated": "На несколько ваших приглашений поступили жалобы на спам",
+  "invitation_cooldown_reason_moderator": "Отправка приглашений ограничена модератором",
   "invitation_daily_limit_reached": "Вы достигли дневного лимита приглашений",
   "invitation_not_active": "На это приглашение уже ответили",
   "invitation_not_found": "Приглашение не найдено",

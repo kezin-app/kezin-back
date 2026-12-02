@@ -81,6 +81,8 @@
   "invalid_uuid": "Invalid identifier",
   "invalid_value": "Invalid value",
   "invitation_cooldown_active": "You cannot send invitations right now",
+  "invitation_cooldown_reason_automated": "Several of your invitations were reported as spam",
+  "invitation_cooldown_reason_moderator": "Sending invitations is restricted by a moderator",
   "invitation_daily_limit_reached": "You have reached the daily limit of invitations",
   "invitation_not_active": "This invitation has already been answered",
   "invitation_not_found": "Invitation not found",
