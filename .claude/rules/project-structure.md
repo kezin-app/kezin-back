@@ -106,6 +106,7 @@ app/common/
 - Modules never import each other. They meet only in `app/common/contracts` and `app/common/events`.
 - A module calls another module only through a port in `app/common/contracts` (AD-3). It imports the Protocol and the value types from there, never from `app.modules.<other>`, and receives the implementation from `app/core/dependencies.py`. The owner module implements the port.
 - `geo` (epic 7) has no tables, events or jobs: it serves address search and reverse geocoding through the `GeocodingProvider` port (`app/common/integrations`) with a Redis cache in `infrastructure/redis`; its city bias comes from `CatalogReader`. Both routes share one per-user rolling-minute limit (`geo_rate_limit` in `api/dependencies.py`, counter key an HMAC of the user id). `GEOCODING_PROVIDER=maptiler` binds the MapTiler adapter (`infrastructure/integrations/maptiler_geocoding_provider.py`, `httpx`, key in `MAPTILER_API_KEY`); `app/core/integrations/providers.py` selects it.
+- `places` (epic 11) owns four tables (`places`, `place_hours_exceptions`, `place_photos`, `place_categories`) with no cross-module foreign key; `city_id`, `district_id`, `category_id` and `media_id` are plain uuid references. It provides `PlaceCatalogReader` (`app/common/contracts/place_catalog.py`, implemented in `public/`). The `geography` columns use `geoalchemy2`; `postgis` and `pg_trgm` are ensured by the revision.
 
 ## Tests
 
