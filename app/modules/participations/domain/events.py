@@ -27,8 +27,13 @@ from app.common.contracts.participations_events import (
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.common.events.jobs import JobRequest
-from app.modules.participations.domain.entities import Confirmation, Participation, WaitingEntry
-from app.modules.participations.domain.enums import ExpiryReason, JoinPath
+from app.modules.participations.domain.entities import (
+    Confirmation,
+    Participation,
+    Restriction,
+    WaitingEntry,
+)
+from app.modules.participations.domain.enums import ExpiryReason, JoinPath, LiftReason
 
 WAITLIST_JOINED: Final = "participations.waitlist.joined"
 WAITLIST_LEFT: Final = "participations.waitlist.left"
@@ -338,5 +343,40 @@ def event_start_snapshotted_event(
             "confirmed_count": confirmed_count,
             "capacity": capacity,
             "snapshotted_at": snapshotted_at,
+        },
+    )
+
+
+def restriction_applied_event(restriction: Restriction) -> DomainEvent:
+    """Informational: the projection row created from a reports event (AD-17)."""
+    return DomainEvent(
+        name=RESTRICTION_APPLIED,
+        version=RESTRICTION_APPLIED_VERSION,
+        aggregate_id=restriction.id,
+        payload={
+            "restriction_id": restriction.id,
+            "decision_id": restriction.decision_id,
+            "user_id": restriction.user_id,
+            "source": restriction.source.value,
+            "applied_at": restriction.applied_at,
+            "ends_at": restriction.ends_at,
+        },
+    )
+
+
+def restriction_lifted_event(
+    restriction: Restriction, *, lift_reason: LiftReason, lifted_at: datetime
+) -> DomainEvent:
+    """Informational: the projection row ended from a reports event; the reason is copied."""
+    return DomainEvent(
+        name=RESTRICTION_LIFTED,
+        version=RESTRICTION_LIFTED_VERSION,
+        aggregate_id=restriction.id,
+        payload={
+            "restriction_id": restriction.id,
+            "decision_id": restriction.decision_id,
+            "user_id": restriction.user_id,
+            "lift_reason": lift_reason.value,
+            "lifted_at": lifted_at,
         },
     )

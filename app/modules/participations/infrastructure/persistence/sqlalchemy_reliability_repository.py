@@ -2,12 +2,18 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.participations.domain.entities import ReliabilitySample, Restriction
-from app.modules.participations.domain.enums import ConfirmationStatus, ParticipationStatus
+from app.modules.participations.domain.enums import (
+    ConfirmationStatus,
+    LiftReason,
+    ParticipationStatus,
+    RestrictionSource,
+    RestrictionStatus,
+)
 from app.modules.participations.infrastructure.persistence.sqlalchemy_models import (
     AttendanceConfirmationModel,
     ParticipationModel,
@@ -116,4 +122,56 @@ class SqlAlchemyReliabilityRepository:
 
     async def get_restriction(self, restriction_id: UUID) -> Restriction | None:
         model = await self._session.get(ReliabilityRestrictionModel, restriction_id)
+        return None if model is None else to_restriction(model)
+
+    async def create_restriction_if_absent(
+        self,
+        *,
+        user_id: UUID,
+        source: RestrictionSource,
+        decision_id: UUID,
+        reason_code: str,
+        metric_percent: int | None,
+        applied_at: datetime,
+        ends_at: datetime | None,
+        case_id: UUID | None,
+    ) -> Restriction | None:
+        model = (
+            await self._session.execute(
+                insert(ReliabilityRestrictionModel)
+                .values(
+                    user_id=user_id,
+                    status=RestrictionStatus.ACTIVE.value,
+                    source=source.value,
+                    decision_id=decision_id,
+                    reason_code=reason_code,
+                    metric_percent=metric_percent,
+                    applied_at=applied_at,
+                    ends_at=ends_at,
+                    case_id=case_id,
+                )
+                .on_conflict_do_nothing(index_elements=["decision_id"])
+                .returning(ReliabilityRestrictionModel)
+            )
+        ).scalar_one_or_none()
+        return None if model is None else to_restriction(model)
+
+    async def lift_restriction(
+        self, decision_id: UUID, *, lift_reason: LiftReason, lifted_at: datetime
+    ) -> Restriction | None:
+        model = (
+            await self._session.execute(
+                update(ReliabilityRestrictionModel)
+                .where(
+                    ReliabilityRestrictionModel.decision_id == decision_id,
+                    ReliabilityRestrictionModel.status == RestrictionStatus.ACTIVE.value,
+                )
+                .values(
+                    status=RestrictionStatus.LIFTED.value,
+                    lift_reason=lift_reason.value,
+                    lifted_at=lifted_at,
+                )
+                .returning(ReliabilityRestrictionModel)
+            )
+        ).scalar_one_or_none()
         return None if model is None else to_restriction(model)

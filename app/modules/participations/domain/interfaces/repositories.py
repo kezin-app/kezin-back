@@ -18,7 +18,9 @@ from app.modules.participations.domain.enums import (
     EndReason,
     ExpiryReason,
     JoinPath,
+    LiftReason,
     OverrideAction,
+    RestrictionSource,
     WaitlistStatus,
 )
 
@@ -246,6 +248,23 @@ class ReliabilityRepository(Protocol):
     ) -> Sequence[Restriction]: ...  # active and not past ends_at
 
     async def get_restriction(self, restriction_id: UUID) -> Restriction | None: ...
+
+    async def create_restriction_if_absent(
+        self,
+        *,
+        user_id: UUID,
+        source: RestrictionSource,
+        decision_id: UUID,
+        reason_code: str,
+        metric_percent: int | None,
+        applied_at: datetime,
+        ends_at: datetime | None,
+        case_id: UUID | None,
+    ) -> Restriction | None: ...  # None when a row of the decision exists (idempotent)
+
+    async def lift_restriction(
+        self, decision_id: UUID, *, lift_reason: LiftReason, lifted_at: datetime
+    ) -> Restriction | None: ...  # None when no active row of the decision exists
 
 
 class UnitOfWork(Protocol):
