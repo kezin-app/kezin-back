@@ -28,3 +28,12 @@ def test_the_consumed_reports_event_versions_match_what_reports_declares() -> No
         (reports_events.CASE_CREATED, reports_events.CASE_CREATED_VERSION),
     ):
         assert declared[name] == version
+
+
+def test_the_consumed_blocks_event_matches_what_blocks_declares() -> None:
+    from app.common.contracts import blocks_events
+    from app.modules.blocks.domain import events as blocks
+
+    declared = {event.name: event.version for event in blocks.BLOCKS_EVENTS}
+
+    assert declared[blocks_events.BLOCK_CREATED] == blocks_events.BLOCK_CREATED_VERSION

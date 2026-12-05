@@ -282,6 +282,7 @@ implementation is chosen by a setting and bound in `app/core`. Only the logging 
 | --- | --- | --- |
 | `SMS_PROVIDER` | `fake` | Logs the recipient's last 4 digits and the text with every run of 4 or more digits masked |
 | `PUSH_PROVIDER` | `fake` | Logs the device count, notification type and payload keys; never a token |
+| `EMAIL_PROVIDER` | `fake` | Logs the recipient with the local part masked (`s***@domain`); never the subject or the body |
 | `GEOCODING_PROVIDER` | `fake` | Answers from a fixed Almaty gazetteer; logs the query length, never the text |
 
 The dev OTP is `DEV_OTP_CODE` (`000000`). Any process refuses to start when a provider names
@@ -303,7 +304,7 @@ settings in the server's env file (all required; the process stops at startup wi
 | `S3_REGION`, `S3_BUCKET` | Region and bucket |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Store credentials |
 | `S3_PRESIGN_EXPIRE_SECONDS` | Optional, default `900` |
-| `SMS_PROVIDER`, `PUSH_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
+| `SMS_PROVIDER`, `PUSH_PROVIDER`, `EMAIL_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
 | `DEV_OTP_CODE` | Empty |
 
 The deploy Compose file `docker-compose.yml` also lags behind the local stack:

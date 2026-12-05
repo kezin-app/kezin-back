@@ -15,3 +15,16 @@ def localized_text(value: Mapping[str, str] | None, language: str) -> str | None
 def localized_name(name_ru: str, name_kk: str, name_en: str, language: str) -> str:
     names = {"ru": name_ru, "kk": name_kk, "en": name_en}
     return names.get(language) or name_ru
+
+
+def clean_text(value: Mapping[str, str | None] | None) -> dict[str, str] | None:
+    """The `{ru, kk, en}` map without blank languages and with trimmed values; null when no
+    language is left. No machine translation: a missing language stays missing."""
+    if not value:
+        return None
+    cleaned = {
+        language: text.strip()
+        for language, text in value.items()
+        if text is not None and text.strip()
+    }
+    return cleaned or None

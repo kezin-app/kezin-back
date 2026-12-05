@@ -15,8 +15,3 @@ ERROR_STATUS: dict[str, int] = {
     "INVITATION_NOT_FOUND": 404,
     "INVITATION_NOT_ACTIVE": 409,
 }
-
-# INTERIM (epic 15): NOT_EVENT_ORGANIZER is owned by participations (contract error registry), which
-# is not built. It is registered here under that owner so the code has a status; the participations
-# epic registers it in its own module and deletes this map and its entry in `error_registry.py`.
-PARTICIPATIONS_INTERIM_ERROR_STATUS: dict[str, int] = {"NOT_EVENT_ORGANIZER": 403}

@@ -19,15 +19,9 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 EVENTS_INTERIM_ADAPTER_PACKAGE = "app.modules.events.infrastructure.integrations."
-# Ports events consumes (events story 14-2); `EventMembershipReader` also replaces the users
-# epic-3 adapter. The getter of the membership reader takes the request session.
+# Ports events consumes (events story 14-2) that are still interim. `EventMembershipReader` and
+# `ParticipationTermsService` are bound to participations (epic 15).
 EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (
-        lambda: dependencies.get_event_membership_reader(session=cast(Any, object())),
-        EventMembershipReader,
-        "participations",
-    ),
-    (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
@@ -117,6 +111,30 @@ def test_a_port_consumed_by_events_has_one_binding() -> None:
 
     for _, port, _ in EVENTS_CONSUMED_PORT_BINDINGS:
         assert annotations.count(port.__name__) == 1, port.__name__
+
+
+def test_the_membership_reader_is_bound_to_participations_with_every_port_method() -> None:
+    reader = dependencies.get_event_membership_reader(session=cast(Any, object()))
+
+    assert type(reader).__module__.startswith("app.modules.participations.public.")
+    for name, signature in _port_methods(EventMembershipReader).items():
+        implementation = getattr(type(reader), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
+
+
+def test_the_terms_service_is_bound_to_participations_with_every_port_method() -> None:
+    service = dependencies.get_participation_terms_service()
+
+    assert type(service).__module__.startswith("app.modules.participations.public.")
+    for name, signature in _port_methods(ParticipationTermsService).items():
+        implementation = getattr(type(service), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
 
 
 def test_the_catalog_reader_is_the_catalogs_reader_over_the_request_session() -> None:

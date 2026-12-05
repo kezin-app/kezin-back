@@ -77,6 +77,16 @@ PLACES_TABLES = {
     "place_categories",
 }
 REQUESTS_TABLES = {"requests", "request_timeline_entries"}
+NOTIFICATIONS_TABLES = {
+    "notifications",
+    "notification_push_tokens",
+    "notification_deliveries",
+    "notification_settings",
+    "notification_staff_alerts",
+    "notification_staff_alert_reads",
+    "notification_staff_push_tokens",
+    "notification_check_off_schedules",
+}
 ANALYTICS_TABLES = {
     "analytics_daily_counters",
     "analytics_event_metrics",
@@ -91,6 +101,21 @@ INVITATIONS_TABLES = {
     "private_link_redemptions",
     "invitations",
     "invitation_cooldowns",
+}
+ATTENDANCES_TABLES = {
+    "attendance_event_states",
+    "attendance_records",
+    "attendance_correction_logs",
+}
+CHATS_TABLES = {"chats", "chat_messages", "chat_read_markers"}
+PARTICIPATIONS_TABLES = {
+    "participations",
+    "participation_event_counters",
+    "waitlist_entries",
+    "attendance_confirmations",
+    "restriction_override_logs",
+    "reliability_samples",
+    "reliability_restrictions",
 }
 MODEL_TABLES = (
     TEMPLATE_TABLES
@@ -108,6 +133,10 @@ MODEL_TABLES = (
     | PLACES_TABLES
     | INVITATIONS_TABLES
     | REQUESTS_TABLES
+    | CHATS_TABLES
+    | PARTICIPATIONS_TABLES
+    | ATTENDANCES_TABLES
+    | NOTIFICATIONS_TABLES
     | ANALYTICS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
@@ -144,6 +173,14 @@ _KEY_CONSTRAINT_NAMES = """
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
           'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
           'requests', 'request_timeline_entries',
+          'chats', 'chat_messages', 'chat_read_markers',
+          'participations', 'participation_event_counters', 'waitlist_entries',
+          'attendance_confirmations', 'restriction_override_logs', 'reliability_samples',
+          'reliability_restrictions',
+          'attendance_event_states', 'attendance_records', 'attendance_correction_logs',
+          'notifications', 'notification_push_tokens', 'notification_deliveries',
+          'notification_settings', 'notification_staff_alerts', 'notification_staff_alert_reads',
+          'notification_staff_push_tokens', 'notification_check_off_schedules',
           'analytics_daily_counters', 'analytics_event_metrics', 'analytics_weekly_metrics',
           'analytics_metrics_state', 'analytics_kz_daily_counts', 'analytics_kz_monthly_counts',
           'analytics_threshold_alerts'
@@ -412,15 +449,79 @@ def test_requests_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
     assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
+def test_chats_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0031_chats_schema")
+    assert CHATS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0030_requests_schema")
+
+    assert CHATS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert CHATS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_participations_downgrade_drops_the_seven_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0032_participations_schema")
+    assert PARTICIPATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0031_chats_schema")
+
+    assert PARTICIPATIONS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert PARTICIPATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_attendances_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0034_attendances_schema")
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0033_reports_reply_seed")
+
+    assert ATTENDANCES_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_notifications_downgrade_drops_the_eight_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0035_notifications_schema")
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0034_attendances_schema")
+
+    assert NOTIFICATIONS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
 def test_analytics_downgrade_drops_the_seven_tables_and_seeds_the_state_row_again(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
-    command.upgrade(config, "0031_analytics_schema")
+    command.upgrade(config, "0036_analytics_schema")
     assert ANALYTICS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
     assert _query(empty_database_url, "SELECT id FROM analytics_metrics_state") == [1]
 
-    command.downgrade(config, "0030_requests_schema")
+    command.downgrade(config, "0035_notifications_schema")
 
     assert ANALYTICS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
 

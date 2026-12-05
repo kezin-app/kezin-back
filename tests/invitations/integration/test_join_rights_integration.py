@@ -69,7 +69,7 @@ def _link(link_id: UUID) -> tuple[str, int, str | None]:
 
 
 def _use(events: FakeEventReader, event_id: UUID, user_id: UUID, *, commit: bool = True) -> None:
-    service = InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, events)
+    service = InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, lambda _s: events)
 
     async def run(session: Any) -> None:
         await service.record_join_use(session, event_id, user_id)

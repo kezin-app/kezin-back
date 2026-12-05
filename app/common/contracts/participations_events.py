@@ -1,5 +1,5 @@
 """Events consumed from participations. Owner: participations. Consumers: events, invitations,
-requests.
+requests, notifications.
 
 Participations does not exist yet, so the events its consumers subscribe to (`_events.md`) are
 declared here as consumed-event placeholders, as `reports_events.py` does for reports; nothing

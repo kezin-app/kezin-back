@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement, Select
 
 from app.modules.events.domain.entities import (
+    AdminEventSearch,
     Event,
     EventCancellation,
     EventChange,
@@ -32,6 +33,7 @@ from app.modules.events.domain.entities import (
     EventPhoto,
     EventReadRecord,
     EventRestriction,
+    EventStateTransition,
     ExportedEvent,
     FeedCriteria,
     GeoPoint,
@@ -58,6 +60,7 @@ from app.modules.events.infrastructure.persistence.sqlalchemy_models import (
     EventModel,
     EventPhotoModel,
     EventSaveModel,
+    EventStateTransitionModel,
 )
 
 _POINT = Geometry(geometry_type="POINT", srid=4326)
@@ -235,6 +238,13 @@ def _feed_conditions(criteria: FeedCriteria) -> list[ColumnElement[bool]]:
     return conditions
 
 
+_ADMIN_SORT_COLUMNS: dict[str, Any] = {
+    "start_at": EventModel.start_at,
+    "created_at": EventModel.created_at,
+    "review_due_at": EventModel.review_due_at,
+}
+
+
 def _contains_pattern(text: str) -> str:
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
@@ -305,9 +315,10 @@ class SqlAlchemyEventRepository:
     async def get_event(self, event_id: UUID) -> Event | None:
         row = (
             await self._session.execute(
-                select(EventModel, _LOCATION_LAT, _LOCATION_LNG, _MEETING_LAT, _MEETING_LNG).where(
-                    EventModel.id == event_id, EventModel.deleted_at.is_(None)
-                )
+                select(EventModel, _LOCATION_LAT, _LOCATION_LNG, _MEETING_LAT, _MEETING_LNG)
+                .where(EventModel.id == event_id, EventModel.deleted_at.is_(None))
+                # The write side updates this row by statement in the same transaction.
+                .execution_options(populate_existing=True)
             )
         ).one_or_none()
         if row is None:
@@ -357,6 +368,82 @@ class SqlAlchemyEventRepository:
     async def count_feed_events(self, criteria: FeedCriteria) -> int:
         statement = select(func.count()).select_from(_feed_select(criteria).subquery())
         return int(await self._session.scalar(statement) or 0)
+
+    async def search_admin_event_ids(self, search: AdminEventSearch) -> tuple[Sequence[UUID], int]:
+        conditions: list[ColumnElement[bool]] = [EventModel.deleted_at.is_(None)]
+        if search.event_id is not None:
+            conditions.append(EventModel.id == search.event_id)
+        if search.title_text is not None:
+            conditions.append(
+                EventModel.title.ilike(_contains_pattern(search.title_text), escape="\\")
+            )
+        if search.organizer_id is not None:
+            conditions.append(EventModel.organizer_id == search.organizer_id)
+        if search.states:
+            conditions.append(EventModel.state.in_([state.value for state in search.states]))
+        if search.type is not None:
+            conditions.append(EventModel.type == search.type.value)
+        if search.post_review_flagged is not None:
+            conditions.append(EventModel.post_review_flagged.is_(search.post_review_flagged))
+        if search.start_from is not None:
+            conditions.append(EventModel.start_at >= search.start_from)
+        if search.start_to is not None:
+            conditions.append(EventModel.start_at <= search.start_to)
+        column = _ADMIN_SORT_COLUMNS[search.sort_key]
+        order = column.desc().nulls_last() if search.descending else column.asc().nulls_last()
+        ids = await self._session.scalars(
+            select(EventModel.id)
+            .where(*conditions)
+            .order_by(order, EventModel.id)
+            .offset(search.offset)
+            .limit(search.limit)
+        )
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventModel).where(*conditions)
+        )
+        return list(ids), int(total or 0)
+
+    async def list_transitions(self, event_id: UUID) -> Sequence[EventStateTransition]:
+        models = await self._session.scalars(
+            select(EventStateTransitionModel)
+            .where(EventStateTransitionModel.event_id == event_id)
+            .order_by(EventStateTransitionModel.created_at, EventStateTransitionModel.id)
+        )
+        return [
+            EventStateTransition(
+                id=model.id,
+                event_id=model.event_id,
+                from_state=None if model.from_state is None else EventState(model.from_state),
+                to_state=EventState(model.to_state),
+                actor_kind=ActorKind(model.actor_kind),
+                actor_id=model.actor_id,
+                case_id=model.case_id,
+                reason=model.reason,
+                created_at=model.created_at,
+            )
+            for model in models
+        ]
+
+    async def list_changes(self, event_id: UUID) -> Sequence[EventChange]:
+        models = await self._session.scalars(
+            select(EventChangeModel)
+            .where(EventChangeModel.event_id == event_id)
+            .order_by(EventChangeModel.changed_at, EventChangeModel.id)
+        )
+        return [
+            EventChange(
+                id=model.id,
+                event_id=model.event_id,
+                changed_fields=tuple(model.changed_fields),
+                old_values=dict(model.old_values),
+                changed_at=model.changed_at,
+                within_two_hours_of_start=model.within_two_hours_of_start,
+                confirmed_count_at_change=model.confirmed_count_at_change,
+                left_after_change_count=model.left_after_change_count,
+                counted_as_cancellation=model.counted_as_cancellation,
+            )
+            for model in models
+        ]
 
     async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, Event]:
         if not event_ids:

@@ -6,8 +6,17 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
+from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.event_membership import JoinAvailability
 from app.common.localization.service import translate
@@ -15,21 +24,40 @@ from app.common.pagination.schemas import PaginationMeta
 from app.common.pagination.utils import build_pagination_meta
 from app.common.responses.address import Address, GeoPoint
 from app.common.responses.catalog_item import CatalogItem
+from app.common.responses.participation_status import ParticipationStatus
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
+    AdminEventCardDto,
+    AdminEventListItemDto,
+    AdminEventPageDto,
     CardViewerStateDto,
+    CreateEventCommand,
+    EventAttributesChoice,
+    EventCancelResult,
     EventCardDto,
     EventCardPageDto,
+    EventLocationChoice,
     EventLocationDto,
     EventPageDto,
+    EventPhotoChoice,
+    EventPublishResult,
+    EventUpdateResult,
+    EventWarningDto,
     OrganizerBlockDto,
     ParticipationCountsDto,
     PlaceCardDto,
     PlaceHoursDto,
     ReviewInfoDto,
+    UpdateEventCommand,
     ViewerStateDto,
 )
-from app.modules.events.domain.entities import Event, EventCost, MeetingPoint
+from app.modules.events.domain.entities import (
+    Event,
+    EventChange,
+    EventCost,
+    EventStateTransition,
+    MeetingPoint,
+)
 from app.modules.events.domain.entities import EventRestriction as EventRestrictionEntity
 from app.modules.events.domain.entities import GeoPoint as EventGeoPoint
 from app.modules.events.domain.enums import (
@@ -44,6 +72,8 @@ from app.modules.events.domain.enums import (
     RestrictionGender,
     RestrictionJustification,
     ReviewReason,
+    SkillLevel,
+    UpdateOutcome,
 )
 
 # Contract schemas of events.yaml; class names match the component names.
@@ -69,15 +99,8 @@ WarningCodeValue = Literal[
 ]
 
 
-class ParticipationStatus(StrEnum):
-    """Participation states of `ParticipationStatus` in the contract."""
-
-    GOING = "going"
-    PENDING = "pending"
-    DECLINED = "declined"
-    EXPIRED = "expired"
-    CANCELLED = "cancelled"
-    LEFT = "left"
+MAX_PHOTOS = 5
+SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
 
 
 class EventGender(StrEnum):
@@ -105,6 +128,109 @@ def _clock_text(value: time, *, closing: bool) -> str:
     if closing and value == time(0, 0):
         return END_OF_DAY
     return value.strftime("%H:%M")
+
+
+class EventUpdateOutcome(StrEnum):
+    SAVED = "saved"
+    HIDDEN_PENDING_REVIEW = "hidden_pending_review"
+
+
+class EventUpdateRequest(BaseModel):
+    """A partial edit: only the sent fields change; `type` cannot change. `photos` replaces the
+    whole list, and null clears `meeting_point`, `restriction` or `attributes` (BRQ-04 S2, A9)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    title: str | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"minLength": 5, "maxLength": 80}
+    )
+    description: str | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"minLength": 20, "maxLength": 2000}
+    )
+    category_id: UUID | SkipJsonSchema[None] = None
+    languages: Annotated[list[SpokenLanguageValue], Field(min_length=1)] | SkipJsonSchema[None] = (
+        Field(None, json_schema_extra={"uniqueItems": True})
+    )
+    start_at: AwareDatetime | SkipJsonSchema[None] = None
+    end_at: AwareDatetime | SkipJsonSchema[None] = None
+    city_id: UUID | SkipJsonSchema[None] = None
+    location: EventLocationInput | SkipJsonSchema[None] = None
+    meeting_point: EventMeetingPointInput | None = None
+    capacity: int | SkipJsonSchema[None] = Field(None, ge=2)
+    join_policy: JoinPolicy | SkipJsonSchema[None] = None
+    restriction: EventRestrictionInput | None = None
+    attributes: EventAttributesInput | None = None
+    photos: list[EventPhotoInput] | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"maxItems": 5}
+    )
+
+    @model_validator(mode="after")
+    def _only_nullable_fields_are_null(self) -> EventUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        nullable = {"meeting_point", "restriction", "attributes"}
+        for name in self.model_fields_set - nullable:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} must not be null")
+        if self.languages is not None and len(set(self.languages)) != len(self.languages):
+            raise ValueError("duplicate values")
+        if self.photos is not None and len(self.photos) > MAX_PHOTOS:
+            raise ValueError("too many photos")
+        return self
+
+    def to_command(self) -> UpdateEventCommand:
+        sent = self.model_fields_set
+        values: dict[str, Any] = {}
+        if "title" in sent:
+            values["title"] = self.title
+        if "description" in sent:
+            values["description"] = self.description
+        if "category_id" in sent:
+            values["category_id"] = self.category_id
+        if "languages" in sent and self.languages is not None:
+            values["languages"] = tuple(EventLanguage(language) for language in self.languages)
+        if "start_at" in sent:
+            values["start_at"] = self.start_at
+        if "end_at" in sent:
+            values["end_at"] = self.end_at
+        if "city_id" in sent:
+            values["city_id"] = self.city_id
+        if "location" in sent and self.location is not None:
+            values["location"] = self.location.to_choice()
+        if "meeting_point" in sent:
+            values["meeting_point"] = (
+                None if self.meeting_point is None else self.meeting_point.to_entity()
+            )
+        if "capacity" in sent:
+            values["capacity"] = self.capacity
+        if "join_policy" in sent:
+            values["join_policy"] = self.join_policy
+        if "restriction" in sent:
+            values["restriction"] = (
+                None if self.restriction is None else self.restriction.to_entity()
+            )
+        if "attributes" in sent:
+            values["attributes"] = None if self.attributes is None else self.attributes.to_choice()
+        if "photos" in sent and self.photos is not None:
+            values["photos"] = tuple(photo.to_choice() for photo in self.photos)
+        return UpdateEventCommand(**values)
+
+
+class EventCancelReasonCode(StrEnum):
+    WEATHER_OR_FORCE_MAJEURE = "weather_or_force_majeure"
+    NOT_ENOUGH_PARTICIPANTS = "not_enough_participants"
+    ORGANIZER_CANNOT_ATTEND = "organizer_cannot_attend"
+    VENUE_UNAVAILABLE = "venue_unavailable"
+    OTHER = "other"
+
+
+class EventCancelRequest(BaseModel):
+    """The reason an organizer gives; `other` needs text (BRQ-04 S3.1, R9, AC7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: EventCancelReasonCode
+    reason_text: str | None = Field(..., min_length=1, max_length=500)
 
 
 class EventTimeInterval(BaseModel):
@@ -799,6 +925,173 @@ class EventFeedCountResponse(BaseModel):
     count: int = Field(..., ge=0)
 
 
+# Write operations: the requests of `events_create_event` and the shared inputs.
+
+
+class EventLocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: UUID | None = Field(...)
+    address: Address | None = Field(...)
+
+    def to_choice(self) -> EventLocationChoice:
+        return EventLocationChoice(
+            place_id=self.place_id,
+            address=None if self.address is None else self.address.text,
+            point=None
+            if self.address is None
+            else EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+        )
+
+
+class EventMeetingPointInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    note: str | None = Field(..., min_length=1, max_length=200)
+
+    def to_entity(self) -> MeetingPoint:
+        return MeetingPoint(
+            address=self.address.text,
+            point=EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+            note=self.note,
+        )
+
+
+class EventRestrictionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_min: int | None = Field(..., ge=18, le=120)
+    age_max: int | None = Field(..., ge=18, le=120)
+    gender: EventGender | None = Field(...)
+    justification: RestrictionJustification
+
+    def to_entity(self) -> EventRestrictionEntity:
+        return EventRestrictionEntity(
+            age_min=self.age_min,
+            age_max=self.age_max,
+            gender=None if self.gender is None else RestrictionGender(self.gender.value),
+            justification=self.justification,
+        )
+
+
+class EventPhotoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    alt_text: str = Field(..., min_length=1, max_length=120)
+
+    def to_choice(self) -> EventPhotoChoice:
+        return EventPhotoChoice(media_id=self.media_id, alt_text=self.alt_text)
+
+
+class EventAttributesInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    skill_level: EventSkillLevel | None = None
+    equipment: str | None = Field(default=None, min_length=1, max_length=300)
+    cost_outside: EventCostOutside | None = None
+
+    def to_choice(self) -> EventAttributesChoice:
+        return EventAttributesChoice(
+            skill_level=None if self.skill_level is None else SkillLevel(self.skill_level.value),
+            equipment=self.equipment,
+            cost=None
+            if self.cost_outside is None
+            else EventCost(
+                amount_kzt=self.cost_outside.amount_kzt,
+                covers=self.cost_outside.covers,
+                how_paid=self.cost_outside.how_paid,
+            ),
+        )
+
+
+class EventCreateRequest(BaseModel):
+    """The device Draft submitted on Publish (BRQ-04 S1.2, 4.7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    client_draft_id: UUID = Field(
+        ..., description="A repeated create with the same id returns the existing event."
+    )
+    type: EventType
+    title: str = Field(..., min_length=5, max_length=80)
+    description: str = Field(..., min_length=20, max_length=2000)
+    category_id: UUID
+    languages: Annotated[
+        list[SpokenLanguageValue],
+        Field(min_length=1, json_schema_extra={"uniqueItems": True}),
+    ]
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    city_id: UUID
+    location: EventLocationInput
+    meeting_point: EventMeetingPointInput | None = None
+    capacity: int = Field(
+        ...,
+        ge=2,
+        description="Total people including the Organizer; participant seats = capacity - 1.",
+    )
+    join_policy: JoinPolicy
+    restriction: EventRestrictionInput | None = None
+    attributes: EventAttributesInput | None = None
+    photos: list[EventPhotoInput] = Field(default_factory=list, max_length=5)
+
+    @field_validator("languages")
+    @classmethod
+    def _languages_are_unique(cls, value: list[SpokenLanguageValue]) -> list[SpokenLanguageValue]:
+        if len(set(value)) != len(value):
+            raise ValueError("duplicate values")
+        return value
+
+    def to_command(self) -> CreateEventCommand:
+        return CreateEventCommand(
+            client_draft_id=self.client_draft_id,
+            type=self.type,
+            title=self.title,
+            description=self.description,
+            category_id=self.category_id,
+            languages=tuple(EventLanguage(language) for language in self.languages),
+            start_at=self.start_at,
+            end_at=self.end_at,
+            city_id=self.city_id,
+            location=self.location.to_choice(),
+            meeting_point=None if self.meeting_point is None else self.meeting_point.to_entity(),
+            capacity=self.capacity,
+            join_policy=self.join_policy,
+            restriction=None if self.restriction is None else self.restriction.to_entity(),
+            attributes=None if self.attributes is None else self.attributes.to_choice(),
+            photos=tuple(photo.to_choice() for photo in self.photos),
+        )
+
+
+def _warning(dto: EventWarningDto) -> EventWarning:
+    return EventWarning(
+        code=dto.code.value,
+        message=translate(f"event_warning_{dto.code.value}"),
+        place_hours=None if dto.place_hours is None else EventPlaceHours.from_dto(dto.place_hours),
+    )
+
+
+class EventPublishResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    outcome: Literal["published", "under_review"]
+    join_policy_adjusted: bool = Field(..., description="Open was switched to Approval (A5).")
+    warnings: list[EventWarning]
+
+    @classmethod
+    def from_dto(cls, dto: EventPublishResult) -> EventPublishResponse:
+        warnings = [_warning(warning) for warning in dto.warnings]
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page).model_copy(update={"warnings": warnings}),
+            outcome="published" if dto.outcome is EventState.PUBLISHED else "under_review",
+            join_policy_adjusted=dto.join_policy_adjusted,
+            warnings=warnings,
+        )
+
+
 class EventSaveResponse(BaseModel):
     """Whether the event is saved after the call (Decision Q-SAVE)."""
 
@@ -806,3 +1099,330 @@ class EventSaveResponse(BaseModel):
 
     event_id: UUID
     is_saved: bool
+
+
+class EventUpdateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    outcome: EventUpdateOutcome
+    participants_notified: bool = Field(
+        ...,
+        description=(
+            "Date, time, Event Location or Meeting Point changed: joined and waitlisted users "
+            "are notified and confirmations reset (BRQ-04 S2.2, R8)."
+        ),
+    )
+    warnings: list[EventWarning]
+
+    @classmethod
+    def from_dto(cls, dto: EventUpdateResult) -> EventUpdateResponse:
+        warnings = [_warning(warning) for warning in dto.warnings]
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page).model_copy(update={"warnings": warnings}),
+            outcome=EventUpdateOutcome(UpdateOutcome(dto.outcome).value),
+            participants_notified=dto.participants_notified,
+            warnings=warnings,
+        )
+
+
+class EventCancelResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    counted_in_reputation: bool
+
+    @classmethod
+    def from_dto(cls, dto: EventCancelResult) -> EventCancelResponse:
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page),
+            counted_in_reputation=dto.counted_in_reputation,
+        )
+
+
+# events.admin.yaml (story 14-16)
+
+AdminReviewReasonValue = Literal[
+    "pilot", "two_person", "gender_restricted", "stop_word_ambiguous", "stop_word_auto_hidden"
+]
+AdminActorKindValue = Literal["organizer", "moderator", "system"]
+
+
+def _admin_address(text: str, point: EventGeoPoint) -> Address:
+    return Address(text=text, point=GeoPoint(lat=point.latitude, lng=point.longitude))
+
+
+class AdminEventListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    title: str = Field(..., min_length=5, max_length=80)
+    type: EventType
+    state: EventState
+    category: CatalogItem
+    organizer: PersonRef
+    start_at: datetime
+    end_at: datetime
+    capacity: int = Field(..., ge=2, description="Includes the Organizer.")
+    going_count: int = Field(..., ge=0, description="Going participants, the Organizer excluded.")
+    always_review: bool
+    post_review_flagged: bool
+    review_due_at: datetime | None
+    removed_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventListItemDto) -> AdminEventListItem:
+        event = dto.event
+        return cls(
+            event_id=event.id,
+            title=event.title,
+            type=event.type,
+            state=event.state,
+            category=CatalogItem.from_value(dto.category),
+            organizer=PersonRef.from_value(dto.organizer),
+            start_at=event.start_at,
+            end_at=event.end_at,
+            capacity=event.capacity,
+            going_count=dto.going_count,
+            always_review=event.always_review,
+            post_review_flagged=event.post_review_flagged,
+            review_due_at=event.review_due_at,
+            removed_at=event.removed_at,
+            created_at=event.created_at,
+        )
+
+
+class AdminEventPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminEventListItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventPageDto) -> AdminEventPageResponse:
+        return cls(
+            items=[AdminEventListItem.from_dto(item) for item in dto.items],
+            pagination=build_pagination_meta(
+                page=dto.page_number, limit=dto.limit, total_items=dto.total_items
+            ),
+        )
+
+
+class AdminEventLocation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: UUID | None
+    address: Address
+
+
+class AdminEventMeetingPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    note: str | None = Field(..., max_length=200)
+
+
+class AdminEventRestriction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_min: int | None = Field(..., ge=18)
+    age_max: int | None = Field(..., ge=18)
+    gender: Literal["female", "male"] | None
+    justification: str = Field(..., description="Localized justification label.")
+
+    @classmethod
+    def from_entity(cls, restriction: EventRestrictionEntity) -> AdminEventRestriction:
+        justification = restriction.justification
+        return cls(
+            age_min=restriction.age_min,
+            age_max=restriction.age_max,
+            gender=None if restriction.gender is None else restriction.gender.value,
+            justification=""
+            if justification is None
+            else translate(f"event_restriction_justification_{justification.value}"),
+        )
+
+
+class AdminEventReview(BaseModel):
+    """Review routing (BRQ-04 S4, S5; BRQ-13 R1, R3, R4, A1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reasons: list[AdminReviewReasonValue]
+    always_review: bool
+    requested_at: datetime | None
+    target_due_at: datetime | None
+    due_at: datetime | None
+    post_review_flagged: bool
+    review_case_id: UUID | None = Field(
+        ..., description="Open event_review case in reports, when any."
+    )
+
+
+class AdminEventCancellation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: str = Field(..., max_length=32)
+    reason_text: str | None = Field(..., max_length=500)
+    cancelled_by: AdminActorKindValue
+    counted_in_reputation: bool
+    cancelled_at: datetime
+
+
+class AdminEventTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    from_state: EventState | None
+    to_state: EventState
+    actor_kind: AdminActorKindValue
+    actor_id: UUID | None
+    case_id: UUID | None
+    reason: str | None = Field(..., max_length=1000)
+    created_at: datetime
+
+    @classmethod
+    def from_entity(cls, transition: EventStateTransition) -> AdminEventTransition:
+        return cls(
+            from_state=transition.from_state,
+            to_state=transition.to_state,
+            actor_kind=transition.actor_kind.value,
+            actor_id=transition.actor_id,
+            case_id=transition.case_id,
+            reason=transition.reason,
+            created_at=transition.created_at,
+        )
+
+
+class AdminEventChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changed_fields: list[Annotated[str, Field(max_length=32)]]
+    changed_at: datetime
+    within_two_hours_of_start: bool
+    counted_as_cancellation: bool
+
+    @classmethod
+    def from_entity(cls, change: EventChange) -> AdminEventChange:
+        return cls(
+            changed_fields=list(change.changed_fields),
+            changed_at=change.changed_at,
+            within_two_hours_of_start=change.within_two_hours_of_start,
+            counted_as_cancellation=change.counted_as_cancellation,
+        )
+
+
+class AdminEventCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    going_count: int = Field(..., ge=0)
+    confirmed_count: int = Field(..., ge=0)
+    waitlist_count: int = Field(..., ge=0)
+    pending_count: int = Field(..., ge=0)
+
+
+class AdminEventResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    title: str = Field(..., min_length=5, max_length=80)
+    description: str = Field(..., min_length=20, max_length=2000)
+    type: EventType
+    state: EventState
+    category: CatalogItem
+    languages: list[EventLanguage]
+    city: CatalogItem
+    district: CatalogItem | None
+    start_at: datetime
+    end_at: datetime
+    location: AdminEventLocation
+    meeting_point: AdminEventMeetingPoint | None
+    capacity: int = Field(..., ge=2, description="Includes the Organizer.")
+    join_policy: Literal["open", "approval"]
+    restriction: AdminEventRestriction | None
+    photos: list[MediaImage] = Field(
+        ..., max_length=5, description="Signed URLs, hidden photos included."
+    )
+    organizer: PersonRef
+    counts: AdminEventCounts
+    review: AdminEventReview
+    return_reason: str | None = Field(..., max_length=1000)
+    hidden_reason: str | None = Field(..., max_length=1000)
+    removed_at: datetime | None
+    cancellation: AdminEventCancellation | None
+    recording_status: RecordingStatus
+    first_published_at: datetime | None
+    review_round: int = Field(..., ge=0)
+    unpublished_by_account_status: bool
+    created_at: datetime
+    transitions: list[AdminEventTransition]
+    changes: list[AdminEventChange]
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventCardDto) -> AdminEventResponse:
+        event = dto.event
+        meeting = event.meeting_point
+        cancellation = event.cancellation
+        return cls(
+            event_id=event.id,
+            title=event.title,
+            description=event.description,
+            type=event.type,
+            state=event.state,
+            category=CatalogItem.from_value(dto.category),
+            languages=list(event.languages),
+            city=CatalogItem.from_value(dto.city),
+            district=None if dto.district is None else CatalogItem.from_value(dto.district),
+            start_at=event.start_at,
+            end_at=event.end_at,
+            location=AdminEventLocation(
+                place_id=event.location_place_id,
+                address=_admin_address(event.location_address, event.location_point),
+            ),
+            meeting_point=None
+            if meeting is None
+            else AdminEventMeetingPoint(
+                address=_admin_address(meeting.address, meeting.point), note=meeting.note
+            ),
+            capacity=event.capacity,
+            join_policy=event.join_policy.value,
+            restriction=None
+            if event.restriction is None
+            else AdminEventRestriction.from_entity(event.restriction),
+            photos=[MediaImage.from_value(photo) for photo in dto.photos],
+            organizer=PersonRef.from_value(dto.organizer),
+            counts=AdminEventCounts(
+                going_count=dto.counts.going_count,
+                confirmed_count=dto.counts.confirmed_count,
+                waitlist_count=dto.counts.waitlist_count,
+                pending_count=dto.counts.pending_count,
+            ),
+            review=AdminEventReview(
+                reasons=[reason.value for reason in event.review_reasons or ()],
+                always_review=event.always_review,
+                requested_at=event.review_requested_at,
+                target_due_at=event.review_target_due_at,
+                due_at=event.review_due_at,
+                post_review_flagged=event.post_review_flagged,
+                review_case_id=dto.review_case_id,
+            ),
+            return_reason=event.return_reason,
+            hidden_reason=event.hidden_reason,
+            removed_at=event.removed_at,
+            cancellation=None
+            if cancellation is None
+            else AdminEventCancellation(
+                reason_code=cancellation.reason_code.value,
+                reason_text=cancellation.reason_text,
+                cancelled_by=cancellation.cancelled_by.value,
+                counted_in_reputation=bool(cancellation.counted),
+                cancelled_at=cancellation.cancelled_at,
+            ),
+            recording_status=dto.recording_status,
+            first_published_at=event.first_published_at,
+            review_round=event.review_round,
+            unpublished_by_account_status=event.unpublished_by_account_status,
+            created_at=event.created_at,
+            transitions=[AdminEventTransition.from_entity(item) for item in dto.transitions],
+            changes=[AdminEventChange.from_entity(item) for item in dto.changes],
+        )

@@ -20,6 +20,7 @@ DEFAULT_MAPTILER_BASE_URL = "https://api.maptiler.com"
 AVAILABLE_PROVIDERS: dict[str, frozenset[str]] = {
     "SMS_PROVIDER": frozenset({FAKE_PROVIDER}),
     "PUSH_PROVIDER": frozenset({FAKE_PROVIDER}),
+    "EMAIL_PROVIDER": frozenset({FAKE_PROVIDER}),
     "GEOCODING_PROVIDER": frozenset({FAKE_PROVIDER, MAPTILER_PROVIDER}),
 }
 DEV_ONLY_ENVIRONMENTS = frozenset({"development", "test"})
@@ -149,10 +150,12 @@ def check_integration_settings(
     geocoding_provider: str,
     dev_otp_code: str | None,
     maptiler_api_key: str = "",
+    email_provider: str = FAKE_PROVIDER,
 ) -> None:
     check_dev_otp_code(dev_otp_code, environment)
     check_provider_setting("SMS_PROVIDER", sms_provider, environment)
     check_provider_setting("PUSH_PROVIDER", push_provider, environment)
+    check_provider_setting("EMAIL_PROVIDER", email_provider, environment)
     check_provider_setting("GEOCODING_PROVIDER", geocoding_provider, environment)
     check_maptiler_api_key(geocoding_provider, maptiler_api_key)
 
@@ -223,6 +226,8 @@ class Settings(BaseSettings):
 
     sms_provider: str
     push_provider: str
+    # E-mail for staff alerts and guest-complaint replies (notifications N-1); only the fake exists.
+    email_provider: str = FAKE_PROVIDER
     geocoding_provider: str
     # MapTiler geocoding (D-7, Q-GEO-1): the vendor key, required when GEOCODING_PROVIDER=maptiler,
     # and the API base URL (a setting so tests point at a mocked transport). Never logged.
@@ -234,6 +239,13 @@ class Settings(BaseSettings):
     worker_concurrency: int = Field(default=4, ge=1)
     outbox_poll_interval_seconds: float = Field(default=1.0, gt=0)
     outbox_batch_size: int = Field(default=100, ge=1)
+    # Event chat limits (chats.md §2, §10; Decision D-19): messages per rolling minute and the
+    # pause after the limit, sockets per user, heartbeat interval and idle close of the WebSocket.
+    chat_messages_per_minute: int = Field(default=10, ge=1)
+    chat_rate_pause_seconds: int = Field(default=60, ge=1)
+    chat_max_sockets_per_user: int = Field(default=5, ge=1)
+    chat_ping_interval_seconds: int = Field(default=30, ge=1)
+    chat_idle_close_seconds: int = Field(default=90, ge=1)
 
     jwt_secret_key: str
     jwt_algorithm: str
@@ -332,6 +344,7 @@ class Settings(BaseSettings):
             geocoding_provider=self.geocoding_provider,
             dev_otp_code=self.dev_otp_code,
             maptiler_api_key=self.maptiler_api_key,
+            email_provider=self.email_provider,
         )
         check_hmac_keys(
             otp_key=self.auth_otp_hmac_key,

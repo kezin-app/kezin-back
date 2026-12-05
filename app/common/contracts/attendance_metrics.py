@@ -1,8 +1,5 @@
-"""Attendance metrics port. Owner: attendances. Consumer: analytics.
-
-Analytics reconciles its per-event and weekly metrics with it every day (BRQ-06 R7, R8;
-BRQ-13 S8). Until the attendances epic, analytics binds it to an `INTERIM (epic 22)` adapter.
-"""
+"""Attendance metrics port. Owner: attendances. Consumer: analytics (daily reconciliation and
+backfill; BRQ-06 R7, R8; BRQ-13 S8)."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -20,7 +17,7 @@ class EventAttendanceMetrics:
     recording_status: RecordingStatus
     participant_records: int
     confirmations: int | None
-    attendance_rate_percent: int | None
+    attendance_rate_percent: int | None  # None = n/a
 
 
 class AttendanceMetricsReader(Protocol):

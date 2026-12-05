@@ -5,6 +5,7 @@ from pathlib import Path
 from app.common.exceptions.registry import ContractErrorCode, ErrorRegistry, ErrorRegistryError
 from app.modules.analytics.api.errors import ERROR_STATUS as ANALYTICS_ERROR_STATUS
 from app.modules.app_configs.api.errors import ERROR_STATUS as APP_CONFIGS_ERROR_STATUS
+from app.modules.attendances.api.errors import ERROR_STATUS as ATTENDANCES_ERROR_STATUS
 from app.modules.audits.api.errors import ERROR_STATUS as AUDITS_ERROR_STATUS
 from app.modules.auth.api.errors import ERROR_STATUS as AUTH_ERROR_STATUS
 from app.modules.blocks.api.errors import ERROR_STATUS as BLOCKS_ERROR_STATUS
@@ -12,11 +13,10 @@ from app.modules.catalogs.api.errors import ERROR_STATUS as CATALOGS_ERROR_STATU
 from app.modules.events.api.errors import ERROR_STATUS as EVENTS_ERROR_STATUS
 from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
 from app.modules.invitations.api.errors import ERROR_STATUS as INVITATIONS_ERROR_STATUS
-from app.modules.invitations.api.errors import (
-    PARTICIPATIONS_INTERIM_ERROR_STATUS,
-)
 from app.modules.legal_documents.api.errors import ERROR_STATUS as LEGAL_DOCUMENTS_ERROR_STATUS
 from app.modules.media.api.errors import ERROR_STATUS as MEDIA_ERROR_STATUS
+from app.modules.notifications.api.errors import ERROR_STATUS as NOTIFICATIONS_ERROR_STATUS
+from app.modules.participations.api.errors import ERROR_STATUS as PARTICIPATIONS_ERROR_STATUS
 from app.modules.places.api.errors import ERROR_STATUS as PLACES_ERROR_STATUS
 from app.modules.reports.api.errors import ERROR_STATUS as REPORTS_ERROR_STATUS
 from app.modules.requests.api.errors import ERROR_STATUS as REQUESTS_ERROR_STATUS
@@ -29,6 +29,7 @@ CONTRACT_ERROR_REGISTRY_PATH = (
 MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "analytics": ANALYTICS_ERROR_STATUS,
     "app_configs": APP_CONFIGS_ERROR_STATUS,
+    "attendances": ATTENDANCES_ERROR_STATUS,
     "audits": AUDITS_ERROR_STATUS,
     "auth": AUTH_ERROR_STATUS,
     "blocks": BLOCKS_ERROR_STATUS,
@@ -37,8 +38,9 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "geo": GEO_ERROR_STATUS,
     "invitations": INVITATIONS_ERROR_STATUS,
     "legal_documents": LEGAL_DOCUMENTS_ERROR_STATUS,
-    "participations": PARTICIPATIONS_INTERIM_ERROR_STATUS,
+    "participations": PARTICIPATIONS_ERROR_STATUS,
     "media": MEDIA_ERROR_STATUS,
+    "notifications": NOTIFICATIONS_ERROR_STATUS,
     "places": PLACES_ERROR_STATUS,
     "reports": REPORTS_ERROR_STATUS,
     "requests": REQUESTS_ERROR_STATUS,
