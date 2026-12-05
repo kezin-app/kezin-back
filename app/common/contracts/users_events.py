@@ -10,3 +10,10 @@ from typing import Final
 
 LEGAL_HOLD_RELEASED: Final = "users.legal_hold.released"
 LEGAL_HOLD_RELEASED_VERSION: Final = 1
+
+# Declared and emitted by users; the name and version are here so consumers (media, invitations,
+# chats) subscribe without importing the users module.
+USER_DELETED: Final = "users.user.deleted"
+USER_DELETED_VERSION: Final = 2
+USER_MERGED: Final = "users.user.merged"
+USER_MERGED_VERSION: Final = 1

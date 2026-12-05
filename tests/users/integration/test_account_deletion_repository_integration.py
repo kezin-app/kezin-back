@@ -20,9 +20,6 @@ from app.modules.users.application.use_cases.process_account_deletions import (
     ProcessAccountDeletionsUseCase,
 )
 from app.modules.users.domain.enums import DeletionStatus
-from app.modules.users.infrastructure.integrations.empty_open_matters_reader import (
-    EmptyOpenMattersReader,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -44,6 +41,12 @@ from tests.users.fakes import (
     SessionServiceSpy,
     WeekdayWorkingDayCalendarReader,
 )
+
+
+class _NoOpenMatters:
+    async def get_open_matters(self, user_id: UUID) -> tuple[()]:
+        return ()
+
 
 pytestmark = pytest.mark.integration
 
@@ -196,7 +199,7 @@ def test_a_request_that_fails_in_its_transaction_is_rolled_back_while_another_co
                 outbox_for=lambda session: OutboxStore(session, events),
                 unit_of_work_for=SqlAlchemyUnitOfWork,
                 delete_idempotency_keys=delete_then_fail,
-                open_matters=EmptyOpenMattersReader(),
+                open_matters=_NoOpenMatters(),
                 working_days=WeekdayWorkingDayCalendarReader(),
                 sessions=cast(Any, SessionServiceSpy()),
                 access_state=access_state,

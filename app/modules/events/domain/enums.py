@@ -78,6 +78,14 @@ class PublishVia(StrEnum):
     REINSTATED = "reinstated"
 
 
+class EventAudience(StrEnum):
+    ORGANIZER = "organizer"
+    MEMBER = "member"
+    PUBLIC = "public"
+    GUEST = "guest"
+    RESTRICTED = "restricted"
+
+
 class AuthorAction(StrEnum):
     EDIT = "edit"
     DUPLICATE = "duplicate"
@@ -89,6 +97,28 @@ class EventWarningCode(StrEnum):
     PLACE_CLOSED_AT_EVENT_TIME = "place_closed_at_event_time"
     PLACE_CLOSED_FOR_SEASON = "place_closed_for_season"
     START_WITHIN_60_MINUTES = "start_within_60_minutes"
+
+
+class TimeGroup(StrEnum):
+    TODAY = "today"
+    TOMORROW = "tomorrow"
+    THIS_WEEKEND = "this_weekend"
+    LATER = "later"
+
+
+class FeedMode(StrEnum):
+    PERSONALIZED = "personalized"
+    NON_PERSONALIZED = "non_personalized"
+
+
+class FeedSortKey(StrEnum):
+    RELEVANCE = "relevance"
+    START_AT = "start_at"
+
+
+class SavedSortKey(StrEnum):
+    START_AT = "start_at"
+    CREATED_AT = "created_at"  # when the event was saved
 
 
 class UpdateOutcome(StrEnum):

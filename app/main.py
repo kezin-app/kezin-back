@@ -23,6 +23,7 @@ from app.modules.app_configs.api.router import router as app_configs_router
 from app.modules.audits.api.router import router as audits_router
 from app.modules.auth.api.router import router as auth_router
 from app.modules.auth.api.router import staff_router as staff_auth_router
+from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
 from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
@@ -30,7 +31,9 @@ from app.modules.invitations.api.router import router as invitations_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
 from app.modules.media.api.router import router as media_router
 from app.modules.places.api.router import router as places_router
+from app.modules.reports.api.router import appeals_router as appeals_router
 from app.modules.reports.api.router import router as reports_router
+from app.modules.requests.api.router import router as requests_router
 from app.modules.users.api.admin_age_reviews_router import router as admin_age_reviews_router
 from app.modules.users.api.admin_deletions_router import router as admin_deletions_router
 from app.modules.users.api.admin_holds_router import router as admin_holds_router
@@ -102,9 +105,12 @@ def create_app() -> FastAPI:
     api_router.include_router(media_router)
     api_router.include_router(app_configs_router)
     api_router.include_router(catalogs_router)
+    api_router.include_router(blocks_router)
     api_router.include_router(places_router)
     api_router.include_router(audits_router)
     api_router.include_router(reports_router)
+    api_router.include_router(requests_router)
+    api_router.include_router(appeals_router)
     api_router.include_router(events_router)
     api_router.include_router(invitations_router)
     application.include_router(api_router)

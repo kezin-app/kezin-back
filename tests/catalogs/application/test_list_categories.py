@@ -9,9 +9,6 @@ from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import BaseListRequest, SortingMethod
 from app.modules.catalogs.application.use_cases.list_categories import ListCategoriesUseCase
 from app.modules.catalogs.domain.entities import Category
-from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
-    EmptyEventActivityReader,
-)
 
 DEFAULT_CITY = uuid4()
 CHESS, HIKING, JAZZ, RUN = (uuid4() for _ in range(4))
@@ -127,14 +124,6 @@ def test_all_zero_counts_fall_back_to_position_in_both_directions() -> None:
         page = _run(_Catalog(), _Activity({}), sort_key="popularity", sorting_method=method)
 
         assert _slugs(page) == ["chess", "hiking", "jazz", "run"]
-
-
-def test_the_interim_adapter_gives_the_position_order() -> None:
-    page = _run(
-        _Catalog(), EmptyEventActivityReader(), sort_key="popularity", sorting_method="desc"
-    )
-
-    assert _slugs(page) == ["chess", "hiking", "jazz", "run"]
 
 
 def test_popularity_pages_after_sorting() -> None:

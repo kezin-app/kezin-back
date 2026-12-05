@@ -11,13 +11,11 @@ from app.modules.events.application.dto import (
     EventViewReaders,
     TransitionActor,
 )
-from app.modules.events.application.operations.build_event_organizer_view_operation import (
-    build_event_organizer_view,
-)
 from app.modules.events.application.operations.load_authored_event_operation import (
     load_authored_event,
 )
 from app.modules.events.application.operations.transition_event_operation import transition_event
+from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.domain.enums import ActorKind, CancelReasonCode
 from app.modules.events.domain.exceptions import (
     EventCancelReasonRequiredError,
@@ -27,8 +25,7 @@ from app.modules.events.domain.interfaces.repositories import (
     EventLifecycleRepository,
     UnitOfWork,
 )
-from app.modules.events.domain.rules.author_actions import can_cancel
-from app.modules.events.domain.rules.cancellation_counting import counts_as_cancellation
+from app.modules.events.domain.rules.author_actions import can_cancel, cancellation_would_count
 
 
 class CancelEventUseCase:
@@ -45,6 +42,7 @@ class CancelEventUseCase:
         self,
         repository: EventLifecycleRepository,
         readers: EventViewReaders,
+        get_event: GetEventUseCase,
         terms: ParticipationTermsService,
         outbox: EventOutbox,
         session: AsyncSession,
@@ -53,6 +51,7 @@ class CancelEventUseCase:
     ) -> None:
         self._repository = repository
         self._readers = readers
+        self._get_event = get_event
         self._terms = terms
         self._outbox = outbox
         self._session = session
@@ -80,9 +79,8 @@ class CancelEventUseCase:
         if reason_code is CancelReasonCode.OTHER and text is None:
             raise EventCancelReasonRequiredError
         counts = (await self._readers.membership.get_counts([event.id])).get(event.id)
-        counted = counts_as_cancellation(
+        counted = cancellation_would_count(
             state=event.state,
-            cancelled_by=ActorKind.ORGANIZER,
             joined_count=0 if counts is None else counts.going_count,
             confirmed_count=0 if counts is None else counts.confirmed_count,
             start_at=event.start_at,
@@ -98,12 +96,6 @@ class CancelEventUseCase:
             outbox=self._outbox,
             session=self._session,
         )
-        view = await build_event_organizer_view(
-            stored,
-            language=language,
-            now=now,
-            repository=self._repository,
-            readers=self._readers,
-        )
+        page = await self._get_event.execute(stored.id, organizer_id)
         await self._unit_of_work.commit()
-        return EventCancelResult(event=view, counted_in_reputation=counted)
+        return EventCancelResult(page=page, counted_in_reputation=counted)
