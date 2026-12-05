@@ -70,3 +70,24 @@ class ParticipationRepository(Protocol):
     async def list_restricted_user_ids(
         self, user_ids: Sequence[UUID], now: datetime
     ) -> frozenset[UUID]: ...
+
+    # Writes. Every seat change runs after `lock_counter` in the same transaction; lock order:
+    # counter row, then participation rows.
+
+    async def lock_counter(self, event_id: UUID) -> EventCounter | None: ...  # FOR UPDATE
+
+    async def lock_latest_participation(
+        self, event_id: UUID, user_id: UUID
+    ) -> Participation | None: ...  # FOR UPDATE
+
+    async def add_participation(self, participation: Participation) -> None: ...
+
+    async def add_going(self, event_id: UUID) -> None: ...  # going_count + 1 (CHECK guards it)
+
+    async def cancel_request(self, participation_id: UUID, now: datetime) -> Participation: ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...

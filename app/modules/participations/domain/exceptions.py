@@ -1,4 +1,5 @@
 from app.common.exceptions.base import ApplicationError
+from app.common.responses.error_response import ErrorOffer
 
 
 class EventNotFoundError(ApplicationError):
@@ -7,3 +8,39 @@ class EventNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("EVENT_NOT_FOUND")
+
+
+class JoinRefusedError(ApplicationError):
+    """A join refused by the join rules, with the contract code of the first failed rule."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+
+
+class AlreadyWaitlistedError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("ALREADY_WAITLISTED")
+
+
+class PrivateLinkInvalidError(ApplicationError):
+    """PRIVATE_LINK_INVALID (410): the redeemed private link can no longer be used to join."""
+
+    def __init__(self) -> None:
+        super().__init__("PRIVATE_LINK_INVALID")
+
+
+class JoinRequestNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("JOIN_REQUEST_NOT_FOUND")
+
+
+class JoinRequestNotPendingError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("JOIN_REQUEST_NOT_PENDING")
+
+
+class EventFullError(ApplicationError):
+    """EVENT_FULL (409): no free seat on an Open event; the client offers the Waitlist."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_FULL", {"offer": ErrorOffer.JOIN_WAITLIST})
