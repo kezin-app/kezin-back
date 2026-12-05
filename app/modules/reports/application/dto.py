@@ -5,6 +5,12 @@ from uuid import UUID
 from app.common.contracts.media import MediaImageValue
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
+from app.modules.reports.domain.entities import (
+    AdminActionRecord,
+    AdminCaseDetailRecord,
+    AdminPartyHistoryRecord,
+    AdminPoliceReportRecord,
+)
 from app.modules.reports.domain.enums import (
     ActionType,
     AppealOutcome,
@@ -267,3 +273,64 @@ class AdminReplyTemplateDto:
 class AdminReplyTemplatePageDto:
     items: tuple[AdminReplyTemplateDto, ...]
     total_items: int
+
+
+@dataclass(frozen=True)
+class AdminActionDto:
+    action: AdminActionRecord
+    actor: StaffRefDto | None
+    subject: PersonRefValue | None
+    status: str
+
+
+@dataclass(frozen=True)
+class AdminActionPageDto:
+    items: tuple[AdminActionDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True)
+class AdminSeverityGuidanceDto:
+    default_severity: Severity | None
+    same_level_actions_last_12_months: int
+    suggested_severity: Severity | None
+
+
+@dataclass(frozen=True)
+class AdminPartyHistoryDto:
+    history: AdminPartyHistoryRecord
+    recent_cases: tuple[AdminCaseListItemDto, ...]
+
+
+@dataclass(frozen=True)
+class AdminTimelineEntryDto:
+    status: str
+    occurred_at: datetime
+    actor: StaffRefDto | None
+
+
+@dataclass(frozen=True)
+class AdminPoliceReportDto:
+    report: AdminPoliceReportRecord
+    recorded_by: StaffRefDto
+
+
+@dataclass(frozen=True)
+class AdminCaseDetailDto:
+    case: AdminCaseDetailRecord
+    category_name: str
+    severity_guidance: AdminSeverityGuidanceDto
+    reporter: PersonRefValue | None
+    target_owner: PersonRefValue | None
+    snapshot_images: tuple[MediaImageValue, ...]
+    evidence: tuple[MediaImageValue, ...]
+    is_target_removed: bool
+    deadlines: AdminDeadlinesDto
+    assignee: StaffRefDto | None
+    replied_by: StaffRefDto | None
+    appeal_decided_by: StaffRefDto | None
+    timeline: tuple[AdminTimelineEntryDto, ...]
+    actions: tuple[AdminActionDto, ...]
+    police_reports: tuple[AdminPoliceReportDto, ...]
+    reporter_history: AdminPartyHistoryDto | None
+    target_owner_history: AdminPartyHistoryDto | None
