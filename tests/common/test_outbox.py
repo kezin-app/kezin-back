@@ -328,6 +328,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "chats.freeze_on_event_unpublished",
         "chats.revert_message_moderation",
         "chats.update_end_on_event_changed",
+        "chats.erase_on_user_deleted",
+        "chats.release_on_legal_hold_released",
         "invitations.accept_on_join",
         "invitations.cooldown_on_automated_decision_applied",
         "invitations.cooldown_on_automated_decision_lifted",
@@ -435,6 +437,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "blocks.remove_user_blocks",
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
+        "chats.erase_on_user_deleted",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
