@@ -97,3 +97,23 @@ class PlanReminderRepository(Protocol):
     async def delete_by_user(self, user_id: UUID) -> int:
         """Delete every reminder of the user, any status; returns the count."""
         ...
+
+    # Story 18-6: the send job and the sweep.
+
+    async def get(self, reminder_id: UUID, *, for_update: bool = False) -> PlanReminder | None:
+        """One reminder by id, any status; locked with `for_update`."""
+        ...
+
+    async def mark_sent(self, reminder_id: UUID, sent_at: datetime) -> bool:
+        """Set a scheduled reminder `sent`; returns whether a scheduled row was changed."""
+        ...
+
+    async def cancel_overdue(self, fire_before: datetime, cancelled_at: datetime) -> int:
+        """Cancel every scheduled reminder whose time is before `fire_before`; returns the
+        count."""
+        ...
+
+    async def list_due(self, now: datetime, limit: int) -> Sequence[PlanReminder]:
+        """Scheduled reminders whose time is at or before `now`, earliest first, at most
+        `limit`."""
+        ...
