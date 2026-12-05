@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 _MAX_CONTENT_LENGTH_DIGITS = 18
 
+# Paths whose request log line carries no client address: anonymous analytics ingest must not be
+# linkable to a source (BRQ-14 R10, AC10; analytics story 22-2).
+ANONYMOUS_REQUEST_PATHS = frozenset({"/v1/analytics/events"})
+
 
 class _RequestBodyTooLargeError(HTTPException):
     """Raised from `receive` to stop the application from reading further."""
@@ -206,10 +210,16 @@ def register_middlewares(
                 request.url.path,
                 status_code,
                 duration_ms,
-                request.client.host if request.client else "-",
+                _logged_client(request),
             )
             reset_locale(locale_token)
             reset_request_id(request_id_token)
+
+
+def _logged_client(request: Request) -> str:
+    if request.url.path.rstrip("/") in ANONYMOUS_REQUEST_PATHS or not request.client:
+        return "-"
+    return request.client.host
 
 
 def _inject_error_response_schema(schema: dict[str, Any]) -> None:

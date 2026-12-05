@@ -89,6 +89,10 @@ def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
 
 LEGAL_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
 LEGAL_OPERATOR_EMAIL_PLACEHOLDER = "contact@kezin.invalid"
+# Operator named in the incident notice to the authorized body (doc 10 §16, BRQ-14 R5). The
+# placeholders stay visible in the notice until the founder fills the settings (deploy).
+INCIDENT_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
+INCIDENT_OPERATOR_CONTACT_PLACEHOLDER = "[CONTACT EMAIL]"
 
 
 def check_private_link_key(*, key: str, environment: str) -> None:
@@ -322,6 +326,8 @@ class Settings(BaseSettings):
     dev_otp_code: str | None
     legal_operator_name: str = LEGAL_OPERATOR_NAME_PLACEHOLDER
     legal_operator_contact_email: str = LEGAL_OPERATOR_EMAIL_PLACEHOLDER
+    incident_operator_name: str = INCIDENT_OPERATOR_NAME_PLACEHOLDER
+    incident_operator_contact: str = INCIDENT_OPERATOR_CONTACT_PLACEHOLDER
     otp_email_enabled: bool
     smtp_host: str | None
     smtp_port: int
