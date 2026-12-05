@@ -295,3 +295,21 @@ class SavedEventRef:
     event_id: UUID
     organizer_id: UUID
     type: EventType
+
+
+@dataclass(frozen=True, slots=True)
+class AdminEventSearch:
+    """The filters and page of `admin_events_list_events` (events.admin.yaml)."""
+
+    event_id: UUID | None
+    title_text: str | None
+    organizer_id: UUID | None
+    states: tuple[EventState, ...]
+    type: EventType | None
+    post_review_flagged: bool | None
+    start_from: datetime | None
+    start_to: datetime | None
+    sort_key: str
+    descending: bool
+    offset: int
+    limit: int
