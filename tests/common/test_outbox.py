@@ -277,6 +277,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
+            EventDefinition("participations.join_request.created"),
+            EventDefinition("participations.join_request.approved", 2),
+            EventDefinition("participations.join_request.declined"),
+            EventDefinition("participations.join_request.cancelled"),
+            EventDefinition("participations.join_request.expired"),
+            EventDefinition("participations.waitlist.promoted", 2),
+            EventDefinition("participations.waitlist.closed", 2),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
             # Emitted by media.
@@ -298,6 +305,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.cooldown_on_moderation_action_ended",
         "invitations.cooldown_on_moderation_action_reverted",
         "invitations.expire_link_on_cancelled",
+        "invitations.mark_reported_on_case_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
         "auth.erase_deleted_user",
@@ -307,6 +315,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.apply_event_review_requested",
         "reports.apply_event_unpublished",
         "reports.reattribute_merged_cases",
+        "blocks.move_merged_blocks",
+        "blocks.remove_user_blocks",
         "reports.reload_stop_words",
         "media.erase_user_media",
         "media.hide_on_moderation",
@@ -324,6 +334,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
         "media.erase_user_media",
+        "blocks.remove_user_blocks",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)

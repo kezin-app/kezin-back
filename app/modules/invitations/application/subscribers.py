@@ -31,6 +31,9 @@ from app.modules.invitations.application.use_cases.accept_invitations_on_join im
 from app.modules.invitations.application.use_cases.expire_link_on_cancel import (
     ExpireLinkOnCancelUseCase,
 )
+from app.modules.invitations.application.use_cases.mark_invitation_reported import (
+    MarkInvitationReportedUseCase,
+)
 from app.modules.invitations.application.use_cases.project_sender_cooldown import (
     ProjectSenderCooldownUseCase,
 )
@@ -55,6 +58,7 @@ COOLDOWN_ACTION_APPLIED_SUBSCRIBER: Final = "invitations.cooldown_on_moderation_
 COOLDOWN_ACTION_REVERTED_SUBSCRIBER: Final = "invitations.cooldown_on_moderation_action_reverted"
 COOLDOWN_ACTION_ENDED_SUBSCRIBER: Final = "invitations.cooldown_on_moderation_action_ended"
 INVITATION_COOLDOWN: Final = "invitation_cooldown"
+MARK_REPORTED_SUBSCRIBER: Final = "invitations.mark_reported_on_case_created"
 
 
 class _AcceptOnJoinSubscriber(Subscriber):
@@ -297,3 +301,26 @@ def cooldown_projection_subscribers(
         _ModerationActionRevertedSubscriber(cooldowns_for, outbox_for),
         _ModerationActionEndedSubscriber(cooldowns_for, outbox_for),
     )
+
+
+class _MarkReportedSubscriber(Subscriber):
+    name = MARK_REPORTED_SUBSCRIBER
+    event_name = reports_events.CASE_CREATED
+    event_version = reports_events.CASE_CREATED_VERSION
+
+    def __init__(self, invitations_for: Callable[[AsyncSession], InvitationRepository]) -> None:
+        self._invitations_for = invitations_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if p.get("target_type") != "invitation":
+            return
+        await MarkInvitationReportedUseCase(self._invitations_for(session)).execute(
+            _uuid(p["target_id"]), _uuid(p["case_id"]), _time(p["created_at"])
+        )
+
+
+def mark_reported_subscriber(
+    invitations_for: Callable[[AsyncSession], InvitationRepository],
+) -> Subscriber:
+    return _MarkReportedSubscriber(invitations_for)
