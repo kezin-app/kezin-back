@@ -12,6 +12,7 @@ from app.modules.analytics.domain.entities import (
     MetricsOrder,
     MetricsPeriod,
     MetricsWindow,
+    StoredKzDailyCount,
     WeekEventCounts,
     WeeklyMetric,
 )
@@ -128,6 +129,25 @@ class KzCountRepository(Protocol):
     async def get_last_alerted_at(self, kind: str) -> datetime | None: ...
 
     async def add_alert(self, kind: str, measured_value: Decimal, alerted_at: datetime) -> None: ...
+
+    async def list_daily_page(
+        self, first: date, last: date, *, newest_first: bool, offset: int, limit: int
+    ) -> Sequence[StoredKzDailyCount]:
+        """One page of the rows between `first` and `last` inclusive, ordered by day."""
+        ...
+
+    async def count_daily(self, first: date, last: date) -> int:
+        """Number of rows between `first` and `last` inclusive."""
+        ...
+
+    async def get_latest_daily(self) -> StoredKzDailyCount | None:
+        """The row of the newest day, `None` without rows."""
+        ...
+
+    async def list_monthly_unique_users(self, first_month: str, last_month: str) -> Sequence[int]:
+        """`unique_users` of the monthly rows from `first_month` to `last_month` (`YYYY-MM`,
+        inclusive), oldest first; months without a row are absent."""
+        ...
 
 
 class MetricsStateRepository(Protocol):

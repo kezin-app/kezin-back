@@ -99,3 +99,14 @@ class KzDailyCount:
     count: int
     guest_estimate: int | None
     method_version: str
+
+
+@dataclass(frozen=True)
+class StoredKzDailyCount:
+    """A stored row of `analytics_kz_daily_counts` with the time it was computed."""
+
+    day: date
+    count: int
+    guest_estimate: int | None
+    method_version: str
+    computed_at: datetime

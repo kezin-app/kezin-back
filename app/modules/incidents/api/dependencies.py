@@ -1,0 +1,70 @@
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.admin.audit import AdminAuditContext
+from app.common.authorization.entities import StaffPrincipal
+from app.common.authorization.enums import StaffRole
+from app.common.contracts.people import PersonReader
+from app.common.contracts.working_days import WorkingDayCalendarReader
+from app.common.events.outbox import EventOutbox
+from app.core.authentication import require_staff_roles
+from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.dependencies import (
+    get_admin_audit_context,
+    get_event_outbox,
+    get_person_reader,
+    get_working_day_calendar_reader,
+)
+from app.modules.incidents.application.use_cases.create_incident import CreateIncidentUseCase
+from app.modules.incidents.application.use_cases.get_incident import GetIncidentUseCase
+from app.modules.incidents.application.use_cases.list_incidents import ListIncidentsUseCase
+from app.modules.incidents.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyIncidentRepository,
+)
+
+# Every incidents operation is for super_admin and admin only (Q-INCIDENTS-3).
+IncidentStaffDep = Annotated[
+    StaffPrincipal, Depends(require_staff_roles(StaffRole.SUPER_ADMIN, StaffRole.ADMIN))
+]
+
+# One factory per use case; later stories (23-3 to 23-6) add theirs below.
+
+
+def list_incidents_use_case(session: AsyncSession = Depends(get_db)) -> ListIncidentsUseCase:
+    return ListIncidentsUseCase(SqlAlchemyIncidentRepository(session))
+
+
+ListIncidentsUseCaseDep = Annotated[ListIncidentsUseCase, Depends(list_incidents_use_case)]
+
+
+def get_incident_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+) -> GetIncidentUseCase:
+    return GetIncidentUseCase(SqlAlchemyIncidentRepository(session), people)
+
+
+GetIncidentUseCaseDep = Annotated[GetIncidentUseCase, Depends(get_incident_use_case)]
+
+
+def create_incident_use_case(
+    session: AsyncSession = Depends(get_db),
+    calendar: WorkingDayCalendarReader = Depends(get_working_day_calendar_reader),
+    people: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateIncidentUseCase:
+    return CreateIncidentUseCase(
+        SqlAlchemyIncidentRepository(session),
+        calendar,
+        people,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateIncidentUseCaseDep = Annotated[CreateIncidentUseCase, Depends(create_incident_use_case)]

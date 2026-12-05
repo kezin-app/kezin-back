@@ -26,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from tool.contracts.contract_exclusions import SKIPPED_OPERATIONS
+from tool.contracts.contract_exclusions import SKIPPED_OPERATIONS, WEBSOCKET_OPERATIONS
 from tool.contracts.sync_contract import (
     CONTRACT_FILE_NAME,
     ContractsFolderUnreachableError,
@@ -79,14 +79,29 @@ class OasdiffResult:
 
 
 @dataclass(frozen=True)
+class WebSocketPlan:
+    """Served WebSocket handshakes against the contract's GET operations of the same path."""
+
+    compared: tuple[Operation, ...] = ()
+    unplanned: tuple[Operation, ...] = ()
+    undeclared: tuple[Operation, ...] = ()
+    not_served: tuple[Operation, ...] = ()
+
+    @property
+    def passed(self) -> bool:
+        return not (self.unplanned or self.undeclared or self.not_served)
+
+
+@dataclass(frozen=True)
 class CheckReport:
     plan: ComparisonPlan
     breaking: OasdiffResult | None
+    websockets: WebSocketPlan = WebSocketPlan()
 
     @property
     def passed(self) -> bool:
         has_breaking_difference = self.breaking is not None and self.breaking.exit_code != 0
-        return not self.plan.unplanned and not has_breaking_difference
+        return not self.plan.unplanned and not has_breaking_difference and self.websockets.passed
 
 
 class _PlainDumper(yaml.SafeDumper):
@@ -229,6 +244,42 @@ def plan_comparison(
     )
 
 
+def plan_websockets(
+    contract: Mapping[str, Any],
+    served_paths: Iterable[str],
+    declared: Iterable[tuple[str, str]] = WEBSOCKET_OPERATIONS,
+) -> WebSocketPlan:
+    """A served WebSocket route is compared when the contract has a GET operation for its path and
+    it is declared in WEBSOCKET_OPERATIONS; a declared one must be served."""
+    contract_gets = {
+        path_template(operation.path)
+        for operation in operations(contract)
+        if operation.method == "get"
+    }
+    declared_paths = {path for method, path in declared if method.upper() == "GET"}
+    served = sorted(set(served_paths))
+    compared: list[Operation] = []
+    unplanned: list[Operation] = []
+    undeclared: list[Operation] = []
+    for path in served:
+        operation = Operation(path=path, method="get")
+        if path_template(path) not in contract_gets:
+            unplanned.append(operation)
+        elif path not in declared_paths:
+            undeclared.append(operation)
+        else:
+            compared.append(operation)
+    not_served = [
+        Operation(path=path, method="get") for path in sorted(declared_paths - set(served))
+    ]
+    return WebSocketPlan(
+        compared=tuple(compared),
+        unplanned=tuple(unplanned),
+        undeclared=tuple(undeclared),
+        not_served=tuple(not_served),
+    )
+
+
 def require_contract_copy(contract_path: Path | None = None) -> Path:
     contract_path = contract_path or CONTRACT_PATH
     if not contract_path.is_file():
@@ -295,6 +346,19 @@ def served_schema() -> Schema:
     from app.main import create_app
 
     return create_app().openapi()
+
+
+def served_websocket_paths() -> list[str]:
+    """The WebSocket routes of the application, which OpenAPI does not list."""
+    from fastapi.routing import APIWebSocketRoute, iter_route_contexts
+
+    from app.main import create_app
+
+    return sorted(
+        str(context.path)
+        for context in iter_route_contexts(list(create_app().routes))
+        if isinstance(context.original_route, APIWebSocketRoute)
+    )
 
 
 def _write_schema(target: Path, schema: Mapping[str, Any] | Path) -> None:
@@ -379,12 +443,19 @@ def check_contract(
     contract: Mapping[str, Any],
     served: Mapping[str, Any],
     skipped_operations: Iterable[tuple[str, str]] = SKIPPED_OPERATIONS,
+    websocket_paths: Iterable[str] | None = None,
+    websocket_operations: Iterable[tuple[str, str]] = WEBSOCKET_OPERATIONS,
 ) -> CheckReport:
     plan = plan_comparison(contract, served, skipped_operations)
+    websockets = (
+        WebSocketPlan()
+        if websocket_paths is None
+        else plan_websockets(contract, websocket_paths, websocket_operations)
+    )
     if not plan.compared:
-        return CheckReport(plan=plan, breaking=None)
+        return CheckReport(plan=plan, breaking=None, websockets=websockets)
     breaking = run_oasdiff(("breaking", "--fail-on", "ERR"), plan.base, plan.revision)
-    return CheckReport(plan=plan, breaking=breaking)
+    return CheckReport(plan=plan, breaking=breaking, websockets=websockets)
 
 
 def render_report(report: CheckReport) -> str:
@@ -395,6 +466,17 @@ def render_report(report: CheckReport) -> str:
     ]
     lines.extend(f"  compared: {operation.describe()}" for operation in plan.compared)
     lines.extend(f"  skipped: {operation.describe()}" for operation in plan.skipped)
+    websockets = report.websockets
+    lines.extend(f"  compared (WebSocket): {item.describe()}" for item in websockets.compared)
+    if websockets.unplanned:
+        lines.append("Served WebSocket routes the contract does not have:")
+        lines.extend(f"  {item.describe()}" for item in websockets.unplanned)
+    if websockets.undeclared:
+        lines.append("Served WebSocket routes missing from WEBSOCKET_OPERATIONS:")
+        lines.extend(f"  {item.describe()}" for item in websockets.undeclared)
+    if websockets.not_served:
+        lines.append("WEBSOCKET_OPERATIONS entries the application does not serve:")
+        lines.extend(f"  {item.describe()}" for item in websockets.not_served)
     if plan.unplanned:
         lines.append("Served operations the contract does not have:")
         lines.extend(f"  {operation.describe()}" for operation in plan.unplanned)
@@ -407,7 +489,9 @@ def render_report(report: CheckReport) -> str:
 
 def run_check() -> int:
     print(verify_contract_copy(contracts_dir_from_environment()))
-    report = check_contract(load_contract(), served_schema())
+    report = check_contract(
+        load_contract(), served_schema(), websocket_paths=served_websocket_paths()
+    )
     print(render_report(report))
     return 0 if report.passed else 1
 
