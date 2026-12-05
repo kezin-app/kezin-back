@@ -306,6 +306,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.message.removed"),
             # Emitted by incidents (story 23-2).
             EventDefinition("incidents.incident.registered"),
+            # Emitted by incidents (story 23-6).
+            EventDefinition("incidents.incident.closed"),
             # Emitted by plans (story 18-6).
             EventDefinition("plans.reminder.due"),
             # Consumed-event placeholders until the owner epics (events story 14-2).

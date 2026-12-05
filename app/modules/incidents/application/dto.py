@@ -145,3 +145,12 @@ class AuthorityNoticeDto:
     text_ru: str
     text_kk: str
     generated_at: datetime
+
+
+@dataclass(frozen=True)
+class CloseIncidentCommand:
+    """`AdminIncidentCloseRequest`."""
+
+    root_cause: str
+    fix: str
+    not_breach_justification: str | None

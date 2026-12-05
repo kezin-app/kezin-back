@@ -19,6 +19,7 @@ from app.core.dependencies import (
     get_working_day_calendar_reader,
 )
 from app.modules.incidents.application.dto import IncidentOperator
+from app.modules.incidents.application.use_cases.close_incident import CloseIncidentUseCase
 from app.modules.incidents.application.use_cases.create_incident import CreateIncidentUseCase
 from app.modules.incidents.application.use_cases.get_authority_notice import (
     GetAuthorityNoticeUseCase,
@@ -109,3 +110,22 @@ def get_authority_notice_use_case(
 GetAuthorityNoticeUseCaseDep = Annotated[
     GetAuthorityNoticeUseCase, Depends(get_authority_notice_use_case)
 ]
+
+
+def close_incident_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CloseIncidentUseCase:
+    return CloseIncidentUseCase(
+        SqlAlchemyIncidentRepository(session),
+        people,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CloseIncidentUseCaseDep = Annotated[CloseIncidentUseCase, Depends(close_incident_use_case)]
