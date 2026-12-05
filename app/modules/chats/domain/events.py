@@ -16,7 +16,7 @@ from app.common.contracts.chats_events import (
     READ_MARKER_MOVED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.chats.domain.entities import Chat, ChatMessage
+from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
 
 CHAT_CREATED: Final = "chats.chat.created"
 CHAT_CREATED_VERSION: Final = 1
@@ -61,5 +61,25 @@ def message_sent_event(
             "preview": preview,
             "offline_recipient_ids": sorted(offline_recipient_ids),
             "created_at": message.created_at,
+        },
+    )
+
+
+def read_marker_moved_event(
+    marker: ChatReadMarker, *, event_id: UUID, unread_count: int
+) -> DomainEvent:
+    """`chats.read_marker.moved` v1 (consumer notifications: marks the user's N9 items of the
+    chat read, D-20). Emitted only when the marker moved forward. The aggregate is the chat, so
+    the moves of one user in one chat are delivered in order (Decision D-CHT-27)."""
+    return DomainEvent(
+        name=READ_MARKER_MOVED,
+        version=READ_MARKER_MOVED_VERSION,
+        aggregate_id=marker.chat_id,
+        payload={
+            "chat_id": marker.chat_id,
+            "event_id": event_id,
+            "user_id": marker.user_id,
+            "last_read_message_id": marker.last_read_message_id,
+            "unread_count": unread_count,
         },
     )

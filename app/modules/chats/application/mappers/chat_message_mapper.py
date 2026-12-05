@@ -18,6 +18,7 @@ from app.modules.chats.application.dto import (
     ChatRemovedMessageDto,
     ChatSystemMessageDto,
     ChatUserMessageDto,
+    ReadMarkerDto,
 )
 from app.modules.chats.domain.entities import Chat, ChatMessage
 from app.modules.chats.domain.rules.message_history import renders_as_removed
@@ -85,6 +86,24 @@ def unread_changed_frame(chat_id: UUID, event_id: UUID, unread_count: int) -> di
         "chat_id": str(chat_id),
         "event_id": str(event_id),
         "unread_count": unread_count,
+    }
+
+
+def read_marker_body(marker: ReadMarkerDto) -> dict[str, Any]:
+    """`ChatReadMarkerResponse` (BRQ-09 R8, AC11)."""
+    return {
+        "chat_id": str(marker.chat_id),
+        "last_read_message_id": str(marker.last_read_message_id),
+        "unread_count": marker.unread_count,
+    }
+
+
+def read_marker_updated_frame(request_id: UUID, marker: ReadMarkerDto) -> dict[str, Any]:
+    """`ChatSocketReadMarkerUpdatedFrame`: the answer to a `mark_read` frame."""
+    return {
+        "type": "read_marker_updated",
+        "request_id": str(request_id),
+        "marker": read_marker_body(marker),
     }
 
 

@@ -1,7 +1,7 @@
 """Chat unread reader. Owner: chats. Consumer: plans (the chat entry and unread count of My
 events, BRQ-08 S1 step 3, R7, AC12, AC13).
 
-Until the plans epic is built nothing consumes it; chats binds the real implementation.
+Bound to the chats reader (`app/modules/chats/public/chat_unread_reader.py`).
 """
 
 from collections.abc import Mapping, Sequence

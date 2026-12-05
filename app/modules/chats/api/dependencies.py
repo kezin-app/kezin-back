@@ -27,6 +27,7 @@ from app.modules.chats.application.use_cases.send_message import (
     SendMessageUseCase,
     SendRateLimit,
 )
+from app.modules.chats.application.use_cases.update_read_marker import UpdateReadMarkerUseCase
 from app.modules.chats.domain.interfaces.stores import ChatRealtimeStore
 from app.modules.chats.infrastructure.persistence.sqlalchemy_chat_message_repository import (
     SqlAlchemyChatMessageRepository,
@@ -93,6 +94,29 @@ def send_message_use_case(
 
 
 SendMessageUseCaseDep = Annotated[SendMessageUseCase, Depends(send_message_use_case)]
+
+
+def update_read_marker_use_case(
+    session: AsyncSession = Depends(get_db),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    realtime: ChatRealtimeStore = Depends(get_chat_realtime_store),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> UpdateReadMarkerUseCase:
+    return UpdateReadMarkerUseCase(
+        SqlAlchemyChatRepository(session),
+        SqlAlchemyChatMessageRepository(session),
+        memberships,
+        blocks,
+        realtime,
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+UpdateReadMarkerUseCaseDep = Annotated[
+    UpdateReadMarkerUseCase, Depends(update_read_marker_use_case)
+]
 
 
 def get_list_chat_messages_use_case(

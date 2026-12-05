@@ -37,3 +37,11 @@ class ChatRateLimitedError(ApplicationError):
     def __init__(self, retry_at: datetime) -> None:
         self.retry_at = retry_at
         super().__init__("CHAT_RATE_LIMITED", {"retry_at": retry_at})
+
+
+class ChatMessageNotFoundError(ApplicationError):
+    """The read marker points to a message that is not in this chat or not visible to the caller
+    (chats.md §6; Decision D-CHT-25)."""
+
+    def __init__(self) -> None:
+        super().__init__("CHAT_MESSAGE_NOT_FOUND")
