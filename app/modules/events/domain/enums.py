@@ -69,6 +69,15 @@ class ActorKind(StrEnum):
     SYSTEM = "system"
 
 
+class PublishVia(StrEnum):
+    DIRECT = "direct"
+    REVIEW_APPROVED = "review_approved"
+    AUTO_APPROVED = "auto_approved"
+    RESUBMITTED = "resubmitted"
+    RESTORED = "restored"
+    REINSTATED = "reinstated"
+
+
 class EventAudience(StrEnum):
     ORGANIZER = "organizer"
     MEMBER = "member"
@@ -82,6 +91,12 @@ class AuthorAction(StrEnum):
     DUPLICATE = "duplicate"
     INVITE_LINK = "invite_link"
     CANCEL = "cancel"
+
+
+class EventWarningCode(StrEnum):
+    PLACE_CLOSED_AT_EVENT_TIME = "place_closed_at_event_time"
+    PLACE_CLOSED_FOR_SEASON = "place_closed_for_season"
+    START_WITHIN_60_MINUTES = "start_within_60_minutes"
 
 
 class TimeGroup(StrEnum):
@@ -99,3 +114,8 @@ class FeedMode(StrEnum):
 class FeedSortKey(StrEnum):
     RELEVANCE = "relevance"
     START_AT = "start_at"
+
+
+class SavedSortKey(StrEnum):
+    START_AT = "start_at"
+    CREATED_AT = "created_at"  # when the event was saved

@@ -5,38 +5,60 @@ from uuid import UUID
 from fastapi import Depends, Header, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.app_config import AppConfigReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
+from app.common.contracts.eligibility import OrganizerEligibilityReader
 from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
-from app.common.contracts.media import MediaReader
+from app.common.contracts.media import MediaAttachmentService, MediaReader
+from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.contracts.people import PersonReader
 from app.common.contracts.place_catalog import PlaceCatalogReader
+from app.common.contracts.text_screening import TextScreeningService
+from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import SortingMethod
-from app.core.database import get_db
+from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_app_config_reader,
     get_attendance_stats_reader,
     get_block_reader,
     get_catalog_reader,
     get_event_join_right_reader,
     get_event_membership_reader,
+    get_event_outbox,
     get_feed_preferences_reader,
+    get_media_attachment_service,
     get_media_reader,
+    get_moderation_restriction_reader,
+    get_organizer_eligibility_reader,
     get_organizer_event_stats_reader,
+    get_participation_terms_service,
     get_person_reader,
     get_place_catalog_reader,
+    get_text_screening_service,
 )
 from app.core.security import guest_rate_limit
 from app.modules.events.api.schemas import EventFeedMode, SpokenLanguage
-from app.modules.events.application.dto import FeedQueryDto
+from app.modules.events.application.dto import EventViewReaders, FeedQueryDto, SavedListQueryDto
 from app.modules.events.application.use_cases.count_feed import CountFeedUseCase
+from app.modules.events.application.use_cases.create_event import CreateEventUseCase
+from app.modules.events.application.use_cases.delete_event import DeleteEventUseCase
 from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.application.use_cases.list_feed import ListFeedUseCase
+from app.modules.events.application.use_cases.list_saved_events import ListSavedEventsUseCase
+from app.modules.events.application.use_cases.publish_event import PublishEventUseCase
+from app.modules.events.application.use_cases.save_event import SaveEventUseCase
 from app.modules.events.application.use_cases.search_events import SearchEventsUseCase
+from app.modules.events.application.use_cases.unsave_event import UnsaveEventUseCase
 from app.modules.events.domain.enums import EventLanguage, FeedMode
+from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
+    SqlAlchemyEventLifecycleRepository,
+)
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
@@ -134,6 +156,51 @@ def get_search_events_use_case(
     )
 
 
+def get_save_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    join_rights: EventJoinRightReader = Depends(get_event_join_right_reader),
+) -> SaveEventUseCase:
+    return SaveEventUseCase(
+        events=SqlAlchemyEventRepository(session),
+        membership=membership,
+        blocks=blocks,
+        join_rights=join_rights,
+        unit_of_work=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_unsave_event_use_case(session: AsyncSession = Depends(get_db)) -> UnsaveEventUseCase:
+    return UnsaveEventUseCase(
+        events=SqlAlchemyEventRepository(session), unit_of_work=SqlAlchemyUnitOfWork(session)
+    )
+
+
+def get_list_saved_events_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    persons: PersonReader = Depends(get_person_reader),
+    event_stats: OrganizerEventStatsReader = Depends(get_organizer_event_stats_reader),
+    attendance_stats: AttendanceStatsReader = Depends(get_attendance_stats_reader),
+) -> ListSavedEventsUseCase:
+    return ListSavedEventsUseCase(
+        events=SqlAlchemyEventRepository(session),
+        membership=membership,
+        blocks=blocks,
+        catalogs=catalogs,
+        places=places,
+        media=media,
+        persons=persons,
+        event_stats=event_stats,
+        attendance_stats=attendance_stats,
+    )
+
+
 def get_count_feed_use_case(
     session: AsyncSession = Depends(get_db),
     membership: EventMembershipReader = Depends(get_event_membership_reader),
@@ -152,6 +219,11 @@ def get_count_feed_use_case(
 
 ListFeedUseCaseDep = Annotated[ListFeedUseCase, Depends(get_list_feed_use_case)]
 CountFeedUseCaseDep = Annotated[CountFeedUseCase, Depends(get_count_feed_use_case)]
+SaveEventUseCaseDep = Annotated[SaveEventUseCase, Depends(get_save_event_use_case)]
+UnsaveEventUseCaseDep = Annotated[UnsaveEventUseCase, Depends(get_unsave_event_use_case)]
+ListSavedEventsUseCaseDep = Annotated[
+    ListSavedEventsUseCase, Depends(get_list_saved_events_use_case)
+]
 SearchEventsUseCaseDep = Annotated[SearchEventsUseCase, Depends(get_search_events_use_case)]
 
 APP_PAGE_SIZE_MAX = 20
@@ -316,6 +388,30 @@ def get_search_query(
     )
 
 
+def get_saved_list_query(
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.DESC,
+    sort_key: Annotated[
+        str,
+        Query(
+            min_length=1,
+            description=(
+                "Column to sort by: `start_at` (default) or `created_at` (save time). "
+                "Invalid → INVALID_SORT_KEY (422)."
+            ),
+        ),
+    ] = "start_at",
+) -> SavedListQueryDto:
+    """The query of `events_list_saved_events`."""
+    return SavedListQueryDto(
+        page_number=page_number,
+        limit=limit,
+        sort_key=sort_key,
+        descending=sorting_method is SortingMethod.DESC,
+    )
+
+
 def get_feed_count_query(
     city_id: CityIdQuery = None,
     district_id: DistrictIdQuery = None,
@@ -350,5 +446,104 @@ def get_feed_count_query(
 
 
 FeedQueryDep = Annotated[FeedQueryDto, Depends(get_feed_query)]
+SavedListQueryDep = Annotated[SavedListQueryDto, Depends(get_saved_list_query)]
 SearchQueryDep = Annotated[FeedQueryDto, Depends(get_search_query)]
 FeedCountQueryDep = Annotated[FeedQueryDto, Depends(get_feed_count_query)]
+
+
+def event_view_readers(
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    people: PersonReader = Depends(get_person_reader),
+    organizer_stats: OrganizerEventStatsReader = Depends(get_organizer_event_stats_reader),
+    attendance_stats: AttendanceStatsReader = Depends(get_attendance_stats_reader),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+) -> EventViewReaders:
+    return EventViewReaders(
+        catalogs=catalogs,
+        places=places,
+        media=media,
+        people=people,
+        organizer_stats=organizer_stats,
+        attendance_stats=attendance_stats,
+        membership=membership,
+    )
+
+
+EventViewReadersDep = Annotated[EventViewReaders, Depends(event_view_readers)]
+
+
+def create_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    readers: EventViewReaders = Depends(event_view_readers),
+    get_event: GetEventUseCase = Depends(get_event_use_case),
+    eligibility: OrganizerEligibilityReader = Depends(get_organizer_eligibility_reader),
+    restrictions: ModerationRestrictionReader = Depends(get_moderation_restriction_reader),
+    screening: TextScreeningService = Depends(get_text_screening_service),
+    app_config: AppConfigReader = Depends(get_app_config_reader),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    terms: ParticipationTermsService = Depends(get_participation_terms_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CreateEventUseCase:
+    return CreateEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        readers,
+        get_event,
+        eligibility,
+        restrictions,
+        screening,
+        app_config,
+        media,
+        terms,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateEventUseCaseDep = Annotated[CreateEventUseCase, Depends(create_event_use_case)]
+
+
+def publish_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    readers: EventViewReaders = Depends(event_view_readers),
+    get_event: GetEventUseCase = Depends(get_event_use_case),
+    eligibility: OrganizerEligibilityReader = Depends(get_organizer_eligibility_reader),
+    restrictions: ModerationRestrictionReader = Depends(get_moderation_restriction_reader),
+    screening: TextScreeningService = Depends(get_text_screening_service),
+    app_config: AppConfigReader = Depends(get_app_config_reader),
+    terms: ParticipationTermsService = Depends(get_participation_terms_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> PublishEventUseCase:
+    return PublishEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        readers,
+        get_event,
+        eligibility,
+        restrictions,
+        screening,
+        app_config,
+        terms,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def delete_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> DeleteEventUseCase:
+    return DeleteEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        media,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+PublishEventUseCaseDep = Annotated[PublishEventUseCase, Depends(publish_event_use_case)]
+DeleteEventUseCaseDep = Annotated[DeleteEventUseCase, Depends(delete_event_use_case)]

@@ -3,18 +3,41 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from app.common.contracts.catalogs import CatalogItemValue
-from app.common.contracts.event_membership import JoinAvailability, UserEventRelation
-from app.common.contracts.media import MediaImageValue
-from app.common.contracts.people import PersonRefValue
-from app.common.contracts.place_catalog import PlaceAvailabilityStatus, TimeIntervalValue
-from app.modules.events.domain.entities import Event, GeoPoint
+from app.common.contracts.attendance_stats import AttendanceStatsReader
+from app.common.contracts.catalogs import CatalogItemValue, CatalogReader
+from app.common.contracts.event_membership import (
+    EventMembershipReader,
+    JoinAvailability,
+    UserEventRelation,
+)
+from app.common.contracts.media import MediaImageValue, MediaReader
+from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
+from app.common.contracts.people import PersonReader, PersonRefValue
+from app.common.contracts.place_catalog import (
+    PlaceAvailabilityStatus,
+    PlaceCatalogReader,
+    TimeIntervalValue,
+)
+from app.modules.events.domain.entities import (
+    Event,
+    EventCost,
+    EventRestriction,
+    GeoPoint,
+    MeetingPoint,
+)
 from app.modules.events.domain.enums import (
+    ActorKind,
     AuthorAction,
     EventAudience,
     EventLanguage,
+    EventState,
+    EventType,
+    EventWarningCode,
     FeedMode,
+    JoinPolicy,
+    PublishVia,
     ReviewReason,
+    SkillLevel,
     TimeGroup,
 )
 
@@ -172,3 +195,109 @@ class EventIdPageDto:
 
     ids: tuple[UUID, ...]
     total_items: int
+
+
+@dataclass(frozen=True)
+class EventLocationChoice:
+    """Exactly one of a catalog place or a typed address with its map point (BRQ-04 S7.4)."""
+
+    place_id: UUID | None
+    address: str | None
+    point: GeoPoint | None
+
+
+@dataclass(frozen=True)
+class EventPhotoChoice:
+    media_id: UUID
+    alt_text: str
+
+
+@dataclass(frozen=True)
+class EventAttributesChoice:
+    skill_level: SkillLevel | None
+    equipment: str | None
+    cost: EventCost | None
+
+
+@dataclass(frozen=True)
+class CreateEventCommand:
+    client_draft_id: UUID
+    type: EventType
+    title: str
+    description: str
+    category_id: UUID
+    languages: tuple[EventLanguage, ...]
+    start_at: datetime
+    end_at: datetime
+    city_id: UUID
+    location: EventLocationChoice
+    meeting_point: MeetingPoint | None
+    capacity: int
+    join_policy: JoinPolicy
+    restriction: EventRestriction | None
+    attributes: EventAttributesChoice | None
+    photos: tuple[EventPhotoChoice, ...]
+
+
+@dataclass(frozen=True)
+class EventWarningDto:
+    code: EventWarningCode
+    place_hours: PlaceHoursDto | None
+
+
+@dataclass(frozen=True)
+class EventPublishResult:
+    """`EventPublishResponse`: the organizer page, where the event went and the warnings."""
+
+    page: EventPageDto
+    outcome: EventState
+    join_policy_adjusted: bool
+    warnings: tuple[EventWarningDto, ...]
+
+
+@dataclass(frozen=True)
+class PublishTransition:
+    """T1 and T7 of `_lifecycle.md`: the event becomes visible (a first publication or a resume)."""
+
+    via: PublishVia
+    post_review_flagged: bool
+
+
+@dataclass(frozen=True)
+class ReviewTransition:
+    """T2: the event goes to pre-publication review; `review_round` increases by one."""
+
+    reasons: tuple[ReviewReason, ...]
+    always_review: bool
+
+
+EventTransition = PublishTransition | ReviewTransition
+
+
+@dataclass(frozen=True)
+class TransitionActor:
+    kind: ActorKind
+    actor_id: UUID | None
+    case_id: UUID | None = None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class EventViewReaders:
+    """The read ports an event view is assembled from (events.md §5.2)."""
+
+    catalogs: CatalogReader
+    places: PlaceCatalogReader
+    media: MediaReader
+    people: PersonReader
+    organizer_stats: OrganizerEventStatsReader
+    attendance_stats: AttendanceStatsReader
+    membership: EventMembershipReader
+
+
+@dataclass(frozen=True, slots=True)
+class SavedListQueryDto:
+    page_number: int
+    limit: int
+    sort_key: str
+    descending: bool
