@@ -1,13 +1,15 @@
 """Fictional data and in-memory doubles for the analytics tests."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
+from app.common.contracts.attendance_metrics import EventAttendanceMetrics
+from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
-from app.modules.analytics.domain.entities import EventMetric, WeekEventCounts
+from app.modules.analytics.domain.entities import DailyCounterKey, EventMetric, WeekEventCounts
 from app.modules.analytics.domain.enums import EventType, MetricRecordingStatus
 from app.modules.analytics.domain.rules.metric_week import metric_week_start
 
@@ -166,3 +168,77 @@ class FakeEventReader:
 
 def moved(metric: EventMetric, start_at: datetime) -> EventMetric:
     return replace(metric, start_at=start_at, week_start=metric_week_start(start_at))
+
+
+@dataclass
+class FakeDailyCounterRepository:
+    counts: dict[DailyCounterKey, int] = field(default_factory=dict)
+    touched_at: list[datetime] = field(default_factory=list)
+
+    async def add(self, key: DailyCounterKey, amount: int, *, now: datetime) -> None:
+        self.counts[key] = self.counts.get(key, 0) + amount
+        self.touched_at.append(now)
+
+    async def subtract_if_possible(
+        self, key: DailyCounterKey, amount: int, *, now: datetime
+    ) -> bool:
+        if self.counts.get(key, 0) < amount:
+            return False
+        self.counts[key] -= amount
+        self.touched_at.append(now)
+        return True
+
+
+# Sunday 2026-12-06 03:30 Almaty, the run after the fixtures' week; START_AT's week is closed.
+RUN_AT = datetime(2026, 12, 5, 22, 30, tzinfo=UTC)
+WRITTEN_AT = RUN_AT - timedelta(days=1)
+
+
+class StubAttendanceMetricsReader:
+    def __init__(
+        self,
+        events: Sequence[EventAttendanceMetrics] = (),
+        weeks: Mapping[date, int] | None = None,
+        *,
+        fail: bool = False,
+        fail_weekly: bool = False,
+    ) -> None:
+        self.events = list(events)
+        self.weeks = dict(weeks or {})
+        self.fail = fail
+        self.fail_weekly = fail_weekly
+        self.listed: list[tuple[datetime, datetime]] = []
+        self.calls: list[str] = []
+
+    async def weekly_attended_participations(self, week_start: date) -> int:
+        self.calls.append(f"weekly:{week_start}")
+        if self.fail_weekly:
+            raise ConnectionError("attendances unavailable")
+        return self.weeks.get(week_start, 0)
+
+    async def list_event_metrics(
+        self, start_from: datetime, start_to: datetime
+    ) -> Sequence[EventAttendanceMetrics]:
+        self.calls.append("list")
+        if self.fail:
+            raise ConnectionError("attendances unavailable")
+        self.listed.append((start_from, start_to))
+        return [item for item in self.events if start_from <= item.start_at < start_to]
+
+
+def listed_metrics(
+    metric: EventMetric,
+    *,
+    status: RecordingStatus = RecordingStatus.RECORDED,
+    records: int | None = None,
+    confirmations: int | None = None,
+    start_at: datetime | None = None,
+) -> EventAttendanceMetrics:
+    return EventAttendanceMetrics(
+        event_id=metric.event_id,
+        start_at=start_at or metric.start_at,
+        recording_status=status,
+        participant_records=metric.participant_records if records is None else records,
+        confirmations=metric.confirmations if confirmations is None else confirmations,
+        attendance_rate_percent=None,
+    )

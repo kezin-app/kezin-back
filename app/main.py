@@ -19,6 +19,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
+from app.modules.analytics.api.admin_metrics_router import router as admin_metrics_router
 from app.modules.app_configs.api.admin_app_config_router import (
     router as admin_app_config_router,
 )
@@ -163,6 +164,7 @@ def create_app() -> FastAPI:
     api_router.include_router(notifications_router)
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
+    api_router.include_router(admin_metrics_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

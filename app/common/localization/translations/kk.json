@@ -447,6 +447,7 @@
   "waitlist_requires_request": "Бұл іс-шараға күту тізімі емес, өтінім қажет",
   "analytics_batch_invalid": "Есептегіштер пакеті жарамсыз",
   "analytics_range_invalid": "Аяқталу күні басталу күнінен ерте емес, 400 күнге дейінгі кезеңді таңдаңыз",
+  "analytics_category_unknown": "Белгісіз санат",
   "admin_report_assignee_invalid": "Тек белсенді модераторды немесе әкімшіні тағайындауға болады",
   "admin_report_case_closed": "Бұл өтініш жабылған",
   "admin_report_reply_not_allowed": "Бұл өтінішке қазір жауап беру мүмкін емес",

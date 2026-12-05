@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
-from app.modules.analytics.domain.enums import EventType, MetricRecordingStatus
+from app.modules.analytics.domain.enums import CounterName, EventType, MetricRecordingStatus
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,63 @@ class WeekEventCounts:
     recording_status: MetricRecordingStatus
     participant_records: int
     author_record: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DailyCounterKey:
+    """The dimensions of one `analytics_daily_counters` row (analytics.md §2.1). Nothing in it
+    identifies a person: a day, a counter name and the event's category and type."""
+
+    day: date
+    name: CounterName
+    platform: str | None = None
+    app_version: str | None = None
+    screen: str | None = None
+    category_id: UUID | None = None
+    event_type: str | None = None
+
+
+@dataclass(frozen=True)
+class WeeklyMetric:
+    """One row of `analytics_weekly_metrics` (analytics.md §2.3)."""
+
+    week_start: date
+    weekly_attended_participations: int
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class MetricsPeriod:
+    """A validated Metrics screen period: Asia/Almaty days, both inclusive (BRQ-13 S8 step 2)."""
+
+    first_day: date
+    last_day: date
+
+
+@dataclass(frozen=True)
+class EventMetricFilter:
+    """The filters of the per-event metrics list and export (analytics.admin.yaml)."""
+
+    period: MetricsPeriod
+    event_type: EventType | None = None
+    category_id: UUID | None = None
+    recording_status: MetricRecordingStatus | None = None
+
+
+@dataclass(frozen=True)
+class MetricsOrder:
+    """A validated sort key and direction of a metrics list."""
+
+    sort_key: str
+    descending: bool
+
+
+@dataclass(frozen=True)
+class MetricsWindow:
+    """The rows of one page; `limit = None` reads every matching row (the CSV export)."""
+
+    offset: int = 0
+    limit: int | None = None
 
 
 @dataclass(frozen=True)

@@ -10,17 +10,16 @@ from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.attendances_events import (
     EVENT_EVALUATED,
     EVENT_EVALUATED_VERSION,
+    RECORD_CREATED,
+    RECORD_CREATED_VERSION,
+    RECORD_REMOVED,
+    RECORD_REMOVED_VERSION,
     RECORDING_CORRECTED,
     RECORDING_CORRECTED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.attendances.domain.enums import AttendanceMethod
 from app.modules.attendances.domain.rules.method_spelling import public_method_name
-
-RECORD_CREATED: Final = "attendances.record.created"
-RECORD_CREATED_VERSION: Final = 1
-RECORD_REMOVED: Final = "attendances.record.removed"
-RECORD_REMOVED_VERSION: Final = 1
 
 ATTENDANCES_EVENTS: Final = (
     EventDefinition(RECORD_CREATED, RECORD_CREATED_VERSION),
