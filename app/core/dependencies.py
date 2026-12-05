@@ -101,9 +101,6 @@ from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
-from app.modules.attendances.infrastructure.integrations.empty_scanner_joiner import (
-    EmptyScannerJoiner,
-)
 from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
@@ -331,6 +328,9 @@ from app.modules.participations.public.personal_data_export_reader import (
 )
 from app.modules.participations.public.reliability_reader import (
     ParticipationsReliabilityReader,
+)
+from app.modules.participations.public.scanner_join_service import (
+    ParticipationsScannerJoinService,
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
@@ -761,10 +761,32 @@ def get_attendance_record_reader() -> AttendanceRecordReader:
     return NoAttendanceRecordReader()
 
 
-# Owner: participations. A writing port (`join_and_confirm` takes the caller's session). INTERIM
-# (epic 17): the adapter answers nothing until the participations epic rebinds it and deletes it.
-def get_scanner_join_service() -> ScannerJoinService:
-    return EmptyScannerJoiner()
+# Owner: participations (epic 15, `_ports.md` ScannerJoinService). Consumer: attendances (scanner
+# join, BRQ-05 A13). `check` reads over the session it is built on; `join_and_confirm` is a writing
+# port on the caller's session, whose outbox carries the two events.
+def scanner_join_service_for(session: AsyncSession) -> ScannerJoinService:
+    return ParticipationsScannerJoinService(
+        session,
+        participations_for=SqlAlchemyParticipationRepository,
+        events_for=event_reader_for,
+        eligibility_for=lambda on: UsersParticipantEligibilityReader(
+            on,
+            AuthIdentityReader(on, get_identifier_hasher()),
+            LegalDocumentsVersionReader(SqlAlchemyLegalDocumentRepository(on)),
+        ),
+        blocks_for=BlocksBlockReader,
+        join_rights_for=lambda on: InvitationsEventJoinRightReader(
+            on,
+            event_reader_for(on),
+            SqlAlchemyInvitationRepository,
+            SqlAlchemyPrivateLinkRepository,
+        ),
+        outbox_for=lambda on: OutboxStore(on, _participation_terms_event_registry()),
+    )
+
+
+def get_scanner_join_service(session: AsyncSession = Depends(get_db)) -> ScannerJoinService:
+    return scanner_join_service_for(session)
 
 
 # Owner: audits. A writing port: it takes the caller's session as an argument, so the entry and
