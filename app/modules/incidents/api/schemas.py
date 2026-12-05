@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.common.clock import utc_now
 from app.common.localization.service import translate
@@ -19,14 +19,18 @@ from app.modules.incidents.application.dto import (
     IncidentStepDto,
     IncidentSummaryDto,
     IncidentUserNoticeDto,
+    NotifyUsersCommand,
     RecordStepCommand,
     StaffRefDto,
 )
+from app.modules.incidents.domain.entities import NoticeTexts
 from app.modules.incidents.domain.enums import (
     IncidentClassification,
     IncidentStatus,
     IncidentStepKind,
 )
+from app.modules.incidents.domain.enums import NoticeAudience as DomainNoticeAudience
+from app.modules.incidents.domain.enums import NoticeChannel as DomainNoticeChannel
 from app.modules.incidents.domain.rules.checklist import ChecklistItem
 
 # Contract schemas of incidents.admin.yaml; class names match the component names. Incident
@@ -360,6 +364,52 @@ class AdminIncidentAuthorityNoticeResponse(BaseModel):
             operator_contact=dto.operator_contact,
             texts=AdminIncidentAuthorityNoticeTexts(ru=dto.text_ru, kk=dto.text_kk),
             generated_at=dto.generated_at,
+        )
+
+
+class AdminIncidentNoticeTexts(BaseModel):
+    """The user notice in ru, kk and en (BRQ-14 S1.3). All three keys are required; a blank text
+    (empty or only whitespace) is refused by the use case with `INCIDENT_NOTICE_TEXT_MISSING`
+    rather than here, so the request schema has no `minLength` (D-INC-5-2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ru: str = Field(..., max_length=1000)
+    kk: str = Field(..., max_length=1000)
+    en: str = Field(..., max_length=1000)
+
+
+class AdminIncidentUserNoticeRequest(BaseModel):
+    """BRQ-13 S5 step 3, AC11. `user_ids` is required for `listed_users`
+    (`INCIDENT_NOTICE_TEXT_MISSING` when empty) and must be empty for `all_active_users`.
+    Duplicate user ids and channels are sent once. SMS goes out only when `channels` holds
+    `sms`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    audience: NoticeAudience
+    user_ids: list[UUID] = Field(
+        ...,
+        max_length=100000,
+        description="Required for listed_users; empty otherwise.",
+    )
+    channels: list[NoticeChannel] = Field(..., min_length=1)
+    texts: AdminIncidentNoticeTexts
+
+    @model_validator(mode="after")
+    def _no_users_for_all_active_users(self) -> AdminIncidentUserNoticeRequest:
+        if self.audience == "all_active_users" and self.user_ids:
+            raise ValueError("user_ids must be empty for all_active_users")
+        return self
+
+    def to_command(self) -> NotifyUsersCommand:
+        return NotifyUsersCommand(
+            audience=DomainNoticeAudience(self.audience),
+            user_ids=tuple(dict.fromkeys(self.user_ids)),
+            channels=tuple(
+                DomainNoticeChannel(channel) for channel in dict.fromkeys(self.channels)
+            ),
+            texts=NoticeTexts(ru=self.texts.ru, kk=self.texts.kk, en=self.texts.en),
         )
 
 

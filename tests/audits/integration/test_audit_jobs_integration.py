@@ -46,7 +46,6 @@ pytestmark = pytest.mark.integration
 
 SessionMaker = async_sessionmaker[AsyncSession]
 STAFF = AuditActor("staff", uuid4(), "admin", uuid4(), False)
-ALERT_LOG = "interim_staff_alert_dropped alert_type=audit_chain_mismatch"
 # Wednesday 2026-12-02, 23:30 UTC = Thursday 04:30 in Almaty: the run checks Wednesday (Almaty).
 TICK = datetime(2026, 12, 2, 23, 30, tzinfo=UTC)
 DAY_START = datetime(2026, 12, 1, 19, 0, tzinfo=UTC)  # Wednesday 00:00 in Almaty
@@ -132,6 +131,18 @@ async def _run_job(settings: Any, name: str, tick: datetime) -> None:
         assert await harness.count("outbox_dead_letters") == 0
 
 
+async def _alerts(maker: SessionMaker) -> list[tuple[str, list[str], str | None, UUID | None]]:
+    """The staff alerts the notifications module stored (story 20-12)."""
+    async with maker() as session:
+        rows = await session.execute(
+            text(
+                "SELECT alert_type, roles, object_type, object_id FROM notification_staff_alerts "
+                "ORDER BY created_at"
+            )
+        )
+        return [(row[0], list(row[1]), row[2], row[3]) for row in rows]
+
+
 async def _seed_day(maker: SessionMaker) -> list[UUID]:
     await _record_action(maker, DAY_START - timedelta(hours=3), "before")
     ids = [await _record_action(maker, DAY_START + timedelta(hours=hours)) for hours in (1, 9, 20)]
@@ -199,7 +210,7 @@ async def test_an_intact_chain_sends_no_alert(
     with caplog.at_level(logging.INFO):
         await _run_job(integration_settings, VERIFY_CHAIN_JOB_NAME, TICK)
 
-    assert ALERT_LOG not in caplog.text
+    assert await _alerts(integration_session_maker) == []
     assert "audit_chain_verified day=2026-12-02" in caplog.text
 
 
@@ -219,8 +230,9 @@ async def test_a_tampered_entry_triggers_the_alert_once_to_super_admins(
     with caplog.at_level(logging.INFO):
         await _run_job(integration_settings, VERIFY_CHAIN_JOB_NAME, TICK)
 
-    alerts = [record.getMessage() for record in caplog.records if ALERT_LOG in record.getMessage()]
-    assert alerts == [f"{ALERT_LOG} roles=super_admin object_type=audit_entry object_id={ids[1]}"]
+    assert await _alerts(integration_session_maker) == [
+        ("audit_chain_mismatch", ["super_admin"], "audit_entry", ids[1])
+    ]
     errors = [r for r in caplog.records if r.levelno == logging.ERROR and str(ids[1]) in r.message]
     assert len(errors) == 1
     assert "edited" not in caplog.text
@@ -240,8 +252,9 @@ async def test_a_deleted_entry_breaks_the_link_and_triggers_the_alert(
     with caplog.at_level(logging.INFO):
         await _run_job(integration_settings, VERIFY_CHAIN_JOB_NAME, TICK)
 
-    alerts = [record.getMessage() for record in caplog.records if ALERT_LOG in record.getMessage()]
-    assert alerts == [f"{ALERT_LOG} roles=super_admin object_type=audit_entry object_id={ids[2]}"]
+    assert await _alerts(integration_session_maker) == [
+        ("audit_chain_mismatch", ["super_admin"], "audit_entry", ids[2])
+    ]
 
 
 @_async_test
@@ -260,7 +273,7 @@ async def test_a_tampered_day_outside_the_window_is_not_checked(
     with caplog.at_level(logging.INFO):
         await _run_job(integration_settings, VERIFY_CHAIN_JOB_NAME, TICK + timedelta(days=3))
 
-    assert ALERT_LOG not in caplog.text
+    assert await _alerts(integration_session_maker) == []
     assert "audit_chain_verified day=2026-12-05" in caplog.text
 
 

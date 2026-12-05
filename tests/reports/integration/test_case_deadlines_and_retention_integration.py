@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import build_event_registry, build_module_jobs, build_subscribers
 from app.core.jobs import defer_job_now
 from app.core.outbox.models import OutboxEventModel
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
+    NotificationStaffAlertModel,
+)
 from app.modules.reports.application.jobs import (
     FLAG_CASE_DEADLINES_JOB_NAME,
     PURGE_RETAINED_CASES_JOB_NAME,
@@ -56,6 +59,13 @@ def _case(case_id: UUID) -> ReportCaseModel | None:
     return run_db_operation(read)
 
 
+def _staff_alerts() -> list[NotificationStaffAlertModel]:
+    async def read(session: AsyncSession) -> list[NotificationStaffAlertModel]:
+        return list((await session.execute(select(NotificationStaffAlertModel))).scalars())
+
+    return run_db_operation(read)
+
+
 def test_a_case_gets_its_80_percent_mark_and_later_its_overdue_mark_once(
     integration_settings: Any,
 ) -> None:
@@ -90,6 +100,20 @@ def test_a_case_gets_its_80_percent_mark_and_later_its_overdue_mark_once(
     assert first[late].deadline_alerted_at is not None and first[late].overdue_at is not None
     again = _case(late)
     assert again.overdue_at == first[late].overdue_at
+
+    # Staff alerts through notifications `StaffAlertService` (story 20-12): one per case, with
+    # the case number, and the deadline on the 80 % alert only.
+    alerts = {alert.object_id: alert for alert in _staff_alerts()}
+    assert set(alerts) == {near, late}
+    near_case, late_case = _case(near), _case(late)
+    assert (alerts[near].alert_type, alerts[near].object_type) == ("case_deadline_80", "case")
+    assert alerts[near].params == {
+        "case_number": near_case.case_number,
+        "due_at": near_case.due_at.astimezone(UTC).isoformat(),
+    }
+    assert (alerts[late].alert_type, alerts[late].object_type) == ("case_overdue", "case")
+    assert alerts[late].params == {"case_number": late_case.case_number}
+    assert all(alert.email_sent_at is None for alert in alerts.values())  # no staff account
 
 
 def _retained(now: datetime, **columns: Any) -> UUID:

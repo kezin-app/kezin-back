@@ -293,9 +293,6 @@ from app.modules.incidents.application.jobs import (
     flag_deadlines_job,
 )
 from app.modules.incidents.domain.events import INCIDENTS_EVENTS
-from app.modules.incidents.infrastructure.integrations.logging_incident_notice_sender import (
-    LoggingIncidentNoticeSender,
-)
 from app.modules.incidents.infrastructure.persistence.sqlalchemy_deadline_repository import (
     SqlAlchemyIncidentDeadlineRepository,
 )
@@ -389,6 +386,13 @@ from app.modules.notifications.infrastructure.persistence.sqlalchemy_push_token_
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_setting_repository import (
     SqlAlchemySettingRepository,
 )
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_staff_alert_repository import (
+    SqlAlchemyStaffAlertRepository,
+)
+from app.modules.notifications.public.incident_notice_service import (
+    NotificationsIncidentNoticeService,
+)
+from app.modules.notifications.public.staff_alert_service import NotificationsStaffAlertService
 from app.modules.participations.application.jobs import (
     process_event_start_job,
     promote_waitlist_job,
@@ -521,9 +525,6 @@ from app.modules.users.application.subscribers import (
 )
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
-from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
-    LoggingStaffAlertSender,
-)
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -925,21 +926,26 @@ def get_audit_service(request: Request) -> AuditService:
     return build_audit_service(request.app.state.event_registry)
 
 
-# Port every admin story consumes from an owner that is not built yet (admin-foundation-design.md,
-# story 13-1). It is bound to an `INTERIM (epic 13)` adapter in the users module; the owner's
-# epic rebinds the port here and deletes the adapter: notifications (epic 20)
-# `StaffAlertService`. It is a writing port and takes the caller's session as an argument.
+# Owner: notifications (story 20-12). Consumers: users, reports, audits, analytics, incidents.
+# A writing port: it takes the caller's session as an argument and never commits. The event
+# registry gives its outbox the job requests it writes (e-mail, web push).
 def get_staff_alert_service() -> StaffAlertService:
-    return LoggingStaffAlertSender()
+    events = build_event_registry()
+    return NotificationsStaffAlertService(
+        staff_alerts_for=SqlAlchemyStaffAlertRepository,
+        outbox_for=lambda session: OutboxStore(session, events),
+    )
 
 
-# Incident notice port (BRQ-13 S5 step 3, AC11; incidents story 23-1). Owner: notifications
-# (epic 20), whose service is not built yet. Bound to the `INTERIM (epic 23)` adapter in the
-# incidents module: it counts the recipients and delivers nothing (SPEC gate G-NOTICE).
-# Notifications rebinds the port here and deletes the adapter. Writing port on the caller's
-# session.
+# Owner: notifications (story 20-12). Consumer: incidents (epic 23, user notice of BRQ-13 S5
+# step 3). A writing port over the caller's session; never commits.
 def get_incident_notice_service() -> IncidentNoticeService:
-    return LoggingIncidentNoticeSender(accounts_for=UsersAccountReader)
+    events = build_event_registry()
+    return NotificationsIncidentNoticeService(
+        notifications_for=SqlAlchemyNotificationRepository,
+        accounts_for=UsersAccountReader,
+        outbox_for=lambda session: OutboxStore(session, events),
+    )
 
 
 # Ports reports consumes from the other owners (reports-design.md, story 10-2): events (epic 14)
@@ -1540,6 +1546,7 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         deliveries_for=SqlAlchemyDeliveryRepository,
         push_tokens_for=SqlAlchemyPushTokenRepository,
         settings_for=SqlAlchemySettingRepository,
+        staff_alerts_for=SqlAlchemyStaffAlertRepository,
     )
 
 

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.admin.audit import AdminAuditContext
 from app.common.authorization.entities import StaffPrincipal
 from app.common.authorization.enums import StaffRole
+from app.common.contracts.incident_notices import IncidentNoticeService
 from app.common.contracts.people import PersonReader
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
@@ -15,6 +16,7 @@ from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_admin_audit_context,
     get_event_outbox,
+    get_incident_notice_service,
     get_person_reader,
     get_working_day_calendar_reader,
 )
@@ -26,6 +28,7 @@ from app.modules.incidents.application.use_cases.get_authority_notice import (
 )
 from app.modules.incidents.application.use_cases.get_incident import GetIncidentUseCase
 from app.modules.incidents.application.use_cases.list_incidents import ListIncidentsUseCase
+from app.modules.incidents.application.use_cases.notify_users import NotifyUsersUseCase
 from app.modules.incidents.application.use_cases.record_step import RecordStepUseCase
 from app.modules.incidents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyIncidentRepository,
@@ -110,6 +113,25 @@ def get_authority_notice_use_case(
 GetAuthorityNoticeUseCaseDep = Annotated[
     GetAuthorityNoticeUseCase, Depends(get_authority_notice_use_case)
 ]
+
+
+def notify_users_use_case(
+    session: AsyncSession = Depends(get_db),
+    notices: IncidentNoticeService = Depends(get_incident_notice_service),
+    people: PersonReader = Depends(get_person_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> NotifyUsersUseCase:
+    return NotifyUsersUseCase(
+        SqlAlchemyIncidentRepository(session),
+        notices,
+        people,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+NotifyUsersUseCaseDep = Annotated[NotifyUsersUseCase, Depends(notify_users_use_case)]
 
 
 def close_incident_use_case(

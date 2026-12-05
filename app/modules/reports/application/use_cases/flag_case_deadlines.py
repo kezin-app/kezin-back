@@ -13,6 +13,7 @@ from app.modules.reports.domain.rules.case_deadlines import (
     ALERT_ALERT_TYPE,
     OVERDUE_ALERT_TYPE,
     deadline_marks,
+    effective_deadline,
 )
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,8 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 500
 # The staff who work the queue (BRQ-13 A2, R11).
 ALERT_ROLES: tuple[StaffRole, ...] = ("super_admin", "admin", "moderator")
-CASE_OBJECT_TYPE = "report_case"
+# `AdminStaffAlert.object_type` (notifications.admin.yaml): the Web Admin opens the case.
+CASE_OBJECT_TYPE = "case"
 
 
 @dataclass(frozen=True)
@@ -87,12 +89,16 @@ class FlagCaseDeadlinesUseCase:
             overdue_at=now if marks.overdue else None,
         )
         alert_type = OVERDUE_ALERT_TYPE if marks.overdue else ALERT_ALERT_TYPE
+        params = {"case_number": case.case_number}
+        if not marks.overdue:
+            # The 80 % alert names the deadline (notifications `case_deadline_80` text).
+            params["due_at"] = effective_deadline(case.due_at, case.review_due_at).isoformat()
         await self._alerts.send(
             self._session,
             alert_type,
             ALERT_ROLES,
             CASE_OBJECT_TYPE,
             case.id,
-            {"case_number": case.case_number},
+            params,
         )
         return (0, 1) if marks.overdue else (1, 0)
