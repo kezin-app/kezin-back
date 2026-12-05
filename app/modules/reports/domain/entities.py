@@ -15,6 +15,7 @@ from app.modules.reports.domain.enums import (
     CaseSource,
     CaseStatus,
     Category,
+    GroupDecision,
     GroupKind,
     GroupStatus,
     LiftReason,
@@ -22,6 +23,8 @@ from app.modules.reports.domain.enums import (
     ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 
@@ -332,6 +335,37 @@ class StopWordFingerprint:
     rows: int
     active: int
     changed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StopWordRecord:
+    """A row of the stop-word list as the admin list shows it (reports.md §2.9)."""
+
+    id: UUID
+    term: str
+    normalized_term: str
+    language: StopWordLanguage
+    severity: StopWordSeverity
+    added_by_staff_id: UUID
+    added_at: datetime
+    updated_by_staff_id: UUID | None
+    updated_at: datetime | None
+    archived_at: datetime | None
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
+
+
+@dataclass(frozen=True)
+class StopWordFilter:
+    """Filters of `admin_reports_list_stop_words`; `query` is matched inside the normalized
+    term, after the same normalization."""
+
+    archived: bool
+    query: str | None
+    language: StopWordLanguage | None
+    severity: StopWordSeverity | None
 
 
 @dataclass(frozen=True)
@@ -673,3 +707,70 @@ class AdminCaseState:
     appeal_of_case_id: UUID | None = None
     appeal_of_action_id: UUID | None = None
     appeal_of_automated_decision_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class AdminAutomatedDecisionFilter:
+    """Filters of `admin_reports_list_automated_decisions`."""
+
+    user_id: UUID | None = None
+    status: AutomatedDecisionStatus | None = None
+
+
+@dataclass(frozen=True)
+class AdminAutomatedDecisionRecord:
+    """An automated decision as staff list it (admin `AdminReportAutomatedDecision`)."""
+
+    id: UUID
+    user_id: UUID
+    decision_type: AutomatedDecisionType
+    subject_id: UUID | None
+    metric_name: str
+    metric_value: int
+    threshold: int
+    unit: str
+    status: AutomatedDecisionStatus
+    applied_at: datetime
+    ends_at: datetime | None
+    lifted_at: datetime | None
+    lift_reason: LiftReason | None
+
+
+@dataclass(frozen=True)
+class InvitationFileState:
+    """One invitation-report file: the `invitation_sender` group of one sender (BRQ-13 S9, 4.6,
+    4.7 invitationReportFile)."""
+
+    id: UUID
+    sender_user_id: UUID
+    status: GroupStatus
+    decision: GroupDecision | None
+    opened_at: datetime
+    decided_at: datetime | None
+    closed_at: datetime | None
+    nearest_due_at: datetime
+
+
+@dataclass(frozen=True)
+class InvitationFileReportRecord:
+    """One reporter's case in a file, with its own legal deadline (R15, A24)."""
+
+    case_id: UUID
+    case_number: str
+    reporter_user_id: UUID | None
+    invitation_id: UUID
+    created_at: datetime
+    due_at: datetime
+    status: CaseStatus
+
+
+@dataclass(frozen=True)
+class InvitationCooldownRecord:
+    """An invitation cooldown of the sender: an automated decision or a moderator restriction.
+    `ended_at` is when it was lifted or reverted early."""
+
+    id: UUID
+    source: str
+    applied_at: datetime
+    ends_at: datetime | None
+    ended_at: datetime | None

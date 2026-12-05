@@ -157,3 +157,49 @@ def test_status_changed_event_carries_the_move_and_never_the_reply_text() -> Non
     assert event.payload["outcome"] == "action_taken" and event.payload["appeal_outcome"] is None
     assert event.payload["notify_subject_user_id"] == reporter
     assert "reply_text" not in event.payload
+
+
+def test_stop_word_changed_event_carries_the_term_and_the_actor() -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.modules.reports.domain.entities import StopWordRecord
+    from app.modules.reports.domain.enums import (
+        StopWordChange,
+        StopWordLanguage,
+        StopWordSeverity,
+    )
+
+    now = datetime(2026, 12, 5, 10, tzinfo=UTC)
+    actor = uuid4()
+    word = StopWordRecord(
+        id=uuid4(),
+        term="Знакомства",
+        normalized_term="знакомства",
+        language=StopWordLanguage.RU,
+        severity=StopWordSeverity.AMBIGUOUS,
+        added_by_staff_id=actor,
+        added_at=now,
+        updated_by_staff_id=None,
+        updated_at=None,
+        archived_at=None,
+    )
+
+    event = events.stop_word_changed_event(
+        word, change=StopWordChange.ADDED, actor_staff_id=actor, occurred_at=now
+    )
+
+    assert (event.name, event.version, event.aggregate_id) == (
+        "reports.stop_word.changed",
+        1,
+        word.id,
+    )
+    assert event.payload == {
+        "stop_word_id": word.id,
+        "change": "added",
+        "term": "Знакомства",
+        "language": "ru",
+        "severity": "ambiguous",
+        "actor_staff_id": actor,
+        "occurred_at": now,
+    }
