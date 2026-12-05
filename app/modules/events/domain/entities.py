@@ -260,3 +260,12 @@ class FeedCriteria:
     ranking: FeedRanking | None
     group_by_time: bool = True
     title_match_first: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SavedEventRef:
+    """A saved event the viewer may still be able to see, with what the visibility rule needs."""
+
+    event_id: UUID
+    organizer_id: UUID
+    type: EventType

@@ -99,3 +99,8 @@ class FeedMode(StrEnum):
 class FeedSortKey(StrEnum):
     RELEVANCE = "relevance"
     START_AT = "start_at"
+
+
+class SavedSortKey(StrEnum):
+    START_AT = "start_at"
+    CREATED_AT = "created_at"  # when the event was saved
