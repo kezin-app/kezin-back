@@ -22,6 +22,7 @@ from app.core.outbox.models import OutboxEventModel
 from app.core.redis import get_redis
 from app.modules.blocks.infrastructure.persistence.sqlalchemy_models import BlockModel
 from app.modules.chats.api.dependencies import get_chat_realtime_store
+from app.modules.chats.application.mappers.chat_message_mapper import utc_text
 from app.modules.chats.domain.interfaces.stores import ChatRealtimeStore, RealtimeFrame
 from app.modules.chats.infrastructure.persistence.sqlalchemy_models import (
     ChatMessageModel,
@@ -216,7 +217,7 @@ def test_a_member_sends_and_the_message_and_event_commit_together(
         "author_id": str(room.member.id),
         "preview": f"{TEXT} https://kezin.kz"[:60],
         "offline_recipient_ids": [str(room.organizer.id)],
-        "created_at": row.created_at.isoformat(),
+        "created_at": utc_text(row.created_at),
     }
 
 

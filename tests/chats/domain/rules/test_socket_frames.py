@@ -57,3 +57,15 @@ def test_read_marker_updated_targets_the_request() -> None:
 )
 def test_an_unknown_or_malformed_frame_is_dropped(frame: dict[str, object]) -> None:
     assert frame_target(frame).route is FrameRoute.DROP
+
+
+@pytest.mark.parametrize("code", [4401, 4403])
+def test_an_internal_socket_close_closes_with_its_code(code: int) -> None:
+    target = frame_target({"type": "socket_close", "code": code})
+
+    assert (target.route, target.close_code) == (FrameRoute.CLOSE, code)
+
+
+@pytest.mark.parametrize("code", [1000, 1011, 4429, "4403", True, None])
+def test_a_socket_close_with_another_code_is_dropped(code: object) -> None:
+    assert frame_target({"type": "socket_close", "code": code}).route is FrameRoute.DROP

@@ -235,9 +235,12 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import (
     ModerationDeps,
+    RealtimeReactionDeps,
     chat_lifecycle_subscribers,
     erasure_subscribers,
     message_moderation_subscribers,
+    realtime_reaction_subscribers,
+    state_frames_for,
 )
 from app.modules.chats.domain.events import CHATS_EVENTS
 from app.modules.chats.infrastructure.persistence.sqlalchemy_chat_message_repository import (
@@ -1343,7 +1346,14 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
         *build_notification_subscribers(build_notification_deps(events)),
-        *chat_lifecycle_subscribers(SqlAlchemyChatRepository, event_reader_for, outbox_for),
+        *chat_lifecycle_subscribers(
+            SqlAlchemyChatRepository,
+            event_reader_for,
+            outbox_for,
+            state_frames_for(
+                event_membership_reader_for, lambda: RedisChatRealtimeStore(get_worker_redis())
+            ),
+        ),
         *message_moderation_subscribers(
             ModerationDeps(
                 chats_for=SqlAlchemyChatRepository,
@@ -1363,6 +1373,15 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             SqlAlchemyEventMetricRepository, SqlAlchemyWeeklyMetricRepository, event_reader_for
         ),
         *erasure_subscribers(SqlAlchemyChatRepository),
+        *realtime_reaction_subscribers(
+            RealtimeReactionDeps(
+                chats_for=SqlAlchemyChatRepository,
+                memberships_for=event_membership_reader_for,
+                blocks_for=BlocksBlockReader,
+                realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
+                registry_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
+            )
+        ),
     )
 
 

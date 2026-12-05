@@ -1,9 +1,11 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventRefValue
+from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.chats.domain.entities import Chat
@@ -13,7 +15,20 @@ from app.modules.chats.domain.enums import (
     ChatWriteBlockReason,
     SystemEvent,
 )
+from app.modules.chats.domain.interfaces.stores import ChatRealtimeStore
 from app.modules.chats.domain.rules.message_moderation import MessageModerationKind
+
+AfterCommit = Callable[[Callable[[], Awaitable[None]]], None]
+
+
+@dataclass(frozen=True)
+class ChatStateRealtime:
+    """What a lifecycle use case needs to push `chat_state_changed` once its transaction has
+    committed (story 19-9; Decision D-CHT-61)."""
+
+    memberships: EventMembershipReader
+    realtime: ChatRealtimeStore
+    after_commit: AfterCommit
 
 
 @dataclass(frozen=True)

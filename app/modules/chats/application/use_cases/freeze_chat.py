@@ -3,6 +3,10 @@ from datetime import datetime
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventReader
+from app.modules.chats.application.dto import ChatStateRealtime
+from app.modules.chats.application.operations.queue_chat_state_frames_operation import (
+    queue_chat_state_frames,
+)
 from app.modules.chats.domain.interfaces.repositories import ChatRepository
 from app.modules.chats.domain.rules.chat_state import FROZEN_EVENT_STATES, freeze
 
@@ -15,12 +19,20 @@ class FreezeChatUseCase:
 
     Deliveries of different events are not ordered against each other, so a freeze that arrives
     after the event left the frozen states (published again, cancelled, completed) is stale and
-    skipped (Decision D-CHT-7). Writes: the chat row only, under the event lock.
+    skipped (Decision D-CHT-7). Writes: the chat row only, under the event lock; after the
+    commit, `chat_state_changed` to the members (Decision D-CHT-61).
     """
 
-    def __init__(self, chats: ChatRepository, events: EventReader) -> None:
+    def __init__(
+        self,
+        chats: ChatRepository,
+        events: EventReader,
+        *,
+        state_frames: ChatStateRealtime | None = None,
+    ) -> None:
         self._chats = chats
         self._events = events
+        self._state_frames = state_frames
 
     async def execute(self, event_id: UUID, frozen_at: datetime) -> bool:
         await self._chats.lock_event(event_id)
@@ -36,4 +48,5 @@ class FreezeChatUseCase:
         if frozen is None:
             return False
         await self._chats.update_lifecycle(frozen)
+        await queue_chat_state_frames(chat, frozen, self._state_frames)
         return True

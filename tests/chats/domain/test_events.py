@@ -143,3 +143,28 @@ def test_the_consumed_moderation_events_match_what_reports_declares() -> None:
     assert declared[reports_events.MODERATION_ACTION_REVERTED] == (
         reports_events.MODERATION_ACTION_REVERTED_VERSION
     )
+
+
+def test_the_consumed_participations_and_blocks_events_match_their_owners() -> None:
+    from app.common.contracts import blocks_events, participations_events
+    from app.modules.blocks.domain import events as blocks
+    from app.modules.participations.domain import events as participations
+
+    declared = {
+        event.name: event.version
+        for event in (*blocks.BLOCKS_EVENTS, *participations.PARTICIPATIONS_EVENTS)
+    }
+
+    for name, version in (
+        (blocks_events.BLOCK_CREATED, blocks_events.BLOCK_CREATED_VERSION),
+        (blocks_events.BLOCK_REMOVED, blocks_events.BLOCK_REMOVED_VERSION),
+        (
+            participations_events.PARTICIPATION_JOINED,
+            participations_events.PARTICIPATION_JOINED_VERSION,
+        ),
+        (
+            participations_events.PARTICIPATION_ENDED,
+            participations_events.PARTICIPATION_ENDED_VERSION,
+        ),
+    ):
+        assert declared[name] == version
