@@ -28,10 +28,10 @@ class UpsertOrganizerItemUseCase:
     state (Under review, Published, returned draft) is read live through `EventReader` when the
     list is read, so all three events write the same row. A resume only refreshes it.
 
-    Writes: the organizer item (locked first). Skips an erased Organizer (AD-4 tombstone), an
+    Writes: the event's item lock (D-PLN-36), then the organizer item (locked). Skips an erased Organizer (AD-4 tombstone), an
     event `EventReader` no longer knows, and an event not newer than the item's last applied
-    `aggregate_seq`. Times come from `EventReader.get_event`, never from the payload copy; an
-    existing `cancelled_at` is kept.
+    `aggregate_seq`. Times come from `EventReader.get_event`, read after the lock, never from the
+    payload copy; an existing `cancelled_at` is kept, an empty one takes `EventReader`'s.
     """
 
     def __init__(
@@ -51,6 +51,7 @@ class UpsertOrganizerItemUseCase:
         if await self._accounts.filter_erased([source.organizer_id]):
             logger.info("plans_organizer_item_skipped reason=erased event_id=%s", source.event_id)
             return False
+        await self._items.lock_event_items(source.event_id)
         facts = await self._events.get_event(source.event_id)
         if facts is None:
             logger.info("plans_organizer_item_skipped reason=no_event event_id=%s", source.event_id)
@@ -70,7 +71,8 @@ class UpsertOrganizerItemUseCase:
                 participation_id=None,
                 start_at=facts.start_at,
                 end_at=facts.end_at,
-                cancelled_at=existing.cancelled_at if existing is not None else facts.cancelled_at,
+                cancelled_at=(existing.cancelled_at if existing is not None else None)
+                or facts.cancelled_at,
                 source_aggregate_seq=source.aggregate_seq,
                 updated_at=self._clock(),
             )

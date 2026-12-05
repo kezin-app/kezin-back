@@ -25,6 +25,12 @@ class PlanItemRepository(Protocol):
 
     # Story 18-3: organizer-side projection and erasure cleanup.
 
+    async def lock_event_items(self, event_id: UUID) -> None:
+        """Take the transaction lock on the items of one event, so the organizer upsert and
+        the event-wide writes (times, cancellation) of the same event never interleave
+        (D-PLN-36)."""
+        ...
+
     async def refresh_times_by_event(
         self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime
     ) -> int:

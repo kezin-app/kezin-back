@@ -451,3 +451,33 @@ def test_user_deletion_removes_every_item_of_the_user_despite_other_modules_held
     world.deliver("users.user.deleted", _user_deleted(user_id))
 
     assert list(world.items.rows.values()) == [other]
+
+
+def test_the_organizer_upsert_change_and_cancellation_take_the_event_lock() -> None:
+    world = _World()
+    facts = world.events.add(make_event_facts())
+
+    world.deliver("events.event.published", _published(facts.event_id, facts.organizer_id))
+    world.deliver(
+        "events.event.changed", _changed(facts.event_id, facts.organizer_id, ["start_at"]), seq=2
+    )
+    world.deliver("events.event.cancelled", _cancelled(facts.event_id, facts.organizer_id), seq=3)
+
+    assert world.items.event_locks == [facts.event_id] * 3
+
+
+def test_an_organizer_item_without_a_cancellation_takes_it_from_the_event_reader() -> None:
+    world = _World()
+    facts = world.events.add(make_event_facts(state="cancelled", cancelled_at=NOW))
+    world.items.rows[(facts.organizer_id, facts.event_id, PlanItemRole.ORGANIZER)] = make_plan_item(
+        user_id=facts.organizer_id,
+        event_id=facts.event_id,
+        role=PlanItemRole.ORGANIZER,
+        relation=PlanItemRelation.ORGANIZING,
+        source_aggregate_seq=1,
+    )
+
+    world.deliver("events.event.published", _published(facts.event_id, facts.organizer_id), seq=2)
+
+    item = world.items.rows[(facts.organizer_id, facts.event_id, PlanItemRole.ORGANIZER)]
+    assert item.cancelled_at == NOW

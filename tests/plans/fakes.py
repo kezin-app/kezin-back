@@ -289,6 +289,7 @@ class InMemoryPlanItemRepository:
             (item.user_id, item.event_id, item.role): item for item in items
         }
         self.locked: list[tuple[UUID, UUID, PlanItemRole]] = []
+        self.event_locks: list[UUID] = []
 
     async def get(
         self, user_id: UUID, event_id: UUID, role: PlanItemRole, *, for_update: bool = False
@@ -313,6 +314,9 @@ class InMemoryPlanItemRepository:
         )
 
     # Story 18-3: organizer-side projection and erasure cleanup.
+
+    async def lock_event_items(self, event_id: UUID) -> None:
+        self.event_locks.append(event_id)
 
     async def refresh_times_by_event(
         self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime

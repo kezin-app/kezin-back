@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,9 @@ def item_from_model(model: PlanItemModel) -> PlanItem:
         source_aggregate_seq=model.source_aggregate_seq,
         updated_at=model.updated_at,
     )
+
+
+_EVENT_ITEMS_LOCK_PREFIX = "plans.event_items:"
 
 
 class SqlAlchemyPlanItemRepository:
@@ -92,6 +95,12 @@ class SqlAlchemyPlanItemRepository:
         return [item_from_model(model) for model in models]
 
     # Story 18-3: organizer-side projection and erasure cleanup.
+
+    async def lock_event_items(self, event_id: UUID) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{_EVENT_ITEMS_LOCK_PREFIX}{event_id}"},
+        )
 
     async def refresh_times_by_event(
         self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime

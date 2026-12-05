@@ -25,6 +25,7 @@ class RefreshEventTimesUseCase:
         self._clock = clock
 
     async def execute(self, event_id: UUID) -> int:
+        await self._items.lock_event_items(event_id)
         facts = await self._events.get_event(event_id)
         if facts is None:
             logger.info("plans_times_refresh_skipped reason=no_event event_id=%s", event_id)

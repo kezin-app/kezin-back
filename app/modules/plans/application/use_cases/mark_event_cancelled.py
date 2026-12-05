@@ -17,4 +17,5 @@ class MarkEventCancelledUseCase:
         self._clock = clock
 
     async def execute(self, event_id: UUID, cancelled_at: datetime) -> int:
+        await self._items.lock_event_items(event_id)
         return await self._items.mark_cancelled_by_event(event_id, cancelled_at, self._clock())

@@ -14,6 +14,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.clock import utc_now
@@ -198,6 +199,26 @@ async def test_delete_by_user_removes_every_role_of_the_user_only(
     assert await _get(integration_session_maker, going) is None
     assert await _get(integration_session_maker, organizing) is None
     assert await _get(integration_session_maker, other) == other
+
+
+@_async_test
+async def test_lock_event_items_holds_the_event_lock_until_the_transaction_ends(
+    integration_session_maker: SessionMaker,
+) -> None:
+    event_id = uuid4()
+    probe = text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))")
+    key = {"key": f"plans.event_items:{event_id}"}
+    other = {"key": f"plans.event_items:{uuid4()}"}
+    async with integration_session_maker() as holder:
+        await SqlAlchemyPlanItemRepository(holder).lock_event_items(event_id)
+        async with integration_session_maker() as contender:
+            assert (await contender.execute(probe, key)).scalar_one() is False
+            assert (await contender.execute(probe, other)).scalar_one() is True
+            await contender.rollback()
+        await holder.commit()
+    async with integration_session_maker() as contender:
+        assert (await contender.execute(probe, key)).scalar_one() is True
+        await contender.rollback()
 
 
 # --- producer payloads through the worker ---
