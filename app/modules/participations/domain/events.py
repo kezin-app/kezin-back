@@ -43,6 +43,8 @@ PROMOTE_WAITLIST_JOB_NAME: Final = "participations.promote_waitlist"
 # Requested only by `apply_event_terms`, scheduled at the event start; the sweep is its safety net.
 PROCESS_EVENT_START_JOB_NAME: Final = "participations.process_event_start"
 SWEEP_EVENT_STARTS_JOB_NAME: Final = "participations.sweep_event_starts"
+# Requested by the consumers of the attendances evaluation events, one per sampled user.
+RECALCULATE_RELIABILITY_JOB_NAME: Final = "participations.recalculate_reliability"
 
 
 def process_event_start_request(event_id: UUID, start_at: datetime) -> JobRequest:
@@ -53,6 +55,16 @@ def process_event_start_request(event_id: UUID, start_at: datetime) -> JobReques
         args={"event_id": event_id, "start_at": start_at},
         schedule_at=start_at,
         queueing_lock=f"{PROCESS_EVENT_START_JOB_NAME}:{event_id}:{start_at.isoformat()}",
+    )
+
+
+def recalculate_reliability_request(user_id: UUID) -> JobRequest:
+    """The recalculation of one user; the run recomputes from the current samples, so a second
+    request while one is queued is dropped (`participations.md` §7)."""
+    return JobRequest(
+        job_name=RECALCULATE_RELIABILITY_JOB_NAME,
+        args={"user_id": user_id},
+        queueing_lock=f"{RECALCULATE_RELIABILITY_JOB_NAME}:{user_id}",
     )
 
 

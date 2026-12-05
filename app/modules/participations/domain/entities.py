@@ -98,3 +98,12 @@ class Restriction:
     applied_at: datetime
     ends_at: datetime | None
     active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ReliabilitySample:
+    """One confirmed participation of a user in an evaluated event (BRQ-02 S3 step 1)."""
+
+    event_id: UUID
+    event_start_at: datetime
+    attended: bool

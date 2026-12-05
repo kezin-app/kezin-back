@@ -304,13 +304,18 @@ from app.modules.notifications.application.subscribers import build_notification
 from app.modules.participations.application.jobs import (
     process_event_start_job,
     promote_waitlist_job,
+    recalculate_reliability_job,
     sweep_event_starts_job,
 )
 from app.modules.participations.application.subscribers import (
     account_and_block_subscribers,
     event_terms_subscribers,
+    reliability_subscribers,
 )
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
+from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (  # noqa: E501
+    SqlAlchemyReliabilityRepository,
+)
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
 )
@@ -322,6 +327,9 @@ from app.modules.participations.public.participation_terms_service import (
 )
 from app.modules.participations.public.personal_data_export_reader import (
     ParticipationsPersonalDataExportReader,
+)
+from app.modules.participations.public.reliability_reader import (
+    ParticipationsReliabilityReader,
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
@@ -419,9 +427,6 @@ from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
-)
-from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
-    EmptyReliabilityReader,
 )
 from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
     LoggingStaffAlertSender,
@@ -599,8 +604,9 @@ def get_organizer_event_stats_reader(
     return EventsOrganizerEventStatsReader(SqlAlchemyEventRepository(session))
 
 
-def get_reliability_reader() -> ReliabilityReader:
-    return EmptyReliabilityReader()
+# Owner: participations (epic 15). Consumer: users (own ReliabilityCard and the staff user view).
+def get_reliability_reader(session: AsyncSession = Depends(get_db)) -> ReliabilityReader:
+    return ParticipationsReliabilityReader(SqlAlchemyReliabilityRepository(session))
 
 
 def get_attendance_stats_reader() -> AttendanceStatsReader:
@@ -1185,6 +1191,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
         *event_terms_subscribers(SqlAlchemyParticipationRepository, outbox_for),
         *account_and_block_subscribers(SqlAlchemyParticipationRepository, outbox_for),
+        *reliability_subscribers(SqlAlchemyReliabilityRepository, outbox_for),
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
@@ -1466,6 +1473,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             participations_for=SqlAlchemyParticipationRepository,
             events_for=event_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        recalculate_reliability_job(
+            reliability_for=SqlAlchemyReliabilityRepository,
+            decisions=get_automated_decision_service(),
         ),
         *build_notification_jobs(build_notification_deps(events)),
     )
