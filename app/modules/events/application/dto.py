@@ -373,8 +373,18 @@ class ReturnTransition:
     by_account_status: bool = False
 
 
+@dataclass(frozen=True)
+class CompleteTransition:
+    """T11: a published event becomes `completed` 24 hours after its end."""
+
+
 EventTransition = (
-    PublishTransition | ReviewTransition | HideTransition | CancelTransition | ReturnTransition
+    PublishTransition
+    | ReviewTransition
+    | HideTransition
+    | CancelTransition
+    | ReturnTransition
+    | CompleteTransition
 )
 
 

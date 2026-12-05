@@ -183,7 +183,11 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
-from app.modules.events.application.jobs import auto_approve_overdue_reviews_job
+from app.modules.events.application.jobs import (
+    auto_approve_overdue_reviews_job,
+    complete_finished_job,
+    emit_started_job,
+)
 from app.modules.events.application.subscribers import (
     apply_moderation_action_subscriber,
     apply_owner_status_subscriber,
@@ -1291,6 +1295,15 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         purge_access_log_job(SqlAlchemyAuditAccessRepository),
         verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
         auto_approve_overdue_reviews_job(
+            events_for=SqlAlchemyEventLifecycleRepository,
+            terms=get_participation_terms_service(),
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        emit_started_job(
+            events_for=SqlAlchemyEventLifecycleRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        complete_finished_job(
             events_for=SqlAlchemyEventLifecycleRepository,
             terms=get_participation_terms_service(),
             outbox_for=lambda session: OutboxStore(session, events),

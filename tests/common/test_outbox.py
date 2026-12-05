@@ -365,6 +365,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "events.auto_approve_overdue_reviews",
+        "events.complete_finished",
+        "events.emit_started",
         "invitations.expire_links_at_start",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
@@ -409,6 +411,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.purge_access_log",
         "audits.verify_chain",
         "events.auto_approve_overdue_reviews",
+        "events.emit_started",
+        "events.complete_finished",
     ]
 
 

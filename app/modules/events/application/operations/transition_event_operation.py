@@ -8,6 +8,7 @@ from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.events.outbox import EventOutbox
 from app.modules.events.application.dto import (
     CancelTransition,
+    CompleteTransition,
     EventTransition,
     HideTransition,
     PublishTransition,
@@ -24,6 +25,7 @@ from app.modules.events.domain.entities import (
 from app.modules.events.domain.enums import ActorKind, EventState
 from app.modules.events.domain.events import (
     event_cancelled_event,
+    event_completed_event,
     event_hidden_event,
     event_published_event,
     event_review_declined_event,
@@ -60,6 +62,8 @@ async def transition_event(
         return await _return(event, transition, actor, now, repository, terms, outbox, session)
     if isinstance(transition, CancelTransition):
         return await _cancel(event, transition, actor, now, repository, terms, outbox, session)
+    if isinstance(transition, CompleteTransition):
+        return await _complete(event, actor, now, repository, outbox)
     if isinstance(transition, HideTransition):
         return await _hide(event, transition, actor, now, repository, terms, outbox, session)
     return await _request_review(event, transition, actor, now, repository, outbox)
@@ -312,6 +316,20 @@ async def _cancel(
             cancelled_at=now,
         )
     )
+    return updated
+
+
+async def _complete(
+    event: Event,
+    actor: TransitionActor,
+    now: datetime,
+    repository: EventLifecycleRepository,
+    outbox: EventOutbox,
+) -> Event:
+    _assert_allowed(event, EventState.COMPLETED)
+    await _write(event, EventState.COMPLETED, {"completed_at": now}, actor, now, repository)
+    updated = replace(event, state=EventState.COMPLETED, completed_at=now, updated_at=now)
+    await outbox.emit(event_completed_event(updated, completed_at=now))
     return updated
 
 

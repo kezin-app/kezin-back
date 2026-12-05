@@ -250,6 +250,41 @@ def event_cancelled_event(
     )
 
 
+def event_started_event(event: Event, *, started_at: datetime) -> DomainEvent:
+    """`events.event.started` v1: the start of a published event was reached (job
+    `events.emit_started`; informational)."""
+    return DomainEvent(
+        name=EVENT_STARTED,
+        version=EVENT_STARTED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": started_at,
+            "start_at": event.start_at,
+        },
+    )
+
+
+def event_completed_event(event: Event, *, completed_at: datetime) -> DomainEvent:
+    """`events.event.completed` v1: a published event became `completed` 24 hours after its end
+    (job `events.complete_finished`; informational)."""
+    return DomainEvent(
+        name=EVENT_COMPLETED,
+        version=EVENT_COMPLETED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": completed_at,
+            "end_at": event.end_at,
+            "completed_at": completed_at,
+        },
+    )
+
+
 def event_review_declined_event(
     event: Event,
     *,

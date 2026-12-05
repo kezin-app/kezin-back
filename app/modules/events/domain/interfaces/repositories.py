@@ -129,8 +129,11 @@ class EventLifecycleRepository(Protocol):
         event with the same `client_draft_id` (the unique constraint decides, nothing is raised)."""
         ...
 
-    async def get_event(self, event_id: UUID, *, for_update: bool = False) -> Event | None:
-        """The event unless it is soft-deleted; `for_update` takes the row lock."""
+    async def get_event(
+        self, event_id: UUID, *, for_update: bool = False, skip_locked: bool = False
+    ) -> Event | None:
+        """The event unless it is soft-deleted; `for_update` takes the row lock, and with
+        `skip_locked` a row another transaction holds reads as missing."""
         ...
 
     async def get_event_by_client_draft_id(
@@ -185,6 +188,19 @@ class EventLifecycleRepository(Protocol):
         self, event_id: UUID, at_or_before: datetime, *, for_update: bool = False
     ) -> EventChange | None:
         """The event's newest `event_changes` row saved at or before `at_or_before`."""
+        ...
+
+    async def list_start_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Published events whose start has come and whose `started` was not emitted, oldest
+        start first."""
+        ...
+
+    async def list_completion_due(self, ended_before: datetime, limit: int) -> Sequence[UUID]:
+        """Published events that ended at or before `ended_before`, oldest end first."""
+        ...
+
+    async def mark_started(self, event_id: UUID, started_at: datetime) -> None:
+        """Sets `started_emitted_at` (not a state change)."""
         ...
 
     async def write_change_leave_count(
