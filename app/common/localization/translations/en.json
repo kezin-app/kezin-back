@@ -358,5 +358,7 @@
   "admin_report_target_type_mismatch": "This action does not apply to this target",
   "admin_report_age_check_not_pending": "The age check of this suspension is already closed",
   "admin_report_file_not_found": "The invitation report file was not found",
-  "admin_report_file_already_decided": "This invitation report file has already been decided"
+  "admin_report_file_already_decided": "This invitation report file has already been decided",
+  "chat_not_found": "This chat is not available",
+  "chat_members_only": "Chat available to participants only"
 }

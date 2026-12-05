@@ -297,6 +297,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("blocks.block.created"),
             EventDefinition("blocks.block.removed"),
             # Consumed by notifications until the owner epics (epic 20, story 1).
+            EventDefinition("chats.chat.created"),
             EventDefinition("chats.message.sent"),
             EventDefinition("chats.read_marker.moved"),
             EventDefinition("plans.reminder.due"),
@@ -316,6 +317,12 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_lockout",
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
+        "chats.cancel_on_event_cancelled",
+        "chats.create_on_event_published",
+        "chats.delete_on_event_data_purged",
+        "chats.freeze_on_event_hidden",
+        "chats.freeze_on_event_unpublished",
+        "chats.update_end_on_event_changed",
         "invitations.accept_on_join",
         "invitations.cooldown_on_automated_decision_applied",
         "invitations.cooldown_on_automated_decision_lifted",
@@ -405,6 +412,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert build_job_registry().names == (
         "attendances.create_author_record",
         "attendances.evaluate_recording",
+        "attendances.sweep",
         "audits.purge_access_log",
         "audits.verify_chain",
         "auth.expire_staff_setup_tokens",
@@ -471,6 +479,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.recalculate_reliability",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
+        "attendances.sweep",
     ]
 
 

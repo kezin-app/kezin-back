@@ -162,9 +162,10 @@ async def _deliver(
     settings: Any, reader: FakeEventReader, deliveries: list[tuple[str, int, dict[str, Any]]]
 ) -> tuple[list[Any], int]:
     """Emits each payload and runs the real worker until it is dispatched. The events of the
-    test sit in the past, so the requested (not yet built) jobs run at once and the queue
-    drains; the test asserts the requests, never job runs (epic 3 retro P5). When story 17-6
-    replaces the placeholder handlers, these runs do real work on the double's events."""
+    test sit in the past, so the requested jobs run at once and the queue drains; the test
+    asserts the requests, never job runs (epic 3 retro P5). The jobs here read the real
+    `EventReader`, which does not know the double's events, so their runs are no-ops; the
+    job outcomes are covered by `test_recording_jobs_integration.py`."""
     registry = build_event_registry()
     subscribers = event_lifecycle_subscribers(
         SqlAlchemyAttendanceEventStateRepository,

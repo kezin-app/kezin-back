@@ -358,5 +358,7 @@
   "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту",
   "admin_report_age_check_not_pending": "Подтверждение возраста по этой блокировке уже завершено",
   "admin_report_file_not_found": "Дело о жалобах на приглашения не найдено",
-  "admin_report_file_already_decided": "По этому делу о жалобах на приглашения решение уже принято"
+  "admin_report_file_already_decided": "По этому делу о жалобах на приглашения решение уже принято",
+  "chat_not_found": "Этот чат недоступен",
+  "chat_members_only": "Чат доступен только участникам"
 }
