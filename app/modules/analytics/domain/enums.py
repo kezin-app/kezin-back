@@ -36,3 +36,10 @@ class MetricRecordingStatus(StrEnum):
     PENDING = "pending"
     RECORDED = "recorded"
     NOT_RECORDED = "not_recorded"
+
+
+class MetricsExportBlock(StrEnum):
+    """The `block` of `admin_analytics_export_metrics` (analytics.admin.yaml)."""
+
+    WEEKLY = "weekly"
+    EVENTS = "events"

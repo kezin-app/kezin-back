@@ -10,6 +10,7 @@ from app.core.dependencies import get_admin_audit_context, get_catalog_reader
 from app.modules.analytics.application.use_cases.export_kz_user_counts import (
     ExportKzUserCountsUseCase,
 )
+from app.modules.analytics.application.use_cases.export_metrics import ExportMetricsUseCase
 from app.modules.analytics.application.use_cases.get_kz_user_count_summary import (
     GetKzUserCountSummaryUseCase,
 )
@@ -55,12 +56,28 @@ def get_list_event_metrics_use_case(
     )
 
 
+def get_export_metrics_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ExportMetricsUseCase:
+    return ExportMetricsUseCase(
+        SqlAlchemyWeeklyMetricRepository(session),
+        SqlAlchemyEventMetricRepository(session),
+        catalogs,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 ListWeeklyMetricsUseCaseDep = Annotated[
     ListWeeklyMetricsUseCase, Depends(get_list_weekly_metrics_use_case)
 ]
 ListEventMetricsUseCaseDep = Annotated[
     ListEventMetricsUseCase, Depends(get_list_event_metrics_use_case)
 ]
+ExportMetricsUseCaseDep = Annotated[ExportMetricsUseCase, Depends(get_export_metrics_use_case)]
 
 
 def get_kz_user_count_summary_use_case(
