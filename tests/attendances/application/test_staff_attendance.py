@@ -330,6 +330,9 @@ def test_removing_the_last_record_logs_every_method_and_makes_the_event_not_reco
     assert corrected.payload["participant_user_ids"] == []
     assert world.states.rows[world.event_id].recording_status is RecordingStatus.NOT_RECORDED
     assert world.audit.entries[0].action == "attendances.record.removed"
+    assert world.audit.entries[0].details["methods"] == ["checkoff", "qr"]
+    assert world.audit.entries[0].details["previous_recording_status"] == "recorded"
+    assert world.audit.entries[0].details["recording_status"] == "not_recorded"
     assert world.audit.entries[0].object_id == record.id
     assert tab.recording_status is RecordingStatus.NOT_RECORDED
 
@@ -583,19 +586,19 @@ def test_the_tab_lists_the_organizer_locked_and_every_participant_with_history()
     assert tab.author_record is not None
     assert tab.author_record.created_by_kind is CorrectionActorKind.SYSTEM
     assert [row.person.display_name for row in tab.participants] == [
-        "",
         "ann",
         "Bob",
         "Carl",
         "Dina",
+        "",
     ]
-    assert tab.participants[0].person.is_deleted is True
-    assert tab.participants[0].person.user_id == unknown
-    assert tab.participants[1].person.user_id == ann
-    bob_row = tab.participants[2]
+    assert tab.participants[-1].person.is_deleted is True
+    assert tab.participants[-1].person.user_id == unknown
+    assert tab.participants[0].person.user_id == ann
+    bob_row = tab.participants[1]
     assert bob_row.record is not None
     assert bob_row.record.created_by_kind is CorrectionActorKind.PARTICIPANT
-    carl_row = tab.participants[3]
+    carl_row = tab.participants[2]
     assert carl_row.record is None
     assert [c.actor_kind for c in carl_row.corrections] == [CorrectionActorKind.PARTICIPANT]
     assert tab.participant_records_count == 1
@@ -661,3 +664,48 @@ def test_a_cancelled_event_has_no_tab() -> None:
         world.tab()
 
     assert error.value.code == "ATTENDANCE_NOT_AVAILABLE"
+
+
+def test_an_evaluation_reset_seen_under_the_lock_keeps_the_window_open() -> None:
+    world = World()
+    ann = world.going("Ann")
+    evaluated = world.states.rows[world.event_id]
+    get = world.states.get
+
+    async def locked_read(event_id: UUID, *, for_update: bool = False) -> Any:
+        row = await get(event_id, for_update=for_update)
+        return replace(evaluated, evaluated_at=None) if for_update else row
+
+    world.states.get = locked_read  # type: ignore[method-assign]
+
+    world.refused("ATTENDANCE_CORRECTION_WINDOW_OPEN", ADD, ann)
+
+
+def test_the_created_by_kind_is_the_first_add_of_a_merged_record() -> None:
+    world = World()
+    ann = world.going("Ann")
+    record = world.record(ann, QR, CHECKOFF)
+    for minutes, method, actor, kind in (
+        (5, QR, ann, CorrectionActorKind.PARTICIPANT),
+        (50, CHECKOFF, world.organizer, CorrectionActorKind.ORGANIZER),
+    ):
+        asyncio.run(
+            world.records.add_correction_log(
+                CorrectionLogEntry(
+                    record_id=record.id,
+                    event_id=world.event_id,
+                    user_id=ann,
+                    actor_id=actor,
+                    actor_kind=kind,
+                    action=ADD,
+                    method=method,
+                    created_at=START + timedelta(minutes=minutes),
+                )
+            )
+        )
+
+    (row,) = world.tab().participants
+
+    assert row.record is not None
+    assert row.record.created_by_kind is CorrectionActorKind.PARTICIPANT
+    assert [c.method for c in row.corrections] == [QR, CHECKOFF]

@@ -21,6 +21,8 @@ from app.modules.attendances.infrastructure.persistence.sqlalchemy_models import
     AttendanceRecordModel,
 )
 
+_METHOD_RANK = {method: rank for rank, method in enumerate(AttendanceMethod)}
+
 
 def record_from_model(model: AttendanceRecordModel) -> AttendanceRecord:
     return AttendanceRecord(
@@ -195,7 +197,7 @@ class SqlAlchemyAttendanceRecordRepository:
             .where(AttendanceCorrectionLogModel.event_id == event_id)
             .order_by(AttendanceCorrectionLogModel.created_at, AttendanceCorrectionLogModel.id)
         )
-        return [
+        logged = [
             LoggedCorrection(
                 id=row.id,
                 entry=CorrectionLogEntry(
@@ -213,6 +215,10 @@ class SqlAlchemyAttendanceRecordRepository:
             )
             for row in rows
         ]
+        # The rows of one removal share `created_at`; list them in method order, not by random id.
+        return sorted(
+            logged, key=lambda log: (log.entry.created_at, _METHOD_RANK[log.entry.method])
+        )
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         rows = await self._session.scalars(

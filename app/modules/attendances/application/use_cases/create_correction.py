@@ -199,6 +199,8 @@ class CreateCorrectionUseCase:
                 "event_id": str(event_id),
                 "user_id": str(command.user_id),
                 "action": command.action.value,
+                "methods": sorted(method.value for method in (record.methods if record else ())),
+                "previous_recording_status": locked.recording_status.value,
                 "recording_status": outcome.recording_status.value,
             },
         )

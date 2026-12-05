@@ -459,7 +459,8 @@ class InMemoryRecordRepository:
         return [
             LoggedCorrection(id=log_id, entry=entry)
             for log_id, entry in sorted(
-                zip(self.log_ids, self.logs, strict=True), key=lambda pair: pair[1].created_at
+                zip(self.log_ids, self.logs, strict=True),
+                key=lambda pair: (pair[1].created_at, list(AttendanceMethod).index(pair[1].method)),
             )
             if entry.event_id == event_id
         ]

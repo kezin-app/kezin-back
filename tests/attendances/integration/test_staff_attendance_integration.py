@@ -478,4 +478,51 @@ def test_an_app_token_is_refused(stage: Stage, integration_client: TestClient) -
 
     response = stage.tab(headers_for(user))
 
-    assert response.status_code == 403
+    assert_error_response(response, status=403, error_code="FORBIDDEN")
+
+
+def test_a_merged_record_shows_its_first_creator_and_its_history_in_order(
+    stage: Stage, integration_client: TestClient
+) -> None:
+    """A participant scanned, the Organizer ticked later (a merge), then staff removed it: the
+    tab reads the real log order, and one removal lists its methods in method order."""
+    _, headers = _staff(integration_client, "super_admin")
+    ann = stage.going()
+    _record(stage.event_id, ann, ["qr", "checkoff"])
+    record = Written(stage.event_id).records[0]
+
+    async def write(session: AsyncSession) -> None:
+        for minutes, method, actor, kind in (
+            (5, "qr", ann, "participant"),
+            (50, "checkoff", stage.organizer, "organizer"),
+        ):
+            session.add(
+                AttendanceCorrectionLogModel(
+                    record_id=record.id,
+                    event_id=stage.event_id,
+                    user_id=ann,
+                    actor_id=actor,
+                    actor_kind=kind,
+                    action="add",
+                    method=method,
+                    created_at=stage.event.start_at + timedelta(minutes=minutes),
+                )
+            )
+        await session.commit()
+
+    run_db_operation(write)
+    before = stage.tab(headers)
+    removed = stage.correct(headers, "remove", ann)
+
+    assert before.status_code == 200, before.text
+    (row,) = before.json()["participants"]
+    assert row["record"]["created_by_kind"] == "participant"
+    assert before.json()["editable"] is True
+    assert removed.status_code == 200, removed.text
+    (row,) = removed.json()["participants"]
+    assert [(c["action"], c["method"]) for c in row["corrections"]] == [
+        ("add", "qr"),
+        ("add", "checkoff"),
+        ("remove", "qr"),
+        ("remove", "checkoff"),
+    ]

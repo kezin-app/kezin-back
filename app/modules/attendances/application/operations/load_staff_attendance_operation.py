@@ -43,7 +43,7 @@ async def load_staff_attendance(
 
     The Organizer's row comes first and is always locked. The participants are the people going
     now, plus anyone who holds an active record or appears in the event's log (a person who left
-    after a record keeps their row and history, D-ATT-34), sorted by display name. Each row has
+    after a record keeps their row and history, D-ATT-34), sorted by display name (deleted or unknown people last). Each row has
     the active record and every log row of that person, oldest first. `editable` needs the
     correction window (end + 24 h, evaluated) and a correcting role; inside the window every
     role reads `inside_window` (D-ATT-35)."""
@@ -52,7 +52,9 @@ async def load_staff_attendance(
     logs = await records.list_correction_logs(facts.event_id)
     going = await memberships.list_joined_user_ids(facts.event_id)
     author_record = next((r for r in active if r.is_author and r.user_id == organizer_id), None)
-    participant_records = {r.user_id: r for r in active if not r.is_author}
+    participant_records = {
+        r.user_id: r for r in active if not r.is_author and r.user_id != organizer_id
+    }
     participant_ids = ({*going, *participant_records, *(log.entry.user_id for log in logs)}) - {
         organizer_id
     }
@@ -100,17 +102,19 @@ async def load_staff_attendance(
         )
         for user_id in participant_ids
     ]
-    rows.sort(key=lambda row: (row.person.display_name.casefold(), str(row.person.user_id)))
-    window_open = not correction_open(
-        now, end_at=facts.end_at, evaluated=state.evaluated_at is not None
+    # A deleted or unknown person shows as "Deleted user": sorted last, never by the hidden name.
+    rows.sort(
+        key=lambda row: (
+            row.person.is_deleted,
+            "" if row.person.is_deleted else row.person.display_name.casefold(),
+            str(row.person.user_id),
+        )
     )
-    read_only_reason = (
-        StaffReadOnlyReason.INSIDE_WINDOW
-        if window_open
-        else None
-        if role in CORRECTING_ROLES
-        else StaffReadOnlyReason.ROLE_READ_ONLY
-    )
+    read_only_reason: StaffReadOnlyReason | None = None
+    if not correction_open(now, end_at=facts.end_at, evaluated=state.evaluated_at is not None):
+        read_only_reason = StaffReadOnlyReason.INSIDE_WINDOW
+    elif role not in CORRECTING_ROLES:
+        read_only_reason = StaffReadOnlyReason.ROLE_READ_ONLY
     return StaffAttendanceDto(
         event_id=facts.event_id,
         recording_status=state.recording_status,
