@@ -56,36 +56,7 @@ class IncidentRepositoryFake:
         self.incidents[incident.id] = incident
 
     async def get_incident(self, incident_id: UUID) -> Incident | None:
-        new = self.incidents.get(incident_id)
-        if new is None:
-            return None
-        draft = new.draft
-        return Incident(
-            id=new.id,
-            incident_number=new.incident_number,
-            title=draft.title,
-            description=draft.description,
-            discovered_at=draft.discovered_at,
-            registered_at=new.registered_at,
-            registered_by=new.registered_by,
-            responsible_person=draft.responsible_person,
-            systems=draft.systems,
-            data_categories=draft.data_categories,
-            subjects_count_estimate=draft.subjects_count_estimate,
-            consequences=draft.consequences,
-            authority_due_at=new.authority_due_at,
-            status=IncidentStatus.OPEN,
-            classification=IncidentClassification.UNDETERMINED,
-            alerted_75_at=None,
-            overdue_alerted_at=None,
-            authority_notified_at=None,
-            users_notified_at=None,
-            root_cause=None,
-            fix=None,
-            not_breach_justification=None,
-            closed_at=None,
-            closed_by=None,
-        )
+        raise AssertionError("the registration answers from the values in hand")
 
     async def list_steps(self, incident_id: UUID) -> Sequence[IncidentStep]:
         return []

@@ -18,7 +18,9 @@ from app.modules.incidents.domain.entities import (
     IncidentStep,
     IncidentSummary,
     IncidentUserNotice,
+    NewIncident,
 )
+from app.modules.incidents.domain.enums import IncidentClassification, IncidentStatus
 from app.modules.incidents.domain.rules.authority_deadline import is_authority_overdue
 from app.modules.incidents.domain.rules.checklist import build_checklist
 
@@ -34,6 +36,37 @@ def staff_ref(user_id: UUID, people: Mapping[UUID, PersonRefValue]) -> StaffRefD
         user_id=user_id,
         display_name=person.display_name[:DISPLAY_NAME_MAX_LENGTH],
         is_deleted=False,
+    )
+
+
+def registered_incident(new: NewIncident) -> Incident:
+    """The incident as the registration stored it: open, undetermined, no lifecycle value."""
+    draft = new.draft
+    return Incident(
+        id=new.id,
+        incident_number=new.incident_number,
+        title=draft.title,
+        description=draft.description,
+        discovered_at=draft.discovered_at,
+        registered_at=new.registered_at,
+        registered_by=new.registered_by,
+        responsible_person=draft.responsible_person,
+        systems=draft.systems,
+        data_categories=draft.data_categories,
+        subjects_count_estimate=draft.subjects_count_estimate,
+        consequences=draft.consequences,
+        authority_due_at=new.authority_due_at,
+        status=IncidentStatus.OPEN,
+        classification=IncidentClassification.UNDETERMINED,
+        alerted_75_at=None,
+        overdue_alerted_at=None,
+        authority_notified_at=None,
+        users_notified_at=None,
+        root_cause=None,
+        fix=None,
+        not_breach_justification=None,
+        closed_at=None,
+        closed_by=None,
     )
 
 

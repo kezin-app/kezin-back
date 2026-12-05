@@ -166,7 +166,7 @@ def test_an_admin_registers_an_incident_and_the_countdown_ends_the_next_working_
     assert "Leaked export" not in caplog.text
 
 
-def test_a_friday_incident_is_due_on_monday_and_numbers_follow_without_gaps(
+def test_a_friday_incident_is_due_on_monday_and_a_refused_one_takes_no_number(
     client: TestClient,
 ) -> None:
     _, headers = _staff(client, "super_admin")

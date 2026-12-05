@@ -10,7 +10,10 @@ from app.common.contracts.people import PersonReader
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.modules.incidents.application.dto import CreateIncidentCommand, IncidentDto
-from app.modules.incidents.application.operations.load_incident_operation import load_incident
+from app.modules.incidents.application.mappers.incident_mapper import (
+    incident_dto,
+    registered_incident,
+)
 from app.modules.incidents.domain.entities import IncidentDraft, NewIncident
 from app.modules.incidents.domain.events import incident_registered_event
 from app.modules.incidents.domain.exceptions import IncidentDiscoveredInFutureError
@@ -30,14 +33,16 @@ class CreateIncidentUseCase:
 
     Roles: super_admin, admin. The clock is read once: it decides the future check, the
     registration time and the numbering year (Asia/Almaty). `authority_due_at` is
-    `discovered_at` + 1 working day through `WorkingDayCalendarReader`, read before any write.
+    `discovered_at` + 1 working day through `WorkingDayCalendarReader`; it and the registrant's
+    name (`PersonReader`) are read before any write, so no lock is held during them.
 
     One transaction, lock order: (1) the `incident_counter` row of the year (incremented with
     an upsert, which locks it until the commit, so concurrent registrations wait and the
     numbers have no gaps; a rollback gives the number back), (2) the incident insert, (3) the
     outbox row of `incidents.incident.registered`, (4) the audit entry last (the audits
-    implementation holds its advisory lock until the commit), then commit. The answer is read
-    after the commit with the same clock value.
+    implementation holds its advisory lock until the commit), then commit. The answer is built
+    from the values in hand, so nothing can fail after the commit and tempt a retry that would
+    register the incident twice.
 
     The log line carries the number and the id only: incident text may hold third-party
     personal data.
@@ -72,6 +77,7 @@ class CreateIncidentUseCase:
         authority_due_at = await self._calendar.add_working_days(
             command.discovered_at, AUTHORITY_WORKING_DAYS
         )
+        refs = await self._people.get_person_refs([principal.user_id])
         year = numbering_year(now)
         try:
             sequence = await self._incidents.take_next_sequence(year)
@@ -113,4 +119,4 @@ class CreateIncidentUseCase:
             incident.id,
             incident.incident_number,
         )
-        return await load_incident(self._incidents, self._people, incident.id, now)
+        return incident_dto(registered_incident(incident), [], [], refs, now)
