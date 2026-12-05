@@ -90,6 +90,11 @@ class ChatRepository(Protocol):
         (Decision D-CHT-30)."""
         ...
 
+    async def delete_read_markers_of_user(self, user_id: UUID) -> int:
+        """Delete every read marker of the user in all chats; the number deleted (erasure,
+        chats.md §2; Decision D-CHT-50)."""
+        ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

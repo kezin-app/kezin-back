@@ -2,6 +2,7 @@ import logging
 from uuid import UUID
 
 from app.common.clock import Clock, utc_now
+from app.common.contracts.accounts import AccountReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.events.outbox import EventOutbox
@@ -16,7 +17,7 @@ from app.modules.chats.application.operations.resolve_chat_role_operation import
 )
 from app.modules.chats.domain.entities import Chat, ChatReadMarker
 from app.modules.chats.domain.events import read_marker_moved_event
-from app.modules.chats.domain.exceptions import ChatMessageNotFoundError
+from app.modules.chats.domain.exceptions import ChatMembersOnlyError, ChatMessageNotFoundError
 from app.modules.chats.domain.interfaces.repositories import (
     ChatMessageRepository,
     ChatRepository,
@@ -40,7 +41,9 @@ class UpdateReadMarkerUseCase:
        chat or not shown to the caller is `CHAT_MESSAGE_NOT_FOUND` (Decision D-CHT-25);
     2. the marker moves forward only, in one conditional upsert, so concurrent devices never move
        it back and need no lock; an older or the same message changes nothing (Decision
-       D-CHT-26);
+       D-CHT-26); before that write, an erased account (`AccountReader.filter_erased`) is
+       refused with `CHAT_MEMBERS_ONLY` and nothing is written, so a request or socket frame
+       that races the erasure never recreates a deleted marker (Decision D-CHT-50);
     3. the unread count of the stored marker (the chats.md §2 formula; 0 for a read-only chat,
        D-CHT-12), `chats.read_marker.moved` when the marker moved, one commit;
     4. after the commit, `unread_changed` to the caller's sockets when the marker moved, and
@@ -57,6 +60,7 @@ class UpdateReadMarkerUseCase:
         realtime: ChatRealtimeStore,
         outbox: EventOutbox,
         unit_of_work: UnitOfWork,
+        accounts: AccountReader,
         *,
         clock: Clock = utc_now,
     ) -> None:
@@ -67,6 +71,7 @@ class UpdateReadMarkerUseCase:
         self._realtime = realtime
         self._outbox = outbox
         self._unit_of_work = unit_of_work
+        self._accounts = accounts
         self._clock = clock
 
     async def execute(self, user_id: UUID, command: UpdateReadMarkerCommand) -> ReadMarkerDto:
@@ -83,6 +88,8 @@ class UpdateReadMarkerUseCase:
         current = await self._chats.get_read_marker(chat.id, user_id)
         moved = False
         if moves_forward(current, message):
+            if await self._accounts.filter_erased([user_id]):
+                raise ChatMembersOnlyError()
             candidate = ChatReadMarker(
                 chat_id=chat.id,
                 user_id=user_id,

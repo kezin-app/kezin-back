@@ -220,6 +220,12 @@ class InMemoryChatRepository:
             self.chats[chat.event_id] = chat
         return closed
 
+    async def delete_read_markers_of_user(self, user_id: UUID) -> int:
+        keys = [key for key in self.markers if key[1] == user_id]
+        for key in keys:
+            del self.markers[key]
+        return len(keys)
+
 
 @dataclass
 class FakeMembership:
@@ -535,10 +541,12 @@ class InMemoryMessageModerationRepository:
 
 @dataclass
 class FakeAccounts:
-    """`AccountReader`: `roles` gives a user's role; an unknown user has no account. Chats reads
-    only `get_account_summary` (the staff view of a message target)."""
+    """`AccountReader`: `roles` gives a user's role; an unknown user has no account; `erased`
+    holds the erased ids. Chats reads `get_account_summary` (the staff view of a message target)
+    and `filter_erased` (the read-marker guard)."""
 
     roles: dict[UUID, AccountRole] = field(default_factory=dict)
+    erased: set[UUID] = field(default_factory=set)
 
     async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
         role = self.roles.get(user_id)
@@ -577,4 +585,4 @@ class FakeAccounts:
         raise AssertionError("not read by chats")
 
     async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
-        raise AssertionError("not read by chats")
+        return frozenset(user_ids) & frozenset(self.erased)
