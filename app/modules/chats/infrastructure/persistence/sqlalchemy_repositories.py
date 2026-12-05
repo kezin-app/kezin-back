@@ -237,6 +237,28 @@ class SqlAlchemyChatRepository:
         )
         return [chat_from_model(model) for model in models]
 
+    async def list_open_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
+        """Uses `ix_chat_messages_author_created (author_id, created_at)`."""
+        authored = (
+            select(ChatMessageModel.chat_id)
+            .where(
+                ChatMessageModel.author_id == author_id,
+                ChatMessageModel.kind == MessageKind.USER.value,
+                ChatMessageModel.status == MessageStatus.SENT.value,
+            )
+            .distinct()
+        )
+        models = await self._session.scalars(
+            select(ChatModel)
+            .where(
+                ChatModel.id.in_(authored),
+                ChatModel.state == ChatState.OPEN.value,
+                ChatModel.frozen_at.is_(None),
+            )
+            .order_by(ChatModel.id)
+        )
+        return [chat_from_model(model) for model in models]
+
     async def list_author_message_times_since(
         self, author_id: UUID, since: datetime
     ) -> Sequence[datetime]:

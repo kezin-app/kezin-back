@@ -77,3 +77,19 @@ def test_a_full_backlog_closes_the_socket_with_1013() -> None:
         assert _queued(socket) == [_Close(1013)]
 
     asyncio.run(scenario())
+
+
+def test_an_internal_socket_close_closes_after_the_queued_frames_and_never_reaches_the_client() -> (
+    None
+):
+    async def scenario() -> None:
+        socket = _socket()
+
+        socket.deliver({"type": "unread_changed"})
+        socket.deliver({"type": "socket_close", "code": 4403})
+        socket.deliver({"type": "unread_changed"})
+        socket.deliver({"type": "socket_close", "code": 1000})
+
+        assert _queued(socket) == [{"type": "unread_changed"}, _Close(4403)]
+
+    asyncio.run(scenario())

@@ -1,6 +1,6 @@
 """Full-Protocol doubles for the chats tests (chats-design.md "Interim and test doubles")."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -202,6 +202,20 @@ class InMemoryChatRepository:
     async def list_chats_by_event_ids(self, event_ids: Collection[UUID]) -> Sequence[Chat]:
         return [chat for event_id, chat in self.chats.items() if event_id in event_ids]
 
+    async def list_open_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
+        authored = {
+            message.chat_id
+            for message in self.messages
+            if message.author_id == author_id
+            and message.kind == MessageKind.USER
+            and message.status == MessageStatus.SENT
+        }
+        return [
+            chat
+            for chat in self.chats.values()
+            if chat.id in authored and chat.state == ChatState.OPEN and chat.frozen_at is None
+        ]
+
     async def list_author_message_times_since(
         self, author_id: UUID, since: datetime
     ) -> Sequence[datetime]:
@@ -234,6 +248,7 @@ class FakeMembership:
 
     going: set[tuple[UUID, UUID]] = field(default_factory=set)
     calls: list[tuple[UUID, UUID]] = field(default_factory=list)
+    relation_reads: list[tuple[UUID, tuple[UUID, ...]]] = field(default_factory=list)
 
     async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
         self.calls.append((event_id, user_id))
@@ -246,7 +261,18 @@ class FakeMembership:
     async def get_user_relations(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> Mapping[UUID, UserEventRelation]:
-        raise AssertionError("not read by chats")
+        self.relation_reads.append((user_id, tuple(event_ids)))
+        return {
+            event_id: UserEventRelation(
+                event_id=event_id,
+                relation=ViewerRelation.GOING,
+                participation_id=None,
+                waitlist_position=None,
+                confirmation=None,
+            )
+            for event_id in event_ids
+            if (event_id, user_id) in self.going
+        }
 
     async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         return [user for event, user in self.going if event == event_id]
@@ -543,6 +569,12 @@ class FakeSocketRegistry:
         self._check()
         self.presence.get(chat_id, set()).discard((user_id, connection_id))
 
+    async def remove_user_presence(self, chat_id: UUID, user_id: UUID) -> None:
+        self._check()
+        entries = self.presence.get(chat_id, set())
+        for entry in [entry for entry in entries if entry[0] == user_id]:
+            entries.discard(entry)
+
     async def unregister_socket(
         self, user_id: UUID, connection_id: UUID, chat_ids: Collection[UUID]
     ) -> None:
@@ -675,3 +707,19 @@ class FakeAccounts:
 
     async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
         return frozenset(user_ids) & frozenset(self.erased)
+
+
+@dataclass
+class AfterCommitRecorder:
+    """The `after_commit` hook of a use case: callbacks wait until `commit()` runs them, as
+    `SqlAlchemyUnitOfWork.commit` does after a successful commit."""
+
+    callbacks: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
+
+    def __call__(self, callback: Callable[[], Awaitable[None]]) -> None:
+        self.callbacks.append(callback)
+
+    async def commit(self) -> None:
+        pending, self.callbacks = self.callbacks, []
+        for callback in pending:
+            await callback()

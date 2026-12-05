@@ -8,6 +8,7 @@ the same `ChatUserMessage` shape, built by the API schema from the same `ChatUse
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +23,14 @@ from app.modules.chats.application.dto import (
 )
 from app.modules.chats.domain.entities import Chat, ChatMessage
 from app.modules.chats.domain.rules.message_history import renders_as_removed
+
+
+def utc_text(moment: datetime) -> str:
+    """One text form for every chats time on the wire: UTC with a `Z` suffix, as the API schemas
+    serialize it, so the send answer, the frames and history agree byte for byte (Decision
+    D-CHT-63)."""
+    text = moment.astimezone(UTC).isoformat()
+    return text.removesuffix("+00:00") + "Z"
 
 
 def _image_body(image: MediaImageValue) -> dict[str, Any]:
@@ -56,7 +65,7 @@ def chat_user_message_body(message: ChatUserMessageDto) -> dict[str, Any]:
         "is_own": message.is_own,
         "text": message.text,
         "contains_link": message.contains_link,
-        "created_at": message.created_at.isoformat(),
+        "created_at": utc_text(message.created_at),
     }
 
 
@@ -165,3 +174,15 @@ def message_removed_frame(chat_id: UUID, message_id: UUID, visibility: str) -> d
         "message_id": str(message_id),
         "visibility": visibility,
     }
+
+
+def membership_revoked_frame(chat_id: UUID) -> dict[str, Any]:
+    """`ChatSocketMembershipRevokedFrame`: the user left or was removed from the event; the socket
+    drops the subscription (BRQ-09 A2, AC4)."""
+    return {"type": "membership_revoked", "chat_id": str(chat_id)}
+
+
+def socket_close_frame(code: int) -> dict[str, Any]:
+    """The internal `socket_close` frame: every socket of the user closes with `code`; it never
+    reaches the client (Decision D-CHT-55)."""
+    return {"type": "socket_close", "code": code}
