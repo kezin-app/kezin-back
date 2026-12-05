@@ -288,3 +288,21 @@ def test_errors_unknown_or_deleted_chat_non_member_and_bad_sort_key(
     )
     unauthenticated = integration_client.get(f"/v1/chats/{chat_id}/messages")
     assert unauthenticated.status_code == 401
+
+
+def test_a_cursor_without_a_time_zone_is_read_as_utc(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    (organizer,) = _users(integration_client, integration_settings, 1)
+    _event_id, chat_id = _seed_chat(organizer.id)
+    earlier, later = _seed_messages(
+        chat_id, _user_message(organizer.id, 1), _user_message(organizer.id, 3)
+    )
+
+    response = _history(
+        integration_client, organizer, chat_id, before_created_at="2026-12-01T12:00:02"
+    )
+
+    assert response.status_code == 200, response.text
+    assert [item["message_id"] for item in response.json()["items"]] == [str(earlier)]
+    assert str(later) not in response.text

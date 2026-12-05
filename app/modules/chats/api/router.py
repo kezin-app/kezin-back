@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -84,6 +84,13 @@ async def chats_get_chat(
     return ChatResponse.from_dto(await use_case.execute(user_id, chat_id))
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    """A history cursor without a time zone is read as UTC (Decision D-CHT-17)."""
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
+
+
 @router.get(
     "/{chat_id}/messages",
     operation_id="chats_list_messages",
@@ -121,6 +128,10 @@ async def chats_list_messages(
     (422). Trace: BRQ-09 S1, S3, A2, A11, R3, R4, AC4, AC5, AC7, AC10; BRQ-11 R6."""
     return ChatMessagePageResponse.from_dto(
         await use_case.execute(
-            user_id, chat_id, request, before=before_created_at, after=after_created_at
+            user_id,
+            chat_id,
+            request,
+            before=_as_utc(before_created_at),
+            after=_as_utc(after_created_at),
         )
     )
