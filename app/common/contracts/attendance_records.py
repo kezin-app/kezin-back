@@ -1,7 +1,6 @@
 """Attendance record port. Owner: attendances. Consumers: notifications, plans, events.
 
-Events reads the recording status in the organizer view (BRQ-06 4.6). Until the attendances
-epic, events binds it to an `INTERIM (epic 14)` adapter.
+Events reads the recording status in the organizer view (BRQ-06 4.6).
 """
 
 from collections.abc import Mapping, Sequence
