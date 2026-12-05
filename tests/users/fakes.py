@@ -979,11 +979,18 @@ class DataExportRepositoryFake:
 
 
 class DataExportStorageFake:
-    """In-memory export store. `failures` store calls fail first, as a store that is down."""
+    """In-memory export store. `failures` store calls fail first, as a store that is down.
+
+    `failing_puts` maps an object key to how many writes of that key fail first. A test that
+    runs the real worker uses it rather than `failures`: the worker also runs the periodic
+    jobs that are due (procrastinate defers a tick up to 10 minutes late at start), and a
+    tick that touches the store, such as the export expiry, would use up a shared failure.
+    """
 
     def __init__(self, *, failures: int = 0, failing_keys: Collection[str] = ()) -> None:
         self.opened = 0
         self.failing_keys = set(failing_keys)
+        self.failing_puts: dict[str, int] = {}
         self.objects: dict[str, tuple[bytes, str]] = {}
         self.deleted: list[str] = []
         self.presigned: list[tuple[str, int]] = []
@@ -1001,6 +1008,9 @@ class DataExportStorageFake:
 
     async def put_object(self, key: str, body: bytes, content_type: str) -> None:
         self._fail_if_down()
+        if self.failing_puts.get(key, 0) > 0:
+            self.failing_puts[key] -= 1
+            raise DependencyUnavailableError("s3")
         self.objects[key] = (body, content_type)
 
     async def delete_object(self, key: str) -> None:
