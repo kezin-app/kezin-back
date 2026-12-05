@@ -300,6 +300,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.chat.created"),
             EventDefinition("chats.message.sent"),
             EventDefinition("chats.read_marker.moved"),
+            EventDefinition("chats.chat.read_only"),
             EventDefinition("plans.reminder.due"),
             EventDefinition("incidents.incident.registered"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
@@ -436,6 +437,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "chats.close_chats",
         "events.auto_approve_overdue_reviews",
         "events.complete_finished",
         "events.emit_started",
@@ -498,6 +500,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
+        "chats.close_chats",
     ]
 
 
