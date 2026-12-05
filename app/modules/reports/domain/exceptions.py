@@ -257,3 +257,27 @@ class AdminReportFileAlreadyDecidedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("ADMIN_REPORT_FILE_ALREADY_DECIDED")
+
+
+class AdminReportStopWordNotFoundError(ApplicationError):
+    """No stop word has this id (ADMIN_REPORT_STOP_WORD_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_STOP_WORD_NOT_FOUND")
+
+
+class AdminReportStopWordDuplicateError(ApplicationError):
+    """An active term with the same normalized text and language exists
+    (ADMIN_REPORT_STOP_WORD_DUPLICATE; Decision D-21)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_STOP_WORD_DUPLICATE")
+
+
+class AdminReportStopWordArchivedError(ApplicationError):
+    """The stop word is archived and can no longer change (ADMIN_REPORT_STOP_WORD_ARCHIVED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_STOP_WORD_ARCHIVED")

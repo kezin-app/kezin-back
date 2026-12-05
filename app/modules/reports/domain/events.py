@@ -17,8 +17,9 @@ from app.modules.reports.domain.entities import (
     NewAutomatedDecision,
     NewCase,
     NewModerationAction,
+    StopWordRecord,
 )
-from app.modules.reports.domain.enums import LiftReason
+from app.modules.reports.domain.enums import LiftReason, StopWordChange
 
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
@@ -319,5 +320,27 @@ def automated_decision_lifted_event(
             "subject_id": decision.subject_id,
             "lift_reason": lift_reason.value,
             "lifted_at": lifted_at,
+        },
+    )
+
+
+def stop_word_changed_event(
+    word: StopWordRecord, *, change: StopWordChange, actor_staff_id: UUID, occurred_at: datetime
+) -> DomainEvent:
+    """`reports.stop_word.changed` v1: a moderator added, updated or archived a term
+    (reports.md §6.1). Only reports reloads its screening cache from it; the audit entry is
+    written by the use case (admin-surface CR 14)."""
+    return DomainEvent(
+        name=STOP_WORD_CHANGED,
+        version=STOP_WORD_CHANGED_VERSION,
+        aggregate_id=word.id,
+        payload={
+            "stop_word_id": word.id,
+            "change": change.value,
+            "term": word.term,
+            "language": word.language.value,
+            "severity": word.severity.value,
+            "actor_staff_id": actor_staff_id,
+            "occurred_at": occurred_at,
         },
     )

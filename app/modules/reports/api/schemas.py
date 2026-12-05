@@ -5,7 +5,16 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, WithJsonSchema, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.admin.paging import build_admin_page
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
@@ -26,6 +35,8 @@ from app.modules.reports.application.dto import (
     AdminQueuePageDto,
     AdminReplyTemplateDto,
     AdminReplyTemplatePageDto,
+    AdminStopWordDto,
+    AdminStopWordPageDto,
     AppealSubjectDto,
     AutomatedDecisionDto,
     AutomatedDecisionMetricDto,
@@ -36,6 +47,7 @@ from app.modules.reports.application.dto import (
     CreateAppealCommand,
     CreateGuestComplaintCommand,
     CreateReportCommand,
+    CreateStopWordCommand,
     DecideAppealCommand,
     DecisionRuleDto,
     GuestComplaintAckDto,
@@ -50,6 +62,7 @@ from app.modules.reports.application.dto import (
     ResolveAgeCheckCommand,
     ResolveInvitationFileCommand,
     StaffRefDto,
+    UpdateStopWordCommand,
 )
 from app.modules.reports.domain.entities import AdminAutomatedDecisionRecord
 from app.modules.reports.domain.enums import (
@@ -65,6 +78,8 @@ from app.modules.reports.domain.enums import (
     ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 from app.modules.reports.domain.enums import LiftReason as DomainLiftReason
@@ -1813,3 +1828,116 @@ class AdminReportInvitationFileResolveRequest(BaseModel):
             cooldown_days=self.cooldown_days,
             template_id=self.template_id,
         )
+
+
+class AdminReportStopWordLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+
+
+class AdminReportStopWordSeverity(StrEnum):
+    """Trace BRQ-04 S5 steps 2–3."""
+
+    CLEAR = "clear"
+    AMBIGUOUS = "ambiguous"
+
+
+class AdminReportStopWord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stop_word_id: UUID
+    term: str = Field(..., min_length=1, max_length=100)
+    language: AdminReportStopWordLanguage
+    severity: AdminReportStopWordSeverity
+    state: Literal["active", "archived"]
+    added_by: AdminReportStaffRef
+    added_at: datetime
+    updated_by: AdminReportStaffRef | None
+    updated_at: datetime | None
+    archived_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminStopWordDto) -> AdminReportStopWord:
+        word = dto.word
+        return cls(
+            stop_word_id=word.id,
+            term=word.term,
+            language=AdminReportStopWordLanguage(word.language.value),
+            severity=AdminReportStopWordSeverity(word.severity.value),
+            state="archived" if word.is_archived else "active",
+            added_by=AdminReportStaffRef.from_dto(dto.added_by),
+            added_at=word.added_at,
+            updated_by=None
+            if dto.updated_by is None
+            else AdminReportStaffRef.from_dto(dto.updated_by),
+            updated_at=word.updated_at,
+            archived_at=word.archived_at,
+        )
+
+
+class AdminReportStopWordPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportStopWord]
+    pagination: PaginationMeta
+
+
+def admin_report_stop_word_page_response(
+    page: AdminStopWordPageDto, params: PaginationParams
+) -> AdminReportStopWordPageResponse:
+    built = build_admin_page(
+        [AdminReportStopWord.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportStopWordPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportStopWordCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term: str = Field(..., min_length=1, max_length=100)
+    language: AdminReportStopWordLanguage
+    severity: AdminReportStopWordSeverity
+
+    def to_command(self) -> CreateStopWordCommand:
+        return CreateStopWordCommand(
+            term=self.term,
+            language=StopWordLanguage(self.language.value),
+            severity=StopWordSeverity(self.severity.value),
+        )
+
+
+class AdminReportStopWordUpdateRequest(BaseModel):
+    """At least one property; a property is never null (`minProperties: 1`)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    term: str | SkipJsonSchema[None] = Field(None, min_length=1, max_length=100)
+    severity: AdminReportStopWordSeverity | SkipJsonSchema[None] = None
+    reason: str | SkipJsonSchema[None] = Field(None, min_length=5, max_length=1000)
+
+    @field_validator("term", "severity", "reason", mode="before")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("value must not be null")
+        return value
+
+    @model_validator(mode="after")
+    def _any_field(self) -> AdminReportStopWordUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        return self
+
+    def to_command(self) -> UpdateStopWordCommand:
+        return UpdateStopWordCommand(
+            term=self.term,
+            severity=None if self.severity is None else StopWordSeverity(self.severity.value),
+            reason=self.reason,
+        )
+
+
+class AdminReportReasonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=5, max_length=1000)

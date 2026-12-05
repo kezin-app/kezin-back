@@ -30,6 +30,21 @@ class BlockEntryPageDto:
 
 
 @dataclass(frozen=True, slots=True)
+class AdminBlockItemDto:
+    """A block with both parties, for the staff profile (blocks.admin.yaml `AdminBlockItem`)."""
+
+    block: Block
+    blocker: PersonRefValue
+    blocked: PersonRefValue
+
+
+@dataclass(frozen=True, slots=True)
+class AdminBlockPageDto:
+    items: tuple[AdminBlockItemDto, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
 class UserDeletedDto:
     """`users.user.deleted` v2: the account is erased at `deleted_at`."""
 

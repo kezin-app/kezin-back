@@ -39,7 +39,9 @@ from app.modules.reports.domain.entities import (
     RejectedActionRef,
     ReplyTemplateRecord,
     ReviewCaseRef,
+    StopWordFilter,
     StopWordFingerprint,
+    StopWordRecord,
     StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
@@ -52,6 +54,8 @@ from app.modules.reports.domain.enums import (
     LiftReason,
     ReplyTemplatePurpose,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 
@@ -232,6 +236,61 @@ class StopWordRepository(Protocol):
 
     async def fingerprint(self) -> StopWordFingerprint:
         """Row counts and the latest change time of the list, a cheap staleness check."""
+        ...
+
+    async def list_page(
+        self,
+        word_filter: StopWordFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[StopWordRecord], int]:
+        """One page of the admin list and the total; sort keys `term`, `added_at`, `updated_at`
+        (InvalidSortKeyError otherwise)."""
+        ...
+
+    async def lock(self, stop_word_id: UUID) -> StopWordRecord | None:
+        """Lock one row for an edit; None when no row has this id."""
+        ...
+
+    async def has_active_duplicate(
+        self, normalized_term: str, language: StopWordLanguage, *, exclude_id: UUID | None
+    ) -> bool:
+        """Whether another active row has this normalized term and language."""
+        ...
+
+    async def add(
+        self,
+        *,
+        term: str,
+        normalized_term: str,
+        language: StopWordLanguage,
+        severity: StopWordSeverity,
+        staff_id: UUID,
+        now: datetime,
+    ) -> StopWordRecord:
+        """Insert an active term. A concurrent active twin raises
+        AdminReportStopWordDuplicateError (unique index)."""
+        ...
+
+    async def update(
+        self,
+        stop_word_id: UUID,
+        *,
+        term: str,
+        normalized_term: str,
+        severity: StopWordSeverity,
+        staff_id: UUID,
+        now: datetime,
+    ) -> StopWordRecord:
+        """Rewrite the term and severity of a locked active row and stamp the editor. A
+        concurrent active twin raises AdminReportStopWordDuplicateError (unique index)."""
+        ...
+
+    async def archive(self, stop_word_id: UUID, *, staff_id: UUID, now: datetime) -> StopWordRecord:
+        """Archive a locked active row (soft removal) and stamp the editor."""
         ...
 
 

@@ -25,11 +25,18 @@ from app.core.dependencies import (
     get_media_reader,
     get_moderation_target_readers,
     get_person_reader,
+    get_stop_word_cache,
     get_working_day_calendar_reader,
+)
+from app.modules.reports.application.use_cases.archive_admin_stop_word import (
+    ArchiveAdminStopWordUseCase,
 )
 from app.modules.reports.application.use_cases.assign_admin_case import AssignAdminCaseUseCase
 from app.modules.reports.application.use_cases.create_admin_action import (
     CreateAdminActionUseCase,
+)
+from app.modules.reports.application.use_cases.create_admin_stop_word import (
+    CreateAdminStopWordUseCase,
 )
 from app.modules.reports.application.use_cases.create_appeal import CreateAppealUseCase
 from app.modules.reports.application.use_cases.create_guest_complaint import (
@@ -47,9 +54,7 @@ from app.modules.reports.application.use_cases.get_admin_case import GetAdminCas
 from app.modules.reports.application.use_cases.get_automated_decision import (
     GetAutomatedDecisionUseCase,
 )
-from app.modules.reports.application.use_cases.get_invitation_file import (
-    GetInvitationFileUseCase,
-)
+from app.modules.reports.application.use_cases.get_invitation_file import GetInvitationFileUseCase
 from app.modules.reports.application.use_cases.get_report_case import GetReportCaseUseCase
 from app.modules.reports.application.use_cases.get_report_decision import (
     GetReportDecisionUseCase,
@@ -62,6 +67,9 @@ from app.modules.reports.application.use_cases.list_admin_cases import ListAdmin
 from app.modules.reports.application.use_cases.list_admin_queue import ListAdminQueueUseCase
 from app.modules.reports.application.use_cases.list_admin_reply_templates import (
     ListAdminReplyTemplatesUseCase,
+)
+from app.modules.reports.application.use_cases.list_admin_stop_words import (
+    ListAdminStopWordsUseCase,
 )
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
@@ -80,6 +88,10 @@ from app.modules.reports.application.use_cases.resolve_invitation_file import (
     ResolveInvitationFileUseCase,
 )
 from app.modules.reports.application.use_cases.triage_admin_case import TriageAdminCaseUseCase
+from app.modules.reports.application.use_cases.update_admin_stop_word import (
+    UpdateAdminStopWordUseCase,
+)
+from app.modules.reports.domain.interfaces.stores import StopWordCache
 from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_action_repository import (
     SqlAlchemyAdminActionRepository,
 )
@@ -118,6 +130,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_reply_template_re
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_stop_word_repository import (
+    SqlAlchemyStopWordRepository,
 )
 
 
@@ -523,6 +538,102 @@ def decide_admin_appeal_use_case(
 
 DecideAdminAppealUseCaseDep = Annotated[
     DecideAdminAppealUseCase, Depends(decide_admin_appeal_use_case)
+]
+
+
+def list_admin_stop_words_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+) -> ListAdminStopWordsUseCase:
+    return ListAdminStopWordsUseCase(SqlAlchemyStopWordRepository(session), people, accounts)
+
+
+ListAdminStopWordsUseCaseDep = Annotated[
+    ListAdminStopWordsUseCase, Depends(list_admin_stop_words_use_case)
+]
+
+
+def _stop_word_write_parts(
+    session: AsyncSession,
+    people: PersonReader,
+    accounts: AccountReader,
+    cache: StopWordCache,
+    outbox: EventOutbox,
+    audit: AdminAuditContext,
+) -> tuple[
+    SqlAlchemyStopWordRepository,
+    PersonReader,
+    AccountReader,
+    StopWordCache,
+    EventOutbox,
+    AdminAuditContext,
+    AsyncSession,
+    SqlAlchemyUnitOfWork,
+]:
+    return (
+        SqlAlchemyStopWordRepository(session),
+        people,
+        accounts,
+        cache,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+def create_admin_stop_word_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    cache: StopWordCache = Depends(get_stop_word_cache),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateAdminStopWordUseCase:
+    return CreateAdminStopWordUseCase(
+        *_stop_word_write_parts(session, people, accounts, cache, outbox, audit)
+    )
+
+
+CreateAdminStopWordUseCaseDep = Annotated[
+    CreateAdminStopWordUseCase, Depends(create_admin_stop_word_use_case)
+]
+
+
+def update_admin_stop_word_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    cache: StopWordCache = Depends(get_stop_word_cache),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> UpdateAdminStopWordUseCase:
+    return UpdateAdminStopWordUseCase(
+        *_stop_word_write_parts(session, people, accounts, cache, outbox, audit)
+    )
+
+
+UpdateAdminStopWordUseCaseDep = Annotated[
+    UpdateAdminStopWordUseCase, Depends(update_admin_stop_word_use_case)
+]
+
+
+def archive_admin_stop_word_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    cache: StopWordCache = Depends(get_stop_word_cache),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ArchiveAdminStopWordUseCase:
+    return ArchiveAdminStopWordUseCase(
+        *_stop_word_write_parts(session, people, accounts, cache, outbox, audit)
+    )
+
+
+ArchiveAdminStopWordUseCaseDep = Annotated[
+    ArchiveAdminStopWordUseCase, Depends(archive_admin_stop_word_use_case)
 ]
 
 
