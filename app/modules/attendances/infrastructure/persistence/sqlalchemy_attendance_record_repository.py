@@ -6,8 +6,16 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.attendances.domain.entities import AttendanceRecord, CorrectionLogEntry
-from app.modules.attendances.domain.enums import AttendanceMethod
+from app.modules.attendances.domain.entities import (
+    AttendanceRecord,
+    CorrectionLogEntry,
+    LoggedCorrection,
+)
+from app.modules.attendances.domain.enums import (
+    AttendanceMethod,
+    CorrectionAction,
+    CorrectionActorKind,
+)
 from app.modules.attendances.infrastructure.persistence.sqlalchemy_models import (
     AttendanceCorrectionLogModel,
     AttendanceRecordModel,
@@ -113,7 +121,7 @@ class SqlAlchemyAttendanceRecordRepository:
         ).scalar_one()
         return record_from_model(model)
 
-    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord | None:
         model = (
             await self._session.execute(
                 update(AttendanceRecordModel)
@@ -126,8 +134,8 @@ class SqlAlchemyAttendanceRecordRepository:
                 # As in `add_method`: the identity map may hold the record as it was read.
                 .execution_options(synchronize_session=False, populate_existing=True)
             )
-        ).scalar_one()
-        return record_from_model(model)
+        ).scalar_one_or_none()
+        return None if model is None else record_from_model(model)
 
     async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
         models = await self._session.scalars(
@@ -180,6 +188,31 @@ class SqlAlchemyAttendanceRecordRepository:
             )
         )
         await self._session.flush()
+
+    async def list_correction_logs(self, event_id: UUID) -> Sequence[LoggedCorrection]:
+        rows = await self._session.scalars(
+            select(AttendanceCorrectionLogModel)
+            .where(AttendanceCorrectionLogModel.event_id == event_id)
+            .order_by(AttendanceCorrectionLogModel.created_at, AttendanceCorrectionLogModel.id)
+        )
+        return [
+            LoggedCorrection(
+                id=row.id,
+                entry=CorrectionLogEntry(
+                    record_id=row.record_id,
+                    event_id=row.event_id,
+                    user_id=row.user_id,
+                    actor_id=row.actor_id,
+                    actor_kind=CorrectionActorKind(row.actor_kind),
+                    action=CorrectionAction(row.action),
+                    method=AttendanceMethod(row.method),
+                    created_at=row.created_at,
+                    reason=row.reason,
+                    case_id=row.case_id,
+                ),
+            )
+            for row in rows
+        ]
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         rows = await self._session.scalars(

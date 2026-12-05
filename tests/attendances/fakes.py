@@ -32,6 +32,7 @@ from app.modules.attendances.domain.entities import (
     AttendanceEventState,
     AttendanceRecord,
     CorrectionLogEntry,
+    LoggedCorrection,
 )
 from app.modules.attendances.domain.enums import AttendanceMethod
 
@@ -212,6 +213,13 @@ class InMemoryEventStateRepository:
                 updated_at=now,
             )
 
+    async def set_recording_status(
+        self, event_id: UUID, *, recording_status: RecordingStatus, now: datetime
+    ) -> None:
+        self.rows[event_id] = replace(
+            self.rows[event_id], recording_status=recording_status, updated_at=now
+        )
+
     async def list_author_record_due(
         self, *, start_from: datetime, start_to: datetime, limit: int
     ) -> Sequence[UUID]:
@@ -356,6 +364,7 @@ class InMemoryRecordRepository:
     def __init__(self, *records: AttendanceRecord) -> None:
         self.records: list[AttendanceRecord] = list(records)
         self.logs: list[CorrectionLogEntry] = []
+        self.log_ids: list[UUID] = []
 
     def add(self, record: AttendanceRecord) -> AttendanceRecord:
         self.records.append(record)
@@ -401,10 +410,13 @@ class InMemoryRecordRepository:
             )
         )
 
-    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord | None:
         index = next(
-            i for i, r in enumerate(self.records) if r.id == record_id and r.removed_at is None
+            (i for i, r in enumerate(self.records) if r.id == record_id and r.removed_at is None),
+            None,
         )
+        if index is None:
+            return None
         removed = replace(self.records[index], removed_at=now, updated_at=now)
         self.records[index] = removed
         return removed
@@ -441,6 +453,16 @@ class InMemoryRecordRepository:
 
     async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
         self.logs.append(entry)
+        self.log_ids.append(uuid4())
+
+    async def list_correction_logs(self, event_id: UUID) -> Sequence[LoggedCorrection]:
+        return [
+            LoggedCorrection(id=log_id, entry=entry)
+            for log_id, entry in sorted(
+                zip(self.log_ids, self.logs, strict=True), key=lambda pair: pair[1].created_at
+            )
+            if entry.event_id == event_id
+        ]
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         return sorted(

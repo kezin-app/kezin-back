@@ -23,6 +23,9 @@ from app.modules.app_configs.api.admin_app_config_router import (
     router as admin_app_config_router,
 )
 from app.modules.app_configs.api.router import router as app_configs_router
+from app.modules.attendances.api.admin_attendance_router import (
+    router as admin_attendance_router,
+)
 from app.modules.attendances.api.router import router as attendances_router
 from app.modules.audits.api.router import router as audits_router
 from app.modules.auth.api.router import router as auth_router
@@ -136,6 +139,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_blocks_router)
     api_router.include_router(places_router)
     api_router.include_router(admin_places_router)
+    api_router.include_router(admin_attendance_router)
     api_router.include_router(audits_router)
     api_router.include_router(reports_router)
     api_router.include_router(requests_router)
