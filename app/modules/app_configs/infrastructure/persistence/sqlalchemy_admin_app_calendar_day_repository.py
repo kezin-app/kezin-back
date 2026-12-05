@@ -6,11 +6,13 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.admin.paging import sort_admin_query
-from app.common.pagination.schemas import PaginationParams, SortingMethod
+from app.common.pagination.schemas import SortingMethod
 from app.modules.app_configs.domain.entities import AdminCalendarDayRecord
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppWorkingCalendarModel,
+)
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
+    read_admin_page,
 )
 
 
@@ -32,6 +34,10 @@ def _bounds(first: date | None, last: date | None) -> list[Any]:
     return conditions
 
 
+def _lock_key(day: date) -> str:
+    return f"app_configs.calendar_day:{day.isoformat()}"
+
+
 class SqlAlchemyAdminAppCalendarDayRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -46,22 +52,23 @@ class SqlAlchemyAdminAppCalendarDayRepository:
         offset: int,
         limit: int,
     ) -> tuple[list[AdminCalendarDayRecord], int]:
-        params = PaginationParams(
-            page_number=1, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+        rows, total = await read_admin_page(
+            self._session,
+            select(AppWorkingCalendarModel).where(*_bounds(first, last)),
+            sort_columns={"day": AppWorkingCalendarModel.day},
+            sort_key=sort_key,
+            sorting_method=sorting_method,
+            offset=offset,
+            limit=limit,
         )
-        conditions = _bounds(first, last)
-        statement = sort_admin_query(
-            select(AppWorkingCalendarModel).where(*conditions),
-            params,
-            {"day": AppWorkingCalendarModel.day},
-        )
-        total = await self._session.scalar(
-            select(func.count()).select_from(AppWorkingCalendarModel).where(*conditions)
-        )
-        rows = await self._session.scalars(statement.offset(offset).limit(limit))
-        return [_record(row) for row in rows], int(total or 0)
+        return [_record(row) for row in rows], total
 
     async def lock(self, day: date) -> AdminCalendarDayRecord | None:
+        # The advisory lock serializes the first insert of a day too, when there is no row yet
+        # for `FOR UPDATE` to lock; it is released with the transaction.
+        await self._session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtext(_lock_key(day))))
+        )
         row = await self._session.scalar(
             select(AppWorkingCalendarModel)
             .where(AppWorkingCalendarModel.day == day)

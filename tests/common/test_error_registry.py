@@ -135,7 +135,8 @@ def test_every_module_with_a_router_declares_an_error_map() -> None:
 
     # catalogs registers its codes with the scaffold (story 4-2), before its router (story 4-3);
     # analytics with its schema (story 22-1), before its routers (stories 22-2, 22-7);
-    # incidents with its schema (story 23-1), before its admin routers (story 23-2).
+    # incidents with its schema (story 23-1); it serves admin routers only (story 23-2), no
+    # `router.py`, like analytics.
     assert set(with_router) <= set(MODULE_ERROR_STATUS)
     assert set(MODULE_ERROR_STATUS) - set(with_router) <= {"catalogs", "analytics", "incidents"}
 

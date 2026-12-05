@@ -9,10 +9,11 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_audit_service
+from app.modules.app_configs.application.use_cases.get_map_config import GetMapConfigUseCase
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_map_config_repository import (
     SqlAlchemyAdminMapConfigRepository,
 )
@@ -362,3 +363,56 @@ def test_the_repository_reads_locks_and_updates_the_row(client: TestClient) -> N
         assert stored is not None and stored.updated_by == staff_id
 
     _rolled_back(scenario)
+
+
+def test_a_missing_map_row_is_a_lookup_error(client: TestClient) -> None:
+    async def scenario(session: AsyncSession) -> None:
+        await session.execute(delete(AppMapConfigModel))
+        repository = SqlAlchemyAdminMapConfigRepository(session)
+
+        with pytest.raises(LookupError):
+            await repository.get()
+        with pytest.raises(LookupError):
+            await GetMapConfigUseCase(repository).execute()
+
+    _rolled_back(scenario)
+    assert _row().tile_url_template == OSM_TILES
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"min_zoom": 0, "max_zoom": 22},
+        {"default_center": {"lat": 90, "lng": 180}},
+        {"default_center": {"lat": -90, "lng": -180}},
+    ],
+)
+def test_the_boundary_values_are_accepted(client: TestClient, overrides: dict[str, Any]) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(URL, headers=headers, json=_body(**overrides))
+
+    assert response.status_code == 200, response.text
+    assert_matches_contract_schema(response.json(), "AdminAppMapConfig")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"min_zoom": -1},
+        {"max_zoom": 23},
+        {"default_center": {"lat": 90.000001, "lng": 76.9}},
+        {"default_center": {"lat": -90.000001, "lng": 76.9}},
+        {"default_center": {"lat": 43.2, "lng": 180.000001}},
+        {"default_center": {"lat": 43.2, "lng": -180.000001}},
+    ],
+)
+def test_one_past_each_boundary_is_a_validation_failure(
+    client: TestClient, overrides: dict[str, Any]
+) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(URL, headers=headers, json=_body(**overrides))
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    _assert_unchanged()
