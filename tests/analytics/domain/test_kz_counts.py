@@ -3,18 +3,24 @@ from decimal import Decimal
 
 import pytest
 
+from app.modules.analytics.domain.exceptions import AnalyticsRangeInvalidError
 from app.modules.analytics.domain.rules.kz_counts import (
     ALERT_THRESHOLD,
+    MAX_RANGE_DAYS,
     analytics_day,
     average_count,
     catch_up_range,
+    check_range,
     days_to_count,
     guest_estimate,
     is_alert_due,
     is_month_write_due,
+    is_threshold_exceeded,
+    last_complete_month,
     month_bounds,
     previous_month,
     rounded_count,
+    shift_month,
 )
 
 NOW = datetime(2026, 12, 5, 12, tzinfo=UTC)
@@ -95,3 +101,31 @@ def test_the_alert_is_due_above_80000_once_per_30_days() -> None:
     assert is_alert_due(above, None, NOW)
     assert not is_alert_due(above, NOW - timedelta(days=29, hours=23), NOW)
     assert is_alert_due(above, NOW - timedelta(days=30), NOW)
+
+
+def test_the_last_complete_month_is_the_month_before_today() -> None:
+    assert last_complete_month(date(2026, 12, 5)) == "2026-11"
+    assert last_complete_month(date(2026, 12, 1)) == "2026-11"
+    assert last_complete_month(date(2027, 1, 31)) == "2026-12"
+
+
+def test_months_shift_across_years() -> None:
+    assert shift_month("2026-11", -5) == "2026-06"
+    assert shift_month("2026-03", -5) == "2025-10"
+    assert shift_month("2026-12", 1) == "2027-01"
+    assert shift_month("2026-01", 0) == "2026-01"
+
+
+def test_the_threshold_is_exceeded_only_above_80000() -> None:
+    assert is_threshold_exceeded(None) is False
+    assert is_threshold_exceeded(Decimal(ALERT_THRESHOLD)) is False
+    assert is_threshold_exceeded(Decimal("80000.01")) is True
+
+
+def test_a_range_is_up_to_400_days_with_the_end_not_before_the_start() -> None:
+    check_range(date(2026, 1, 1), date(2026, 1, 1))
+    check_range(date(2026, 1, 1), date(2026, 1, 1) + timedelta(days=MAX_RANGE_DAYS))
+    with pytest.raises(AnalyticsRangeInvalidError):
+        check_range(date(2026, 1, 2), date(2026, 1, 1))
+    with pytest.raises(AnalyticsRangeInvalidError):
+        check_range(date(2026, 1, 1), date(2026, 1, 1) + timedelta(days=MAX_RANGE_DAYS + 1))
