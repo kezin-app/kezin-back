@@ -349,5 +349,6 @@
   "admin_report_rule_required": "Укажите правило и факты, на которых основано решение",
   "admin_report_target_not_found": "Объект действия не найден",
   "admin_report_target_state_conflict": "Объект изменился после открытия. Обновите страницу и повторите",
-  "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту"
+  "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту",
+  "app_config_version_order_invalid": "Минимальная версия не может быть выше последней версии"
 }

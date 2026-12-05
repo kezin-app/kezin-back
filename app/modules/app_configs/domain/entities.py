@@ -26,3 +26,14 @@ class MapConfigRecord:
     max_zoom: int
     default_center_lat: Decimal
     default_center_lng: Decimal
+
+
+@dataclass(frozen=True)
+class AdminAppVersionRecord:
+    """A version row as staff see it (`AdminAppVersion`)."""
+
+    platform: str
+    latest_version: str
+    minimum_version: str
+    store_url: str | None
+    updated_at: datetime

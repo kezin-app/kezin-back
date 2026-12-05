@@ -2,14 +2,22 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
-from app.modules.app_configs.application.dto import AppConfigDto
+from app.modules.app_configs.application.dto import (
+    AdminAppVersionPageDto,
+    AppConfigDto,
+    UpdateAppVersionCommand,
+)
+from app.modules.app_configs.domain.entities import AdminAppVersionRecord
 
-# Contract schemas of app_configs.yaml (`app_configs_get_config`); class names match the
-# component names.
+# Contract schemas of app_configs.yaml (`app_configs_get_config`) and app_configs.admin.yaml;
+# class names match the component names.
 
 
 class ClientPlatform(StrEnum):
@@ -144,4 +152,75 @@ class AppConfigResponse(BaseModel):
                 is_active=dto.maintenance.is_active,
             ),
             fetched_at=dto.fetched_at,
+        )
+
+
+# --- app_configs.admin.yaml ---------------------------------------------------------------------
+
+AdminAppSemver = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+
+
+def _absolute_http_url(value: str | None) -> str | None:
+    """The contract's `format: uri`, which FastAPI does not enforce: an absolute http(s) URL."""
+    if value is None:
+        return None
+    parts = urlsplit(value)
+    if parts.scheme not in ("http", "https") or not parts.netloc or any(c.isspace() for c in value):
+        raise ValueError("store_url must be an absolute http or https URL")
+    return value
+
+
+StoreUrl = Annotated[
+    str | None,
+    Field(max_length=500, json_schema_extra={"format": "uri"}),
+    AfterValidator(_absolute_http_url),
+]
+
+
+class AdminAppVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    platform: ClientPlatform
+    latest_version: AdminAppSemver
+    minimum_version: AdminAppSemver
+    store_url: str | None = Field(..., max_length=500, json_schema_extra={"format": "uri"})
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminAppVersionRecord) -> AdminAppVersion:
+        return cls(
+            platform=ClientPlatform(record.platform),
+            latest_version=record.latest_version,
+            minimum_version=record.minimum_version,
+            store_url=record.store_url,
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppVersionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAppVersion]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminAppVersionPageDto) -> AdminAppVersionPageResponse:
+        return cls(
+            items=[AdminAppVersion.from_record(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class AdminAppVersionUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    latest_version: AdminAppSemver
+    minimum_version: AdminAppSemver
+    store_url: StoreUrl
+
+    def to_command(self) -> UpdateAppVersionCommand:
+        return UpdateAppVersionCommand(
+            latest_version=self.latest_version,
+            minimum_version=self.minimum_version,
+            store_url=self.store_url,
         )

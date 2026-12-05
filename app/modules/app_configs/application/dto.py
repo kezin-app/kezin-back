@@ -2,7 +2,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.common.client_limits import ClientLimits
-from app.modules.app_configs.domain.entities import AppVersionRecord, MapConfigRecord
+from app.common.pagination.schemas import PaginationMeta
+from app.modules.app_configs.domain.entities import (
+    AdminAppVersionRecord,
+    AppVersionRecord,
+    MapConfigRecord,
+)
 from app.modules.app_configs.domain.rules.maintenance_window import VisibleMaintenance
 from app.modules.app_configs.domain.rules.version_gate import UpdateState
 
@@ -20,3 +25,18 @@ class AppConfigDto:
     limits: ClientLimits
     maintenance: VisibleMaintenance | None
     fetched_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminAppVersionPageDto:
+    items: tuple[AdminAppVersionRecord, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class UpdateAppVersionCommand:
+    """The validated body of `admin_app_configs_update_version`."""
+
+    latest_version: str
+    minimum_version: str
+    store_url: str | None

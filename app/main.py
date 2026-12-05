@@ -19,6 +19,9 @@ from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
+from app.modules.app_configs.api.admin_app_config_router import (
+    router as admin_app_config_router,
+)
 from app.modules.app_configs.api.router import router as app_configs_router
 from app.modules.attendances.api.router import router as attendances_router
 from app.modules.audits.api.router import router as audits_router
@@ -115,6 +118,7 @@ def create_app() -> FastAPI:
     api_router.include_router(geo_router)
     api_router.include_router(media_router)
     api_router.include_router(app_configs_router)
+    api_router.include_router(admin_app_config_router)
     api_router.include_router(catalogs_router)
     api_router.include_router(blocks_router)
     api_router.include_router(places_router)
