@@ -35,34 +35,53 @@ async def promote_waitlist(
         head = await participations.get_waiting_head(counter.event_id)
         if head is None:
             break
-        participation = await _seat(participations, head, now)
-        await participations.add_going(counter.event_id)
-        await participations.close_waiting_entry(head.id, WaitlistStatus.PROMOTED, now)
-        await outbox.emit(
-            waitlist_promoted_event(
-                head, participation, promoted_at=now, confirm_by=counter.start_at
-            )
-        )
-        await outbox.emit(
-            participation_joined_event(
-                participation, joined_at=now, event_start_at=counter.start_at
-            )
-        )
+        await promote_entry(participations, outbox, counter, head, JoinPath.WAITLIST_PROMOTION, now)
         promoted += 1
     return promoted
 
 
+async def promote_entry(
+    participations: ParticipationRepository,
+    outbox: EventOutbox,
+    counter: EventCounter,
+    entry: WaitingEntry,
+    join_path: JoinPath,
+    now: datetime,
+) -> Participation:
+    """Seats one waiting entry: the caller holds the counter lock and has checked a free seat.
+
+    Used for the head of the queue (`waitlist_promotion`) and for the Organizer's out-of-order
+    promotion (`organizer_promotion`, BRQ-05 R5). Emits `waitlist.promoted` and
+    `participation.joined`.
+    """
+    participation = await _seat(participations, entry, join_path, now)
+    await participations.add_going(counter.event_id)
+    await participations.close_waiting_entry(entry.id, WaitlistStatus.PROMOTED, now)
+    await outbox.emit(
+        waitlist_promoted_event(entry, participation, promoted_at=now, confirm_by=counter.start_at)
+    )
+    await outbox.emit(
+        participation_joined_event(participation, joined_at=now, event_start_at=counter.start_at)
+    )
+    return participation
+
+
 async def _seat(
-    participations: ParticipationRepository, entry: WaitingEntry, now: datetime
+    participations: ParticipationRepository,
+    entry: WaitingEntry,
+    join_path: JoinPath,
+    now: datetime,
 ) -> Participation:
     if entry.participation_id is not None:
-        return await participations.complete_promoted_request(entry.participation_id, now)
+        return await participations.complete_promoted_request(
+            entry.participation_id, now, join_path
+        )
     participation = Participation(
         id=uuid4(),
         event_id=entry.event_id,
         user_id=entry.user_id,
         status=ParticipationStatus.GOING,
-        join_path=JoinPath.WAITLIST_PROMOTION,
+        join_path=join_path,
         via_reliability_restriction=False,
         requested_at=None,
         decision=None,

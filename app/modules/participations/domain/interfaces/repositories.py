@@ -11,7 +11,13 @@ from app.modules.participations.domain.entities import (
     Restriction,
     WaitingEntry,
 )
-from app.modules.participations.domain.enums import EndReason, WaitlistStatus
+from app.modules.participations.domain.enums import (
+    Decision,
+    EndReason,
+    JoinPath,
+    OverrideAction,
+    WaitlistStatus,
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,25 @@ class ParticipationRepository(Protocol):
 
     async def list_pending_user_ids(self, event_id: UUID) -> Sequence[UUID]: ...
 
+    # Organizer lists (BRQ-05 S2 step 2, S3, R11). Undecided pending requests by request time;
+    # waiting entries in promotion order with their positions.
+
+    async def list_open_requests(
+        self, event_id: UUID, *, ascending: bool, offset: int, limit: int
+    ) -> Sequence[Participation]: ...
+
+    async def count_open_requests(self, event_id: UUID) -> int: ...
+
+    async def list_waitlist(
+        self, event_id: UUID, *, ascending: bool, offset: int, limit: int
+    ) -> Sequence[WaitingEntry]: ...
+
+    async def count_waitlist(self, event_id: UUID) -> int: ...
+
+    async def get_waiting_entry(
+        self, event_id: UUID, entry_id: UUID
+    ) -> WaitingEntry | None: ...  # waiting only, with its position
+
     async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]: ...
 
     # going, waiting, pending
@@ -81,7 +106,32 @@ class ParticipationRepository(Protocol):
         self, event_id: UUID, user_id: UUID
     ) -> Participation | None: ...  # FOR UPDATE
 
+    async def lock_participation(
+        self, participation_id: UUID
+    ) -> Participation | None: ...  # FOR UPDATE
+
     async def add_participation(self, participation: Participation) -> None: ...
+
+    async def decide_request(
+        self,
+        participation_id: UUID,
+        *,
+        decision: Decision,
+        decided_by: UUID,
+        now: datetime,
+        seat: bool,
+    ) -> Participation: ...  # approved with a seat -> going; declined -> declined; else pending
+
+    async def add_override_log(
+        self,
+        *,
+        organizer_id: UUID,
+        user_id: UUID,
+        event_id: UUID,
+        participation_id: UUID,
+        action: OverrideAction,
+        now: datetime,
+    ) -> None: ...  # immutable (BRQ-05 R5)
 
     async def add_going(self, event_id: UUID) -> None: ...  # going_count + 1 (CHECK guards it)
 
@@ -99,7 +149,7 @@ class ParticipationRepository(Protocol):
     ) -> Participation: ...  # going -> left
 
     async def complete_promoted_request(
-        self, participation_id: UUID, now: datetime
+        self, participation_id: UUID, now: datetime, join_path: JoinPath
     ) -> Participation: ...  # approved-while-full request: pending -> going on promotion
 
     async def add_waiting_entry(self, entry: WaitingEntry) -> None: ...

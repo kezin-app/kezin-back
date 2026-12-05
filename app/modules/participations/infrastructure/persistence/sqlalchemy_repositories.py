@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, or_, select, update
@@ -19,6 +20,7 @@ from app.modules.participations.domain.enums import (
     EndReason,
     ExpiryReason,
     JoinPath,
+    OverrideAction,
     ParticipationStatus,
     RestrictionSource,
     RestrictionStatus,
@@ -33,6 +35,7 @@ from app.modules.participations.infrastructure.persistence.sqlalchemy_models imp
     ParticipationEventCounterModel,
     ParticipationModel,
     ReliabilityRestrictionModel,
+    RestrictionOverrideLogModel,
     WaitlistEntryModel,
 )
 
@@ -130,6 +133,27 @@ def to_waiting_entry(model: WaitlistEntryModel, position: int) -> WaitingEntry:
         created_at=model.created_at,
         position=position,
     )
+
+
+def _queue_row_to_entry(row: Any) -> WaitingEntry:
+    return WaitingEntry(
+        id=row.id,
+        event_id=row.event_id,
+        user_id=row.user_id,
+        participation_id=row.participation_id,
+        is_priority=row.is_priority,
+        created_at=row.created_at,
+        position=row.position,
+    )
+
+
+def _open_requests(event_id: UUID) -> list[ColumnElement[bool]]:
+    """Pending and undecided: an approved-while-full request waits in the Waitlist instead."""
+    return [
+        ParticipationModel.event_id == event_id,
+        ParticipationModel.status == _PENDING,
+        ParticipationModel.decision.is_(None),
+    ]
 
 
 def _active_restriction(now: datetime) -> list[ColumnElement[bool]]:
@@ -314,6 +338,52 @@ class SqlAlchemyParticipationRepository:
         )
         return list(rows)
 
+    async def list_open_requests(
+        self, event_id: UUID, *, ascending: bool, offset: int, limit: int
+    ) -> Sequence[Participation]:
+        order = (
+            (ParticipationModel.requested_at.asc(), ParticipationModel.id.asc())
+            if ascending
+            else (ParticipationModel.requested_at.desc(), ParticipationModel.id.desc())
+        )
+        rows = await self._session.scalars(
+            select(ParticipationModel)
+            .where(*_open_requests(event_id))
+            .order_by(*order)
+            .offset(offset)
+            .limit(limit)
+        )
+        return [to_participation(model) for model in rows]
+
+    async def count_open_requests(self, event_id: UUID) -> int:
+        total = await self._session.scalar(
+            select(func.count()).select_from(ParticipationModel).where(*_open_requests(event_id))
+        )
+        return total or 0
+
+    async def list_waitlist(
+        self, event_id: UUID, *, ascending: bool, offset: int, limit: int
+    ) -> Sequence[WaitingEntry]:
+        queue = waiting_queue().where(WaitlistEntryModel.event_id == event_id).subquery()
+        position = queue.c.position.asc() if ascending else queue.c.position.desc()
+        rows = await self._session.execute(
+            select(queue).order_by(position).offset(offset).limit(limit)
+        )
+        return [_queue_row_to_entry(row) for row in rows]
+
+    async def count_waitlist(self, event_id: UUID) -> int:
+        total = await self._session.scalar(
+            select(func.count()).where(
+                WaitlistEntryModel.event_id == event_id, WaitlistEntryModel.status == _WAITING
+            )
+        )
+        return total or 0
+
+    async def get_waiting_entry(self, event_id: UUID, entry_id: UUID) -> WaitingEntry | None:
+        queue = waiting_queue().where(WaitlistEntryModel.event_id == event_id).subquery()
+        row = (await self._session.execute(select(queue).where(queue.c.id == entry_id))).first()
+        return None if row is None else _queue_row_to_entry(row)
+
     async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]:
         by_status = dict(
             (
@@ -377,6 +447,68 @@ class SqlAlchemyParticipationRepository:
             .execution_options(populate_existing=True)
         )
         return None if model is None else to_participation(model)
+
+    async def lock_participation(self, participation_id: UUID) -> Participation | None:
+        model = await self._session.scalar(
+            select(ParticipationModel)
+            .where(ParticipationModel.id == participation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if model is None else to_participation(model)
+
+    async def decide_request(
+        self,
+        participation_id: UUID,
+        *,
+        decision: Decision,
+        decided_by: UUID,
+        now: datetime,
+        seat: bool,
+    ) -> Participation:
+        values: dict[str, object] = {
+            "decision": decision.value,
+            "decided_by": decided_by,
+            "decided_at": now,
+            "updated_at": now,
+        }
+        if decision is Decision.DECLINED:
+            values["status"] = ParticipationStatus.DECLINED.value
+        elif seat:
+            values["status"] = _GOING
+            values["joined_at"] = now
+        model = await self._session.scalar(
+            update(ParticipationModel)
+            .where(ParticipationModel.id == participation_id)
+            .values(**values)
+            .returning(ParticipationModel)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise LookupError(participation_id)
+        return to_participation(model)
+
+    async def add_override_log(
+        self,
+        *,
+        organizer_id: UUID,
+        user_id: UUID,
+        event_id: UUID,
+        participation_id: UUID,
+        action: OverrideAction,
+        now: datetime,
+    ) -> None:
+        self._session.add(
+            RestrictionOverrideLogModel(
+                organizer_id=organizer_id,
+                user_id=user_id,
+                event_id=event_id,
+                participation_id=participation_id,
+                action=action.value,
+                created_at=now,
+            )
+        )
+        await self._session.flush()
 
     async def add_participation(self, participation: Participation) -> None:
         self._session.add(
@@ -457,14 +589,14 @@ class SqlAlchemyParticipationRepository:
         return to_participation(model)
 
     async def complete_promoted_request(
-        self, participation_id: UUID, now: datetime
+        self, participation_id: UUID, now: datetime, join_path: JoinPath
     ) -> Participation:
         model = await self._session.scalar(
             update(ParticipationModel)
             .where(ParticipationModel.id == participation_id)
             .values(
                 status=_GOING,
-                join_path=JoinPath.WAITLIST_PROMOTION.value,
+                join_path=join_path.value,
                 joined_at=now,
                 updated_at=now,
             )

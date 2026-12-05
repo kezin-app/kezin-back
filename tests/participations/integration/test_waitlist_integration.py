@@ -148,9 +148,11 @@ async def test_two_simultaneous_leaves_promote_the_queue_through_the_worker(
     for user_id in leavers:
         async with integration_session_maker() as session:
             await _join(session, event).execute(user_id, event.event_id)
-    for user_id in waiting:
+    for offset, user_id in enumerate(waiting):  # distinct times: the queue order is fixed
         async with integration_session_maker() as session:
-            state = await _join_waitlist(session, event, now).execute(user_id, event.event_id)
+            state = await _join_waitlist(session, event, now + timedelta(seconds=offset)).execute(
+                user_id, event.event_id
+            )
         assert state.relation is Relation.WAITLISTED
 
     async def leave(user_id: UUID) -> None:
