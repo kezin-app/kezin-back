@@ -186,6 +186,8 @@
   "registration_blocked": "Registration is not available yet. Try again later",
   "registration_token_invalid": "The sign-in has expired. Sign in again",
   "release_not_yet_allowed": "Seats can be released closer to the start",
+  "reliability_restriction_reason_automated": "Your attendance in recent events is {percent}%, below {threshold}%. Joining works by request for now",
+  "reliability_restriction_reason_moderator": "A moderator limited joining to requests for now",
   "report_appeal_already_filed": "An appeal was already filed for this item",
   "report_appeal_not_allowed": "This item cannot be appealed",
   "report_appeal_subject_case": "Case",

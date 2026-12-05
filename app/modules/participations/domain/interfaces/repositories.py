@@ -60,6 +60,7 @@ class ParticipationRepository(Protocol):
     async def list_pending_user_ids(self, event_id: UUID) -> Sequence[UUID]: ...
 
     async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]: ...
+
     # going, waiting, pending
 
     async def list_active_restrictions(

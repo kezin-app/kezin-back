@@ -197,9 +197,6 @@ from app.modules.events.infrastructure.integrations.no_attendance_record_reader 
 from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
     NoParticipationTermsApplier,
 )
-from app.modules.events.infrastructure.integrations.no_participations_membership_reader import (
-    NoParticipationsMembershipReader,
-)
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
 )
@@ -284,6 +281,12 @@ from app.modules.media.public.attachment_service import (
 )
 from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
+from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyParticipationRepository,
+)
+from app.modules.participations.public.event_membership_reader import (
+    ParticipationsEventMembershipReader,
+)
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
@@ -609,16 +612,39 @@ def get_app_config_reader(session: AsyncSession = Depends(get_db)) -> AppConfigR
     return AppConfigsAppConfigReader(SqlAlchemyAppParameterRepository(session))
 
 
-# Ports events consumes from owners that are not built yet (events-design.md, interim owner
-# adapters). Each is bound to an `INTERIM (epic 14)` adapter in the events module that answers
-# truthfully for a module that does not exist; the owner's epic rebinds the port here and
-# deletes the adapter. `EventMembershipReader` is also used by users (deletion preview) and
-# replaces the users `INTERIM (epic 3)` adapter; the other bindings are events-only. The catalog,
-# app-config, block, media-read and text-screening ports have a binding above.
+# Owner: participations (epic 15, `participations.md` §5.1). Consumers: events (address
+# visibility, counts, join availability), users (deletion preview), reports and the other readers
+# of a user's relation to an event. `EventReader` reads this reader too, so the ports this reader
+# needs are built lazily over the same session.
+def event_membership_reader_for(session: AsyncSession) -> EventMembershipReader:
+    return ParticipationsEventMembershipReader(
+        SqlAlchemyParticipationRepository(session),
+        events_for=lambda: event_reader_for(session),
+        eligibility_for=lambda: UsersParticipantEligibilityReader(
+            session,
+            AuthIdentityReader(session, get_identifier_hasher()),
+            LegalDocumentsVersionReader(SqlAlchemyLegalDocumentRepository(session)),
+        ),
+        blocks_for=lambda: BlocksBlockReader(session),
+        join_rights_for=lambda: InvitationsEventJoinRightReader(
+            session,
+            event_reader_for(session),
+            SqlAlchemyInvitationRepository,
+            SqlAlchemyPrivateLinkRepository,
+        ),
+    )
+
+
 def get_event_membership_reader(
     session: AsyncSession = Depends(get_db),
 ) -> EventMembershipReader:
-    return NoParticipationsMembershipReader(SqlAlchemyEventRepository(session))
+    return event_membership_reader_for(session)
+
+
+# Ports events consumes from owners that are not built yet (events-design.md, interim owner
+# adapters). Each is bound to an `INTERIM (epic 14)` adapter in the events module that answers
+# truthfully for a module that does not exist; the owner's epic rebinds the port here and
+# deletes the adapter.
 
 
 # Writing port: takes the caller's session as an argument.
@@ -724,7 +750,7 @@ def get_staff_alert_service() -> StaffAlertService:
 def get_event_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
     return EventsModerationTargetReader(
         SqlAlchemyEventLifecycleRepository(session),
-        NoParticipationsMembershipReader(SqlAlchemyEventRepository(session)),
+        event_membership_reader_for(session),
     )
 
 

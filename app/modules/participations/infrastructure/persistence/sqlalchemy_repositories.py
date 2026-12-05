@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.participations.domain.entities import (
@@ -132,10 +132,12 @@ def to_waiting_entry(model: WaitlistEntryModel, position: int) -> WaitingEntry:
     )
 
 
-def _active_restriction(now: datetime) -> list[object]:
+def _active_restriction(now: datetime) -> list[ColumnElement[bool]]:
     return [
         ReliabilityRestrictionModel.status == RestrictionStatus.ACTIVE.value,
-        or_(ReliabilityRestrictionModel.ends_at.is_(None), ReliabilityRestrictionModel.ends_at > now),
+        or_(
+            ReliabilityRestrictionModel.ends_at.is_(None), ReliabilityRestrictionModel.ends_at > now
+        ),
     ]
 
 
@@ -210,9 +212,7 @@ class SqlAlchemyParticipationRepository:
             for event_id in event_ids
         }
 
-    async def get_latest_participation(
-        self, event_id: UUID, user_id: UUID
-    ) -> Participation | None:
+    async def get_latest_participation(self, event_id: UUID, user_id: UUID) -> Participation | None:
         model = await self._session.scalar(
             select(ParticipationModel)
             .where(ParticipationModel.event_id == event_id, ParticipationModel.user_id == user_id)
@@ -242,9 +242,7 @@ class SqlAlchemyParticipationRepository:
             return {}
         queue = waiting_queue().where(WaitlistEntryModel.event_id.in_(event_ids)).subquery()
         entry = queue.c
-        rows = await self._session.execute(
-            select(queue).where(entry.user_id == user_id)
-        )
+        rows = await self._session.execute(select(queue).where(entry.user_id == user_id))
         return {
             row.event_id: WaitingEntry(
                 id=row.id,
@@ -349,5 +347,3 @@ class SqlAlchemyParticipationRepository:
             .distinct()
         )
         return frozenset(rows)
-
-
