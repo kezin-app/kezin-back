@@ -35,3 +35,11 @@ class NotificationNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("NOTIFICATION_NOT_FOUND")
+
+
+class StaffAlertNotFoundError(ApplicationError):
+    """The id is not an alert addressed to the signed-in staff member, by role or by name, of a
+    known alert type (story 20-13; `admin_notifications_mark_staff_alert_read`)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_STAFF_ALERT_NOT_FOUND")

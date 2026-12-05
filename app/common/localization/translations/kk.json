@@ -15,6 +15,7 @@
   "admin_dsr_verification_expired": "Растау кодының мерзімі өтті",
   "admin_legal_hold_already_released": "Бұл заңды бұғаттау бұрын алынған",
   "admin_legal_hold_not_found": "Заңды бұғаттау табылмады",
+  "admin_staff_alert_not_found": "Хабарлама табылмады",
   "admin_staff_email_taken": "Бұл e-mail қызметкер тіркелгісінде қолданылып жатыр",
   "admin_staff_emergency_role_invalid": "Төтенше тіркелгі суперәкімші рөлінде болуы керек",
   "admin_staff_last_super_admin": "Соңғы белсенді суперәкімшіні өзгертуге болмайды",

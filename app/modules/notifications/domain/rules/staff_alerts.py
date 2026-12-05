@@ -77,3 +77,11 @@ def clean_alert_params(
         except ParamNotAllowedError:
             dropped.append(key)
     return params, tuple(sorted(dropped))
+
+
+# The staff alert list (story 20-13) shows only the types of `AdminStaffAlertType`: a stored row
+# of any other type stays hidden and cannot be marked read. One sort key, `created_at`.
+LISTED_ALERT_TYPES: Final = frozenset(StaffAlertType)
+STAFF_ALERT_SORT_KEY: Final = "created_at"
+STAFF_ALERT_AUDIT_ACTION: Final = "notifications.staff_alert.mark_read"
+STAFF_ALERT_AUDIT_OBJECT_TYPE: Final = "staff_alert"

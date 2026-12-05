@@ -226,3 +226,17 @@ class StaffAlertRecord:
     recipient_user_id: UUID | None
     params: dict[str, str]
     email_sent_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class StaffAlertInboxItem:
+    """One staff alert as the signed-in staff member sees it (story 20-13; `AdminStaffAlert`):
+    ids, counts and times only, `read_at` from that member's own read row."""
+
+    id: UUID
+    alert_type: StaffAlertType
+    object_type: str | None
+    object_id: UUID | None
+    params: dict[str, str]
+    created_at: datetime
+    read_at: datetime | None

@@ -15,6 +15,7 @@
   "admin_dsr_verification_expired": "Срок действия кода подтверждения истёк",
   "admin_legal_hold_already_released": "Эта юридическая блокировка уже снята",
   "admin_legal_hold_not_found": "Юридическая блокировка не найдена",
+  "admin_staff_alert_not_found": "Оповещение не найдено",
   "admin_staff_email_taken": "Этот e-mail уже используется сотрудником",
   "admin_staff_emergency_role_invalid": "Аварийная учётная запись должна иметь роль суперадминистратора",
   "admin_staff_last_super_admin": "Нельзя изменить последнего активного суперадминистратора",
