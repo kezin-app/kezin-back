@@ -32,6 +32,29 @@ STACK_HOST_ENV = set -a; . ./$(DEV_ENV_FILE); set +a; POSTGRES_PORT=$(POSTGRES_H
 CONTRACTS_GLOB = _bmad-output/planning-artifacts/architecture/architecture-Kezin-*/contracts
 CONTRACTS_DIR ?= $(lastword $(sort $(or $(wildcard $(MAKEFILE_DIR)../$(CONTRACTS_GLOB)),$(and $(MAIN_CHECKOUT_DIR),$(wildcard $(MAIN_CHECKOUT_DIR)../$(CONTRACTS_GLOB))))))
 CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test CONTRACTS_DIR="$(CONTRACTS_DIR)"
+# Tests in a linked worktree run on one shared PostgreSQL, Redis and S3 stack (compose project
+# kezin-back-shared-test), so parallel sessions do not each start their own containers. Each worktree
+# keeps its own test database, Redis database and S3 bucket, so suites never touch each other's data.
+# The Redis database index is allocated once per worktree in the repository's git directory and never
+# reused. SHARED_TEST_STACK=0 restores the worktree's own stack. The main checkout keeps its own stack.
+SHARED_TEST_STACK ?= $(if $(IS_LINKED_WORKTREE),1,0)
+# PostgreSQL runs from infra/test-postgres, built for the host's architecture: postgis/postgis is
+# amd64 only and runs several times slower under emulation on Apple Silicon.
+SHARED_TEST_PROJECT = kezin-back-test-native
+SHARED_POSTGRES_PORT ?= 15498
+SHARED_REDIS_PORT ?= 16498
+SHARED_S3_PORT ?= 18498
+SHARED_POSTGRES_IMAGE = kezin-test-postgres:19-3.7
+SHARED_POSTGRES_PLATFORM := linux/$(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+# Full integration suites (no TESTS) take a machine-wide lock, so only one runs at a time and
+# parallel sessions do not slow each other down. Scoped runs (TESTS=...) never wait.
+FULL_SUITE_LOCK_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-full-suite.lock
+FULL_SUITE_LOCK = $(if $(TESTS)$(CI),,echo "waiting for the full-suite lock ($(FULL_SUITE_LOCK_FILE))" >&2; lockf -k "$(FULL_SUITE_LOCK_FILE)")
+SHARED_TEST_NAME := $(shell echo "$(WORKTREE_SLUG)" | tr '-' '_' | cut -c1-40 | sed -e 's/_$$//')
+SHARED_REDIS_DB_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-shared-test-redis-dbs
+# Line n of the file is the worktree that owns Redis database n.
+SHARED_REDIS_DB = $(shell f="$(SHARED_REDIS_DB_FILE)"; touch "$$f"; grep -qx "$(WORKTREE_SLUG)" "$$f" || echo "$(WORKTREE_SLUG)" >> "$$f"; grep -nx "$(WORKTREE_SLUG)" "$$f" | head -n 1 | cut -d: -f1)
+SHARED_COMPOSE = LOCAL_IMAGE=kezin-back:local SHARED_POSTGRES_IMAGE=$(SHARED_POSTGRES_IMAGE) SHARED_POSTGRES_PLATFORM=$(SHARED_POSTGRES_PLATFORM) POSTGRES_HOST_PORT=$(SHARED_POSTGRES_PORT) REDIS_HOST_PORT=$(SHARED_REDIS_PORT) S3_HOST_PORT=$(SHARED_S3_PORT) docker compose --project-name $(SHARED_TEST_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE) --file compose.shared-test.yml
 RUN_HOST ?= 127.0.0.1
 RUN_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 18600 + $(WORKTREE_SLOT)),18001)
 SERVICE ?=
@@ -43,6 +66,14 @@ TEST_POSTGRES_DB ?= mobile_app_test
 UVICORN_SMOKE_PORT ?= 8000
 # CI has no S3 store: storage integration tests skip and the smoke checks liveness only.
 TEST_S3_ENDPOINT_URL ?=
+else ifeq ($(SHARED_TEST_STACK),1)
+TEST_POSTGRES_PORT ?= $(SHARED_POSTGRES_PORT)
+TEST_REDIS_PORT ?= $(SHARED_REDIS_PORT)
+TEST_POSTGRES_DB ?= kezin_test_$(SHARED_TEST_NAME)
+TEST_REDIS_DB ?= $(SHARED_REDIS_DB)
+TEST_S3_BUCKET ?= kezin-media-test-$(subst _,-,$(SHARED_TEST_NAME))
+UVICORN_SMOKE_PORT ?= $(shell expr 58100 + $(WORKTREE_SLOT))
+TEST_S3_ENDPOINT_URL ?= http://127.0.0.1:$(SHARED_S3_PORT)
 else
 TEST_POSTGRES_PORT ?= $(POSTGRES_HOST_PORT)
 TEST_REDIS_PORT ?= $(REDIS_HOST_PORT)
@@ -59,7 +90,7 @@ UVICORN_SMOKE_PATH ?= $(if $(TEST_S3_ENDPOINT_URL),/health/ready,/health)
 TEST_ENV = TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_REDIS_PORT=$(TEST_REDIS_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) TEST_REDIS_DB=$(TEST_REDIS_DB) TEST_S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) TEST_S3_BUCKET=$(TEST_S3_BUCKET)
 
 .DEFAULT_GOAL := help
-.PHONY: help stack-info install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-all validate contract-sync contract-diff contract-check seed-check create-super-admin
+.PHONY: help stack-info install check-docker check-env up down reset logs job-run migrate migration dev prod run stop format format-check lint type-check test-unit test-integration smoke-uvicorn runtime-check container-smoke compose-check structure-check rules-check test test-up test-drop test-all validate contract-sync contract-diff contract-check seed-check create-super-admin
 
 help:
 	@echo "Available commands:"
@@ -84,6 +115,8 @@ help:
 	@echo "  make container-smoke # run the locally built image, check that it starts and ships one Alembic head"
 	@echo "  make compose-check # render Compose and reject dangerous runtime privileges"
 	@echo "  make test-up # start the stack's PostgreSQL, Redis and S3 store and create the test database"
+	@echo "  make test-drop # remove this linked worktree's database from the shared test stack (run before removing the worktree)"
+	@echo '  make test-unit / make test-integration TESTS="tests/<module> ..." # only the given paths when TESTS is set'
 	@echo "  make test-all # run all tests against the stack's PostgreSQL, Redis and S3 store"
 	@echo "  make contract-sync # copy openapi.yaml from the newest Kezin contracts folder into docs/api and regenerate error-registry.json (CONTRACTS_DIR=<path> to override)"
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
@@ -126,6 +159,7 @@ stack-info:
 	@echo "compose project: $(STACK_PROJECT)"
 	@echo "image: $(LOCAL_IMAGE)"
 	@echo "ports: api=$(API_HOST_PORT) postgres=$(POSTGRES_HOST_PORT) redis=$(REDIS_HOST_PORT) s3=$(S3_HOST_PORT) run=$(RUN_PORT) smoke=$(UVICORN_SMOKE_PORT)"
+	@echo "tests: $(if $(filter 1,$(SHARED_TEST_STACK)),shared stack $(SHARED_TEST_PROJECT) postgres=$(SHARED_POSTGRES_PORT) redis=$(SHARED_REDIS_PORT) s3=$(SHARED_S3_PORT),own stack) database=$(TEST_POSTGRES_DB) redis_db=$(TEST_REDIS_DB) bucket=$(TEST_S3_BUCKET)"
 
 check-docker:
 	@docker info >/dev/null 2>&1 || { echo "Docker daemon is not running. Start Docker Desktop, then run the command again."; exit 1; }
@@ -191,10 +225,10 @@ type-check:
 	ENVIRONMENT=test $(PYTHON) -m mypy
 
 test-unit:
-	ENVIRONMENT=test $(PYTHON) -m pytest -m "not integration"
+	ENVIRONMENT=test $(PYTHON) -m pytest -m "not integration" $(TESTS)
 
 test-integration:
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration
+	@$(FULL_SUITE_LOCK) env RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration $(TESTS)
 
 smoke-uvicorn:
 	@set -eu; \
@@ -229,13 +263,30 @@ compose-check:
 test: test-unit
 
 test-up: check-docker check-env
+ifeq ($(SHARED_TEST_STACK),1)
+	@docker image inspect $(SHARED_POSTGRES_IMAGE) >/dev/null 2>&1 || docker build -t $(SHARED_POSTGRES_IMAGE) infra/test-postgres
+	$(SHARED_COMPOSE) up --detach --no-recreate --wait --wait-timeout 300 postgres redis s3
+	$(SHARED_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
+	@set -a; . ./$(DEV_ENV_FILE); set +a; S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) S3_TEST_BUCKET=$(TEST_S3_BUCKET) $(PYTHON) tool/local/s3_init.py
+	@echo "shared test stack: database=$(TEST_POSTGRES_DB) redis_db=$(TEST_REDIS_DB) bucket=$(TEST_S3_BUCKET)"
+else
 	@docker image inspect $(LOCAL_IMAGE) >/dev/null 2>&1 || $(STACK_BUILD)
 	$(STACK_COMPOSE) up --detach --wait --wait-timeout 300 postgres redis s3
 	$(STACK_COMPOSE) run --rm -e S3_TEST_BUCKET=$(TEST_S3_BUCKET) s3-init
 	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
+endif
+	@# Migrate the test database to head, so a scoped run on a new database finds every table.
+	ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -c 'from tests.mock_environment import apply_mock_environment; apply_mock_environment(); from alembic import command; from tests.migration_helpers import alembic_config; command.upgrade(alembic_config(), "head")'
+
+test-drop: check-docker check-env
+ifeq ($(SHARED_TEST_STACK),1)
+	$(SHARED_COMPOSE) exec -T postgres sh -c 'dropdb -U "$$POSTGRES_USER" --if-exists --force "$(TEST_POSTGRES_DB)"'
+else
+	@echo "test-drop only removes a linked worktree's database from the shared test stack."
+endif
 
 test-all: test-up
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
+	@$(FULL_SUITE_LOCK) env RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
 structure-check:
 	$(PYTHON) tool/ci/module_structure.py

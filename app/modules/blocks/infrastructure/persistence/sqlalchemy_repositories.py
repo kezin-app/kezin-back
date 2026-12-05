@@ -1,12 +1,18 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.blocks.domain.entities import Block
+from app.modules.blocks.domain.entities import Block, BlockDirection
 from app.modules.blocks.infrastructure.persistence.sqlalchemy_models import BlockModel
+
+
+def _side(direction: BlockDirection) -> Any:
+    """The column that holds the user on the requested side of the block."""
+    return BlockModel.blocker_id if direction is BlockDirection.BY else BlockModel.blocked_id
 
 
 def _to_entity(model: BlockModel) -> Block:
@@ -78,6 +84,38 @@ class SqlAlchemyBlockRepository:
                     select(func.count())
                     .select_from(BlockModel)
                     .where(BlockModel.blocker_id == blocker_id)
+                )
+            ).scalar_one()
+        )
+
+    async def list_blocks(
+        self,
+        user_id: UUID,
+        *,
+        direction: BlockDirection,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> list[Block]:
+        order = (
+            (BlockModel.created_at.desc(), BlockModel.id.desc())
+            if newest_first
+            else (BlockModel.created_at, BlockModel.id)
+        )
+        rows = await self._session.execute(
+            select(BlockModel)
+            .where(_side(direction) == user_id)
+            .order_by(*order)
+            .offset(offset)
+            .limit(limit)
+        )
+        return [_to_entity(model) for model in rows.scalars()]
+
+    async def count_blocks(self, user_id: UUID, *, direction: BlockDirection) -> int:
+        return int(
+            (
+                await self._session.execute(
+                    select(func.count()).select_from(BlockModel).where(_side(direction) == user_id)
                 )
             ).scalar_one()
         )
