@@ -1,6 +1,5 @@
 """Typed reads of outbox payload fields (JSON values) for the projection subscribers."""
 
-
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any

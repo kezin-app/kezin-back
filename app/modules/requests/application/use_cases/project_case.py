@@ -184,7 +184,7 @@ class ProjectCaseUseCase:
             return None
         return request_type
 
-    async def _subject(self, case: CaseFacts, decision_id: UUID | None) -> "_Subject":
+    async def _subject(self, case: CaseFacts, decision_id: UUID | None) -> _Subject:
         """A case subject is labelled by its case number; an appeal on a moderation decision
         about an event takes the event of that decision (requests-design.md §Row model)."""
         if decision_id is not None:
@@ -216,7 +216,7 @@ class ProjectCaseUseCase:
         case: CaseFacts,
         request_type: RequestType,
         detail: StatusDetail,
-        subject: "_Subject",
+        subject: _Subject,
         decision_id: UUID | None,
     ) -> Request:
         at = case.occurred_at
