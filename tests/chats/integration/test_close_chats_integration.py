@@ -244,7 +244,7 @@ async def test_the_job_closes_the_chat_emits_read_only_and_tells_connected_membe
             {
                 "chat_id": str(chat.id),
                 "event_id": str(chat.event_id),
-                "read_only_at": utc_text(chat.read_only_at),
+                "read_only_at": chat.read_only_at.isoformat(),
             }
         ]
         assert _frames(online_frames) == [
