@@ -218,3 +218,9 @@ class AdminRepositoryFake:
             requires_reconsent=requires_reconsent,
         )
         self.announced_by[version_id] = announced_by
+
+    async def publish(self, version_id: UUID, *, effective_at: datetime) -> None:
+        self._log.steps.append("publish")
+        self.versions[version_id] = replace(
+            self.versions[version_id], status="effective", effective_at=effective_at
+        )

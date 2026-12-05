@@ -152,3 +152,7 @@ class LegalDocumentAdminRepository(Protocol):
         effective_at: datetime,
         requires_reconsent: bool,
     ) -> None: ...
+
+    async def publish(self, version_id: UUID, *, effective_at: datetime) -> None:
+        """Make a draft `effective` at `effective_at`."""
+        ...

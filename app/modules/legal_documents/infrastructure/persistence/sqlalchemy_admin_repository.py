@@ -193,6 +193,14 @@ class SqlAlchemyLegalDocumentAdminRepository:
         )
         await self._session.flush()
 
+    async def publish(self, version_id: UUID, *, effective_at: datetime) -> None:
+        await self._session.execute(
+            update(LegalDocumentVersionModel)
+            .where(LegalDocumentVersionModel.id == version_id)
+            .values(status="effective", effective_at=effective_at)
+        )
+        await self._session.flush()
+
     async def _languages_of(self, version_ids: list[UUID]) -> dict[UUID, tuple[str, ...]]:
         if not version_ids:
             return {}

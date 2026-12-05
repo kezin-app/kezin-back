@@ -48,3 +48,10 @@ class LegalDocumentAlreadyAnnouncedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("LEGAL_DOCUMENT_ALREADY_ANNOUNCED")
+
+
+class LegalDocumentNotFirstVersionError(ApplicationError):
+    """The type already has an effective or announced version; a new one must be announced."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_NOT_FIRST_VERSION")

@@ -2,16 +2,19 @@
 tables (stories 6-6 to 6-9; BRQ-14 4.6, 4.7, A3, R4, R6; BRQ-13 R6). The seeded first versions
 stay as they are: every version a test creates is deleted again."""
 
+import asyncio
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from typing import Any
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dependencies import build_event_registry, build_module_jobs, build_subscribers
 from app.core.outbox.models import OutboxEventModel
 from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
 from app.modules.legal_documents.domain.rules.versions import parse_version
@@ -19,10 +22,15 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models im
     LegalDocumentTextModel,
     LegalDocumentVersionModel,
 )
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
+    UserConsentRecordModel,
+    UserModel,
+)
 from tests.auth.staff_harness import Staff
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import app_profile_fields, auth_headers, run_db_operation
+from tests.outbox_harness import OutboxHarness
 from tests.sms_sign_in import discard_sms, restore_sms
 
 pytestmark = pytest.mark.integration
@@ -43,6 +51,7 @@ def created() -> Generator[list[UUID]]:
     ids: list[UUID] = []
     yield ids
     if ids:
+        remove_outbox_events(ids)
         remove_versions(*ids)
 
 
@@ -480,3 +489,169 @@ def test_a_naive_effective_at_and_a_support_announcer_are_refused(
 
     assert naive.status_code == 422
     assert_error_response(forbidden, status=403, error_code="FORBIDDEN")
+
+
+# Story 6-9: publish the first version, producer-consumer with the users subscriber.
+
+C5 = "consent_c5_marketing"
+
+
+def set_seeded_status(document_type: str, status: str) -> None:
+    async def run(session: AsyncSession) -> None:
+        await session.execute(
+            update(LegalDocumentVersionModel)
+            .where(
+                LegalDocumentVersionModel.document_type == document_type,
+                LegalDocumentVersionModel.version == "1.0",
+            )
+            .values(status=status, superseded_at=None)
+        )
+        await session.commit()
+
+    run_db_operation(run)
+
+
+def remove_outbox_events(aggregate_ids: list[UUID]) -> None:
+    async def run(session: AsyncSession) -> None:
+        ids = select(OutboxEventModel.outbox_id).where(
+            OutboxEventModel.aggregate_id.in_(aggregate_ids)
+        )
+        for table in ("event_inbox", "outbox_dead_letters"):
+            model = OutboxEventModel.metadata.tables[table]
+            await session.execute(delete(model).where(model.c.outbox_id.in_(ids)))
+        await session.execute(
+            delete(OutboxEventModel).where(OutboxEventModel.aggregate_id.in_(aggregate_ids))
+        )
+        await session.commit()
+
+    run_db_operation(run)
+
+
+def granted_c5_user() -> UUID:
+    user_id = uuid4()
+
+    async def run(session: AsyncSession) -> None:
+        session.add(
+            UserModel(
+                **app_profile_fields(),
+                id=user_id,
+                role="user",
+                status="active",
+                authorization_version=1,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
+        session.add(
+            UserConsentRecordModel(
+                id=uuid4(),
+                user_id=user_id,
+                consent_type="c5",
+                granted=True,
+                documents=[{"document_type": C5, "version": "1.0"}],
+                method="settings",
+                recorded_at=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        await session.commit()
+
+    run_db_operation(run)
+    return user_id
+
+
+def c5_methods(user_id: UUID) -> list[tuple[bool, str]]:
+    async def run(session: AsyncSession) -> list[tuple[bool, str]]:
+        rows = await session.execute(
+            select(UserConsentRecordModel.granted, UserConsentRecordModel.method)
+            .where(
+                UserConsentRecordModel.user_id == user_id,
+                UserConsentRecordModel.consent_type == "c5",
+            )
+            .order_by(UserConsentRecordModel.recorded_at)
+        )
+        return [(granted, method) for granted, method in rows]
+
+    return run_db_operation(run)
+
+
+def publish(client: TestClient, headers: dict[str, str], version_id: UUID) -> httpx.Response:
+    return client.post(f"{VERSIONS}/{version_id}/publish", headers=headers)
+
+
+def test_the_first_c5_version_published_through_the_api_resets_granted_c5_consents(
+    client: TestClient,
+    created: list[UUID],
+    integration_settings: Any,
+) -> None:
+    staff, headers = staff_headers(client)
+    # A type without an effective version: the seeded 1.0 is set aside for the test.
+    set_seeded_status(C5, "superseded")
+    try:
+        user_id = granted_c5_user()
+        version_id = draft_with_texts(client, headers, created, C5, requires_reconsent=True)
+
+        response = publish(client, headers, version_id)
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert_matches_contract_schema(body, "AdminLegalDocumentVersionResponse")
+        assert body["version"]["status"] == "effective"
+        assert body["version"]["effective_at"] is not None
+        [event] = outbox_events("legal_documents.document.took_effect", version_id)
+        assert event.payload["superseded_version"] is None
+        assert event.payload["requires_reconsent"] is True
+        assert audit_actions(version_id)[-1].action == "legal_documents.version.published"
+        assert audit_actions(version_id)[-1].actor_id == staff.user_id
+
+        async def consume() -> None:
+            async with OutboxHarness(
+                integration_settings,
+                events=build_event_registry(),
+                subscribers=build_subscribers(),
+                jobs=build_module_jobs(),
+            ) as harness:
+                await harness.run_until_idle()
+                assert await harness.count("outbox_dead_letters") == 0
+
+        asyncio.run(consume())
+        methods = c5_methods(user_id)
+        assert methods[-1] == (False, "text_changed")
+    finally:
+        if created:
+            remove_outbox_events(created)
+            remove_versions(*created)
+            created.clear()
+        set_seeded_status(C5, "effective")
+
+
+def test_a_type_with_an_effective_version_must_announce_and_texts_are_required(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+    with_effective = draft_with_texts(client, headers, created, "terms_of_service")
+    seeded = seeded_version_id(client, headers, "terms_of_service")
+
+    not_first = publish(client, headers, with_effective)
+    not_draft = publish(client, headers, UUID(seeded))
+
+    assert_error_response(not_first, status=409, error_code="LEGAL_DOCUMENT_NOT_FIRST_VERSION")
+    assert_error_response(not_draft, status=409, error_code="LEGAL_DOCUMENT_NOT_DRAFT")
+    assert outbox_events("legal_documents.document.took_effect", with_effective) == []
+
+    set_seeded_status("consent_c2_location", "superseded")
+    try:
+        only_ru = draft_with_texts(client, headers, created, "consent_c2_location", ("ru",))
+        missing = publish(client, headers, only_ru)
+        assert_error_response(missing, status=422, error_code="LEGAL_DOCUMENT_TEXTS_MISSING")
+    finally:
+        set_seeded_status("consent_c2_location", "effective")
+
+
+def test_a_moderator_cannot_publish(client: TestClient, created: list[UUID]) -> None:
+    _, admin = staff_headers(client)
+    _, moderator = staff_headers(client, "moderator")
+    version_id = draft_with_texts(client, admin, created, "organizer_terms")
+
+    response = publish(client, moderator, version_id)
+
+    assert_error_response(response, status=403, error_code="FORBIDDEN")

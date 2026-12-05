@@ -14,6 +14,7 @@ from app.modules.legal_documents.api.dependencies import (
     CreateVersionUseCaseDep,
     GetAdminVersionUseCaseDep,
     ListAdminVersionsUseCaseDep,
+    PublishVersionUseCaseDep,
     UpdateDraftTextsUseCaseDep,
 )
 from app.modules.legal_documents.api.schemas import (
@@ -166,3 +167,21 @@ async def admin_legal_documents_announce_version(
         requires_reconsent=body.requires_reconsent,
     )
     return AdminLegalDocumentVersionResponse.from_record(record)
+
+
+@router.post(
+    "/versions/{version_id}/publish",
+    operation_id="admin_legal_documents_publish_version",
+    response_model=AdminLegalDocumentVersionResponse,
+    summary="Make the first version of a document type effective at once.",
+)
+async def admin_legal_documents_publish_version(
+    version_id: VersionIdPath,
+    staff: LegalDocumentWriterDep,
+    use_case: PublishVersionUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminLegalDocumentVersionResponse:
+    """Only for a type with no effective version yet (launch); later versions must be announced
+    10 days ahead (Decision D-25). Requires KK and RU texts. Emits
+    `legal_documents.document.took_effect`. Roles: super_admin, admin."""
+    return AdminLegalDocumentVersionResponse.from_record(await use_case.execute(staff, version_id))

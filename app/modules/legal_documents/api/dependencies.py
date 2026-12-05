@@ -24,6 +24,9 @@ from app.modules.legal_documents.application.use_cases.list_current_documents im
     ListCurrentDocumentsUseCase,
 )
 from app.modules.legal_documents.application.use_cases.list_versions import ListVersionsUseCase
+from app.modules.legal_documents.application.use_cases.publish_version import (
+    PublishVersionUseCase,
+)
 from app.modules.legal_documents.application.use_cases.update_draft_texts import (
     UpdateDraftTextsUseCase,
 )
@@ -108,6 +111,20 @@ def announce_version_use_case(
     )
 
 
+def publish_version_use_case(
+    session: AsyncSession = Depends(get_db),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> PublishVersionUseCase:
+    return PublishVersionUseCase(
+        SqlAlchemyLegalDocumentAdminRepository(session),
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 ListAdminVersionsUseCaseDep = Annotated[
     ListAdminVersionsUseCase, Depends(list_admin_versions_use_case)
 ]
@@ -117,3 +134,4 @@ UpdateDraftTextsUseCaseDep = Annotated[
     UpdateDraftTextsUseCase, Depends(update_draft_texts_use_case)
 ]
 AnnounceVersionUseCaseDep = Annotated[AnnounceVersionUseCase, Depends(announce_version_use_case)]
+PublishVersionUseCaseDep = Annotated[PublishVersionUseCase, Depends(publish_version_use_case)]

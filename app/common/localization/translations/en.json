@@ -145,6 +145,7 @@
   "language_other": "Other",
   "language_ru": "Russian",
   "legal_document_not_found": "Legal document not found",
+  "legal_document_not_first_version": "This document already has a current or announced version; announce the new version instead",
   "legal_document_texts_missing": "Add the Kazakh and Russian texts first",
   "legal_document_notice_too_short": "The effective date must be at least 10 days from now",
   "legal_document_already_announced": "Another version of this document is already announced",
