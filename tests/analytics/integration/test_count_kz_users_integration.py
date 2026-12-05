@@ -15,7 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.clock import utc_now
@@ -44,7 +44,12 @@ from tests.outbox_harness import OutboxHarness
 pytestmark = pytest.mark.integration
 
 SessionMaker = async_sessionmaker[AsyncSession]
-ALERT_LOG = "interim_staff_alert_dropped alert_type=daily_users_threshold"
+
+
+async def _staff_alerts(maker: SessionMaker) -> list[str]:
+    """The staff alert types the notifications module stored (story 20-12)."""
+    async with maker() as session:
+        return list(await session.scalars(text("SELECT alert_type FROM notification_staff_alerts")))
 
 
 def _async_test(test: Callable[..., Coroutine[Any, Any, None]]) -> Callable[..., None]:
@@ -116,7 +121,7 @@ async def test_the_worker_writes_yesterday_and_the_week_before_from_the_auth_act
     elif previous_month(today) is None:
         assert await _rows(maker, KzMonthlyCountModel) == []
     assert await _rows(maker, ThresholdAlertModel) == []
-    assert ALERT_LOG not in caplog.text
+    assert await _staff_alerts(maker) == []
     assert "analytics_kz_users_counted days_counted=8 days_failed=0" in caplog.text
 
 
@@ -154,7 +159,7 @@ async def test_80001_users_write_one_alert_and_a_second_run_sends_none(
     assert [(a.kind, a.measured_value, a.alerted_at) for a in alerts] == [
         ("daily_users_80000", Decimal("80001.00"), first_run)
     ]
-    assert caplog.text.count(ALERT_LOG) == 1
+    assert await _staff_alerts(maker) == ["daily_users_threshold"]
     # 2026-12-06 and 2026-12-07 (Almaty) runs: 2026-11-28 to 2026-12-06 written once each.
     daily = await _rows(maker, KzDailyCountModel)
     assert len(daily) == 9
