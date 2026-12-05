@@ -213,6 +213,25 @@ async def test_concurrent_evaluations_of_one_week_sum_every_event(
 
 
 @_async_test
+async def test_a_late_evaluation_never_overwrites_an_earlier_applied_correction(
+    integration_settings: Any, integration_session_maker: SessionMaker
+) -> None:
+    metrics = _Metrics(integration_settings)
+    facts = make_event_facts()
+    metrics.events.facts[facts.event_id] = facts
+    organizer = uuid4()
+
+    async with metrics.harness:
+        await metrics.deliver(_corrected(facts.event_id, organizer, START_AT, 2, 3))
+        await metrics.deliver(_evaluated(facts.event_id, organizer, 4, 5))
+
+        row = await metrics.row(facts.event_id)
+        assert row is not None
+        assert (row["participant_records"], row["attendance_rate_percent"]) == (2, 67)
+        assert await metrics.weeks() == {WEEK: 3}
+
+
+@_async_test
 async def test_an_event_unknown_to_events_is_dead_lettered_and_writes_nothing(
     integration_settings: Any, integration_session_maker: SessionMaker
 ) -> None:

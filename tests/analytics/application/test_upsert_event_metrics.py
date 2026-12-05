@@ -30,6 +30,7 @@ def _run(
     participants: int = 4,
     confirmations: int = 5,
     start_at: object = START_AT,
+    is_correction: bool = False,
 ) -> None:
     organizer = organizer_id or uuid4()
     ids = [organizer, *(uuid4() for _ in range(participants))]
@@ -41,6 +42,7 @@ def _run(
             recording_status=status,
             participant_user_ids=ids,  # type: ignore[arg-type]
             confirmations_count=confirmations,
+            is_correction=is_correction,
             now=NOW,
         )
     )
@@ -120,7 +122,13 @@ def test_a_correction_to_not_recorded_writes_zero_to_an_existing_week() -> None:
     weekly = InMemoryWeeklyMetricRepository(metrics.calls, {WEEK: 4})
     use_case = UpsertEventMetricsUseCase(metrics, weekly, FakeEventReader())
 
-    _run(use_case, existing.event_id, status=MetricRecordingStatus.NOT_RECORDED, participants=0)
+    _run(
+        use_case,
+        existing.event_id,
+        status=MetricRecordingStatus.NOT_RECORDED,
+        participants=0,
+        is_correction=True,
+    )
 
     assert weekly.weeks[WEEK] == (0, NOW)
 
@@ -132,7 +140,7 @@ def test_a_moved_start_recomputes_the_old_and_the_new_week_in_ascending_order() 
     weekly = InMemoryWeeklyMetricRepository(metrics.calls, {later_week: 4})
     use_case = UpsertEventMetricsUseCase(metrics, weekly, FakeEventReader())
 
-    _run(use_case, existing.event_id, participants=1, start_at=START_AT)
+    _run(use_case, existing.event_id, participants=1, start_at=START_AT, is_correction=True)
 
     assert weekly.weeks[WEEK] == (2, NOW)
     assert weekly.weeks[later_week] == (0, NOW)
@@ -146,7 +154,7 @@ def test_an_unchanged_week_is_not_written() -> None:
     weekly = InMemoryWeeklyMetricRepository(metrics.calls, {WEEK: 4})
     use_case = UpsertEventMetricsUseCase(metrics, weekly, FakeEventReader())
 
-    _run(use_case, existing.event_id, participants=3)
+    _run(use_case, existing.event_id, participants=3, is_correction=True)
 
     assert weekly.weeks[WEEK] == (4, None)
 
@@ -172,3 +180,21 @@ def test_a_cancelled_event_without_a_row_is_not_created() -> None:
 
     assert metrics.rows == {}
     assert weekly.weeks == {}
+
+
+def test_a_late_evaluation_after_a_correction_changes_nothing() -> None:
+    corrected = make_event_metric(
+        recording_status=MetricRecordingStatus.NOT_RECORDED,
+        participant_records=0,
+        author_record=False,
+        attendance_rate_percent=None,
+    )
+    metrics = InMemoryEventMetricRepository(corrected)
+    weekly = InMemoryWeeklyMetricRepository(metrics.calls, {WEEK: 0})
+    use_case = UpsertEventMetricsUseCase(metrics, weekly, FakeEventReader())
+
+    _run(use_case, corrected.event_id, participants=4)
+
+    assert metrics.rows[corrected.event_id] == corrected
+    assert weekly.weeks[WEEK] == (0, None)
+    assert metrics.calls == [f"lock_event:{corrected.event_id}"]

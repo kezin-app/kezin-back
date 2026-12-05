@@ -27,8 +27,9 @@ logger = logging.getLogger(__name__)
 
 class UpsertEventMetricsUseCase:
     """`attendances.event.evaluated` / `attendances.recording.corrected` → the event's counts and
-    Attendance Rate, then its week (BRQ-13 S8 step 4; BRQ-06 R7, R8, A8). Participant user ids
-    are counted and dropped. Type, category and capacity of a new row come from `EventReader`."""
+    Attendance Rate, then its week (BRQ-13 S8 step 4; BRQ-06 R7, R8, A8). A late evaluation
+    never overwrites a row that is no longer pending. Participant user ids are counted and
+    dropped. Type, category and capacity of a new row come from `EventReader`."""
 
     def __init__(
         self,
@@ -49,10 +50,20 @@ class UpsertEventMetricsUseCase:
         recording_status: MetricRecordingStatus,
         participant_user_ids: Sequence[UUID],
         confirmations_count: int,
+        is_correction: bool,
         now: datetime,
     ) -> None:
         await self._event_metrics.lock_event(event_id)
         existing = await self._event_metrics.get(event_id)
+        if (
+            not is_correction
+            and existing is not None
+            and existing.recording_status is not MetricRecordingStatus.PENDING
+        ):
+            # The evaluation is emitted once per event: a row already evaluated means a
+            # correction (or the reconciliation) is newer, so a late evaluation is stale.
+            logger.info("analytics_metrics_skipped_stale_evaluation event_id=%s", event_id)
+            return
         if existing is None:
             facts = await self._events.get_event(event_id)
             if facts is None:

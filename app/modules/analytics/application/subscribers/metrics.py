@@ -93,6 +93,7 @@ class _UpsertMetricsSubscriber(Subscriber):
             recording_status=MetricRecordingStatus(str(payload["recording_status"])),
             participant_user_ids=[_uuid(item) for item in payload["participant_user_ids"]],
             confirmations_count=int(payload["confirmations_count"]),
+            is_correction=self.event_name == RECORDING_CORRECTED,
             now=self._clock(),
         )
 
