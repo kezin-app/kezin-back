@@ -13,6 +13,7 @@ from app.modules.catalogs.api.errors import ERROR_STATUS as CATALOGS_ERROR_STATU
 from app.modules.chats.api.errors import ERROR_STATUS as CHATS_ERROR_STATUS
 from app.modules.events.api.errors import ERROR_STATUS as EVENTS_ERROR_STATUS
 from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
+from app.modules.incidents.api.errors import ERROR_STATUS as INCIDENTS_ERROR_STATUS
 from app.modules.invitations.api.errors import ERROR_STATUS as INVITATIONS_ERROR_STATUS
 from app.modules.legal_documents.api.errors import ERROR_STATUS as LEGAL_DOCUMENTS_ERROR_STATUS
 from app.modules.media.api.errors import ERROR_STATUS as MEDIA_ERROR_STATUS
@@ -39,6 +40,7 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "chats": CHATS_ERROR_STATUS,
     "events": EVENTS_ERROR_STATUS,
     "geo": GEO_ERROR_STATUS,
+    "incidents": INCIDENTS_ERROR_STATUS,
     "invitations": INVITATIONS_ERROR_STATUS,
     "legal_documents": LEGAL_DOCUMENTS_ERROR_STATUS,
     "participations": PARTICIPATIONS_ERROR_STATUS,

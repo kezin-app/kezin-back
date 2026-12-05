@@ -482,5 +482,12 @@
   "app_config_key_unknown": "This parameter does not exist",
   "app_config_value_type_mismatch": "The value does not match the parameter type",
   "app_config_maintenance_window_invalid": "Set both maintenance times or neither; the window must start before it ends, end in the future and last at most 7 days",
-  "analytics_guest_estimate_basis": "An estimate, not an exact count: daily guest feed views divided by the average number of views per visit ({views_per_session}). No device or person is identified."
+  "analytics_guest_estimate_basis": "An estimate, not an exact count: daily guest feed views divided by the average number of views per visit ({views_per_session}). No device or person is identified.",
+  "incident_not_found": "The incident was not found",
+  "incident_discovered_in_future": "The discovery time cannot be in the future",
+  "incident_closed": "The incident is closed and cannot be changed",
+  "incident_step_order_invalid": "This step cannot be recorded at the current stage of the incident",
+  "incident_classification_required": "Choose a classification for the assessment",
+  "incident_notice_text_missing": "Enter the notice text in Russian, Kazakh and English and choose the recipients",
+  "incident_steps_incomplete": "The incident cannot be closed yet: complete the required steps"
 }
