@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,8 @@ from app.common.events.outbox import EventOutbox
 from app.common.integrations.email import EmailProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
+from app.modules.notifications.domain.entities import SettingRow
+from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
 
 
 @dataclass(frozen=True)
@@ -37,3 +40,14 @@ class NotificationDeps:
     sms: SmsProvider
     email: EmailProvider
     clock: Clock
+    # Story 20-4: decrypts the stored FCM tokens for delivery (Decision Q-NOTIFICATIONS-6).
+    push_token_cipher: PushTokenCipher
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsDto:
+    """`NotificationSettingsResponse`: the 15 rows and the user's last change (None while every
+    type is at its default)."""
+
+    items: list[SettingRow]
+    updated_at: datetime | None
