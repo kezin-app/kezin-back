@@ -88,6 +88,7 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
+from app.modules.analytics.application.jobs import count_kz_users_job
 from app.modules.analytics.application.subscribers.attend import attend_subscribers
 from app.modules.analytics.application.subscribers.metrics import metrics_subscribers
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (  # noqa: E501
@@ -95,6 +96,9 @@ from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_r
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_repository import (
     SqlAlchemyEventMetricRepository,
+)
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_kz_count_repository import (
+    SqlAlchemyKzCountRepository,
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
     SqlAlchemyWeeklyMetricRepository,
@@ -1673,6 +1677,12 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
         ),
         *build_plans_jobs(build_plans_deps(events)),
+        count_kz_users_job(
+            counts_for=SqlAlchemyKzCountRepository,
+            readers_for=AuthActiveUserCountReader,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            alerts=get_staff_alert_service(),
+        ),
     )
 
 
