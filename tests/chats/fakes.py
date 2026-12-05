@@ -3,9 +3,15 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from app.common.contracts.accounts import (
+    AccountRole,
+    AccountSummary,
+    NotificationProfile,
+    StaffRole,
+)
 from app.common.contracts.event_facts import (
     EventFacts,
     EventViewerSummary,
@@ -525,3 +531,50 @@ class InMemoryMessageModerationRepository:
     ) -> Sequence[ChatMessage]:
         self.thread_queries.append((chat_id, around.id, before, after))
         return self.thread
+
+
+@dataclass
+class FakeAccounts:
+    """`AccountReader`: `roles` gives a user's role; an unknown user has no account. Chats reads
+    only `get_account_summary` (the staff view of a message target)."""
+
+    roles: dict[UUID, AccountRole] = field(default_factory=dict)
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        role = self.roles.get(user_id)
+        if role is None:
+            return None
+        return AccountSummary(
+            user_id=user_id,
+            role=role,
+            status="active",
+            status_until=None,
+            status_reason_code=None,
+            status_case_id=None,
+            deletion_due_on=None,
+            authorization_version=1,
+        )
+
+    async def get_account_summaries(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, AccountSummary]:
+        raise AssertionError("not read by chats")
+
+    async def get_languages(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, Literal["ru", "kk", "en"]]:
+        raise AssertionError("not read by chats")
+
+    async def get_notification_profiles(
+        self, user_ids: Sequence[UUID]
+    ) -> Mapping[UUID, NotificationProfile]:
+        raise AssertionError("not read by chats")
+
+    async def list_active_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
+        raise AssertionError("not read by chats")
+
+    async def list_staff_user_ids(self, roles: Collection[StaffRole]) -> Sequence[UUID]:
+        raise AssertionError("not read by chats")
+
+    async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
+        raise AssertionError("not read by chats")

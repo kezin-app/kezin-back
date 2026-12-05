@@ -439,3 +439,33 @@ def test_the_bound_chat_message_reader_snapshots_ten_before_and_ten_after(
             await reader.snapshot_thread(uuid4(), ids[12], 20)
 
     run_db_operation(scenario)
+
+
+def test_the_bound_target_reader_gives_staff_a_hidden_message_and_other_users_nothing(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    from app.core.dependencies import get_message_moderation_target_reader
+    from app.modules.users.domain.enums import UserRole, UserStatus
+    from tests.integration_helpers import set_user_role_and_status
+
+    organizer = create_authenticated_user(integration_client, integration_settings)
+    moderator = create_authenticated_user(integration_client, integration_settings)
+    stranger = create_authenticated_user(integration_client, integration_settings)
+    set_user_role_and_status(
+        integration_client, moderator.id, role=UserRole.MODERATOR, status=UserStatus.ACTIVE
+    )
+    _event_id, chat_id = _seed_chat(organizer.id)
+    (hidden,) = _seed_messages(
+        chat_id,
+        [{"author_id": organizer.id, "status": "hidden_pending_review", "text": "under review"}],
+    )
+
+    async def scenario(session: Any) -> None:
+        reader = get_message_moderation_target_reader(session)
+        snapshot = await reader.snapshot("message", hidden, moderator.id)
+        assert snapshot is not None and snapshot.owner_user_id == organizer.id
+        assert snapshot.payload["message"]["text"] == "under review"
+        assert await reader.snapshot("message", hidden, stranger.id) is None
+        assert await reader.snapshot("message", hidden, organizer.id) is None
+
+    run_db_operation(scenario)

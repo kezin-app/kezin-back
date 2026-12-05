@@ -15,6 +15,7 @@ from app.modules.chats.public.message_moderation_target_reader import (
 )
 from tests.chats.fakes import (
     NOW,
+    FakeAccounts,
     FakeBlocks,
     FakeMembership,
     InMemoryChatMessageRepository,
@@ -36,6 +37,7 @@ class _World:
     history: InMemoryChatMessageRepository = field(default_factory=InMemoryChatMessageRepository)
     memberships: FakeMembership = field(default_factory=FakeMembership)
     blocks: FakeBlocks = field(default_factory=FakeBlocks)
+    accounts: FakeAccounts = field(default_factory=FakeAccounts)
 
     def __post_init__(self) -> None:
         self.chats.add(self.chat)
@@ -73,6 +75,7 @@ class _World:
             ChatsChatMessageReader(self.chats, self.messages),
             self.memberships,
             self.blocks,
+            self.accounts,
         )
         return asyncio.run(reader.snapshot(target_type, message_id, viewer_id))
 
@@ -134,3 +137,23 @@ def test_a_message_of_a_deleted_chat_is_no_target() -> None:
     world.chats.chats[world.chat.event_id] = replace(world.chat, state=ChatState.DELETED)
 
     assert world.snapshot(message.id, world.viewer) is None
+
+
+def test_a_staff_account_sees_any_user_message_of_a_served_chat_a_hidden_one_included() -> None:
+    world = _World()
+    moderator, user = uuid4(), uuid4()
+    world.accounts.roles.update({moderator: "moderator", user: "user"})
+    hidden = world.message(status=MessageStatus.HIDDEN_PENDING_REVIEW, text="Review me")
+    system = world.message(
+        kind=MessageKind.SYSTEM, author_id=None, text=None, system_event=SystemEvent.EVENT_CANCELLED
+    )
+
+    snapshot = world.snapshot(hidden.id, moderator)
+
+    assert snapshot is not None
+    assert snapshot.owner_user_id == world.author
+    assert snapshot.payload["message"]["text"] == "Review me"
+    assert world.snapshot(hidden.id, user) is None
+    assert world.snapshot(system.id, moderator) is None
+    world.chats.chats[world.chat.event_id] = replace(world.chat, state=ChatState.DELETED)
+    assert world.snapshot(hidden.id, moderator) is None

@@ -899,7 +899,7 @@ def get_event_moderation_target_reader(session: AsyncSession) -> ModerationTarge
 
 
 # Owner: chats (epic 19, story 19-10). Reads the chats tables over the given session; membership
-# through participations and blocked authors through blocks.
+# through participations, blocked authors through blocks and staff roles through users.
 def get_message_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
     chats = SqlAlchemyChatRepository(session)
     messages = SqlAlchemyMessageModerationRepository(session)
@@ -910,6 +910,7 @@ def get_message_moderation_target_reader(session: AsyncSession) -> ModerationTar
         ChatsChatMessageReader(chats, messages),
         event_membership_reader_for(session),
         BlocksBlockReader(session),
+        UsersAccountReader(session),
     )
 
 

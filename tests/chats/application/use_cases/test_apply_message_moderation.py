@@ -282,3 +282,25 @@ def test_a_redis_failure_after_the_commit_is_logged_and_the_moderation_stays(
 
     assert world.messages.moderation[message.id].status == MessageStatus.HIDDEN_PENDING_REVIEW
     assert "chat_moderation_publish_failed" in caplog.text
+
+
+def test_a_restore_after_a_hide_makes_the_message_count_again() -> None:
+    world = _World()
+    world.chats.unread = 3
+    message = world.message()
+    world.run(message, HIDE)
+    world.commit()
+    world.realtime.published.clear()
+
+    assert world.run(message, HIDE, restores=True, case_id=None)
+    world.commit()
+
+    stored = world.messages.moderation[message.id]
+    assert (stored.status, stored.hidden_at, stored.moderation_case_id) == (
+        MessageStatus.SENT,
+        None,
+        None,
+    )
+    unread = [body for _, body in world.frames() if body["type"] == "unread_changed"]
+    assert len(unread) == 2 and all(body["unread_count"] == 3 for body in unread)
+    assert all(body["type"] == "unread_changed" for _, body in world.frames())
