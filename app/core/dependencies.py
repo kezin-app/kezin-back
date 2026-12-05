@@ -321,6 +321,10 @@ from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.notifications.application.dto import NotificationDeps
 from app.modules.notifications.application.jobs import build_notification_jobs
 from app.modules.notifications.application.subscribers import build_notification_subscribers
+from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
+from app.modules.notifications.infrastructure.integrations.aes_gcm_push_token_cipher import (
+    AesGcmPushTokenCipher,
+)
 from app.modules.participations.application.jobs import (
     process_event_start_job,
     promote_waitlist_job,
@@ -1432,6 +1436,7 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         sms=get_sms_provider(),
         email=get_email_provider(),
         clock=utc_now,
+        push_token_cipher=get_push_token_cipher(),
     )
 
 
@@ -1648,3 +1653,10 @@ def get_admin_audit_context(
 
 def get_setup_link_builder() -> SetupLinkBuilder:
     return SetupLinkBuilder(get_settings().admin_app_base_url)
+
+
+# Owner: notifications (story 20-4). The AES-GCM cipher of the stored push tokens, keyed by
+# NOTIFICATIONS_TOKEN_KEY (Decision Q-NOTIFICATIONS-6, D-6); one per process.
+@cache
+def get_push_token_cipher() -> PushTokenCipher:
+    return AesGcmPushTokenCipher(get_settings().notifications_token_keys)
