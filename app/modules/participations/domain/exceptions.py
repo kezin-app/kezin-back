@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.common.exceptions.base import ApplicationError
 from app.common.responses.error_response import ErrorOffer
 
@@ -99,3 +101,30 @@ class EventNotJoinableError(ApplicationError):
 class WaitlistEntryNotFoundError(ApplicationError):
     def __init__(self) -> None:
         super().__init__("WAITLIST_ENTRY_NOT_FOUND")
+
+
+class ConfirmationWindowNotOpenError(ApplicationError):
+    """CONFIRMATION_WINDOW_NOT_OPEN (409): before `start - 24 h`; `retry_at` is the window start."""
+
+    def __init__(self, retry_at: datetime) -> None:
+        super().__init__("CONFIRMATION_WINDOW_NOT_OPEN", {"retry_at": retry_at})
+
+
+class ConfirmationWindowClosedError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("CONFIRMATION_WINDOW_CLOSED")
+
+
+class ParticipantListMembersOnlyError(ApplicationError):
+    """PARTICIPANT_LIST_MEMBERS_ONLY (403): the list is for the Organizer and going participants
+    (BRQ-05 R11)."""
+
+    def __init__(self) -> None:
+        super().__init__("PARTICIPANT_LIST_MEMBERS_ONLY")
+
+
+class ReleaseNotYetAllowedError(ApplicationError):
+    """RELEASE_NOT_YET_ALLOWED (409): before `start - 2 h`; `retry_at` is that moment (BRQ-05 R8)."""
+
+    def __init__(self, retry_at: datetime) -> None:
+        super().__init__("RELEASE_NOT_YET_ALLOWED", {"retry_at": retry_at})

@@ -12,6 +12,7 @@ from app.modules.participations.domain.entities import (
     WaitingEntry,
 )
 from app.modules.participations.domain.enums import (
+    ConfirmationSource,
     Decision,
     EndReason,
     JoinPath,
@@ -151,6 +152,10 @@ class ParticipationRepository(Protocol):
     async def complete_promoted_request(
         self, participation_id: UUID, now: datetime, join_path: JoinPath
     ) -> Participation: ...  # approved-while-full request: pending -> going on promotion
+
+    async def confirm_attendance(
+        self, participation: Participation, *, source: ConfirmationSource, now: datetime
+    ) -> Confirmation: ...  # none or reset -> confirmed (BRQ-05 R7, A8)
 
     async def add_waiting_entry(self, entry: WaitingEntry) -> None: ...
 

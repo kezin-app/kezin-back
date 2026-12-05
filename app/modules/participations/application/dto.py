@@ -6,6 +6,7 @@ from uuid import UUID
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.participations.domain.entities import Confirmation, Participation, Restriction
+from app.modules.participations.domain.enums import ConfirmationStatus
 from app.modules.participations.domain.rules.join_rules import JoinMode
 
 
@@ -83,3 +84,49 @@ class RequestDecisionDto:
 class PromotionDto:
     participation_id: UUID
     person: PersonRefValue
+
+
+@dataclass(frozen=True)
+class MemberItemDto:
+    person: PersonRefValue
+    is_organizer: bool
+
+
+@dataclass(frozen=True)
+class MemberPageDto:
+    items: tuple[MemberItemDto, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class RosterItemDto:
+    participation_id: UUID
+    person: PersonRefValue
+    confirmation_status: ConfirmationStatus | None  # None = no confirmation yet
+
+
+@dataclass(frozen=True)
+class RosterPageDto:
+    items: tuple[RosterItemDto, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class OrganizerStatsDto:
+    capacity: int
+    participant_seats: int
+    going_count: int
+    seats_left: int
+    confirmed_count: int
+    unconfirmed_count: int
+    pending_request_count: int
+    waitlist_count: int
+    confirmation_opens_at: datetime
+    confirmation_closes_at: datetime
+    release_unconfirmed_from: datetime
+
+
+@dataclass(frozen=True)
+class ReleaseDto:
+    released_count: int
+    promoted_count: int

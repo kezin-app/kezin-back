@@ -1,9 +1,10 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, Select, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.participations.domain.entities import (
@@ -606,6 +607,33 @@ class SqlAlchemyParticipationRepository:
         if model is None:
             raise LookupError(participation_id)
         return to_participation(model)
+
+    async def confirm_attendance(
+        self, participation: Participation, *, source: ConfirmationSource, now: datetime
+    ) -> Confirmation:
+        values = {
+            "status": _CONFIRMED,
+            "source": source.value,
+            "confirmed_at": now,
+            "reset_at": None,
+            "updated_at": now,
+        }
+        model = await self._session.scalar(
+            insert(AttendanceConfirmationModel)
+            .values(
+                id=uuid4(),
+                participation_id=participation.id,
+                event_id=participation.event_id,
+                user_id=participation.user_id,
+                **values,
+            )
+            .on_conflict_do_update(index_elements=["participation_id"], set_=values)
+            .returning(AttendanceConfirmationModel)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise LookupError(participation.id)
+        return to_confirmation(model)
 
     async def add_waiting_entry(self, entry: WaitingEntry) -> None:
         self._session.add(
