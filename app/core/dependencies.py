@@ -30,6 +30,7 @@ from app.common.contracts.automated_decisions import (
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
+from app.common.contracts.chat_unread import ChatUnreadReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -356,6 +357,14 @@ from app.modules.participations.public.scanner_join_service import (
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
+from app.modules.plans.application.dto import PlansDeps
+from app.modules.plans.application.subscribers import build_plans_subscribers
+from app.modules.plans.infrastructure.integrations.empty_chat_unread_reader import (
+    EmptyChatUnreadReader,
+)
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
+    SqlAlchemyPlanItemRepository,
+)
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
@@ -790,6 +799,13 @@ def get_attendance_record_reader(
     session: AsyncSession = Depends(get_db),
 ) -> AttendanceRecordReader:
     return AttendancesAttendanceRecordReader(session)
+
+
+# Owner: chats (epic 19). Consumer: plans (the chat entry and unread count of My events and the
+# tab badge). Bound to the plans `INTERIM (epic 18)` adapter that knows no chat; the chats epic
+# rebinds the port here and deletes the adapter.
+def get_chat_unread_reader() -> ChatUnreadReader:
+    return EmptyChatUnreadReader()
 
 
 # Owner: participations (epic 15, `_ports.md` ScannerJoinService). Consumer: attendances (scanner
@@ -1255,6 +1271,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *event_lifecycle_subscribers(
             SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
         ),
+        *build_plans_subscribers(build_plans_deps(events)),
     )
 
 
@@ -1376,6 +1393,20 @@ def get_worker_event_reader(session: AsyncSession) -> EventReader:
 
 def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
     return AuthIdentityReader(session, get_identifier_hasher())
+
+
+# Owner: plans (epic 18). The repositories and readers its subscribers and jobs use, built once
+# per process; each is a factory over the session of the delivery or the job run. A later plans
+# story appends its own factory (the reminder repository) to `PlansDeps` and here.
+def build_plans_deps(events: EventRegistry) -> PlansDeps:
+    return PlansDeps(
+        items_for=SqlAlchemyPlanItemRepository,
+        accounts_for=UsersAccountReader,
+        events_for=event_reader_for,
+        memberships_for=event_membership_reader_for,
+        outbox_for=lambda session: OutboxStore(session, events),
+        clock=utc_now,
+    )
 
 
 # Owner: notifications (epic 20). The readers and providers its subscribers and jobs use, built

@@ -1,0 +1,313 @@
+"""In-memory doubles of the plans tests (plans-design.md: `EventReader` and
+`EventMembershipReader` keep their interim or real adapters in production; tests use doubles of
+the full Protocols). They are test code, never adapters in `app/`. Later plans stories extend them
+here rather than writing their own."""
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+from uuid import UUID, uuid4
+
+from app.common.contracts.accounts import (
+    AccountSummary,
+    NotificationProfile,
+    StaffRole,
+)
+from app.common.contracts.event_facts import EventFacts, EventViewerSummary
+from app.common.contracts.event_membership import (
+    EventParticipationCounts,
+    JoinAvailability,
+    ParticipantFact,
+    UserActiveParticipationCounts,
+    UserEventRelation,
+    ViewerRelation,
+)
+from app.common.events.envelope import DomainEvent, EventEnvelope
+from app.common.events.jobs import JobRequest
+from app.modules.plans.domain.entities import PlanItem
+from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole
+
+EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
+NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
+
+
+def make_event_facts(
+    *,
+    event_id: UUID | None = None,
+    organizer_id: UUID | None = None,
+    state: EventState = "published",
+    start_at: datetime | None = None,
+    duration: timedelta = timedelta(hours=2),
+    cancelled_at: datetime | None = None,
+    type: Literal["public", "private"] = "public",
+) -> EventFacts:
+    start = start_at or NOW + timedelta(days=2)
+    return EventFacts(
+        event_id=event_id or uuid4(),
+        organizer_id=organizer_id or uuid4(),
+        type=type,
+        state=state,
+        title="Board games night",
+        category_id=uuid4(),
+        city_id=uuid4(),
+        start_at=start,
+        end_at=start + duration,
+        capacity=10,
+        join_policy="open",
+        restriction=None,
+        place_id=None,
+        place_name=None,
+        location_text="Fictional street 1",
+        location_lat=43.2,
+        location_lng=76.9,
+        meeting_point_text=None,
+        cover_media_id=None,
+        cancelled_at=cancelled_at,
+        first_published_at=start - timedelta(days=3) if state != "draft" else None,
+        last_material_change_at=None,
+        review_round=0,
+    )
+
+
+def make_plan_item(
+    *,
+    user_id: UUID | None = None,
+    event_id: UUID | None = None,
+    role: PlanItemRole = PlanItemRole.PARTICIPANT,
+    relation: PlanItemRelation = PlanItemRelation.GOING,
+    participation_id: UUID | None = None,
+    start_at: datetime | None = None,
+    duration: timedelta = timedelta(hours=2),
+    cancelled_at: datetime | None = None,
+    source_aggregate_seq: int = 1,
+    updated_at: datetime = NOW,
+) -> PlanItem:
+    start = start_at or NOW + timedelta(days=2)
+    return PlanItem(
+        id=uuid4(),
+        user_id=user_id or uuid4(),
+        event_id=event_id or uuid4(),
+        role=role,
+        relation=relation,
+        participation_id=participation_id,
+        start_at=start,
+        end_at=start + duration,
+        cancelled_at=cancelled_at,
+        source_aggregate_seq=source_aggregate_seq,
+        updated_at=updated_at,
+    )
+
+
+class FakeEventReader:
+    """`EventReader` double over a dict of events; `summaries` is what `get_viewer_summaries`
+    returns for any viewer."""
+
+    def __init__(self, *events: EventFacts) -> None:
+        self.events: dict[UUID, EventFacts] = {event.event_id: event for event in events}
+        self.summaries: dict[UUID, EventViewerSummary] = {}
+
+    def add(self, event: EventFacts) -> EventFacts:
+        self.events[event.event_id] = event
+        return event
+
+    async def get_event(self, event_id: UUID) -> EventFacts | None:
+        return self.events.get(event_id)
+
+    async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventFacts]:
+        return {i: self.events[i] for i in event_ids if i in self.events}
+
+    async def list_upcoming_event_ids_by_organizer(self, organizer_id: UUID) -> Sequence[UUID]:
+        return [
+            event.event_id
+            for event in self.events.values()
+            if event.organizer_id == organizer_id and event.state == "published"
+        ]
+
+    async def get_viewer_summaries(
+        self, event_ids: Sequence[UUID], viewer_id: UUID, language: str
+    ) -> Mapping[UUID, EventViewerSummary]:
+        return {i: self.summaries[i] for i in event_ids if i in self.summaries}
+
+    async def list_recommended_event_ids(
+        self, city_id: UUID, category_ids: Sequence[UUID], starting_after: datetime, limit: int
+    ) -> Sequence[UUID]:
+        return []
+
+
+class FakeMembershipReader:
+    """`EventMembershipReader` double: `relations` holds the full relation per (event, user)."""
+
+    def __init__(self) -> None:
+        self.relations: dict[tuple[UUID, UUID], UserEventRelation] = {}
+
+    def set_relation(
+        self,
+        event_id: UUID,
+        user_id: UUID,
+        relation: ViewerRelation,
+        *,
+        participation_id: UUID | None = None,
+        waitlist_position: int | None = None,
+    ) -> None:
+        self.relations[(event_id, user_id)] = UserEventRelation(
+            event_id=event_id,
+            relation=relation,
+            participation_id=participation_id,
+            waitlist_position=waitlist_position,
+            confirmation=None,
+        )
+
+    def _relation(self, event_id: UUID, user_id: UUID) -> UserEventRelation:
+        return self.relations.get(
+            (event_id, user_id),
+            UserEventRelation(
+                event_id=event_id,
+                relation=ViewerRelation.NONE,
+                participation_id=None,
+                waitlist_position=None,
+                confirmation=None,
+            ),
+        )
+
+    def _users(self, event_id: UUID, relation: ViewerRelation) -> list[UUID]:
+        return [
+            user_id
+            for (event, user_id), value in self.relations.items()
+            if event == event_id and value.relation == relation
+        ]
+
+    async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
+        return self._relation(event_id, user_id).relation == ViewerRelation.GOING
+
+    async def get_viewer_relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
+        return self._relation(event_id, user_id).relation
+
+    async def get_user_relations(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, UserEventRelation]:
+        return {event_id: self._relation(event_id, user_id) for event_id in event_ids}
+
+    async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return self._users(event_id, ViewerRelation.GOING)
+
+    async def list_waitlisted_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return self._users(event_id, ViewerRelation.WAITLISTED)
+
+    async def list_participants(self, event_id: UUID) -> Sequence[ParticipantFact]:
+        return []
+
+    async def count_joined(self, event_id: UUID) -> int:
+        return len(self._users(event_id, ViewerRelation.GOING))
+
+    async def count_confirmations(self, event_id: UUID) -> int:
+        return 0
+
+    async def get_counts(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, EventParticipationCounts]:
+        return {}
+
+    async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
+        return UserActiveParticipationCounts(going_count=0, waitlist_count=0, pending_count=0)
+
+    async def get_going_counts_at_start(self, event_ids: Sequence[UUID]) -> Mapping[UUID, int]:
+        return {}
+
+    async def get_join_availability(
+        self, event_ids: Sequence[UUID], viewer_id: UUID
+    ) -> Mapping[UUID, JoinAvailability]:
+        return {}
+
+
+class FakeAccountReader:
+    """`AccountReader` double: plans only needs the erasure tombstone (`filter_erased`, AD-4);
+    `erased` holds the ids whose status is deleted."""
+
+    def __init__(self) -> None:
+        self.erased: set[UUID] = set()
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        return None
+
+    async def get_account_summaries(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, AccountSummary]:
+        return {}
+
+    async def get_languages(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, Literal["ru", "kk", "en"]]:
+        return {user_id: "ru" for user_id in user_ids}
+
+    async def get_notification_profiles(
+        self, user_ids: Sequence[UUID]
+    ) -> Mapping[UUID, NotificationProfile]:
+        return {}
+
+    async def list_active_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
+        return []
+
+    async def list_staff_user_ids(self, roles: Collection[StaffRole]) -> Sequence[UUID]:
+        return []
+
+    async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
+        return frozenset(user_id for user_id in user_ids if user_id in self.erased)
+
+
+class RecordingOutbox:
+    """`EventOutbox` double that keeps the emitted events and the job requests."""
+
+    def __init__(self) -> None:
+        self.events: list[DomainEvent] = []
+        self.requests: list[JobRequest] = []
+
+    async def emit(self, event: DomainEvent) -> EventEnvelope:
+        self.events.append(event)
+        return EventEnvelope(
+            outbox_id=uuid4(),
+            name=event.name,
+            version=event.version,
+            occurred_at=NOW,
+            aggregate_type=event.aggregate_type,
+            aggregate_id=event.aggregate_id,
+            aggregate_seq=len(self.events),
+            payload=event.payload,
+        )
+
+    async def request_job(self, request: JobRequest) -> UUID:
+        self.requests.append(request)
+        return uuid4()
+
+
+class InMemoryPlanItemRepository:
+    """`PlanItemRepository` double keyed by (user_id, event_id, role); `upsert` keeps the id of
+    an existing row as the real repository does."""
+
+    def __init__(self, *items: PlanItem) -> None:
+        self.rows: dict[tuple[UUID, UUID, PlanItemRole], PlanItem] = {
+            (item.user_id, item.event_id, item.role): item for item in items
+        }
+        self.locked: list[tuple[UUID, UUID, PlanItemRole]] = []
+
+    async def get(
+        self, user_id: UUID, event_id: UUID, role: PlanItemRole, *, for_update: bool = False
+    ) -> PlanItem | None:
+        key = (user_id, event_id, role)
+        if for_update:
+            self.locked.append(key)
+        return self.rows.get(key)
+
+    async def upsert(self, item: PlanItem) -> None:
+        key = (item.user_id, item.event_id, item.role)
+        existing = self.rows.get(key)
+        self.rows[key] = item if existing is None else replace(item, id=existing.id)
+
+    async def delete(self, user_id: UUID, event_id: UUID, role: PlanItemRole) -> bool:
+        return self.rows.pop((user_id, event_id, role), None) is not None
+
+    async def list_by_event(self, event_id: UUID) -> Sequence[PlanItem]:
+        return sorted(
+            (item for item in self.rows.values() if item.event_id == event_id),
+            key=lambda item: (str(item.user_id), item.role.value),
+        )
