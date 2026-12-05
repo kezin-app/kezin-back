@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
@@ -10,6 +10,7 @@ from pydantic import (
     AfterValidator,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StrictBool,
@@ -180,10 +181,41 @@ class AppConfigResponse(BaseModel):
 
 # --- app_configs.admin.yaml ---------------------------------------------------------------------
 
+# Request-only rules below are validators, not schema keywords, so the published schemas keep the
+# contract text (`make contract-check`); each failure is `VALIDATION_FAILED`.
+
+
+def _no_nul(value: str | None) -> str | None:
+    """PostgreSQL text refuses `\\x00`; refused here instead of failing the insert with a 500."""
+    if value is not None and "\x00" in value:
+        raise ValueError("value must not contain the NUL character")
+    return value
+
+
+def _stripped(value: object) -> object:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _stripped_or_none(value: object) -> object:
+    stripped = _stripped(value)
+    return None if stripped == "" else stripped
+
+
+# The audited reason: stripped before the length check, so 5-1000 characters hold after
+# stripping and a whitespace-only reason is refused; the stored and audited value is the
+# stripped one.
+AdminReason = Annotated[
+    str,
+    Field(min_length=5, max_length=1000),
+    BeforeValidator(_stripped),
+    AfterValidator(_no_nul),
+]
+
 # The contract pattern, published as written. In a request body two more checks run as a
 # validator, so they do not change the published schema: ASCII digits only (the schema's `\d`
-# also matches other scripts, which `parse_version` refuses) and the `String(20)` column length.
-# Both fail as `VALIDATION_FAILED`, not 500.
+# also matches other scripts, which `parse_version` refuses), no leading zero in a part (`01.0.0`,
+# `1.02.0`; a part that is `0` stays valid) and the `String(20)` column length. Each fails as
+# `VALIDATION_FAILED`, not 500.
 AdminAppSemver = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
 _MAX_VERSION_LENGTH = 20
 
@@ -191,10 +223,19 @@ _MAX_VERSION_LENGTH = 20
 def _storable_version(value: str) -> str:
     if len(value) > _MAX_VERSION_LENGTH or not value.isascii():
         raise ValueError("version must be ASCII major.minor.patch of at most 20 characters")
+    if any(len(part) > 1 and part.startswith("0") for part in value.split(".")):
+        raise ValueError("version parts must not have a leading zero")
     return value
 
 
 AdminAppSemverInput = Annotated[AdminAppSemver, AfterValidator(_storable_version)]
+
+
+def _absolute_https_url(value: str | None) -> str | None:
+    """`store_url`: an absolute `https://` URL with a host; `http://` is refused."""
+    if value is not None and urlsplit(value).scheme != "https":
+        raise ValueError("value must be an absolute https URL")
+    return _absolute_http_url(value)
 
 
 def _absolute_http_url(value: str | None) -> str | None:
@@ -210,7 +251,8 @@ def _absolute_http_url(value: str | None) -> str | None:
 StoreUrl = Annotated[
     str | None,
     Field(max_length=500, json_schema_extra={"format": "uri"}),
-    AfterValidator(_absolute_http_url),
+    AfterValidator(_no_nul),
+    AfterValidator(_absolute_https_url),
 ]
 
 
@@ -267,6 +309,7 @@ class AdminAppVersionUpdateRequest(BaseModel):
 AttributionUrl = Annotated[
     str,
     Field(max_length=500, json_schema_extra={"format": "uri"}),
+    AfterValidator(_no_nul),
     AfterValidator(_absolute_http_url),
 ]
 Zoom = Annotated[int, Field(ge=0, le=22)]
@@ -304,8 +347,8 @@ class AdminAppMapConfigUpdateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    tile_url_template: str = Field(..., max_length=500)
-    attribution_text: str = Field(..., max_length=200)
+    tile_url_template: Annotated[str, Field(max_length=500), AfterValidator(_no_nul)]
+    attribution_text: Annotated[str, Field(max_length=200), AfterValidator(_no_nul)]
     attribution_url: AttributionUrl
     min_zoom: Zoom
     max_zoom: Zoom
@@ -384,6 +427,14 @@ def _storable_int(value: int | None) -> int | None:
     return value
 
 
+def _integral_number(value: object) -> object:
+    """An integral JSON number (`7.0`) is the integer it names; `7.5`, `true` and `"7"` reach
+    the strict check unchanged and fail there."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 class AdminAppParameterUpdateRequest(BaseModel):
     """`bool_value` and `int_value` are strict (no `1` to `true` or `true` to `1` coercion).
     Whether the body sets exactly the column of the stored type is a rule of the use case
@@ -392,8 +443,10 @@ class AdminAppParameterUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     bool_value: StrictBool | None
-    int_value: Annotated[StrictInt | None, AfterValidator(_storable_int)]
-    reason: str = Field(..., min_length=5, max_length=1000)
+    int_value: Annotated[
+        StrictInt | None, BeforeValidator(_integral_number), AfterValidator(_storable_int)
+    ]
+    reason: AdminReason
 
     def to_command(self) -> UpdateAppParameterCommand:
         return UpdateAppParameterCommand(
@@ -435,12 +488,17 @@ class AdminAppCalendarDayPageResponse(BaseModel):
 
 class AdminAppCalendarDayUpdateRequest(BaseModel):
     """`is_working_day` is strict (no `1` or `"true"` coercion); `note` is required and may be
-    null."""
+    null. The note is stored stripped, a blank note as null."""
 
     model_config = ConfigDict(extra="forbid")
 
     is_working_day: StrictBool
-    note: str | None = Field(..., max_length=200)
+    note: Annotated[
+        str | None,
+        Field(max_length=200),
+        BeforeValidator(_stripped_or_none),
+        AfterValidator(_no_nul),
+    ]
 
     def to_command(self) -> UpdateCalendarDayCommand:
         return UpdateCalendarDayCommand(is_working_day=self.is_working_day, note=self.note)
@@ -460,15 +518,29 @@ class AdminAppMaintenance(BaseModel):
         return cls(starts_at=record.starts_at, ends_at=record.ends_at, updated_at=record.updated_at)
 
 
+def _utc_representable(value: datetime | None) -> datetime | None:
+    """A time whose UTC conversion leaves the `datetime` range (year 9999 with a negative
+    offset, year 1 with a positive one) is `VALIDATION_FAILED`, not a 500."""
+    if value is not None:
+        try:
+            value.astimezone(UTC)
+        except OverflowError as error:
+            raise ValueError("time must be representable in UTC") from error
+    return value
+
+
+MaintenanceTime = Annotated[AwareDatetime | None, AfterValidator(_utc_representable)]
+
+
 class AdminAppMaintenanceUpdateRequest(BaseModel):
     """Times must carry an offset (a naive time is `VALIDATION_FAILED`). Both null clears the
     window; the window rule is the use case's (`APP_CONFIG_MAINTENANCE_WINDOW_INVALID`)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    starts_at: AwareDatetime | None
-    ends_at: AwareDatetime | None
-    reason: str = Field(..., min_length=5, max_length=1000)
+    starts_at: MaintenanceTime
+    ends_at: MaintenanceTime
+    reason: AdminReason
 
     def to_command(self) -> UpdateMaintenanceWindowCommand:
         return UpdateMaintenanceWindowCommand(

@@ -243,3 +243,20 @@ def test_the_get_returns_the_stored_row_without_writing() -> None:
 
     assert result == SEEDED
     assert log.steps == ["get"]
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, _command()))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_map_config_rollback_failed" in caplog.text

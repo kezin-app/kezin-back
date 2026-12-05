@@ -39,6 +39,9 @@ def test_an_https_template_with_the_three_placeholders_is_accepted(template: str
         "https://t.example.org/{z}/{x}/{y}.png?s={session}",
         "https://t.example.org/{z}/{x}/{y}.png?p={phone}",
         "https://t.example.org/{z}/{x}/{y}.png?e={EMAIL}",
+        "https://user@tile.example.org/{z}/{x}/{y}.png",
+        "https://user:password@tile.example.org/{z}/{x}/{y}.png",
+        "https://@tile.example.org/{z}/{x}/{y}.png",
         "",
     ],
 )
@@ -53,14 +56,31 @@ def test_a_template_breaking_the_rule_is_refused(template: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["© OpenStreetMap contributors", "© MapTiler © OpenStreetMap contributors"]
+    "text",
+    [
+        "© OpenStreetMap contributors",
+        "© MapTiler © OpenStreetMap contributors",
+        "©\u00a0OpenStreetMap\u00a0contributors",
+        "©  OpenStreetMap \u2009 contributors",
+        "&copy; OpenStreetMap contributors",
+        "(c) OpenStreetMap contributors",
+        "(C) OpenStreetMap contributors",
+    ],
 )
 def test_an_attribution_with_the_osm_credit_is_accepted(text: str) -> None:
     check_attribution_text(text)
 
 
 @pytest.mark.parametrize(
-    "text", ["© MapTiler", "OpenStreetMap contributors", "© openstreetmap contributors", ""]
+    "text",
+    [
+        "© MapTiler",
+        "OpenStreetMap contributors",
+        "© openstreetmap contributors",
+        "&copy OpenStreetMap contributors",
+        "(c)OpenStreetMapcontributors",
+        "",
+    ],
 )
 def test_an_attribution_without_the_osm_credit_is_refused(text: str) -> None:
     with pytest.raises(AttributionRequiredError) as raised:

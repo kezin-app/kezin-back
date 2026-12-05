@@ -1,9 +1,13 @@
 from collections.abc import Mapping
 from datetime import date
+from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import Select
 
+from app.common.pagination.schemas import SortingMethod
+from app.common.pagination.sqlalchemy import SortColumns, apply_sorting
 from app.modules.app_configs.domain.entities import (
     AppVersionRecord,
     MaintenanceWindowRecord,
@@ -16,6 +20,41 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import
     AppVersionModel,
     AppWorkingCalendarModel,
 )
+
+# `app_map_config` and `app_maintenance_window` hold one row each, with this id (seeded by the
+# module migrations). Every reader and the admin repositories look the rows up through the two
+# helpers below; a missing row is a defect and raises `LookupError`.
+SINGLE_ROW_ID: Final = 1
+
+
+def missing_single_row(model: type[AppMapConfigModel | AppMaintenanceWindowModel]) -> LookupError:
+    return LookupError(f"{model.__tablename__} has no row")
+
+
+async def map_config_row(session: AsyncSession, *, for_update: bool = False) -> AppMapConfigModel:
+    """The single map row; `for_update` locks it until the transaction ends."""
+    statement = select(AppMapConfigModel).where(AppMapConfigModel.id == SINGLE_ROW_ID)
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    row = await session.scalar(statement)
+    if row is None:
+        raise missing_single_row(AppMapConfigModel)
+    return row
+
+
+async def maintenance_window_row(
+    session: AsyncSession, *, for_update: bool = False
+) -> AppMaintenanceWindowModel:
+    """The single maintenance row; `for_update` locks it until the transaction ends."""
+    statement = select(AppMaintenanceWindowModel).where(
+        AppMaintenanceWindowModel.id == SINGLE_ROW_ID
+    )
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    row = await session.scalar(statement)
+    if row is None:
+        raise missing_single_row(AppMaintenanceWindowModel)
+    return row
 
 
 class SqlAlchemyWorkingCalendarRepository:
@@ -72,9 +111,7 @@ class SqlAlchemyAppConfigRepository:
         )
 
     async def get_map_config(self) -> MapConfigRecord:
-        row = await self._session.get(AppMapConfigModel, 1)
-        if row is None:
-            raise LookupError("app_map_config has no row")
+        row = await map_config_row(self._session)
         return MapConfigRecord(
             tile_url_template=row.tile_url_template,
             attribution_text=row.attribution_text,
@@ -86,7 +123,36 @@ class SqlAlchemyAppConfigRepository:
         )
 
     async def get_maintenance_window(self) -> MaintenanceWindowRecord:
-        row = await self._session.get(AppMaintenanceWindowModel, 1)
-        if row is None:
-            raise LookupError("app_maintenance_window has no row")
+        row = await maintenance_window_row(self._session)
         return MaintenanceWindowRecord(starts_at=row.starts_at, ends_at=row.ends_at)
+
+
+async def read_admin_page(
+    session: AsyncSession,
+    statement: Select[Any],
+    *,
+    sort_columns: SortColumns,
+    sort_key: str,
+    sorting_method: SortingMethod,
+    offset: int,
+    limit: int,
+) -> tuple[list[Any], int]:
+    """One page of the single-entity `statement` and the total row count, read in one statement
+    (`count(*) OVER ()` as an extra column) so a concurrent write cannot make them disagree.
+
+    Only an empty page past the first row (`offset > 0`) runs a separate plain count, so the
+    total of a page past the end is still right. Raises `InvalidSortKeyError` for a key outside
+    `sort_columns`."""
+    ordered = apply_sorting(
+        statement.add_columns(func.count().over().label("total_items")),
+        sort_key=sort_key,
+        sorting_method=sorting_method,
+        sort_columns=sort_columns,
+    )
+    rows = (await session.execute(ordered.offset(offset).limit(limit))).all()
+    if rows:
+        return [row[0] for row in rows], int(rows[0][1])
+    if offset == 0:
+        return [], 0
+    total = await session.scalar(select(func.count()).select_from(statement.subquery()))
+    return [], int(total or 0)
