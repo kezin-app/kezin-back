@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,6 +56,54 @@ class SqlAlchemyAttendanceRecordRepository:
         if not include_author:
             statement = statement.where(AttendanceRecordModel.is_author.is_(False))
         return int((await self._session.execute(statement)).scalar_one())
+
+    async def insert_record(
+        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord | None:
+        model = (
+            await self._session.execute(
+                insert(AttendanceRecordModel)
+                .values(
+                    id=uuid4(),
+                    event_id=event_id,
+                    user_id=user_id,
+                    is_author=False,
+                    methods=[method.value],
+                    created_at=now,
+                    created_by=user_id,
+                    updated_at=now,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["event_id", "user_id"],
+                    index_where=text("removed_at IS NULL"),
+                )
+                .returning(AttendanceRecordModel)
+            )
+        ).scalar_one_or_none()
+        return None if model is None else record_from_model(model)
+
+    async def add_method(
+        self, record_id: UUID, *, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord:
+        model = (
+            await self._session.execute(
+                update(AttendanceRecordModel)
+                .where(
+                    AttendanceRecordModel.id == record_id,
+                    AttendanceRecordModel.removed_at.is_(None),
+                )
+                .values(
+                    methods=func.array_append(
+                        func.array_remove(AttendanceRecordModel.methods, method.value),
+                        method.value,
+                    ),
+                    updated_at=now,
+                )
+                .returning(AttendanceRecordModel)
+                .execution_options(synchronize_session=False)
+            )
+        ).scalar_one()
+        return record_from_model(model)
 
     async def insert_author_record(
         self, *, event_id: UUID, organizer_id: UUID, now: datetime
