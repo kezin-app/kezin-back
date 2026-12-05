@@ -349,5 +349,7 @@
   "admin_report_rule_required": "Ережені және шешімге негіз болған фактілерді көрсетіңіз",
   "admin_report_target_not_found": "Әрекет нысаны табылмады",
   "admin_report_target_state_conflict": "Нысан ашылғаннан кейін өзгерді. Бетті жаңартып, қайталаңыз",
-  "admin_report_target_type_mismatch": "Бұл әрекетті осы нысанға қолдануға болмайды"
+  "admin_report_target_type_mismatch": "Бұл әрекетті осы нысанға қолдануға болмайды",
+  "chat_not_found": "Бұл чат қолжетімсіз",
+  "chat_members_only": "Чат тек қатысушыларға қолжетімді"
 }

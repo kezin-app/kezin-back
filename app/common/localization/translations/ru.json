@@ -349,5 +349,7 @@
   "admin_report_rule_required": "Укажите правило и факты, на которых основано решение",
   "admin_report_target_not_found": "Объект действия не найден",
   "admin_report_target_state_conflict": "Объект изменился после открытия. Обновите страницу и повторите",
-  "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту"
+  "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту",
+  "chat_not_found": "Этот чат недоступен",
+  "chat_members_only": "Чат доступен только участникам"
 }
