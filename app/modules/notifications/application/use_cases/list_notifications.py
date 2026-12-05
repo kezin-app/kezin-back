@@ -33,7 +33,7 @@ class ListNotificationsUseCase:
     through one `EventReader.get_viewer_summaries` call for the page, which returns it only to
     a member (Decision Q-NOTIFICATIONS-11); anyone else reads "see the event". An item the
     catalog cannot render is left out of the page and logged, so one bad row never hides the
-    tab. Read only."""
+    tab; the page totals still count it. A failing event read fails the request. Read only."""
 
     def __init__(
         self,

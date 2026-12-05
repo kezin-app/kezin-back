@@ -151,7 +151,7 @@ class NotificationRepository(Protocol):
         ...
 
     async def mark_all_read(self, user_id: UUID, *, now: datetime) -> None:
-        """Set `read_at` of every unread item of the user, N9 included (D-20)."""
+        """Set `read_at` of every unread live item of the user, N9 included (D-20)."""
         ...
 
 

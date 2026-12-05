@@ -267,6 +267,6 @@ class SqlAlchemyNotificationRepository:
     async def mark_all_read(self, user_id: UUID, *, now: datetime) -> None:
         await self._session.execute(
             update(_Model)
-            .where(_Model.user_id == user_id, _Model.read_at.is_(None))
+            .where(*_live(user_id, now), _Model.read_at.is_(None))
             .values(read_at=now, updated_at=now)
         )
