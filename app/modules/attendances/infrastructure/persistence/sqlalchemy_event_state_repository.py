@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -85,3 +86,67 @@ class SqlAlchemyAttendanceEventStateRepository:
             )
             .values(cancelled_at=cancelled_at, updated_at=now)
         )
+
+    async def mark_author_record_created(self, event_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
+            update(AttendanceEventStateModel)
+            .where(
+                AttendanceEventStateModel.event_id == event_id,
+                AttendanceEventStateModel.author_record_created_at.is_(None),
+            )
+            .values(author_record_created_at=now, updated_at=now)
+        )
+
+    async def mark_evaluated(
+        self,
+        event_id: UUID,
+        *,
+        recording_status: RecordingStatus,
+        confirmations_count: int,
+        now: datetime,
+    ) -> None:
+        await self._session.execute(
+            update(AttendanceEventStateModel)
+            .where(
+                AttendanceEventStateModel.event_id == event_id,
+                AttendanceEventStateModel.evaluated_at.is_(None),
+            )
+            .values(
+                recording_status=recording_status.value,
+                confirmations_count=confirmations_count,
+                evaluated_at=now,
+                updated_at=now,
+            )
+        )
+
+    async def list_author_record_due(
+        self, *, start_from: datetime, start_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        rows = await self._session.scalars(
+            select(AttendanceEventStateModel.event_id)
+            .where(
+                AttendanceEventStateModel.cancelled_at.is_(None),
+                AttendanceEventStateModel.author_record_created_at.is_(None),
+                AttendanceEventStateModel.start_at >= start_from,
+                AttendanceEventStateModel.start_at <= start_to,
+            )
+            .order_by(AttendanceEventStateModel.start_at, AttendanceEventStateModel.event_id)
+            .limit(limit)
+        )
+        return list(rows)
+
+    async def list_evaluation_due(
+        self, *, end_from: datetime, end_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        rows = await self._session.scalars(
+            select(AttendanceEventStateModel.event_id)
+            .where(
+                AttendanceEventStateModel.cancelled_at.is_(None),
+                AttendanceEventStateModel.evaluated_at.is_(None),
+                AttendanceEventStateModel.end_at >= end_from,
+                AttendanceEventStateModel.end_at <= end_to,
+            )
+            .order_by(AttendanceEventStateModel.end_at, AttendanceEventStateModel.event_id)
+            .limit(limit)
+        )
+        return list(rows)
