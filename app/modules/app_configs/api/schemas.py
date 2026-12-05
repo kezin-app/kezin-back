@@ -1,15 +1,25 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
+from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
+from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
-from app.modules.app_configs.application.dto import AppConfigDto
+from app.modules.app_configs.application.dto import (
+    AdminAppVersionPageDto,
+    AppConfigDto,
+    UpdateAppVersionCommand,
+    UpdateMapConfigCommand,
+)
+from app.modules.app_configs.domain.entities import AdminAppVersionRecord, AdminMapConfigRecord
 
-# Contract schemas of app_configs.yaml (`app_configs_get_config`); class names match the
-# component names.
+# Contract schemas of app_configs.yaml (`app_configs_get_config`) and app_configs.admin.yaml;
+# class names match the component names.
 
 
 class ClientPlatform(StrEnum):
@@ -144,4 +154,157 @@ class AppConfigResponse(BaseModel):
                 is_active=dto.maintenance.is_active,
             ),
             fetched_at=dto.fetched_at,
+        )
+
+
+# --- app_configs.admin.yaml ---------------------------------------------------------------------
+
+# The contract pattern, published as written. In a request body two more checks run as a
+# validator, so they do not change the published schema: ASCII digits only (the schema's `\d`
+# also matches other scripts, which `parse_version` refuses) and the `String(20)` column length.
+# Both fail as `VALIDATION_FAILED`, not 500.
+AdminAppSemver = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+_MAX_VERSION_LENGTH = 20
+
+
+def _storable_version(value: str) -> str:
+    if len(value) > _MAX_VERSION_LENGTH or not value.isascii():
+        raise ValueError("version must be ASCII major.minor.patch of at most 20 characters")
+    return value
+
+
+AdminAppSemverInput = Annotated[AdminAppSemver, AfterValidator(_storable_version)]
+
+
+def _absolute_http_url(value: str | None) -> str | None:
+    """The contract's `format: uri`, which FastAPI does not enforce: an absolute http(s) URL."""
+    if value is None:
+        return None
+    parts = urlsplit(value)
+    if parts.scheme not in ("http", "https") or not parts.netloc or any(c.isspace() for c in value):
+        raise ValueError("value must be an absolute http or https URL")
+    return value
+
+
+StoreUrl = Annotated[
+    str | None,
+    Field(max_length=500, json_schema_extra={"format": "uri"}),
+    AfterValidator(_absolute_http_url),
+]
+
+
+class AdminAppVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    platform: ClientPlatform
+    latest_version: AdminAppSemver
+    minimum_version: AdminAppSemver
+    store_url: str | None = Field(..., max_length=500, json_schema_extra={"format": "uri"})
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminAppVersionRecord) -> AdminAppVersion:
+        return cls(
+            platform=ClientPlatform(record.platform),
+            latest_version=record.latest_version,
+            minimum_version=record.minimum_version,
+            store_url=record.store_url,
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppVersionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAppVersion]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminAppVersionPageDto) -> AdminAppVersionPageResponse:
+        return cls(
+            items=[AdminAppVersion.from_record(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class AdminAppVersionUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    latest_version: AdminAppSemverInput
+    minimum_version: AdminAppSemverInput
+    store_url: StoreUrl
+
+    def to_command(self) -> UpdateAppVersionCommand:
+        return UpdateAppVersionCommand(
+            latest_version=self.latest_version,
+            minimum_version=self.minimum_version,
+            store_url=self.store_url,
+        )
+
+
+# `format: uri` of `attribution_url`, checked like `store_url` (an absolute http(s) URL).
+AttributionUrl = Annotated[
+    str,
+    Field(max_length=500, json_schema_extra={"format": "uri"}),
+    AfterValidator(_absolute_http_url),
+]
+Zoom = Annotated[int, Field(ge=0, le=22)]
+
+
+class AdminAppMapConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tile_url_template: str = Field(..., max_length=500)
+    attribution_text: str = Field(..., max_length=200)
+    attribution_url: str = Field(..., max_length=500, json_schema_extra={"format": "uri"})
+    min_zoom: Zoom
+    max_zoom: Zoom
+    default_center: GeoPoint
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminMapConfigRecord) -> AdminAppMapConfig:
+        return cls(
+            tile_url_template=record.tile_url_template,
+            attribution_text=record.attribution_text,
+            attribution_url=record.attribution_url,
+            min_zoom=record.min_zoom,
+            max_zoom=record.max_zoom,
+            default_center=GeoPoint(
+                lat=float(record.default_center_lat), lng=float(record.default_center_lng)
+            ),
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppMapConfigUpdateRequest(BaseModel):
+    """The tile URL and attribution rules are business rules of the use case (their own error
+    codes); the zoom order is a schema rule, reported as `VALIDATION_FAILED` on `max_zoom`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tile_url_template: str = Field(..., max_length=500)
+    attribution_text: str = Field(..., max_length=200)
+    attribution_url: AttributionUrl
+    min_zoom: Zoom
+    max_zoom: Zoom
+    default_center: GeoPoint
+
+    @field_validator("max_zoom")
+    @classmethod
+    def _max_zoom_not_below_min_zoom(cls, value: int, info: ValidationInfo) -> int:
+        min_zoom = info.data.get("min_zoom")
+        if min_zoom is not None and value < min_zoom:
+            raise ValueError("max_zoom must not be below min_zoom")
+        return value
+
+    def to_command(self) -> UpdateMapConfigCommand:
+        return UpdateMapConfigCommand(
+            tile_url_template=self.tile_url_template,
+            attribution_text=self.attribution_text,
+            attribution_url=self.attribution_url,
+            min_zoom=self.min_zoom,
+            max_zoom=self.max_zoom,
+            default_center_lat=Decimal(str(self.default_center.lat)),
+            default_center_lng=Decimal(str(self.default_center.lng)),
         )

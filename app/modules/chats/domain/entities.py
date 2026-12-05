@@ -37,3 +37,14 @@ class ChatMessage:
     client_message_id: UUID | None
     status: MessageStatus
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ChatReadMarker:
+    """The last message a member has read (chats.md §2 `chat_read_markers`)."""
+
+    chat_id: UUID
+    user_id: UUID
+    last_read_message_id: UUID
+    last_read_created_at: datetime
+    updated_at: datetime

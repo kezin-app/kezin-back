@@ -1,3 +1,6 @@
+import base64
+import binascii
+import hashlib
 import os
 import re
 from functools import lru_cache
@@ -96,6 +99,14 @@ def check_private_link_key(*, key: str, environment: str) -> None:
         )
 
 
+def check_attendance_qr_secret(*, key: str, environment: str) -> None:
+    if environment not in DEV_ONLY_ENVIRONMENTS and key.startswith(EXAMPLE_SECRET_PREFIX):
+        raise IntegrationSettingsError(
+            f"ATTENDANCE_QR_SECRET still holds the example value; set a random key when "
+            f"ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_legal_operator(*, name: str, contact_email: str, environment: str) -> None:
     """The operator named in every legal document (BRQ-14 R5, D-E6-5): the local placeholders
     are refused outside development and test."""
@@ -158,6 +169,39 @@ def check_integration_settings(
     check_provider_setting("EMAIL_PROVIDER", email_provider, environment)
     check_provider_setting("GEOCODING_PROVIDER", geocoding_provider, environment)
     check_maptiler_api_key(geocoding_provider, maptiler_api_key)
+
+
+# Push token keys (notifications 20-4; Decision Q-NOTIFICATIONS-6, D-6): comma-separated
+# `<kid>:<base64 of 32 bytes>` entries, the first one encrypting, all of them decrypting (rotation).
+# Empty in development and test: a fixed development key, never accepted elsewhere.
+_TOKEN_KEY_ID = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
+_DEVELOPMENT_TOKEN_KEY = ("dev", hashlib.sha256(b"kezin-development-push-token-key").digest())
+
+
+def parse_notifications_token_keys(value: str, environment: str) -> tuple[tuple[str, bytes], ...]:
+    entries = [entry.strip() for entry in value.split(",") if entry.strip()]
+    if not entries:
+        if environment in DEV_ONLY_ENVIRONMENTS:
+            return (_DEVELOPMENT_TOKEN_KEY,)
+        raise IntegrationSettingsError(
+            f"NOTIFICATIONS_TOKEN_KEY must be set when ENVIRONMENT is {environment!r}"
+        )
+    keys: list[tuple[str, bytes]] = []
+    for entry in entries:
+        kid, separator, encoded = entry.partition(":")
+        try:
+            key = base64.b64decode(encoded, validate=True)
+        except binascii.Error, ValueError:
+            key = b""
+        if not separator or not _TOKEN_KEY_ID.match(kid) or len(key) != 32:
+            raise IntegrationSettingsError(
+                "NOTIFICATIONS_TOKEN_KEY entries must be <kid>:<base64 of 32 bytes>, kid of "
+                "letters, digits, '_' or '-' (at most 16)"
+            )
+        if kid in {existing for existing, _ in keys}:
+            raise IntegrationSettingsError(f"NOTIFICATIONS_TOKEN_KEY repeats the key id {kid!r}")
+        keys.append((kid, key))
+    return tuple(keys)
 
 
 def _resolve_environment() -> str:
@@ -259,6 +303,11 @@ class Settings(BaseSettings):
     auth_identifier_hmac_key: str = Field(min_length=32)
     # HMAC-SHA-256 key of the private-link token (invitations.md §2; never logged, never stored).
     private_link_hmac_key: str = Field(min_length=32)
+    # HMAC-SHA-256 key of the event QR check-in token (attendances.md §2, D-ATT-4; never logged,
+    # never stored; the token is derived on every read).
+    attendance_qr_secret: str = Field(min_length=32)
+    # AES-GCM keys of the push tokens at rest (notifications 20-4); never logged.
+    notifications_token_key: str = ""
     # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
     sms_autofill_domain: str = ""
     sms_android_app_hash: str = ""
@@ -352,12 +401,14 @@ class Settings(BaseSettings):
             environment=self.environment,
         )
         check_private_link_key(key=self.private_link_hmac_key, environment=self.environment)
+        check_attendance_qr_secret(key=self.attendance_qr_secret, environment=self.environment)
         check_legal_operator(
             name=self.legal_operator_name,
             contact_email=self.legal_operator_contact_email,
             environment=self.environment,
         )
         check_admin_app_base_url(self.admin_app_base_url, self.environment)
+        parse_notifications_token_keys(self.notifications_token_key, self.environment)
         check_sign_in_provider_ids(
             apple_bundle_id=self.apple_bundle_id,
             google_client_ids=self.google_client_id_settings,
@@ -381,6 +432,11 @@ class Settings(BaseSettings):
             "android": self.google_android_client_id,
             "web": self.google_web_client_id,
         }
+
+    @property
+    def notifications_token_keys(self) -> tuple[tuple[str, bytes], ...]:
+        """The push token keys, the encrypting one first."""
+        return parse_notifications_token_keys(self.notifications_token_key, self.environment)
 
     @property
     def s3_public_endpoint_url(self) -> str:
