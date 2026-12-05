@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.eligibility import ParticipantEligibilityReader
 from app.common.contracts.event_facts import EventReader
@@ -11,6 +12,7 @@ from app.common.contracts.people import PersonReader
 from app.common.events.outbox import EventOutbox
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_admin_audit_context,
     get_block_reader,
     get_event_join_right_reader,
     get_event_outbox,
@@ -41,6 +43,9 @@ from app.modules.participations.application.use_cases.join_event import JoinEven
 from app.modules.participations.application.use_cases.join_waitlist import JoinWaitlistUseCase
 from app.modules.participations.application.use_cases.leave_event import LeaveEventUseCase
 from app.modules.participations.application.use_cases.leave_waitlist import LeaveWaitlistUseCase
+from app.modules.participations.application.use_cases.list_admin_participations import (
+    ListAdminParticipationsUseCase,
+)
 from app.modules.participations.application.use_cases.list_join_requests import (
     ListJoinRequestsUseCase,
 )
@@ -52,6 +57,12 @@ from app.modules.participations.application.use_cases.promote_waitlist_entry imp
 )
 from app.modules.participations.application.use_cases.release_unconfirmed import (
     ReleaseUnconfirmedUseCase,
+)
+from app.modules.participations.domain.interfaces.repositories import (
+    AdminParticipationRepository,
+)
+from app.modules.participations.infrastructure.persistence.sqlalchemy_admin_participation_repository import (
+    SqlAlchemyAdminParticipationRepository,
 )
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
@@ -298,4 +309,23 @@ def release_unconfirmed_use_case(
 
 ReleaseUnconfirmedUseCaseDep = Annotated[
     ReleaseUnconfirmedUseCase, Depends(release_unconfirmed_use_case)
+]
+
+
+def get_admin_participation_repository(
+    session: AsyncSession = Depends(get_db),
+) -> SqlAlchemyAdminParticipationRepository:
+    return SqlAlchemyAdminParticipationRepository(session)
+
+
+def list_admin_participations_use_case(
+    participations: AdminParticipationRepository = Depends(get_admin_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ListAdminParticipationsUseCase:
+    return ListAdminParticipationsUseCase(participations, events, audit)
+
+
+ListAdminParticipationsUseCaseDep = Annotated[
+    ListAdminParticipationsUseCase, Depends(list_admin_participations_use_case)
 ]

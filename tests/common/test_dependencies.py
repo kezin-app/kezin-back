@@ -1,10 +1,10 @@
 import inspect
-import sys
 from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
 
+from app.common.contracts.attendance_metrics import AttendanceMetricsReader
 from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.catalogs import CatalogReader
@@ -18,14 +18,11 @@ from app.core import dependencies
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
-EVENTS_INTERIM_ADAPTER_PACKAGE = "app.modules.events.infrastructure.integrations."
-# Ports events consumes (events story 14-2) that are still interim. `EventMembershipReader` and
-# `ParticipationTermsService` are bound to participations (epic 15).
-EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
-]
-CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_attendance_stats_reader, AttendanceStatsReader, "attendances"),
+# Ports attendances owns (story 17-7), each bound once to the attendances reader.
+ATTENDANCES_PORT_BINDINGS: list[tuple[Callable[..., Any], type]] = [
+    (dependencies.get_attendance_record_reader, AttendanceRecordReader),
+    (dependencies.get_attendance_stats_reader, AttendanceStatsReader),
+    (dependencies.get_attendance_metrics_reader, AttendanceMetricsReader),
 ]
 
 
@@ -38,65 +35,26 @@ def _port_methods(port: type) -> dict[str, inspect.Signature]:
 
 
 @pytest.mark.parametrize(
-    ("getter", "port", "owner"),
-    CONSUMED_PORT_BINDINGS,
-    ids=[port.__name__ for _, port, _ in CONSUMED_PORT_BINDINGS],
-)
-def test_consumed_port_resolves_to_an_interim_epic_3_adapter(
-    getter: Callable[[], Any], port: type, owner: str
-) -> None:
-    adapter = getter()
-    adapter_class = type(adapter)
-    module_docstring = sys.modules[adapter_class.__module__].__doc__ or ""
-
-    assert adapter_class.__module__.startswith(INTERIM_ADAPTER_PACKAGE)
-    assert module_docstring.startswith(f"INTERIM (epic 3): stands in for {owner} `{port.__name__}`")
-    assert (adapter_class.__doc__ or "").startswith("INTERIM (epic 3):")
-
-
-@pytest.mark.parametrize(
     ("getter", "port"),
-    [(getter, port) for getter, port, _ in CONSUMED_PORT_BINDINGS],
-    ids=[port.__name__ for _, port, _ in CONSUMED_PORT_BINDINGS],
+    ATTENDANCES_PORT_BINDINGS,
+    ids=[port.__name__ for _, port in ATTENDANCES_PORT_BINDINGS],
 )
-def test_interim_adapter_implements_every_port_method_with_its_signature(
-    getter: Callable[[], Any], port: type
+def test_attendance_ports_are_bound_to_attendances_with_every_port_method(
+    getter: Callable[..., Any], port: type
 ) -> None:
-    adapter_class = type(getter())
+    reader = getter(session=cast(Any, object()))
 
+    assert type(reader).__module__.startswith("app.modules.attendances.public.")
+    assert not (type(reader).__doc__ or "").startswith("INTERIM")
     for name, signature in _port_methods(port).items():
-        implementation = getattr(adapter_class, name)
+        implementation = getattr(type(reader), name)
         assert inspect.iscoroutinefunction(implementation), name
         assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
             name
         )
 
 
-@pytest.mark.parametrize(
-    ("getter", "port", "owner"),
-    EVENTS_CONSUMED_PORT_BINDINGS,
-    ids=[port.__name__ for _, port, _ in EVENTS_CONSUMED_PORT_BINDINGS],
-)
-def test_events_consumed_port_resolves_to_an_interim_epic_14_adapter(
-    getter: Callable[[], Any], port: type, owner: str
-) -> None:
-    adapter_class = type(getter())
-    module_docstring = sys.modules[adapter_class.__module__].__doc__ or ""
-
-    assert adapter_class.__module__.startswith(EVENTS_INTERIM_ADAPTER_PACKAGE)
-    assert module_docstring.startswith(
-        f"INTERIM (epic 14): stands in for {owner} `{port.__name__}`"
-    )
-    assert (adapter_class.__doc__ or "").startswith("INTERIM (epic 14):")
-    for name, signature in _port_methods(port).items():
-        implementation = getattr(adapter_class, name)
-        assert inspect.iscoroutinefunction(implementation), name
-        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
-            name
-        )
-
-
-def test_a_port_consumed_by_events_has_one_binding() -> None:
+def test_an_attendances_port_has_one_binding() -> None:
     getters = [
         getter
         for name, getter in vars(dependencies).items()
@@ -108,7 +66,7 @@ def test_a_port_consumed_by_events_has_one_binding() -> None:
         if inspect.isfunction(getter)
     ]
 
-    for _, port, _ in EVENTS_CONSUMED_PORT_BINDINGS:
+    for _, port in ATTENDANCES_PORT_BINDINGS:
         assert annotations.count(port.__name__) == 1, port.__name__
 
 
@@ -168,8 +126,8 @@ class _ExportProvider:
         return {}
 
 
-def test_the_events_participations_and_reports_export_providers_are_bound() -> None:
-    modules = {"events", "participations", "reports"}
+def test_the_events_participations_attendances_and_reports_export_providers_are_bound() -> None:
+    modules = {"events", "participations", "attendances", "reports"}
     assert dependencies.EXPECTED_EXPORT_MODULES == frozenset(modules)
     assert sorted(p.module for p in dependencies.get_export_providers()) == sorted(modules)
     assert set(dependencies.build_export_providers()) == modules
@@ -211,9 +169,13 @@ def test_api_and_worker_refuse_to_start_without_an_expected_export_provider(
 
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: ())
 
-    with pytest.raises(dependencies.ExportProviderRegistryError, match="bound for: events"):
+    with pytest.raises(
+        dependencies.ExportProviderRegistryError, match="bound for: attendances, events"
+    ):
         create_app()
-    with pytest.raises(dependencies.ExportProviderRegistryError, match="bound for: events"):
+    with pytest.raises(
+        dependencies.ExportProviderRegistryError, match="bound for: attendances, events"
+    ):
         build_runtime(get_settings())
 
 

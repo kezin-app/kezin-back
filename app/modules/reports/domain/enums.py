@@ -173,6 +173,12 @@ class StopWordSeverity(StrEnum):
     AMBIGUOUS = "ambiguous"
 
 
+class StopWordChange(StrEnum):
+    ADDED = "added"
+    UPDATED = "updated"
+    ARCHIVED = "archived"
+
+
 class ReplyTemplatePurpose(StrEnum):
     REPORT_REPLY = "report_reply"
     APPEAL_DECISION = "appeal_decision"
