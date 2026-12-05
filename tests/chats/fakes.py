@@ -1,6 +1,6 @@
 """Full-Protocol doubles for the chats tests (chats-design.md "Interim and test doubles")."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -10,9 +10,17 @@ from app.common.contracts.event_facts import (
     EventFacts,
     EventViewerSummary,
 )
+from app.common.contracts.event_membership import (
+    EventParticipationCounts,
+    JoinAvailability,
+    ParticipantFact,
+    UserActiveParticipationCounts,
+    UserEventRelation,
+    ViewerRelation,
+)
 from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
-from app.modules.chats.domain.entities import Chat, ChatMessage
+from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
 from app.modules.chats.domain.enums import ChatState
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
@@ -91,10 +99,25 @@ class FakeOutbox:
 
 
 @dataclass
+class UnreadQuery:
+    chat_id: UUID
+    user_id: UUID
+    after: datetime | None
+    excluded_author_ids: frozenset[UUID]
+
+
+@dataclass
 class InMemoryChatRepository:
     chats: dict[UUID, Chat] = field(default_factory=dict)  # by event id
     messages: list[ChatMessage] = field(default_factory=list)
     content_deleted: list[UUID] = field(default_factory=list)
+    markers: dict[tuple[UUID, UUID], ChatReadMarker] = field(default_factory=dict)
+    unread: int = 0  # what `count_unread_messages` answers; the formula is tested on PostgreSQL
+    unread_queries: list[UnreadQuery] = field(default_factory=list)
+
+    def add(self, chat: Chat) -> Chat:
+        self.chats[chat.event_id] = chat
+        return chat
 
     async def lock_event(self, event_id: UUID) -> None:
         return None
@@ -121,6 +144,97 @@ class InMemoryChatRepository:
     async def delete_content(self, chat_id: UUID) -> None:
         self.messages = [m for m in self.messages if m.chat_id != chat_id]
         self.content_deleted.append(chat_id)
+
+    async def get_chat(self, chat_id: UUID) -> Chat | None:
+        return next((chat for chat in self.chats.values() if chat.id == chat_id), None)
+
+    async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None:
+        return self.markers.get((chat_id, user_id))
+
+    async def count_unread_messages(
+        self,
+        chat_id: UUID,
+        user_id: UUID,
+        after: datetime | None,
+        excluded_author_ids: Collection[UUID],
+    ) -> int:
+        self.unread_queries.append(
+            UnreadQuery(chat_id, user_id, after, frozenset(excluded_author_ids))
+        )
+        return self.unread
+
+
+@dataclass
+class FakeMembership:
+    """`EventMembershipReader`: `going` holds the (event_id, user_id) pairs of going users."""
+
+    going: set[tuple[UUID, UUID]] = field(default_factory=set)
+    calls: list[tuple[UUID, UUID]] = field(default_factory=list)
+
+    async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
+        self.calls.append((event_id, user_id))
+        return (event_id, user_id) in self.going
+
+    async def get_viewer_relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
+        going = (event_id, user_id) in self.going
+        return ViewerRelation.GOING if going else ViewerRelation.NONE
+
+    async def get_user_relations(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, UserEventRelation]:
+        raise AssertionError("not read by chats")
+
+    async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return [user for event, user in self.going if event == event_id]
+
+    async def list_waitlisted_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return []
+
+    async def list_participants(self, event_id: UUID) -> Sequence[ParticipantFact]:
+        raise AssertionError("not read by chats")
+
+    async def count_joined(self, event_id: UUID) -> int:
+        return len(await self.list_joined_user_ids(event_id))
+
+    async def count_confirmations(self, event_id: UUID) -> int:
+        raise AssertionError("not read by chats")
+
+    async def get_counts(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, EventParticipationCounts]:
+        raise AssertionError("not read by chats")
+
+    async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
+        raise AssertionError("not read by chats")
+
+    async def get_going_counts_at_start(self, event_ids: Sequence[UUID]) -> Mapping[UUID, int]:
+        raise AssertionError("not read by chats")
+
+    async def get_join_availability(
+        self, event_ids: Sequence[UUID], viewer_id: UUID
+    ) -> Mapping[UUID, JoinAvailability]:
+        raise AssertionError("not read by chats")
+
+
+@dataclass
+class FakeBlocks:
+    """`BlockReader`: `pairs` holds (blocker, blocked); one direction only."""
+
+    pairs: set[tuple[UUID, UUID]] = field(default_factory=set)
+
+    async def has_blocked(self, blocker_id: UUID, blocked_id: UUID) -> bool:
+        return (blocker_id, blocked_id) in self.pairs
+
+    async def has_blocked_batch(
+        self, pairs: Collection[tuple[UUID, UUID]]
+    ) -> frozenset[tuple[UUID, UUID]]:
+        return frozenset(pair for pair in pairs if pair in self.pairs)
+
+    async def get_blocker_ids(self, user_id: UUID) -> frozenset[UUID]:
+        return frozenset(blocker for blocker, blocked in self.pairs if blocked == user_id)
+
+    async def get_blocked_ids(self, user_id: UUID) -> frozenset[UUID]:
+        return frozenset(blocked for blocker, blocked in self.pairs if blocker == user_id)
 
 
 def make_chat(**overrides: Any) -> Chat:

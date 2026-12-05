@@ -22,3 +22,16 @@ class MessageStatus(StrEnum):
     SENT = "sent"
     HIDDEN_PENDING_REVIEW = "hidden_pending_review"
     REMOVED_BY_MODERATOR = "removed_by_moderator"
+
+
+class ChatMemberRole(StrEnum):
+    """The caller's role in an event chat (chats.yaml `ChatMemberRole`; BRQ-09 4.2)."""
+
+    ORGANIZER = "organizer"
+    PARTICIPANT = "participant"
+
+
+class ChatWriteBlockReason(StrEnum):
+    """Why the composer is disabled (chats.yaml `ChatWriteBlockReason`; BRQ-09 AC5)."""
+
+    CHAT_CLOSED = "chat_closed"

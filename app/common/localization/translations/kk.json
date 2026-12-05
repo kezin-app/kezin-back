@@ -356,6 +356,8 @@
   "admin_report_age_check_not_pending": "Бұл бұғаттау бойынша жасты анықтау аяқталған",
   "admin_report_file_not_found": "Шақыруларға шағымдар ісі табылмады",
   "admin_report_file_already_decided": "Шақыруларға шағымдар ісі бойынша шешім қабылданған",
+  "chat_not_found": "Бұл чат қолжетімсіз",
+  "chat_members_only": "Чат тек қатысушыларға қолжетімді",
   "app_config_version_order_invalid": "Ең төменгі нұсқа соңғы нұсқадан жоғары бола алмайды",
   "app_config_tile_url_invalid": "Тайлдар мекенжайы https:// арқылы басталып, {z}, {x} және {y} қамтуы керек және пайдаланушы идентификаторларын қамтымауы керек",
   "app_config_attribution_required": "Атрибуцияда «© OpenStreetMap contributors» болуы керек"

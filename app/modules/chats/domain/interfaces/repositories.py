@@ -1,8 +1,9 @@
+from collections.abc import Collection
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.chats.domain.entities import Chat, ChatMessage
+from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
 
 
 class ChatRepository(Protocol):
@@ -29,4 +30,21 @@ class ChatRepository(Protocol):
 
     async def delete_content(self, chat_id: UUID) -> None:
         """Delete the read markers and the messages of the chat; the chat row stays."""
+        ...
+
+    async def get_chat(self, chat_id: UUID) -> Chat | None:
+        """The chat with this id in any state, deleted included."""
+        ...
+
+    async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None: ...
+
+    async def count_unread_messages(
+        self,
+        chat_id: UUID,
+        user_id: UUID,
+        after: datetime | None,
+        excluded_author_ids: Collection[UUID],
+    ) -> int:
+        """Messages of the chat with `kind = user`, `status = sent`, another author not in
+        `excluded_author_ids`, created strictly after `after` (all of them when `None`)."""
         ...
