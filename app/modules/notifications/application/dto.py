@@ -19,7 +19,13 @@ from app.common.events.outbox import EventOutbox
 from app.common.integrations.email import EmailProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
-from app.modules.notifications.domain.entities import NotificationTarget, SettingRow
+from app.common.pagination.schemas import PaginationMeta
+from app.modules.notifications.domain.entities import (
+    CenterItem,
+    NotificationTarget,
+    NotificationText,
+    SettingRow,
+)
 from app.modules.notifications.domain.enums import NotificationType, NotificationVariant
 from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
 from app.modules.notifications.domain.interfaces.repositories import (
@@ -102,3 +108,20 @@ class DeviceSendResult(StrEnum):
     @property
     def is_failure(self) -> bool:
         return self not in (DeviceSendResult.SENT, DeviceSendResult.INVALID_TOKEN)
+
+
+@dataclass(frozen=True, slots=True)
+class CenterItemDto:
+    """`NotificationItem` (story 20-3): the stored item with its texts rendered for the request
+    language."""
+
+    item: CenterItem
+    text: NotificationText
+
+
+@dataclass(frozen=True, slots=True)
+class CenterPageDto:
+    """`NotificationItemPageResponse`."""
+
+    items: tuple[CenterItemDto, ...]
+    pagination: PaginationMeta

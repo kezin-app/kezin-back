@@ -1,11 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.domain.entities import (
+    CenterItem,
     MergeCandidate,
     NewNotification,
     NotificationRecord,
@@ -44,6 +45,30 @@ def notification_record(model: NotificationModel) -> NotificationRecord:
         delivery_status=DeliveryStatus(model.delivery_status),
         held_until=model.held_until,
     )
+
+
+def _center_item(model: NotificationModel) -> CenterItem:
+    record = notification_record(model)
+    return CenterItem(
+        id=model.id,
+        type=record.type,
+        variant=record.variant,
+        params=record.params,
+        event_id=model.event_id,
+        event_title=model.event_title,
+        target=record.target,
+        created_at=model.created_at,
+        is_read=model.read_at is not None,
+        counts_in_badge=model.counts_in_badge,
+    )
+
+
+def _live(user_id: UUID, now: datetime) -> list[ColumnElement[bool]]:
+    return [
+        _Model.user_id == user_id,
+        _Model.expires_at > now,
+        _Model.delivery_status != DeliveryStatus.DROPPED.value,
+    ]
 
 
 def _params(raw: dict[str, object]) -> NotificationParams:
@@ -191,3 +216,57 @@ class SqlAlchemyNotificationRepository:
     async def delete_expired(self, now: datetime) -> int:
         result = await self._session.execute(delete(_Model).where(_Model.expires_at < now))
         return int(result.rowcount)  # type: ignore[attr-defined]
+
+    async def list_center_page(
+        self, user_id: UUID, *, now: datetime, newest_first: bool, offset: int, limit: int
+    ) -> list[CenterItem]:
+        order = (
+            (_Model.created_at.desc(), _Model.id.desc())
+            if newest_first
+            else (_Model.created_at.asc(), _Model.id.asc())
+        )
+        models = (
+            await self._session.execute(
+                select(_Model)
+                .where(*_live(user_id, now))
+                .order_by(*order)
+                .offset(offset)
+                .limit(limit)
+            )
+        ).scalars()
+        return [_center_item(model) for model in models]
+
+    async def count_center_items(self, user_id: UUID, *, now: datetime) -> int:
+        count = await self._session.scalar(
+            select(func.count()).select_from(_Model).where(*_live(user_id, now))
+        )
+        return int(count or 0)
+
+    async def count_unread_in_badge(self, user_id: UUID, *, now: datetime) -> int:
+        count = await self._session.scalar(
+            select(func.count())
+            .select_from(_Model)
+            .where(*_live(user_id, now), _Model.read_at.is_(None), _Model.counts_in_badge)
+        )
+        return int(count or 0)
+
+    async def mark_read(self, user_id: UUID, notification_id: UUID, *, now: datetime) -> bool:
+        live = [_Model.id == notification_id, *_live(user_id, now)]
+        marked = (
+            await self._session.execute(
+                update(_Model)
+                .where(*live, _Model.read_at.is_(None))
+                .values(read_at=now, updated_at=now)
+                .returning(_Model.id)
+            )
+        ).first()
+        if marked is not None:
+            return True
+        return (await self._session.scalar(select(_Model.id).where(*live))) is not None
+
+    async def mark_all_read(self, user_id: UUID, *, now: datetime) -> None:
+        await self._session.execute(
+            update(_Model)
+            .where(_Model.user_id == user_id, _Model.read_at.is_(None))
+            .values(read_at=now, updated_at=now)
+        )
