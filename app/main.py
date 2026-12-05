@@ -44,6 +44,7 @@ from app.modules.participations.api.admin_participations_router import (
 from app.modules.participations.api.router import router as participations_router
 from app.modules.places.api.admin_places_router import router as admin_places_router
 from app.modules.places.api.router import router as places_router
+from app.modules.plans.api.router import router as plans_router
 from app.modules.reports.api.admin_report_actions_router import (
     router as admin_report_actions_router,
 )
@@ -151,6 +152,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_participations_router)
     api_router.include_router(notifications_router)
     api_router.include_router(chats_router)
+    api_router.include_router(plans_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

@@ -19,6 +19,7 @@ from app.modules.media.api.errors import ERROR_STATUS as MEDIA_ERROR_STATUS
 from app.modules.notifications.api.errors import ERROR_STATUS as NOTIFICATIONS_ERROR_STATUS
 from app.modules.participations.api.errors import ERROR_STATUS as PARTICIPATIONS_ERROR_STATUS
 from app.modules.places.api.errors import ERROR_STATUS as PLACES_ERROR_STATUS
+from app.modules.plans.api.errors import ERROR_STATUS as PLANS_ERROR_STATUS
 from app.modules.reports.api.errors import ERROR_STATUS as REPORTS_ERROR_STATUS
 from app.modules.requests.api.errors import ERROR_STATUS as REQUESTS_ERROR_STATUS
 from app.modules.users.api.errors import ERROR_STATUS as USERS_ERROR_STATUS
@@ -44,6 +45,7 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "media": MEDIA_ERROR_STATUS,
     "notifications": NOTIFICATIONS_ERROR_STATUS,
     "places": PLACES_ERROR_STATUS,
+    "plans": PLANS_ERROR_STATUS,
     "reports": REPORTS_ERROR_STATUS,
     "requests": REQUESTS_ERROR_STATUS,
     "users": USERS_ERROR_STATUS,
