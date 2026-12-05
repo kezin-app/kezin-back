@@ -14,9 +14,14 @@ from app.common.responses.person_ref import PersonRef
 from app.modules.participations.application.dto import (
     JoinRequestItemDto,
     JoinRequestPageDto,
+    MemberPageDto,
     MyParticipationDto,
+    OrganizerStatsDto,
     PromotionDto,
+    ReleaseDto,
     RequestDecisionDto,
+    RosterItemDto,
+    RosterPageDto,
     WaitlistItemDto,
     WaitlistPageDto,
 )
@@ -295,3 +300,108 @@ class ParticipationPromotionResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: PromotionDto) -> Self:
         return cls(participation_id=dto.participation_id, person=PersonRef.from_value(dto.person))
+
+
+class ParticipationMemberItem(BaseModel):
+    """Display name and avatar only (BRQ-05 R11)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: PersonRef
+    is_organizer: bool
+
+
+class ParticipationMemberPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ParticipationMemberItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: MemberPageDto) -> Self:
+        return cls(
+            items=[
+                ParticipationMemberItem(
+                    person=PersonRef.from_value(item.person), is_organizer=item.is_organizer
+                )
+                for item in dto.items
+            ],
+            pagination=dto.pagination,
+        )
+
+
+class ParticipationRosterItem(BaseModel):
+    """No reliability, late withdrawal or join time (BRQ-02 R1, BRQ-05 R9, R11)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    participation_id: UUID
+    person: PersonRef
+    confirmation_status: ParticipationConfirmationStatus
+
+    @classmethod
+    def from_dto(cls, dto: RosterItemDto) -> Self:
+        return cls(
+            participation_id=dto.participation_id,
+            person=PersonRef.from_value(dto.person),
+            confirmation_status=ParticipationConfirmationStatus.NONE
+            if dto.confirmation_status is None
+            else ParticipationConfirmationStatus(dto.confirmation_status.value),
+        )
+
+
+class ParticipationRosterPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ParticipationRosterItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: RosterPageDto) -> Self:
+        return cls(
+            items=[ParticipationRosterItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class ParticipationOrganizerStatsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    capacity: int = Field(..., ge=2)
+    participant_seats: int = Field(..., ge=0)
+    going_count: int = Field(..., ge=0)
+    seats_left: int = Field(..., ge=0)
+    confirmed_count: int = Field(..., ge=0)
+    unconfirmed_count: int = Field(..., ge=0)
+    pending_request_count: int = Field(..., ge=0)
+    waitlist_count: int = Field(..., ge=0)
+    confirmation_window: ParticipationTimeWindow
+    release_unconfirmed_from: datetime
+
+    @classmethod
+    def from_dto(cls, dto: OrganizerStatsDto) -> Self:
+        return cls(
+            capacity=dto.capacity,
+            participant_seats=dto.participant_seats,
+            going_count=dto.going_count,
+            seats_left=dto.seats_left,
+            confirmed_count=dto.confirmed_count,
+            unconfirmed_count=dto.unconfirmed_count,
+            pending_request_count=dto.pending_request_count,
+            waitlist_count=dto.waitlist_count,
+            confirmation_window=ParticipationTimeWindow(
+                opens_at=dto.confirmation_opens_at, closes_at=dto.confirmation_closes_at
+            ),
+            release_unconfirmed_from=dto.release_unconfirmed_from,
+        )
+
+
+class ParticipationReleaseResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    released_count: int = Field(..., ge=0)
+    promoted_count: int = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, dto: ReleaseDto) -> Self:
+        return cls(released_count=dto.released_count, promoted_count=dto.promoted_count)

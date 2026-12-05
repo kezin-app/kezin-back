@@ -25,11 +25,17 @@ from app.modules.participations.application.use_cases.approve_join_request impor
 from app.modules.participations.application.use_cases.cancel_join_request import (
     CancelJoinRequestUseCase,
 )
+from app.modules.participations.application.use_cases.confirm_attendance import (
+    ConfirmAttendanceUseCase,
+)
 from app.modules.participations.application.use_cases.decline_join_request import (
     DeclineJoinRequestUseCase,
 )
 from app.modules.participations.application.use_cases.get_my_participation import (
     GetMyParticipationUseCase,
+)
+from app.modules.participations.application.use_cases.get_organizer_stats import (
+    GetOrganizerStatsUseCase,
 )
 from app.modules.participations.application.use_cases.join_event import JoinEventUseCase
 from app.modules.participations.application.use_cases.join_waitlist import JoinWaitlistUseCase
@@ -38,9 +44,14 @@ from app.modules.participations.application.use_cases.leave_waitlist import Leav
 from app.modules.participations.application.use_cases.list_join_requests import (
     ListJoinRequestsUseCase,
 )
+from app.modules.participations.application.use_cases.list_members import ListMembersUseCase
+from app.modules.participations.application.use_cases.list_roster import ListRosterUseCase
 from app.modules.participations.application.use_cases.list_waitlist import ListWaitlistUseCase
 from app.modules.participations.application.use_cases.promote_waitlist_entry import (
     PromoteWaitlistEntryUseCase,
+)
+from app.modules.participations.application.use_cases.release_unconfirmed import (
+    ReleaseUnconfirmedUseCase,
 )
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
@@ -223,4 +234,68 @@ def promote_waitlist_entry_use_case(
 
 PromoteWaitlistEntryUseCaseDep = Annotated[
     PromoteWaitlistEntryUseCase, Depends(promote_waitlist_entry_use_case)
+]
+
+
+def confirm_attendance_use_case(
+    session: AsyncSession = Depends(get_db),
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> ConfirmAttendanceUseCase:
+    return ConfirmAttendanceUseCase(participations, events, outbox, SqlAlchemyUnitOfWork(session))
+
+
+ConfirmAttendanceUseCaseDep = Annotated[
+    ConfirmAttendanceUseCase, Depends(confirm_attendance_use_case)
+]
+
+
+def list_members_use_case(
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    join_rights: EventJoinRightReader = Depends(get_event_join_right_reader),
+    people: PersonReader = Depends(get_person_reader),
+) -> ListMembersUseCase:
+    return ListMembersUseCase(participations, events, blocks, join_rights, people)
+
+
+ListMembersUseCaseDep = Annotated[ListMembersUseCase, Depends(list_members_use_case)]
+
+
+def list_roster_use_case(
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    people: PersonReader = Depends(get_person_reader),
+) -> ListRosterUseCase:
+    return ListRosterUseCase(participations, events, people)
+
+
+ListRosterUseCaseDep = Annotated[ListRosterUseCase, Depends(list_roster_use_case)]
+
+
+def get_organizer_stats_use_case(
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+) -> GetOrganizerStatsUseCase:
+    return GetOrganizerStatsUseCase(participations, events)
+
+
+GetOrganizerStatsUseCaseDep = Annotated[
+    GetOrganizerStatsUseCase, Depends(get_organizer_stats_use_case)
+]
+
+
+def release_unconfirmed_use_case(
+    session: AsyncSession = Depends(get_db),
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> ReleaseUnconfirmedUseCase:
+    return ReleaseUnconfirmedUseCase(participations, events, outbox, SqlAlchemyUnitOfWork(session))
+
+
+ReleaseUnconfirmedUseCaseDep = Annotated[
+    ReleaseUnconfirmedUseCase, Depends(release_unconfirmed_use_case)
 ]

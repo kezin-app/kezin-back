@@ -26,7 +26,7 @@ from app.common.contracts.participations_events import (
     WAITLIST_PROMOTED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.participations.domain.entities import Participation, WaitingEntry
+from app.modules.participations.domain.entities import Confirmation, Participation, WaitingEntry
 from app.modules.participations.domain.enums import JoinPath
 
 WAITLIST_JOINED: Final = "participations.waitlist.joined"
@@ -228,5 +228,20 @@ def waitlist_promoted_event(
             "user_id": entry.user_id,
             "promoted_at": promoted_at,
             "confirm_by": confirm_by,
+        },
+    )
+
+
+def confirmation_confirmed_event(
+    participation: Participation, confirmation: Confirmation
+) -> DomainEvent:
+    return DomainEvent(
+        name=CONFIRMATION_CONFIRMED,
+        aggregate_id=participation.id,
+        payload={
+            "event_id": participation.event_id,
+            "user_id": participation.user_id,
+            "source": confirmation.source,
+            "confirmed_at": confirmation.confirmed_at,
         },
     )

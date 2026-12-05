@@ -8,21 +8,31 @@ from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep
 from app.modules.participations.api.dependencies import (
     ApproveJoinRequestUseCaseDep,
     CancelJoinRequestUseCaseDep,
+    ConfirmAttendanceUseCaseDep,
     DeclineJoinRequestUseCaseDep,
     GetMyParticipationUseCaseDep,
+    GetOrganizerStatsUseCaseDep,
     JoinEventUseCaseDep,
     JoinWaitlistUseCaseDep,
     LeaveEventUseCaseDep,
     LeaveWaitlistUseCaseDep,
     ListJoinRequestsUseCaseDep,
+    ListMembersUseCaseDep,
+    ListRosterUseCaseDep,
     ListWaitlistUseCaseDep,
     PromoteWaitlistEntryUseCaseDep,
+    ReleaseUnconfirmedUseCaseDep,
 )
 from app.modules.participations.api.schemas import (
+    ParticipationConfirmationStatus,
     ParticipationJoinRequestPageResponse,
+    ParticipationMemberPageResponse,
     ParticipationMeResponse,
+    ParticipationOrganizerStatsResponse,
     ParticipationPromotionResponse,
+    ParticipationReleaseResponse,
     ParticipationRequestDecisionResponse,
+    ParticipationRosterPageResponse,
     ParticipationWaitlistPageResponse,
 )
 
@@ -319,3 +329,134 @@ async def participations_promote_waitlist_entry(
     return ParticipationPromotionResponse.from_dto(
         await use_case.execute(user_id, event_id, waitlist_entry_id)
     )
+
+
+# Attendance Confirmation, the participant lists, the headcount and the release (BRQ-05 S4, S6,
+# R7, R8, R11, R13).
+
+
+@router.post(
+    "/events/{event_id}/participation/confirm",
+    operation_id="participations_confirm_attendance",
+    response_model=ParticipationMeResponse,
+    summary='Confirm attendance ("I\'m coming")',
+)
+async def participations_confirm_attendance(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ConfirmAttendanceUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationMeResponse:
+    """Stores the caller's Attendance Confirmation inside [start - 24 h, start) (BRQ-05 R7). A
+    reset confirmation is confirmed again the same way; idempotent when already confirmed.
+    Before the window: CONFIRMATION_WINDOW_NOT_OPEN with details.retry_at. Trace: BRQ-05 S4
+    steps 1-2, A8, A9, R7, R13, 4.6, 4.7, AC9, AC10; BRQ-08 S2 step 1, AC5."""
+    return ParticipationMeResponse.from_dto(await use_case.execute(user_id, event_id))
+
+
+@router.get(
+    "/events/{event_id}/participation/members",
+    operation_id="participations_list_members",
+    response_model=ParticipationMemberPageResponse,
+    summary="List participants (members only)",
+)
+async def participations_list_members(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ListMembersUseCaseDep,
+    page_number: PageNumberQuery = 1,
+    limit: LimitQuery = 20,
+    sorting_method: SortingMethodQuery = SortingMethod.ASC,
+    sort_key: SortKeyQuery = "joined_at",
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationMemberPageResponse:
+    """The Organizer (always the first item) and every going participant, display name and
+    avatar only. Only for the Organizer and joined participants; others get
+    PARTICIPANT_LIST_MEMBERS_ONLY, an event the caller may not see is EVENT_NOT_FOUND. Allowed
+    sort_key: joined_at, display_name. Trace: BRQ-05 S6, A11, R11, R12, AC13."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    return ParticipationMemberPageResponse.from_dto(
+        await use_case.execute(user_id, event_id, params)
+    )
+
+
+@router.get(
+    "/events/{event_id}/participation/roster",
+    operation_id="participations_list_roster",
+    response_model=ParticipationRosterPageResponse,
+    summary="List participants with confirmation state (organizer)",
+)
+async def participations_list_roster(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ListRosterUseCaseDep,
+    confirmation_status: Annotated[ParticipationConfirmationStatus | None, Query()] = None,
+    page_number: PageNumberQuery = 1,
+    limit: LimitQuery = 20,
+    sorting_method: SortingMethodQuery = SortingMethod.ASC,
+    sort_key: SortKeyQuery = "joined_at",
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationRosterPageResponse:
+    """Organizer only. Going participants with their confirmation state (none, confirmed,
+    reset), optionally filtered by it. No reliability, no late withdrawal, no join time. Allowed
+    sort_key: joined_at, display_name. Trace: BRQ-05 4.2, S4 step 2, R11."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    return ParticipationRosterPageResponse.from_dto(
+        await use_case.execute(
+            user_id,
+            event_id,
+            params,
+            confirmation_status=None if confirmation_status is None else confirmation_status.value,
+        )
+    )
+
+
+@router.get(
+    "/events/{event_id}/participation/stats",
+    operation_id="participations_get_organizer_stats",
+    response_model=ParticipationOrganizerStatsResponse,
+    summary="Get headcount and confirmation counts (organizer)",
+)
+async def participations_get_organizer_stats(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: GetOrganizerStatsUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationOrganizerStatsResponse:
+    """Organizer only. Capacity, participant seats, going, seats left, confirmed and unconfirmed
+    counts, pending requests, Waitlist size, the confirmation window and the release moment
+    (start - 2 h). Trace: BRQ-05 4.2, S4 steps 2-3, R6, R7, R8, AC9."""
+    return ParticipationOrganizerStatsResponse.from_dto(await use_case.execute(user_id, event_id))
+
+
+@router.post(
+    "/events/{event_id}/participation/release-unconfirmed",
+    operation_id="participations_release_unconfirmed",
+    response_model=ParticipationReleaseResponse,
+    summary="Release unconfirmed participants (organizer)",
+)
+async def participations_release_unconfirmed(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ReleaseUnconfirmedUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationReleaseResponse:
+    """Organizer only, from start - 2 h until start. Going participants without a current
+    confirmation become `left` with end reason released (not a late withdrawal); freed seats go
+    to the Waitlist in order in the same transaction. Before start - 2 h:
+    RELEASE_NOT_YET_ALLOWED with details.retry_at. Trace: BRQ-05 S4 step 3, R8, AC11."""
+    return ParticipationReleaseResponse.from_dto(await use_case.execute(user_id, event_id))
