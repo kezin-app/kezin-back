@@ -129,7 +129,7 @@ def upgrade() -> None:
 
     op.create_table(
         "analytics_metrics_state",
-        sa.Column("id", sa.SmallInteger(), nullable=False),
+        sa.Column("id", sa.SmallInteger(), autoincrement=False, nullable=False),
         sa.Column("last_recalculated_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint("id = 1", name=op.f("ck_analytics_metrics_state_single_row")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_analytics_metrics_state")),
