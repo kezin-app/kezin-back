@@ -4,7 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.requests.domain.entities import Request, TimelineEntry
-from app.modules.requests.domain.enums import RequestType
+from app.modules.requests.domain.enums import RequestStatus, RequestType, StatusDetail
 
 
 class RequestRepository(Protocol):
@@ -33,4 +33,50 @@ class RequestRepository(Protocol):
 
     async def list_timeline(self, request_id: UUID) -> Sequence[TimelineEntry]:
         """Ordered by `occurred_at`."""
+        ...
+
+
+class RequestProjectionRepository(Protocol):
+    """The single writer of `requests` and the timeline (the projection)."""
+
+    async def get_for_update(self, request_id: UUID) -> Request | None: ...
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Deletes the user's rows (the timeline cascades); returns how many."""
+        ...
+
+    async def purge_completed(self, before: datetime, *, limit: int) -> int:
+        """Deletes up to `limit` rows completed before `before`; returns how many."""
+        ...
+
+    async def find_appeal_by_decision(self, decision_id: UUID) -> Request | None:
+        """The appeal row whose `decision_id` is the decision (the newest when several)."""
+        ...
+
+    async def insert(self, request: Request) -> None: ...
+
+    async def update(
+        self,
+        request_id: UUID,
+        *,
+        status: RequestStatus,
+        status_detail: StatusDetail,
+        reason_code: str | None,
+        source_aggregate_seq: int,
+        source_updated_at: datetime,
+        updated_at: datetime,
+        completed_at: datetime | None,
+        **fields: object,
+    ) -> None: ...
+
+    async def add_timeline_entry(
+        self,
+        request_id: UUID,
+        *,
+        status_detail: StatusDetail,
+        note_code: str | None,
+        occurred_at: datetime,
+        source_outbox_id: UUID,
+    ) -> None:
+        """No-op when the outbox id already wrote an entry."""
         ...
