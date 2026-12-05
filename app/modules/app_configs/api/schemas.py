@@ -6,17 +6,32 @@ from enum import StrEnum
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    ValidationInfo,
+    field_validator,
+)
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
 from app.modules.app_configs.application.dto import (
+    AdminAppParameterPageDto,
     AdminAppVersionPageDto,
     AppConfigDto,
+    UpdateAppParameterCommand,
     UpdateAppVersionCommand,
     UpdateMapConfigCommand,
 )
-from app.modules.app_configs.domain.entities import AdminAppVersionRecord, AdminMapConfigRecord
+from app.modules.app_configs.domain.entities import (
+    AdminAppParameterRecord,
+    AdminAppVersionRecord,
+    AdminMapConfigRecord,
+)
 
 # Contract schemas of app_configs.yaml (`app_configs_get_config`) and app_configs.admin.yaml;
 # class names match the component names.
@@ -307,4 +322,74 @@ class AdminAppMapConfigUpdateRequest(BaseModel):
             max_zoom=self.max_zoom,
             default_center_lat=Decimal(str(self.default_center.lat)),
             default_center_lng=Decimal(str(self.default_center.lng)),
+        )
+
+
+class ParameterValueType(StrEnum):
+    BOOL = "bool"
+    INT = "int"
+
+
+class AdminAppParameter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(..., max_length=80)
+    value_type: ParameterValueType
+    bool_value: bool | None
+    int_value: int | None
+    description: str = Field(..., max_length=300)
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminAppParameterRecord) -> AdminAppParameter:
+        return cls(
+            key=record.key,
+            value_type=ParameterValueType(record.value_type),
+            bool_value=record.bool_value,
+            int_value=record.int_value,
+            description=record.description,
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppParameterPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAppParameter]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminAppParameterPageDto) -> AdminAppParameterPageResponse:
+        return cls(
+            items=[AdminAppParameter.from_record(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+# The `Integer` column of `app_parameters.int_value`. Checked as a validator so the published
+# schema keeps the contract text (`{type: [integer, 'null']}`); fails as `VALIDATION_FAILED`.
+_INT32_MIN = -(2**31)
+_INT32_MAX = 2**31 - 1
+
+
+def _storable_int(value: int | None) -> int | None:
+    if value is not None and not _INT32_MIN <= value <= _INT32_MAX:
+        raise ValueError("int_value must fit a 32-bit signed integer")
+    return value
+
+
+class AdminAppParameterUpdateRequest(BaseModel):
+    """`bool_value` and `int_value` are strict (no `1` to `true` or `true` to `1` coercion).
+    Whether the body sets exactly the column of the stored type is a rule of the use case
+    (`APP_CONFIG_VALUE_TYPE_MISMATCH`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bool_value: StrictBool | None
+    int_value: Annotated[StrictInt | None, AfterValidator(_storable_int)]
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+    def to_command(self) -> UpdateAppParameterCommand:
+        return UpdateAppParameterCommand(
+            bool_value=self.bool_value, int_value=self.int_value, reason=self.reason
         )

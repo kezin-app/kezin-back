@@ -51,3 +51,16 @@ class AdminMapConfigRecord:
     default_center_lat: Decimal
     default_center_lng: Decimal
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminAppParameterRecord:
+    """A tunable parameter row as staff see it (`AdminAppParameter`). Exactly the column of
+    `value_type` is set (check constraint `value_matches_type`)."""
+
+    key: str
+    value_type: str
+    bool_value: bool | None
+    int_value: int | None
+    description: str
+    updated_at: datetime

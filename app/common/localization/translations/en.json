@@ -360,5 +360,7 @@
   "chat_members_only": "Chat available to participants only",
   "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version",
   "app_config_tile_url_invalid": "The tile URL must be an https:// address with {z}, {x} and {y} and no user identifier",
-  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»"
+  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»",
+  "app_config_key_unknown": "This parameter does not exist",
+  "app_config_value_type_mismatch": "The value does not match the parameter type"
 }

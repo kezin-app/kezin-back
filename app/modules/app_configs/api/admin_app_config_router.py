@@ -9,13 +9,18 @@ from app.common.pagination.schemas import PaginationParams, SortingMethod
 from app.core.authentication import require_staff_roles
 from app.modules.app_configs.api.dependencies import (
     GetMapConfigUseCaseDep,
+    ListParametersUseCaseDep,
     ListVersionsUseCaseDep,
     UpdateMapConfigUseCaseDep,
+    UpdateParameterUseCaseDep,
     UpdateVersionUseCaseDep,
 )
 from app.modules.app_configs.api.schemas import (
     AdminAppMapConfig,
     AdminAppMapConfigUpdateRequest,
+    AdminAppParameter,
+    AdminAppParameterPageResponse,
+    AdminAppParameterUpdateRequest,
     AdminAppVersion,
     AdminAppVersionPageResponse,
     AdminAppVersionUpdateRequest,
@@ -45,6 +50,8 @@ ConfigWriterDep = Annotated[
 VersionListParams = Annotated[
     PaginationParams, Depends(admin_paging("platform", SortingMethod.ASC))
 ]
+ParameterListParams = Annotated[PaginationParams, Depends(admin_paging("key", SortingMethod.ASC))]
+ParameterKey = Annotated[str, Path(pattern=r"^[a-z_]+\.[a-z0-9_]+$", max_length=80)]
 
 
 @router.get(
@@ -115,3 +122,40 @@ async def admin_app_configs_update_map_config(
     AC7, AC8). Roles: super_admin, admin."""
     record = await use_case.execute(staff, body.to_command())
     return AdminAppMapConfig.from_record(record)
+
+
+@router.get(
+    "/parameters",
+    operation_id="admin_app_configs_list_parameters",
+    response_model=AdminAppParameterPageResponse,
+    summary="Tunable server parameters.",
+)
+async def admin_app_configs_list_parameters(
+    _staff: ConfigReaderDep,
+    request: ParameterListParams,
+    use_case: ListParametersUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAppParameterPageResponse:
+    """Keys are seeded by module migrations; staff change values only. Sort keys: `key`
+    (default). Roles: super_admin, admin, moderator, support (read-only)."""
+    return AdminAppParameterPageResponse.from_dto(await use_case.execute(request))
+
+
+@router.put(
+    "/parameters/{key}",
+    operation_id="admin_app_configs_update_parameter",
+    response_model=AdminAppParameter,
+    summary="Change the value of a parameter.",
+)
+async def admin_app_configs_update_parameter(
+    key: ParameterKey,
+    body: AdminAppParameterUpdateRequest,
+    staff: ConfigWriterDep,
+    use_case: UpdateParameterUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAppParameter:
+    """For example ending the pilot pre-publication review with
+    `events.pilot_pre_review_enabled = false` (BRQ-04 A14). R3 cases always stay in review.
+    Roles: super_admin, admin."""
+    record = await use_case.execute(staff, key, body.to_command())
+    return AdminAppParameter.from_record(record)

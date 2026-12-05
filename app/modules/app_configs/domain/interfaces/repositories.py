@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.app_configs.domain.entities import (
+    AdminAppParameterRecord,
     AdminAppVersionRecord,
     AdminMapConfigRecord,
     AppVersionRecord,
@@ -91,6 +92,35 @@ class AdminMapConfigRepository(Protocol):
     ) -> AdminMapConfigRecord:
         """Write the row (`updated_by` = `staff_id`, `updated_at` = `now`) and return it as
         stored (the centre rounded to 6 decimals)."""
+        ...
+
+
+class AdminAppParameterRepository(Protocol):
+    """The tunable parameter rows for staff, on the request session; never commits. Keys,
+    `value_type` and `description` come from module migrations and are never written here."""
+
+    async def list_page(
+        self, *, sort_key: str, sorting_method: SortingMethod, offset: int, limit: int
+    ) -> tuple[list[AdminAppParameterRecord], int]:
+        """One page of parameter rows and the total count. Raises `InvalidSortKeyError` for a
+        sort key other than `key`."""
+        ...
+
+    async def lock(self, key: str) -> AdminAppParameterRecord | None:
+        """The parameter's row, locked `FOR UPDATE` until the transaction ends; `None` for an
+        unknown key."""
+        ...
+
+    async def update(
+        self,
+        key: str,
+        *,
+        bool_value: bool | None,
+        int_value: int | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminAppParameterRecord:
+        """Write the value (`updated_by` = `staff_id`, `updated_at` = `now`) and return the row."""
         ...
 
 

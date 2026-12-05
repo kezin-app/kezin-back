@@ -58,3 +58,27 @@ class AttributionRequiredError(ApplicationError):
                 ]
             },
         )
+
+
+class AppConfigKeyUnknownError(ApplicationError):
+    """No tunable parameter has this key (keys come from module migrations only)."""
+
+    def __init__(self) -> None:
+        super().__init__("APP_CONFIG_KEY_UNKNOWN")
+
+
+class ValueTypeMismatchError(ApplicationError):
+    """The body does not set exactly the value column of the parameter's stored `value_type`
+    (BRQ-04 S1.5, A14)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, field_name: str) -> None:
+        super().__init__(
+            "APP_CONFIG_VALUE_TYPE_MISMATCH",
+            {
+                "field_errors": [
+                    {"field_name": field_name, "message": "app_config_value_type_mismatch"}
+                ]
+            },
+        )
