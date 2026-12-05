@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.modules.events.domain.entities import (
     Event,
+    EventChange,
     EventMembershipFacts,
     EventPhoto,
     EventReadRecord,
@@ -147,6 +148,16 @@ class EventLifecycleRepository(Protocol):
     ) -> None: ...
 
     async def insert_transition(self, transition: EventStateTransition) -> None: ...
+
+    async def write_event_content(self, event: Event) -> None:
+        """Writes the fields an edit may change (never `state` or the review columns)."""
+        ...
+
+    async def replace_photos(self, event_id: UUID, photos: Sequence[EventPhoto]) -> None:
+        """Replaces the whole photo list, in the given order."""
+        ...
+
+    async def insert_change(self, change: EventChange) -> None: ...
 
     async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
         """Marks a never-published event deleted (events.md §2 `deleted_never_published`)."""

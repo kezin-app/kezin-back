@@ -119,3 +119,8 @@ class FeedSortKey(StrEnum):
 class SavedSortKey(StrEnum):
     START_AT = "start_at"
     CREATED_AT = "created_at"  # when the event was saved
+
+
+class UpdateOutcome(StrEnum):
+    SAVED = "saved"
+    HIDDEN_PENDING_REVIEW = "hidden_pending_review"

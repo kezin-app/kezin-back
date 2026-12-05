@@ -60,6 +60,7 @@
   "event_delete_not_allowed": "A published event cannot be deleted; cancel it instead",
   "event_deleted": "The draft was deleted",
   "event_end_before_start": "The end must be later than the start",
+  "event_hidden_pending_review": "Hidden pending review after an edit",
   "event_justification_age_appropriate_activity": "Activity suited to the age",
   "event_justification_comfort_and_trust_in_group": "Comfort and trust in the group",
   "event_justification_venue_or_legal_requirement": "Venue or legal requirement",

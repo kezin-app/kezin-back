@@ -8,13 +8,18 @@ from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.events.outbox import EventOutbox
 from app.modules.events.application.dto import (
     EventTransition,
+    HideTransition,
     PublishTransition,
     ReviewTransition,
     TransitionActor,
 )
 from app.modules.events.domain.entities import Event, EventStateTransition, StateColumns
 from app.modules.events.domain.enums import EventState
-from app.modules.events.domain.events import event_published_event, event_review_requested_event
+from app.modules.events.domain.events import (
+    event_hidden_event,
+    event_published_event,
+    event_review_requested_event,
+)
 from app.modules.events.domain.exceptions import EventTransitionNotAllowedError
 from app.modules.events.domain.interfaces.repositories import EventLifecycleRepository
 from app.modules.events.domain.rules.lifecycle import is_initial_state, is_transition_allowed
@@ -41,6 +46,8 @@ async def transition_event(
     """
     if isinstance(transition, PublishTransition):
         return await _publish(event, transition, actor, now, repository, terms, outbox, session)
+    if isinstance(transition, HideTransition):
+        return await _hide(event, transition, actor, now, repository, terms, outbox, session)
     return await _request_review(event, transition, actor, now, repository, outbox)
 
 
@@ -142,6 +149,39 @@ async def _request_review(
             target_due_at=target_due_at,
             due_at=due_at,
             review_round=review_round,
+        )
+    )
+    return updated
+
+
+async def _hide(
+    event: Event,
+    transition: HideTransition,
+    actor: TransitionActor,
+    now: datetime,
+    repository: EventLifecycleRepository,
+    terms: ParticipationTermsService,
+    outbox: EventOutbox,
+    session: AsyncSession,
+) -> Event:
+    _assert_allowed(event, EventState.HIDDEN)
+    columns: StateColumns = {"hidden_reason": transition.reason}
+    await _write(event, EventState.HIDDEN, columns, actor, now, repository)
+    updated = replace(
+        event, state=EventState.HIDDEN, hidden_reason=transition.reason, updated_at=now
+    )
+    audience = await terms.set_joinable(session, event.id, False, "hidden")
+    await outbox.emit(
+        event_hidden_event(
+            updated,
+            reason_kind=transition.reason_kind,
+            reason=transition.reason,
+            case_id=transition.case_id,
+            action_id=transition.action_id,
+            matched_stop_word_ids=transition.matched_stop_word_ids,
+            joined_user_ids=audience.joined_user_ids,
+            waitlisted_user_ids=audience.waitlisted_user_ids,
+            hidden_at=now,
         )
     )
     return updated

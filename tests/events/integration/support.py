@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.eligibility import OrganizerEligibility
+from app.common.contracts.event_membership import EventParticipationCounts
 from app.common.contracts.text_screening import (
     ScreenedText,
     ScreeningResult,
@@ -20,6 +21,8 @@ from app.common.contracts.text_screening import (
 from app.core.dependencies import (
     get_app_config_reader,
     get_catalog_reader,
+    get_event_membership_reader,
+    get_media_attachment_service,
     get_organizer_eligibility_reader,
     get_text_screening_service,
 )
@@ -106,15 +109,67 @@ class FakeAppConfig:
         raise AssertionError(key)
 
 
+class FakeMembership:
+    """Participations is not built: the interim reader reports nobody joined, so the edit rules
+    that depend on people having joined get a reader that does."""
+
+    def __init__(self, *, joined: int = 0, confirmed: int = 0) -> None:
+        self.joined = joined
+        self.confirmed = confirmed
+
+    async def count_joined(self, event_id: UUID) -> int:
+        return self.joined
+
+    async def count_confirmations(self, event_id: UUID) -> int:
+        return self.confirmed
+
+    async def get_counts(self, event_ids: Sequence[UUID]) -> Mapping[UUID, Any]:
+        return {
+            event_id: EventParticipationCounts(
+                event_id, self.joined, 0, self.confirmed, self.joined - self.confirmed, 0, 0
+            )
+            for event_id in event_ids
+        }
+
+
+class FakeMediaAttachment:
+    """Media is not built: records which files were claimed and released."""
+
+    def __init__(self) -> None:
+        self.attached: list[UUID] = []
+        self.released: list[UUID] = []
+
+    async def attach(
+        self,
+        session: Any,
+        owner_id: UUID,
+        media_ids: Sequence[UUID],
+        purpose: str,
+        owner_module: str,
+        ref_id: UUID | None = None,
+    ) -> Mapping[UUID, Any]:
+        self.attached.extend(media_ids)
+        return {}
+
+    async def release(
+        self, session: Any, media_ids: Sequence[UUID], owner_module: str, ref_id: UUID | None = None
+    ) -> None:
+        self.released.extend(media_ids)
+
+
 class Owners:
     def __init__(self, client: TestClient) -> None:
         self._overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
         self.eligibility = FakeEligibility()
         self.screening = FakeScreening()
+        self.membership = FakeMembership()
+        self.media = FakeMediaAttachment()
         self._overrides[get_catalog_reader] = lambda: FakeCatalogs()
         self._overrides[get_app_config_reader] = lambda: FakeAppConfig()
         self._overrides[get_organizer_eligibility_reader] = lambda: self.eligibility
         self._overrides[get_text_screening_service] = lambda: self.screening
+        self._overrides[get_event_membership_reader] = lambda: self.membership
+        self._overrides[get_media_attachment_service] = lambda: self.media
 
     def remove(self) -> None:
         for dependency in (
@@ -122,6 +177,8 @@ class Owners:
             get_catalog_reader,
             get_organizer_eligibility_reader,
             get_text_screening_service,
+            get_event_membership_reader,
+            get_media_attachment_service,
         ):
             self._overrides.pop(dependency, None)
 
@@ -151,3 +208,14 @@ def transitions(event_id: str) -> list[tuple[str | None, str, str]]:
 
 
 DELETED_KEYS = {"event_id", "organizer_id", "type", "occurred_at", "deleted_at"}
+
+
+CHANGED_KEYS = {
+    "event_id", "organizer_id", "type", "occurred_at", "changed_fields", "old", "new",
+    "schedule_or_place_changed", "capacity_old", "capacity_new", "joined_user_ids",
+    "waitlisted_user_ids", "changed_at",
+}  # fmt: skip
+HIDDEN_KEYS = {
+    "event_id", "organizer_id", "type", "occurred_at", "reason_kind", "reason", "case_id",
+    "action_id", "matched_stop_word_ids", "joined_user_ids", "waitlisted_user_ids", "hidden_at",
+}  # fmt: skip

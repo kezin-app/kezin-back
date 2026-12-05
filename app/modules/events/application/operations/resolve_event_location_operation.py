@@ -1,9 +1,8 @@
-from dataclasses import dataclass
 from uuid import UUID
 
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.place_catalog import PlaceCatalogReader
-from app.modules.events.application.dto import EventLocationChoice
+from app.modules.events.application.dto import EventLocationChoice, ResolvedLocation
 from app.modules.events.domain.entities import GeoPoint
 from app.modules.events.domain.exceptions import (
     EventCategoryInvalidError,
@@ -12,14 +11,6 @@ from app.modules.events.domain.exceptions import (
     EventPlaceNotFoundError,
 )
 from app.modules.events.domain.rules.event_validation import validate_location_choice
-
-
-@dataclass(frozen=True)
-class ResolvedLocation:
-    address: str
-    point: GeoPoint
-    place_id: UUID | None
-    district_id: UUID | None
 
 
 async def resolve_event_location(

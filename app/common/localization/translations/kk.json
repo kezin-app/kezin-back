@@ -60,6 +60,7 @@
   "event_delete_not_allowed": "Жарияланған іс-шараны жоюға болмайды, оны болдырмаңыз",
   "event_deleted": "Жоба жойылды",
   "event_end_before_start": "Аяқталу уақыты басталу уақытынан кейін болуы керек",
+  "event_hidden_pending_review": "Өзгертуден кейін тексеруге дейін жасырылды",
   "event_justification_age_appropriate_activity": "Жасқа сай іс-шара",
   "event_justification_comfort_and_trust_in_group": "Топтағы жайлылық пен сенім",
   "event_justification_venue_or_legal_requirement": "Орын немесе заң талабы",

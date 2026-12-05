@@ -60,6 +60,7 @@
   "event_delete_not_allowed": "Опубликованное событие нельзя удалить, отмените его",
   "event_deleted": "Черновик удалён",
   "event_end_before_start": "Окончание должно быть позже начала",
+  "event_hidden_pending_review": "Скрыто до проверки после изменения",
   "event_justification_age_appropriate_activity": "Занятие, подходящее по возрасту",
   "event_justification_comfort_and_trust_in_group": "Комфорт и доверие в группе",
   "event_justification_venue_or_legal_requirement": "Требование площадки или закона",

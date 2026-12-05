@@ -99,7 +99,7 @@ class PublishEventUseCase:
             restrictions=self._restrictions,
         )
         photos = await self._repository.list_photos(event.id)
-        verdict = await screen_event_text(
+        screened = await screen_event_text(
             title=event.title,
             description=event.description,
             photo_captions=[(photo.media_id, photo.alt_text) for photo in photos],
@@ -110,7 +110,7 @@ class PublishEventUseCase:
             event_type=event.type,
             capacity=event.capacity,
             restriction=event.restriction,
-            screening_verdict=verdict,
+            screening_verdict=screened.verdict,
             app_config=self._app_config,
             attendance_stats=self._readers.attendance_stats,
         )

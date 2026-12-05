@@ -6,7 +6,15 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.event_membership import JoinAvailability
@@ -27,12 +35,14 @@ from app.modules.events.application.dto import (
     EventPageDto,
     EventPhotoChoice,
     EventPublishResult,
+    EventUpdateResult,
     EventWarningDto,
     OrganizerBlockDto,
     ParticipationCountsDto,
     PlaceCardDto,
     PlaceHoursDto,
     ReviewInfoDto,
+    UpdateEventCommand,
     ViewerStateDto,
 )
 from app.modules.events.domain.entities import Event, EventCost, MeetingPoint
@@ -51,6 +61,7 @@ from app.modules.events.domain.enums import (
     RestrictionJustification,
     ReviewReason,
     SkillLevel,
+    UpdateOutcome,
 )
 
 # Contract schemas of events.yaml; class names match the component names.
@@ -87,6 +98,10 @@ class ParticipationStatus(StrEnum):
     LEFT = "left"
 
 
+MAX_PHOTOS = 5
+SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
+
+
 class EventGender(StrEnum):
     FEMALE = "female"
     MALE = "male"
@@ -112,6 +127,92 @@ def _clock_text(value: time, *, closing: bool) -> str:
     if closing and value == time(0, 0):
         return END_OF_DAY
     return value.strftime("%H:%M")
+
+
+class EventUpdateOutcome(StrEnum):
+    SAVED = "saved"
+    HIDDEN_PENDING_REVIEW = "hidden_pending_review"
+
+
+class EventUpdateRequest(BaseModel):
+    """A partial edit: only the sent fields change; `type` cannot change. `photos` replaces the
+    whole list, and null clears `meeting_point`, `restriction` or `attributes` (BRQ-04 S2, A9)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    title: str | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"minLength": 5, "maxLength": 80}
+    )
+    description: str | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"minLength": 20, "maxLength": 2000}
+    )
+    category_id: UUID | SkipJsonSchema[None] = None
+    languages: Annotated[list[SpokenLanguageValue], Field(min_length=1)] | SkipJsonSchema[None] = (
+        Field(None, json_schema_extra={"uniqueItems": True})
+    )
+    start_at: AwareDatetime | SkipJsonSchema[None] = None
+    end_at: AwareDatetime | SkipJsonSchema[None] = None
+    city_id: UUID | SkipJsonSchema[None] = None
+    location: EventLocationInput | SkipJsonSchema[None] = None
+    meeting_point: EventMeetingPointInput | None = None
+    capacity: int | SkipJsonSchema[None] = Field(None, ge=2)
+    join_policy: JoinPolicy | SkipJsonSchema[None] = None
+    restriction: EventRestrictionInput | None = None
+    attributes: EventAttributesInput | None = None
+    photos: list[EventPhotoInput] | SkipJsonSchema[None] = Field(
+        None, json_schema_extra={"maxItems": 5}
+    )
+
+    @model_validator(mode="after")
+    def _only_nullable_fields_are_null(self) -> EventUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        nullable = {"meeting_point", "restriction", "attributes"}
+        for name in self.model_fields_set - nullable:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} must not be null")
+        if self.languages is not None and len(set(self.languages)) != len(self.languages):
+            raise ValueError("duplicate values")
+        if self.photos is not None and len(self.photos) > MAX_PHOTOS:
+            raise ValueError("too many photos")
+        return self
+
+    def to_command(self) -> UpdateEventCommand:
+        sent = self.model_fields_set
+        values: dict[str, Any] = {}
+        if "title" in sent:
+            values["title"] = self.title
+        if "description" in sent:
+            values["description"] = self.description
+        if "category_id" in sent:
+            values["category_id"] = self.category_id
+        if "languages" in sent and self.languages is not None:
+            values["languages"] = tuple(EventLanguage(language) for language in self.languages)
+        if "start_at" in sent:
+            values["start_at"] = self.start_at
+        if "end_at" in sent:
+            values["end_at"] = self.end_at
+        if "city_id" in sent:
+            values["city_id"] = self.city_id
+        if "location" in sent and self.location is not None:
+            values["location"] = self.location.to_choice()
+        if "meeting_point" in sent:
+            values["meeting_point"] = (
+                None if self.meeting_point is None else self.meeting_point.to_entity()
+            )
+        if "capacity" in sent:
+            values["capacity"] = self.capacity
+        if "join_policy" in sent:
+            values["join_policy"] = self.join_policy
+        if "restriction" in sent:
+            values["restriction"] = (
+                None if self.restriction is None else self.restriction.to_entity()
+            )
+        if "attributes" in sent:
+            values["attributes"] = None if self.attributes is None else self.attributes.to_choice()
+        if "photos" in sent and self.photos is not None:
+            values["photos"] = tuple(photo.to_choice() for photo in self.photos)
+        return UpdateEventCommand(**values)
 
 
 class EventTimeInterval(BaseModel):
@@ -808,8 +909,6 @@ class EventFeedCountResponse(BaseModel):
 
 # Write operations: the requests of `events_create_event` and the shared inputs.
 
-SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
-
 
 class EventLocationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -982,3 +1081,28 @@ class EventSaveResponse(BaseModel):
 
     event_id: UUID
     is_saved: bool
+
+
+class EventUpdateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    outcome: EventUpdateOutcome
+    participants_notified: bool = Field(
+        ...,
+        description=(
+            "Date, time, Event Location or Meeting Point changed: joined and waitlisted users "
+            "are notified and confirmations reset (BRQ-04 S2.2, R8)."
+        ),
+    )
+    warnings: list[EventWarning]
+
+    @classmethod
+    def from_dto(cls, dto: EventUpdateResult) -> EventUpdateResponse:
+        warnings = [_warning(warning) for warning in dto.warnings]
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page).model_copy(update={"warnings": warnings}),
+            outcome=EventUpdateOutcome(UpdateOutcome(dto.outcome).value),
+            participants_notified=dto.participants_notified,
+            warnings=warnings,
+        )
