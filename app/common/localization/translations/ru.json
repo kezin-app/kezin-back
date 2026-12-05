@@ -186,6 +186,8 @@
   "registration_blocked": "Регистрация пока недоступна. Попробуйте позже",
   "registration_token_invalid": "Время входа истекло. Войдите снова",
   "release_not_yet_allowed": "Места можно освободить ближе к началу",
+  "reliability_restriction_reason_automated": "Ваша явка на последние события {percent}%, ниже {threshold}%. Пока присоединиться можно только по заявке",
+  "reliability_restriction_reason_moderator": "Модератор временно ограничил присоединение только заявками",
   "report_appeal_already_filed": "По этому решению обращение уже подано",
   "report_appeal_not_allowed": "Это решение нельзя обжаловать",
   "report_appeal_subject_case": "Обращение",

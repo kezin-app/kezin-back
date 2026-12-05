@@ -186,6 +186,8 @@
   "registration_blocked": "Тіркелу әзірге қолжетімсіз. Кейінірек қайталаңыз",
   "registration_token_invalid": "Кіру уақыты аяқталды. Қайта кіріңіз",
   "release_not_yet_allowed": "Орындарды басталуға жақындағанда босатуға болады",
+  "reliability_restriction_reason_automated": "Соңғы іс-шараларға қатысуыңыз {percent}%, бұл {threshold}%-дан төмен. Әзірге тек өтінім арқылы қосыла аласыз",
+  "reliability_restriction_reason_moderator": "Модератор уақытша тек өтінім арқылы қосылуға шектеу қойды",
   "report_appeal_already_filed": "Бұл шешімге шағым бұрын берілген",
   "report_appeal_not_allowed": "Бұл шешімге шағымдануға болмайды",
   "report_appeal_subject_case": "Өтініш",
