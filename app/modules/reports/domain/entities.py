@@ -15,6 +15,8 @@ from app.modules.reports.domain.enums import (
     CaseSource,
     CaseStatus,
     Category,
+    GroupKind,
+    GroupStatus,
     LiftReason,
     QueueItemKind,
     ReplyTemplatePurpose,
@@ -70,6 +72,8 @@ class NewCase:
     appeal_of_action_id: UUID | None = None
     appeal_of_automated_decision_id: UUID | None = None
     review_round: int | None = None
+    # When the complaint arrived; a staff-registered e-mail complaint predates `created_at`.
+    received_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -496,3 +500,152 @@ class ReplyTemplateRecord:
     purpose: ReplyTemplatePurpose
     outcome: str | None
     texts: dict[str, dict[str, str]]
+
+
+@dataclass(frozen=True)
+class AdminActionRecord:
+    """A stored action as staff see it (admin `AdminReportActionResponse`); `reverted_by_action_id`
+    is the `restore` row that reverts it."""
+
+    id: UUID
+    case_id: UUID | None
+    group_id: UUID | None
+    actor_kind: ActorKind
+    actor_staff_id: UUID | None
+    action_type: ActionType
+    restriction_kind: RestrictionKind | None
+    target_type: TargetType
+    target_id: UUID
+    subject_user_id: UUID | None
+    rule_code: str | None
+    reason: str | None
+    severity: Severity | None
+    is_interim: bool
+    is_suspected_minor: bool
+    age_check_due_at: datetime | None
+    age_check_outcome: str | None
+    starts_at: datetime
+    ends_at: datetime | None
+    appeal_until: datetime | None
+    reverts_action_id: UUID | None
+    reverted_by_action_id: UUID | None
+    automated_decision_id: UUID | None
+    evidence_ref: str | None
+    authority_order_ref: str | None
+    expected_target_state: str | None
+    review_round: int | None
+    restore_reason: LiftReason | None
+    rejected_at: datetime | None
+    rejection_reason: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminTimelineRecord:
+    status: CaseStatus
+    occurred_at: datetime
+    actor_staff_id: UUID | None
+
+
+@dataclass(frozen=True)
+class AdminPoliceReportRecord:
+    id: UUID
+    case_id: UUID
+    police_report_ref: str
+    reported_at: datetime
+    note: str | None
+    recorded_by: UUID
+    recorded_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminGroupRecord:
+    id: UUID
+    kind: GroupKind
+    status: GroupStatus
+    member_count: int
+
+
+@dataclass(frozen=True)
+class AdminSnapshotRecord:
+    title: str
+    payload: dict[str, Any]
+    media_ids: tuple[UUID, ...]
+    captured_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminAppealSubjectRecord:
+    subject_type: AppealSubjectType
+    case_id: UUID | None
+    moderation_action_id: UUID | None
+    automated_decision_id: UUID | None
+    decided_by: UUID | None
+
+
+@dataclass(frozen=True)
+class AdminCaseDetailRecord:
+    id: UUID
+    case_number: str
+    kind: CaseKind
+    source: CaseSource
+    status: CaseStatus
+    outcome: CaseOutcome | None
+    appeal_outcome: AppealOutcome | None
+    category: Category
+    severity: Severity | None
+    description: str | None
+    happened_offline: bool
+    offline_date: date | None
+    contact_allowed: bool
+    is_depicted_person: bool
+    is_bad_faith: bool
+    reporter_user_id: UUID | None
+    reporter_email: str | None
+    target_type: TargetType
+    target_id: UUID | None
+    target_owner_user_id: UUID | None
+    snapshot: AdminSnapshotRecord | None
+    evidence_media_ids: tuple[UUID, ...]
+    created_at: datetime
+    due_at: datetime
+    target_due_at: datetime | None
+    triage_due_at: datetime | None
+    review_due_at: datetime | None
+    deadline_alerted_at: datetime | None
+    overdue_at: datetime | None
+    assignee_staff_id: UUID | None
+    group: AdminGroupRecord | None
+    appeal_subject: AdminAppealSubjectRecord | None
+    reply_text: str | None
+    replied_at: datetime | None
+    replied_by_staff_id: UUID | None
+    appeal_until: datetime | None
+    timeline: tuple[AdminTimelineRecord, ...]
+    police_reports: tuple[AdminPoliceReportRecord, ...]
+
+
+@dataclass(frozen=True)
+class AdminPartyHistoryRecord:
+    user_id: UUID
+    reports_filed: int
+    reports_filed_bad_faith: int
+    cases_against: int
+    actions_last_12_months: int
+    recent_cases: tuple[AdminCaseListEntry, ...]
+
+
+@dataclass(frozen=True)
+class AdminCaseState:
+    """A locked case with what triage, assignment and reply read."""
+
+    id: UUID
+    case_number: str
+    kind: CaseKind
+    status: CaseStatus
+    severity: Severity | None
+    group_id: UUID | None
+    created_at: datetime
+    due_at: datetime
+    appeal_until: datetime | None
+    reply_text: str | None

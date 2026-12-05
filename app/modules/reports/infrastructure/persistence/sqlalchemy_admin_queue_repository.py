@@ -173,7 +173,7 @@ class SqlAlchemyAdminQueueRepository:
             tie_breakers=(model.id,),
         )
         rows = (await self._session.execute(ordered.offset(offset).limit(limit))).all()
-        return [_case_entry(row[0], row[1]) for row in rows], total
+        return [case_list_entry(row[0], row[1]) for row in rows], total
 
 
 def _params(
@@ -213,7 +213,7 @@ def _queue_entry(row: Any) -> AdminQueueEntry:
     )
 
 
-def _case_entry(model: ReportCaseModel, title: str | None) -> AdminCaseListEntry:
+def case_list_entry(model: ReportCaseModel, title: str | None) -> AdminCaseListEntry:
     return AdminCaseListEntry(
         case_id=model.id,
         case_number=model.case_number,

@@ -1,9 +1,8 @@
 from app.common.contracts.people import PersonReader
-from app.common.localization.service import translate
 from app.common.pagination.schemas import SortingMethod
-from app.modules.reports.application.dto import AdminCaseListItemDto, AdminCasePageDto
+from app.modules.reports.application.dto import AdminCasePageDto
+from app.modules.reports.application.mappers.admin_case_list_mapper import admin_case_list_item
 from app.modules.reports.domain.entities import AdminCaseFilter
-from app.modules.reports.domain.enums import TargetType
 from app.modules.reports.domain.interfaces.repositories import AdminQueueRepository
 
 
@@ -42,36 +41,5 @@ class ListAdminCasesUseCase:
             if user_id is not None
         }
         people = await self._people.get_person_refs(person_ids) if person_ids else {}
-        items = tuple(
-            AdminCaseListItemDto(
-                case_id=entry.case_id,
-                case_number=entry.case_number,
-                case_group_id=entry.case_group_id,
-                kind=entry.kind,
-                status=entry.status.value,
-                outcome=entry.outcome,
-                category=entry.category,
-                severity=entry.severity,
-                target_type=entry.target_type,
-                target_id=entry.target_id,
-                target_title=entry.target_title
-                or (
-                    translate("report_target_platform")
-                    if entry.target_type is TargetType.PLATFORM
-                    else entry.case_number
-                ),
-                reporter=None
-                if entry.reporter_user_id is None
-                else people.get(entry.reporter_user_id),
-                target_owner=(
-                    None
-                    if entry.target_owner_user_id is None
-                    else people.get(entry.target_owner_user_id)
-                ),
-                is_bad_faith=entry.is_bad_faith,
-                created_at=entry.created_at,
-                due_at=entry.due_at,
-            )
-            for entry in entries
-        )
+        items = tuple(admin_case_list_item(entry, people) for entry in entries)
         return AdminCasePageDto(items=items, total_items=total)

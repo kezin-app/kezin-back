@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
@@ -14,6 +15,7 @@ from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_account_reader,
+    get_admin_audit_context,
     get_event_outbox,
     get_media_attachment_service,
     get_media_reader,
@@ -21,6 +23,7 @@ from app.core.dependencies import (
     get_person_reader,
     get_working_day_calendar_reader,
 )
+from app.modules.reports.application.use_cases.assign_admin_case import AssignAdminCaseUseCase
 from app.modules.reports.application.use_cases.create_appeal import CreateAppealUseCase
 from app.modules.reports.application.use_cases.create_guest_complaint import (
     CreateGuestComplaintUseCase,
@@ -29,6 +32,7 @@ from app.modules.reports.application.use_cases.create_invitation_spam_report imp
     CreateInvitationSpamReportUseCase,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.get_admin_case import GetAdminCaseUseCase
 from app.modules.reports.application.use_cases.get_automated_decision import (
     GetAutomatedDecisionUseCase,
 )
@@ -43,6 +47,19 @@ from app.modules.reports.application.use_cases.list_admin_reply_templates import
 )
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
+)
+from app.modules.reports.application.use_cases.record_police_report import (
+    RecordPoliceReportUseCase,
+)
+from app.modules.reports.application.use_cases.register_admin_case import (
+    RegisterAdminCaseUseCase,
+)
+from app.modules.reports.application.use_cases.triage_admin_case import TriageAdminCaseUseCase
+from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_action_repository import (
+    SqlAlchemyAdminActionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_case_repository import (
+    SqlAlchemyAdminCaseRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_queue_repository import (
     SqlAlchemyAdminQueueRepository,
@@ -260,4 +277,110 @@ def list_admin_reply_templates_use_case(
 
 ListAdminReplyTemplatesUseCaseDep = Annotated[
     ListAdminReplyTemplatesUseCase, Depends(list_admin_reply_templates_use_case)
+]
+
+
+def _admin_case_parts(
+    session: AsyncSession,
+) -> tuple[SqlAlchemyAdminCaseRepository, SqlAlchemyAdminActionRepository]:
+    return SqlAlchemyAdminCaseRepository(session), SqlAlchemyAdminActionRepository(session)
+
+
+def get_admin_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    media: MediaReader = Depends(get_media_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> GetAdminCaseUseCase:
+    return GetAdminCaseUseCase(*_admin_case_parts(session), people, accounts, media, audit)
+
+
+GetAdminCaseUseCaseDep = Annotated[GetAdminCaseUseCase, Depends(get_admin_case_use_case)]
+
+
+def triage_admin_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    media: MediaReader = Depends(get_media_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> TriageAdminCaseUseCase:
+    return TriageAdminCaseUseCase(
+        *_admin_case_parts(session),
+        people,
+        accounts,
+        media,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+TriageAdminCaseUseCaseDep = Annotated[TriageAdminCaseUseCase, Depends(triage_admin_case_use_case)]
+
+
+def assign_admin_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    media: MediaReader = Depends(get_media_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> AssignAdminCaseUseCase:
+    return AssignAdminCaseUseCase(
+        *_admin_case_parts(session),
+        people,
+        accounts,
+        media,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+AssignAdminCaseUseCaseDep = Annotated[AssignAdminCaseUseCase, Depends(assign_admin_case_use_case)]
+
+
+def register_admin_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    media: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RegisterAdminCaseUseCase:
+    return RegisterAdminCaseUseCase(
+        SqlAlchemyReportCaseRepository(session),
+        SqlAlchemyCaseNumberRepository(session),
+        target_readers,
+        media,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RegisterAdminCaseUseCaseDep = Annotated[
+    RegisterAdminCaseUseCase, Depends(register_admin_case_use_case)
+]
+
+
+def record_police_report_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RecordPoliceReportUseCase:
+    return RecordPoliceReportUseCase(
+        SqlAlchemyAdminCaseRepository(session),
+        people,
+        accounts,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RecordPoliceReportUseCaseDep = Annotated[
+    RecordPoliceReportUseCase, Depends(record_police_report_use_case)
 ]

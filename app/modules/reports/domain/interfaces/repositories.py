@@ -5,8 +5,13 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
+    AdminActionRecord,
+    AdminCaseDetailRecord,
     AdminCaseFilter,
     AdminCaseListEntry,
+    AdminCaseState,
+    AdminPartyHistoryRecord,
+    AdminPoliceReportRecord,
     AdminQueueEntry,
     AdminQueueFilter,
     AppealableAction,
@@ -37,12 +42,15 @@ from app.modules.reports.domain.enums import (
     CloseReason,
     LiftReason,
     ReplyTemplatePurpose,
+    Severity,
     TargetType,
 )
 
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
 
 
 class CaseNumberRepository(Protocol):
@@ -334,3 +342,56 @@ class ReplyTemplateRepository(Protocol):
     ) -> tuple[Sequence[ReplyTemplateRecord], int]:
         """The latest active version of each template. Raises `InvalidSortKeyError`."""
         ...
+
+
+class AdminCaseRepository(Protocol):
+    async def get_detail(self, case_id: UUID) -> AdminCaseDetailRecord | None: ...
+
+    async def party_history(
+        self, user_id: UUID, *, since: datetime, exclude_actions_of: Sequence[str]
+    ) -> AdminPartyHistoryRecord: ...
+
+    async def count_same_level_actions(
+        self, subject_user_id: UUID, severity: Severity, since: datetime
+    ) -> int:
+        """Staff actions against the user at `severity` since `since`, reverted ones excluded."""
+        ...
+
+    async def lock_case(self, case_id: UUID) -> AdminCaseState | None: ...
+
+    async def apply_triage(
+        self,
+        case_id: UUID,
+        *,
+        severity: Severity,
+        target_due_at: datetime | None,
+        moves_to_triaged: bool,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Set the severity, the target deadline when given, and move `received` to `triaged`
+        with a history row."""
+        ...
+
+    async def open_member_case_ids(self, group_id: UUID) -> Sequence[UUID]:
+        """Not closed cases of the group, locked in id order."""
+        ...
+
+    async def set_assignee(
+        self, case_ids: Sequence[UUID], assignee_staff_id: UUID | None
+    ) -> None: ...
+
+    async def add_police_report(
+        self,
+        case_id: UUID,
+        *,
+        police_report_ref: str,
+        reported_at: datetime,
+        note: str | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminPoliceReportRecord: ...
+
+
+class AdminActionRepository(Protocol):
+    async def list_for_case(self, case_id: UUID) -> Sequence[AdminActionRecord]: ...

@@ -30,3 +30,17 @@ DEFAULT_SEVERITY: Mapping[Category, Severity | None] = {
 def default_severity(category: Category) -> Severity | None:
     """None means triage decides (R15, R16)."""
     return DEFAULT_SEVERITY[category]
+
+
+_ORDER = (Severity.S1, Severity.S2, Severity.S3, Severity.S4)
+REPETITION_THRESHOLD = 2
+
+
+def suggested_severity(default: Severity | None, same_level_actions: int) -> Severity | None:
+    """The advisory severity of R5: two actions of the default level within 12 months raise the
+    next case one level (S1 stays S1). Staff set the real severity at triage."""
+    if default is None:
+        return None
+    if same_level_actions < REPETITION_THRESHOLD:
+        return default
+    return _ORDER[max(_ORDER.index(default) - 1, 0)]
