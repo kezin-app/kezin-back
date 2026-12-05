@@ -304,8 +304,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.cooldown_on_moderation_action_applied",
         "invitations.cooldown_on_moderation_action_ended",
         "invitations.cooldown_on_moderation_action_reverted",
+        "invitations.erase_on_legal_hold_released",
+        "invitations.erase_on_user_deleted",
         "invitations.expire_link_on_cancelled",
         "invitations.mark_reported_on_case_created",
+        "invitations.withhold_on_block_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
         "auth.erase_deleted_user",
@@ -341,6 +344,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
         "media.erase_user_media",
+        "invitations.erase_on_user_deleted",
         "blocks.remove_user_blocks",
     ]
     assert [

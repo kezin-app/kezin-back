@@ -208,6 +208,7 @@ from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
+    erasure_and_block_subscribers,
     expire_on_cancelled_subscriber,
     mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
@@ -1033,6 +1034,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         mark_reported_subscriber(SqlAlchemyInvitationRepository),
         *join_request_subscribers(
             SqlAlchemyRequestProjectionRepository, UsersAccountReader, get_event_reader()
+        ),
+        *erasure_and_block_subscribers(
+            SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
         ),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
