@@ -173,3 +173,11 @@ class GuestComplaintAckDto:
     case_number: str
     created_at: datetime
     due_at: datetime
+
+
+@dataclass(frozen=True)
+class CreateAppealCommand:
+    subject_type: AppealSubjectType
+    subject_id: UUID
+    description: str | None
+    evidence_media_ids: tuple[UUID, ...]

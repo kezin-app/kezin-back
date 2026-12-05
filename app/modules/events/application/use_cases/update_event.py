@@ -24,12 +24,10 @@ from app.modules.events.application.dto import (
     UpdateEventCommand,
     pick,
 )
+from app.modules.events.application.mappers.event_warning_mapper import to_warnings
 from app.modules.events.application.operations.apply_event_edit_operation import (
     EditedEvent,
     apply_event_edit,
-)
-from app.modules.events.application.operations.build_event_organizer_view_operation import (
-    build_event_organizer_view,
 )
 from app.modules.events.application.operations.load_authored_event_operation import (
     load_authored_event,
@@ -44,6 +42,7 @@ from app.modules.events.application.operations.screen_event_text_operation impor
     screen_event_text,
 )
 from app.modules.events.application.operations.transition_event_operation import transition_event
+from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.domain.entities import Event, EventChange
 from app.modules.events.domain.enums import ActorKind, EventState, UpdateOutcome
 from app.modules.events.domain.events import event_changed_event
@@ -85,6 +84,7 @@ class UpdateEventUseCase:
         self,
         repository: EventLifecycleRepository,
         readers: EventViewReaders,
+        get_event: GetEventUseCase,
         screening: TextScreeningService,
         media: MediaAttachmentService,
         terms: ParticipationTermsService,
@@ -95,6 +95,7 @@ class UpdateEventUseCase:
     ) -> None:
         self._repository = repository
         self._readers = readers
+        self._get_event = get_event
         self._screening = screening
         self._media = media
         self._terms = terms
@@ -150,20 +151,14 @@ class UpdateEventUseCase:
                 session=self._session,
             )
             outcome = UpdateOutcome.HIDDEN_PENDING_REVIEW
-        view = await build_event_organizer_view(
-            stored,
-            language=language,
-            now=now,
-            repository=self._repository,
-            readers=self._readers,
-        )
+        page = await self._get_event.execute(stored.id, organizer_id)
         await self._unit_of_work.commit()
         return EventUpdateResult(
-            event=view,
+            page=page,
             outcome=outcome,
             participants_notified=edit.schedule_or_place_changed
             and event.state is EventState.PUBLISHED,
-            warnings=view.warnings,
+            warnings=to_warnings(page, now),
         )
 
     async def _resolve_location(

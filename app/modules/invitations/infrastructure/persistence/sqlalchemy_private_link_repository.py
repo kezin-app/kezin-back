@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,6 +54,66 @@ class SqlAlchemyPrivateLinkRepository:
             .values(private_link_id=link_id, user_id=user_id, event_id=event_id, redeemed_at=now)
             .on_conflict_do_nothing(index_elements=["private_link_id", "user_id"])
         )
+
+    async def delete_redemptions_of_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(PrivateLinkRedemptionModel).where(PrivateLinkRedemptionModel.user_id == user_id)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
+
+    async def get_redeemed_active_link(self, event_id: UUID, user_id: UUID) -> PrivateLink | None:
+        model = (
+            await self._session.execute(
+                select(PrivateLinkModel)
+                .join(
+                    PrivateLinkRedemptionModel,
+                    PrivateLinkRedemptionModel.private_link_id == PrivateLinkModel.id,
+                )
+                .where(
+                    PrivateLinkModel.event_id == event_id,
+                    PrivateLinkModel.status == PrivateLinkStatus.ACTIVE.value,
+                    PrivateLinkRedemptionModel.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        return None if model is None else link_from_model(model)
+
+    async def is_use_counted(self, link_id: UUID, user_id: UUID) -> bool | None:
+        counted_at = (
+            await self._session.execute(
+                select(
+                    PrivateLinkRedemptionModel.join_counted_at, PrivateLinkRedemptionModel.user_id
+                )
+                .where(
+                    PrivateLinkRedemptionModel.private_link_id == link_id,
+                    PrivateLinkRedemptionModel.user_id == user_id,
+                )
+                .with_for_update()
+            )
+        ).one_or_none()
+        return None if counted_at is None else counted_at[0] is not None
+
+    async def count_use(self, link_id: UUID, user_id: UUID, *, now: datetime) -> PrivateLink:
+        await self._session.execute(
+            update(PrivateLinkRedemptionModel)
+            .where(
+                PrivateLinkRedemptionModel.private_link_id == link_id,
+                PrivateLinkRedemptionModel.user_id == user_id,
+            )
+            .values(join_counted_at=now)
+        )
+        await self._session.execute(
+            update(PrivateLinkModel)
+            .where(PrivateLinkModel.id == link_id)
+            .values(uses_count=PrivateLinkModel.uses_count + 1)
+        )
+        model = await self._session.get_one(PrivateLinkModel, link_id, populate_existing=True)
+        if model.max_uses is not None and model.uses_count >= model.max_uses:
+            model.status = PrivateLinkStatus.EXPIRED.value
+            model.expired_reason = ExpiredReason.MAX_USES.value
+            model.ended_at = now
+            await self._session.flush()
+        return link_from_model(model)
 
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False

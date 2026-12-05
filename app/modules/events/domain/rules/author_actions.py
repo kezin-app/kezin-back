@@ -24,18 +24,25 @@ def available_author_actions(
     end_at: datetime,
     now: datetime,
 ) -> tuple[AuthorAction, ...]:
-    """The rows of «Действия» in display order (BRQ-04 S8, R15, A22).
-
-    Edit is offered in an editable state before the start (Decision Q-EVENTS-7); the private link
-    only for an own Private Event that is live and has not started; cancel from review,
-    published, or an ever-published draft until the end; duplicate is always offered.
-    """
+    """The rows of «Действия» in display order; «Отменить встречу» is always last (BRQ-04 S8,
+    R15, A22). Derived from state, authorship, type and time, never stored."""
     actions: list[AuthorAction] = []
     if state in EDITABLE_STATES and now < start_at:
         actions.append(AuthorAction.EDIT)
-    actions.append(AuthorAction.DUPLICATE)
-    if event_type is EventType.PRIVATE and state in CANCELLABLE_STATES and now < start_at:
+    if state is not EventState.HIDDEN:
+        actions.append(AuthorAction.DUPLICATE)
+    if event_type is EventType.PRIVATE and state is EventState.PUBLISHED and now < start_at:
         actions.append(AuthorAction.INVITE_LINK)
     if can_cancel(state=state, first_published_at=first_published_at, end_at=end_at, now=now):
         actions.append(AuthorAction.CANCEL)
     return tuple(actions)
+
+
+def cancellation_would_count(
+    *, state: EventState, joined_count: int, confirmed_count: int, start_at: datetime, now: datetime
+) -> bool:
+    """Whether cancelling now counts in the 90-day figure: not for zero joined participants, not
+    for an event under review, and not when nobody confirmed at the start (BRQ-04 R9, A6, A10)."""
+    if state is EventState.UNDER_REVIEW or joined_count == 0:
+        return False
+    return not (now >= start_at and confirmed_count == 0)

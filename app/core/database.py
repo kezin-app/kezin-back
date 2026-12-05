@@ -91,6 +91,7 @@ def load_model_metadata() -> None:
     import app.modules.app_configs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.audits.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.auth.infrastructure.persistence.sqlalchemy_models  # noqa: F401
+    import app.modules.blocks.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.catalogs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.events.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.invitations.infrastructure.persistence.sqlalchemy_models  # noqa: F401
@@ -98,4 +99,5 @@ def load_model_metadata() -> None:
     import app.modules.media.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.places.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.reports.infrastructure.persistence.sqlalchemy_models  # noqa: F401
+    import app.modules.requests.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.users.infrastructure.persistence.sqlalchemy_models  # noqa: F401
