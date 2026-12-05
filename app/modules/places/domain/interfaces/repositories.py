@@ -3,11 +3,15 @@ from datetime import date
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.places.domain.entities import (
+    AdminPlaceFilter,
+    AdminPlaceListRow,
     HoursException,
     PlaceFilters,
     PlacePhoto,
     PlaceRecord,
+    PlaceStamps,
 )
 
 
@@ -63,3 +67,22 @@ class PlaceListRepository(Protocol):
         ...
 
     async def count(self, filters: PlaceFilters) -> int: ...
+
+
+class AdminPlaceRepository(Protocol):
+    """Staff reads of places on one SQLAlchemy session; reads never commit."""
+
+    async def list_page(
+        self,
+        filters: AdminPlaceFilter,
+        *,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[AdminPlaceListRow], int]:
+        """One page of places of any state and the total count. Raises `InvalidSortKeyError`
+        for a sort key other than `name`, `checked_at` or `updated_at`."""
+        ...
+
+    async def get_stamps(self, place_id: UUID) -> PlaceStamps | None: ...
