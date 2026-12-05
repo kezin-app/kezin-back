@@ -125,15 +125,19 @@ def test_the_worker_builds_an_export_into_the_store(
 def test_a_store_that_is_down_is_retried_by_the_worker_without_s3(
     client: TestClient, integration_settings: Settings, storage: DataExportStorageFake
 ) -> None:
-    storage.failures = 1
     user = create_authenticated_user(client, integration_settings)
     export_id = _request(client, user.access_token).json()["export_id"]
+    key = f"exports/{user.id}/{export_id}.json"
+    # Only this export's write fails: a periodic tick the worker runs meanwhile (the export
+    # expiry, the account deletions) may use the store too and must not take the failure.
+    storage.failing_puts[key] = 1
 
     _run_worker(integration_settings, timeout=60.0)
 
     row = _export(export_id)
     assert (row.status, row.attempts) == ("ready", 2)
-    assert f"exports/{user.id}/{export_id}.json" in storage.objects
+    assert key in storage.objects
+    assert storage.failing_puts[key] == 0
     assert _names(export_id).count("job:users.build_data_export") == 2
 
 
