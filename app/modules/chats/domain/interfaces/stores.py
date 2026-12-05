@@ -72,6 +72,11 @@ class ChatSocketRegistryStore(Protocol):
 
     async def remove_presence(self, chat_id: UUID, user_id: UUID, connection_id: UUID) -> None: ...
 
+    async def remove_user_presence(self, chat_id: UUID, user_id: UUID) -> None:
+        """Remove every socket of the user from the chat's presence (the user lost the chat;
+        Decision D-CHT-56)."""
+        ...
+
     async def unregister_socket(
         self, user_id: UUID, connection_id: UUID, chat_ids: Collection[UUID]
     ) -> None:

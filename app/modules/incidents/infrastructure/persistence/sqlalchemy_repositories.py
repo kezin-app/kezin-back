@@ -222,6 +222,29 @@ class SqlAlchemyIncidentRepository:
         ]
         return items, int(total or 0)
 
+    async def close_incident(
+        self,
+        incident_id: UUID,
+        *,
+        root_cause: str,
+        fix: str,
+        not_breach_justification: str | None,
+        closed_at: datetime,
+        closed_by: UUID,
+    ) -> None:
+        await self._session.execute(
+            update(IncidentModel)
+            .where(IncidentModel.id == incident_id)
+            .values(
+                status=IncidentStatus.CLOSED.value,
+                root_cause=root_cause,
+                fix=fix,
+                not_breach_justification=not_breach_justification,
+                closed_at=closed_at,
+                closed_by=closed_by,
+            )
+        )
+
 
 def _incident(model: IncidentModel) -> Incident:
     return Incident(

@@ -67,6 +67,18 @@ return 1
 """
 
 
+# KEYS: presence. ARGV: member prefix `{user_id}:`. Removes every member with that prefix.
+_REMOVE_USER_PRESENCE: Final = """
+local removed = 0
+for _, member in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+    if string.sub(member, 1, string.len(ARGV[1])) == ARGV[1] then
+        removed = removed + redis.call('ZREM', KEYS[1], member)
+    end
+end
+return removed
+"""
+
+
 def _rate_key(author_id: UUID) -> str:
     return f"chats:rate:{author_id}"
 
@@ -225,6 +237,15 @@ class RedisChatRealtimeStore:
     async def remove_presence(self, chat_id: UUID, user_id: UUID, connection_id: UUID) -> None:
         try:
             await self._redis.zrem(_presence_key(chat_id), _presence_member(user_id, connection_id))
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def remove_user_presence(self, chat_id: UUID, user_id: UUID) -> None:
+        try:
+            await cast(
+                Awaitable[object],
+                self._redis.eval(_REMOVE_USER_PRESENCE, 1, _presence_key(chat_id), f"{user_id}:"),
+            )
         except RedisError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc
 

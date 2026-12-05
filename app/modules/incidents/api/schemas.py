@@ -12,6 +12,7 @@ from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.incidents.application.dto import (
     AuthorityNoticeDto,
+    CloseIncidentCommand,
     CreateIncidentCommand,
     IncidentDto,
     IncidentPageDto,
@@ -409,4 +410,27 @@ class AdminIncidentUserNoticeRequest(BaseModel):
                 DomainNoticeChannel(channel) for channel in dict.fromkeys(self.channels)
             ),
             texts=NoticeTexts(ru=self.texts.ru, kk=self.texts.kk, en=self.texts.en),
+        )
+
+
+class AdminIncidentCloseRequest(BaseModel):
+    """S5 step 4. `not_breach_justification` is required (not blank) when the incident is
+    assessed `not_personal_data_breach` (`INCIDENT_STEPS_INCOMPLETE`); for a breach it is not
+    stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    root_cause: str = Field(..., min_length=5, max_length=4000)
+    fix: str = Field(..., min_length=5, max_length=4000)
+    not_breach_justification: str | None = Field(
+        ...,
+        max_length=4000,
+        description="Required when classification is not_personal_data_breach (A14).",
+    )
+
+    def to_command(self) -> CloseIncidentCommand:
+        return CloseIncidentCommand(
+            root_cause=self.root_cause,
+            fix=self.fix,
+            not_breach_justification=self.not_breach_justification,
         )

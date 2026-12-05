@@ -23,6 +23,7 @@ from app.core.dependencies import build_event_registry, event_membership_reader_
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
 from app.modules.chats.application.jobs import CLOSE_CHATS_JOB_NAME, close_chats_job
+from app.modules.chats.application.mappers.chat_message_mapper import utc_text
 from app.modules.chats.application.use_cases.update_chat_end import UpdateChatEndUseCase
 from app.modules.chats.domain.enums import ChatState
 from app.modules.chats.infrastructure.persistence.sqlalchemy_models import ChatModel
@@ -251,7 +252,7 @@ async def test_the_job_closes_the_chat_emits_read_only_and_tells_connected_membe
                 "type": "chat_state_changed",
                 "chat_id": str(chat.id),
                 "state": "read_only",
-                "read_only_at": chat.read_only_at.isoformat(),
+                "read_only_at": utc_text(chat.read_only_at),
             },
             {
                 "type": "unread_changed",
