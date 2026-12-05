@@ -409,3 +409,40 @@ def test_the_repository_inserts_once_and_merges_a_method_without_duplicates() ->
     assert second is None
     assert merged.methods == again.methods == {AttendanceMethod.CHECKOFF, AttendanceMethod.QR}
     assert merged.id == first.id
+
+
+def test_a_scan_merges_qr_into_a_check_off_record_and_answers_both_methods(scan: Scan) -> None:
+    scan.doubles.memberships.join(scan.event.event_id, scan.user.id)
+
+    async def check_off(session: AsyncSession) -> None:
+        await SqlAlchemyAttendanceRecordRepository(session).insert_record(
+            event_id=scan.event.event_id,
+            user_id=scan.user.id,
+            method=AttendanceMethod.CHECKOFF,
+            now=NOW,
+        )
+        await session.commit()
+
+    run_db_operation(check_off)
+    key = uuid4()
+
+    response = scan.post(key)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["result"] == "checked_in"
+    assert response.json()["record"]["methods"] == ["qr", "checkoff"]
+    assert scan.post(key).json() == response.json()
+    written = _written(scan.event.event_id, scan.user.id, key)
+    [record] = written.records
+    assert sorted(record.methods) == ["checkoff", "qr"]
+    assert written.events == []
+
+
+def test_join_and_check_in_is_required(scan: Scan) -> None:
+    response = scan.client.post(
+        f"/v1/events/{scan.event.event_id}/attendance/scans",
+        headers={**headers_for(scan.user), "Idempotency-Key": str(uuid4())},
+        json={"token": scan.token()},
+    )
+
+    _assert_code(response, 422, "VALIDATION_FAILED")

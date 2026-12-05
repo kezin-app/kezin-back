@@ -100,7 +100,9 @@ class SqlAlchemyAttendanceRecordRepository:
                     updated_at=now,
                 )
                 .returning(AttendanceRecordModel)
-                .execution_options(synchronize_session=False)
+                # The record may already sit in the identity map (`get_active`); without
+                # `populate_existing` the returned object would keep the methods before the merge.
+                .execution_options(synchronize_session=False, populate_existing=True)
             )
         ).scalar_one()
         return record_from_model(model)

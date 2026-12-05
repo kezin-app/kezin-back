@@ -76,7 +76,7 @@ class AttendanceScanRequest(BaseModel):
 
     token: str = Field(..., min_length=16, max_length=256)
     join_and_check_in: bool = Field(
-        default=False,
+        ...,
         description="True after the user confirmed «Записаться и отметиться» (BRQ-05 A13).",
     )
 
