@@ -1,0 +1,22 @@
+from app.common.exceptions.base import ApplicationError
+from app.common.responses.error_response import ErrorPresentation
+
+
+class NotificationTypeLockedError(ApplicationError):
+    """A change tries to turn off a type that is always on (BRQ-10 R1; N3, N4, N5, N8, N10,
+    N11, N13, N14)."""
+
+    def __init__(self, notification_type: str) -> None:
+        super().__init__(
+            "NOTIFICATION_TYPE_LOCKED", log_context={"notification_type": notification_type}
+        )
+
+
+class PushTokenInvalidError(ApplicationError):
+    """The FCM registration token is malformed. Registration runs in the background, so the
+    client shows nothing; the token never reaches the details or the log."""
+
+    presentation = ErrorPresentation.SILENT
+
+    def __init__(self) -> None:
+        super().__init__("PUSH_TOKEN_INVALID")

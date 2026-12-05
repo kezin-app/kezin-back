@@ -4,7 +4,14 @@ from enum import StrEnum
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventRefValue
-from app.modules.chats.domain.enums import ChatMemberRole, ChatState, ChatWriteBlockReason
+from app.common.contracts.people import PersonRefValue
+from app.common.pagination.schemas import PaginationMeta
+from app.modules.chats.domain.enums import (
+    ChatMemberRole,
+    ChatState,
+    ChatWriteBlockReason,
+    SystemEvent,
+)
 
 
 @dataclass(frozen=True)
@@ -44,3 +51,78 @@ class ChatViewDto:
     organizer_blocked: bool
     unread_count: int
     last_read_message_id: UUID | None
+
+
+@dataclass(frozen=True)
+class SendMessageCommand:
+    """`chats_send_message`: the `Idempotency-Key` is the message's `client_message_id`."""
+
+    chat_id: UUID
+    client_message_id: UUID
+    text: str
+
+
+@dataclass(frozen=True)
+class ChatUserMessageDto:
+    """A visible text message as seen by one member (chats.yaml `ChatUserMessage`)."""
+
+    message_id: UUID
+    chat_id: UUID
+    author: PersonRefValue
+    author_is_organizer: bool
+    is_own: bool
+    text: str
+    contains_link: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class UpdateReadMarkerCommand:
+    """`chats_update_read_marker` and the socket `mark_read` frame; `request_id` is the frame's
+    correlation id, None over REST."""
+
+    chat_id: UUID
+    last_read_message_id: UUID
+    request_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class ReadMarkerDto:
+    """chats.yaml `ChatReadMarkerResponse`: the stored marker and the chat's unread count."""
+
+    chat_id: UUID
+    last_read_message_id: UUID
+    unread_count: int
+
+
+@dataclass(frozen=True)
+class ChatRemovedMessageDto:
+    """A message removed by a moderator, without its text (chats.yaml `ChatRemovedMessage`)."""
+
+    message_id: UUID
+    chat_id: UUID
+    author: PersonRefValue
+    is_own: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ChatSystemMessageDto:
+    """A server-posted line; the API boundary localizes its text (chats.yaml
+    `ChatSystemMessage`)."""
+
+    message_id: UUID
+    chat_id: UUID
+    system_event: SystemEvent
+    created_at: datetime
+
+
+ChatMessageDto = ChatUserMessageDto | ChatRemovedMessageDto | ChatSystemMessageDto
+
+
+@dataclass(frozen=True)
+class ChatMessagePageDto:
+    """One page of chat history (chats.yaml `ChatMessagePageResponse`)."""
+
+    items: tuple[ChatMessageDto, ...]
+    pagination: PaginationMeta

@@ -169,6 +169,9 @@
   "not_event_organizer": "Only the organizer can do this",
   "not_participating": "You are not taking part in this event",
   "not_waitlisted": "You are not on the waitlist",
+  "notification_type_locked": "This notification type cannot be turned off",
+  "push_token_invalid": "The device could not be registered for notifications",
+  "push_token_removed": "This device no longer receives push notifications",
   "notifications_account_security_deletion_confirmed_message": "We received your request to delete the account",
   "notifications_account_security_deletion_confirmed_title": "Account deletion requested",
   "notifications_account_security_new_sign_in_message": "Someone signed in to your account on a new device. If it wasn't you, end the sessions in Settings",
@@ -466,7 +469,12 @@
   "admin_report_file_already_decided": "This invitation report file has already been decided",
   "chat_not_found": "This chat is not available",
   "chat_members_only": "Chat available to participants only",
+  "chat_read_only": "This chat is read-only",
+  "chat_rate_limited": "You're sending too fast",
+  "chat_message_invalid_length": "A message must be 1 to 2,000 characters long",
+  "chat_message_not_found": "This message is not available",
   "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version",
   "app_config_tile_url_invalid": "The tile URL must be an https:// address with {z}, {x} and {y} and no user identifier",
-  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»"
+  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»",
+  "chat_system_event_cancelled": "Event cancelled"
 }
