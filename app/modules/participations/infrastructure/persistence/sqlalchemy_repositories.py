@@ -1,0 +1,357 @@
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.participations.domain.entities import (
+    Confirmation,
+    EventCounter,
+    Participation,
+    Restriction,
+    WaitingEntry,
+)
+from app.modules.participations.domain.enums import (
+    ConfirmationSource,
+    ConfirmationStatus,
+    Decision,
+    EndReason,
+    ExpiryReason,
+    JoinPath,
+    ParticipationStatus,
+    RestrictionSource,
+    RestrictionStatus,
+    WaitlistStatus,
+)
+from app.modules.participations.domain.interfaces.repositories import (
+    EventTallies,
+    GoingParticipant,
+)
+from app.modules.participations.infrastructure.persistence.sqlalchemy_models import (
+    AttendanceConfirmationModel,
+    ParticipationEventCounterModel,
+    ParticipationModel,
+    ReliabilityRestrictionModel,
+    WaitlistEntryModel,
+)
+
+_GOING = ParticipationStatus.GOING.value
+_PENDING = ParticipationStatus.PENDING.value
+_WAITING = WaitlistStatus.WAITING.value
+_CONFIRMED = ConfirmationStatus.CONFIRMED.value
+
+
+def to_counter(model: ParticipationEventCounterModel) -> EventCounter:
+    return EventCounter(
+        event_id=model.event_id,
+        organizer_id=model.organizer_id,
+        capacity=model.capacity,
+        going_count=model.going_count,
+        start_at=model.start_at,
+        end_at=model.end_at,
+        last_material_change_at=model.last_material_change_at,
+        joinable=model.joinable,
+        going_count_at_start=model.going_count_at_start,
+        start_processed_at=model.start_processed_at,
+        cancelled_at=model.cancelled_at,
+    )
+
+
+def to_participation(model: ParticipationModel) -> Participation:
+    return Participation(
+        id=model.id,
+        event_id=model.event_id,
+        user_id=model.user_id,
+        status=ParticipationStatus(model.status),
+        join_path=JoinPath(model.join_path),
+        via_reliability_restriction=model.via_reliability_restriction,
+        requested_at=model.requested_at,
+        decision=Decision(model.decision) if model.decision else None,
+        decided_by=model.decided_by,
+        decided_at=model.decided_at,
+        expiry_reason=ExpiryReason(model.expiry_reason) if model.expiry_reason else None,
+        joined_at=model.joined_at,
+        left_at=model.left_at,
+        end_reason=EndReason(model.end_reason) if model.end_reason else None,
+        late_withdrawal=model.late_withdrawal,
+        created_at=model.created_at,
+    )
+
+
+def to_confirmation(model: AttendanceConfirmationModel) -> Confirmation:
+    return Confirmation(
+        participation_id=model.participation_id,
+        status=ConfirmationStatus(model.status),
+        source=ConfirmationSource(model.source),
+        confirmed_at=model.confirmed_at,
+        reset_at=model.reset_at,
+    )
+
+
+def to_restriction(model: ReliabilityRestrictionModel) -> Restriction:
+    return Restriction(
+        id=model.id,
+        user_id=model.user_id,
+        source=RestrictionSource(model.source),
+        decision_id=model.decision_id,
+        reason_code=model.reason_code,
+        metric_percent=model.metric_percent,
+        applied_at=model.applied_at,
+        ends_at=model.ends_at,
+        active=model.status == RestrictionStatus.ACTIVE.value,
+    )
+
+
+def waiting_queue() -> Select[tuple[WaitlistEntryModel, int]]:
+    """Waiting entries with their position: priority first, then request time (4.7)."""
+    position = (
+        func.row_number()
+        .over(
+            partition_by=WaitlistEntryModel.event_id,
+            order_by=(
+                WaitlistEntryModel.is_priority.desc(),
+                WaitlistEntryModel.created_at,
+                WaitlistEntryModel.id,
+            ),
+        )
+        .label("position")
+    )
+    return select(WaitlistEntryModel, position).where(WaitlistEntryModel.status == _WAITING)
+
+
+def to_waiting_entry(model: WaitlistEntryModel, position: int) -> WaitingEntry:
+    return WaitingEntry(
+        id=model.id,
+        event_id=model.event_id,
+        user_id=model.user_id,
+        participation_id=model.participation_id,
+        is_priority=model.is_priority,
+        created_at=model.created_at,
+        position=position,
+    )
+
+
+def _active_restriction(now: datetime) -> list[ColumnElement[bool]]:
+    return [
+        ReliabilityRestrictionModel.status == RestrictionStatus.ACTIVE.value,
+        or_(
+            ReliabilityRestrictionModel.ends_at.is_(None), ReliabilityRestrictionModel.ends_at > now
+        ),
+    ]
+
+
+class SqlAlchemyParticipationRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get_counter(self, event_id: UUID) -> EventCounter | None:
+        model = await self._session.get(ParticipationEventCounterModel, event_id)
+        return None if model is None else to_counter(model)
+
+    async def get_counters(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventCounter]:
+        if not event_ids:
+            return {}
+        rows = await self._session.scalars(
+            select(ParticipationEventCounterModel).where(
+                ParticipationEventCounterModel.event_id.in_(event_ids)
+            )
+        )
+        return {model.event_id: to_counter(model) for model in rows}
+
+    async def get_tallies(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventTallies]:
+        if not event_ids:
+            return {}
+        confirmed = dict(
+            (
+                await self._session.execute(
+                    select(ParticipationModel.event_id, func.count())
+                    .join(
+                        AttendanceConfirmationModel,
+                        AttendanceConfirmationModel.participation_id == ParticipationModel.id,
+                    )
+                    .where(
+                        ParticipationModel.event_id.in_(event_ids),
+                        ParticipationModel.status == _GOING,
+                        AttendanceConfirmationModel.status == _CONFIRMED,
+                    )
+                    .group_by(ParticipationModel.event_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        pending = dict(
+            (
+                await self._session.execute(
+                    select(ParticipationModel.event_id, func.count())
+                    .where(
+                        ParticipationModel.event_id.in_(event_ids),
+                        ParticipationModel.status == _PENDING,
+                    )
+                    .group_by(ParticipationModel.event_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        waiting = dict(
+            (
+                await self._session.execute(
+                    select(WaitlistEntryModel.event_id, func.count())
+                    .where(
+                        WaitlistEntryModel.event_id.in_(event_ids),
+                        WaitlistEntryModel.status == _WAITING,
+                    )
+                    .group_by(WaitlistEntryModel.event_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        return {
+            event_id: EventTallies(
+                confirmed_count=confirmed.get(event_id, 0),
+                pending_count=pending.get(event_id, 0),
+                waitlist_count=waiting.get(event_id, 0),
+            )
+            for event_id in event_ids
+        }
+
+    async def get_latest_participation(self, event_id: UUID, user_id: UUID) -> Participation | None:
+        model = await self._session.scalar(
+            select(ParticipationModel)
+            .where(ParticipationModel.event_id == event_id, ParticipationModel.user_id == user_id)
+            .order_by(ParticipationModel.created_at.desc(), ParticipationModel.id.desc())
+            .limit(1)
+        )
+        return None if model is None else to_participation(model)
+
+    async def list_active_participations(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, Participation]:
+        if not event_ids:
+            return {}
+        rows = await self._session.scalars(
+            select(ParticipationModel).where(
+                ParticipationModel.user_id == user_id,
+                ParticipationModel.event_id.in_(event_ids),
+                ParticipationModel.status.in_((_GOING, _PENDING)),
+            )
+        )
+        return {model.event_id: to_participation(model) for model in rows}
+
+    async def list_waiting_entries_of_user(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, WaitingEntry]:
+        if not event_ids:
+            return {}
+        queue = waiting_queue().where(WaitlistEntryModel.event_id.in_(event_ids)).subquery()
+        entry = queue.c
+        rows = await self._session.execute(select(queue).where(entry.user_id == user_id))
+        return {
+            row.event_id: WaitingEntry(
+                id=row.id,
+                event_id=row.event_id,
+                user_id=row.user_id,
+                participation_id=row.participation_id,
+                is_priority=row.is_priority,
+                created_at=row.created_at,
+                position=row.position,
+            )
+            for row in rows
+        }
+
+    async def get_confirmations(
+        self, participation_ids: Sequence[UUID]
+    ) -> Mapping[UUID, Confirmation]:
+        if not participation_ids:
+            return {}
+        rows = await self._session.scalars(
+            select(AttendanceConfirmationModel).where(
+                AttendanceConfirmationModel.participation_id.in_(participation_ids)
+            )
+        )
+        return {model.participation_id: to_confirmation(model) for model in rows}
+
+    async def list_going(self, event_id: UUID) -> Sequence[GoingParticipant]:
+        rows = await self._session.execute(
+            select(ParticipationModel, AttendanceConfirmationModel)
+            .outerjoin(
+                AttendanceConfirmationModel,
+                AttendanceConfirmationModel.participation_id == ParticipationModel.id,
+            )
+            .where(ParticipationModel.event_id == event_id, ParticipationModel.status == _GOING)
+            .order_by(ParticipationModel.joined_at, ParticipationModel.id)
+        )
+        return [
+            GoingParticipant(
+                participation_id=participation.id,
+                user_id=participation.user_id,
+                joined_at=participation.joined_at or participation.created_at,
+                confirmation=None if confirmation is None else to_confirmation(confirmation),
+            )
+            for participation, confirmation in rows.tuples()
+        ]
+
+    async def list_waiting_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        rows = await self._session.scalars(
+            select(WaitlistEntryModel.user_id)
+            .where(WaitlistEntryModel.event_id == event_id, WaitlistEntryModel.status == _WAITING)
+            .order_by(
+                WaitlistEntryModel.is_priority.desc(),
+                WaitlistEntryModel.created_at,
+                WaitlistEntryModel.id,
+            )
+        )
+        return list(rows)
+
+    async def list_pending_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        rows = await self._session.scalars(
+            select(ParticipationModel.user_id)
+            .where(ParticipationModel.event_id == event_id, ParticipationModel.status == _PENDING)
+            .order_by(ParticipationModel.requested_at, ParticipationModel.id)
+        )
+        return list(rows)
+
+    async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]:
+        by_status = dict(
+            (
+                await self._session.execute(
+                    select(ParticipationModel.status, func.count())
+                    .where(
+                        ParticipationModel.user_id == user_id,
+                        ParticipationModel.status.in_((_GOING, _PENDING)),
+                    )
+                    .group_by(ParticipationModel.status)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        waiting = await self._session.scalar(
+            select(func.count()).where(
+                WaitlistEntryModel.user_id == user_id, WaitlistEntryModel.status == _WAITING
+            )
+        )
+        return by_status.get(_GOING, 0), waiting or 0, by_status.get(_PENDING, 0)
+
+    async def list_active_restrictions(self, user_id: UUID, now: datetime) -> Sequence[Restriction]:
+        rows = await self._session.scalars(
+            select(ReliabilityRestrictionModel).where(
+                ReliabilityRestrictionModel.user_id == user_id, *_active_restriction(now)
+            )
+        )
+        return [to_restriction(model) for model in rows]
+
+    async def list_restricted_user_ids(
+        self, user_ids: Sequence[UUID], now: datetime
+    ) -> frozenset[UUID]:
+        if not user_ids:
+            return frozenset()
+        rows = await self._session.scalars(
+            select(ReliabilityRestrictionModel.user_id)
+            .where(ReliabilityRestrictionModel.user_id.in_(user_ids), *_active_restriction(now))
+            .distinct()
+        )
+        return frozenset(rows)
