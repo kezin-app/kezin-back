@@ -176,3 +176,26 @@ class SqlAlchemyChatRepository:
             .order_by(ChatMessageModel.created_at)
         )
         return list(rows)
+
+    async def close_due_chats(self, now: datetime, *, limit: int) -> Sequence[Chat]:
+        due = (
+            select(ChatModel.id)
+            .where(ChatModel.state == ChatState.OPEN.value, ChatModel.read_only_at <= now)
+            .order_by(ChatModel.read_only_at, ChatModel.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+            .cte("due_chats")
+            .prefix_with("MATERIALIZED")
+        )
+        rows = await self._session.scalars(
+            update(ChatModel)
+            .where(
+                ChatModel.id == due.c.id,
+                ChatModel.state == ChatState.OPEN.value,
+                ChatModel.read_only_at <= now,
+            )
+            .values(state=ChatState.READ_ONLY.value, read_only_since=now, updated_at=func.now())
+            .returning(ChatModel)
+            .execution_options(synchronize_session=False)
+        )
+        return sorted((chat_from_model(row) for row in rows), key=lambda c: (c.read_only_at, c.id))

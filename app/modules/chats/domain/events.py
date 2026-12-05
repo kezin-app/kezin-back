@@ -20,11 +20,14 @@ from app.modules.chats.domain.entities import Chat, ChatMessage
 
 CHAT_CREATED: Final = "chats.chat.created"
 CHAT_CREATED_VERSION: Final = 1
+CHAT_READ_ONLY: Final = "chats.chat.read_only"
+CHAT_READ_ONLY_VERSION: Final = 1
 
 CHATS_EVENTS: Final = (
     EventDefinition(CHAT_CREATED, CHAT_CREATED_VERSION),
     EventDefinition(MESSAGE_SENT, MESSAGE_SENT_VERSION),
     EventDefinition(READ_MARKER_MOVED, READ_MARKER_MOVED_VERSION),
+    EventDefinition(CHAT_READ_ONLY, CHAT_READ_ONLY_VERSION),
 )
 
 
@@ -61,5 +64,20 @@ def message_sent_event(
             "preview": preview,
             "offline_recipient_ids": sorted(offline_recipient_ids),
             "created_at": message.created_at,
+        },
+    )
+
+
+def chat_read_only_event(chat: Chat) -> DomainEvent:
+    """`chats.chat.read_only` v1 (informational): the closing job made the chat read-only
+    (BRQ-09 R3, A3)."""
+    return DomainEvent(
+        name=CHAT_READ_ONLY,
+        version=CHAT_READ_ONLY_VERSION,
+        aggregate_id=chat.id,
+        payload={
+            "chat_id": chat.id,
+            "event_id": chat.event_id,
+            "read_only_at": chat.read_only_at,
         },
     )

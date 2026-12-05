@@ -60,6 +60,14 @@ class ChatRepository(Protocol):
         first (`ix_chat_messages_author_created`; the rate-limit fallback, D-CHT-4)."""
         ...
 
+    async def close_due_chats(self, now: datetime, *, limit: int) -> Sequence[Chat]:
+        """Set `state = read_only` and `read_only_since = now` on at most `limit` `open` chats
+        whose `read_only_at <= now`, oldest `read_only_at` first, and return them as written.
+        One statement re-reads each row as it locks it, so a chat whose `read_only_at` moved
+        later is skipped, and a chat locked by another transaction is left for the next run
+        (Decision D-CHT-30)."""
+        ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
