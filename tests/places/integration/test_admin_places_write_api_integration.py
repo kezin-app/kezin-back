@@ -152,9 +152,9 @@ def test_a_refused_place_leaves_no_row_and_support_cannot_write(client: TestClie
     )
     forbidden = client.post("/v1/admin/places", headers=support, json=_body())
 
-    assert_error_response(kind_fields, 422, "PLACE_KIND_FIELDS_INVALID")
-    assert_error_response(unknown_city, 422, "CATALOG_ITEM_INVALID")
-    assert_error_response(forbidden, 403, "FORBIDDEN")
+    assert_error_response(kind_fields, status=422, error_code="PLACE_KIND_FIELDS_INVALID")
+    assert_error_response(unknown_city, status=422, error_code="CATALOG_ITEM_INVALID")
+    assert_error_response(forbidden, status=403, error_code="FORBIDDEN")
     assert _place_count() == before
 
 
