@@ -24,6 +24,9 @@ from app.modules.requests.application.mappers.payload_mapper import (
     time_of,
     uuid_of,
 )
+from app.modules.requests.application.use_cases.erase_user_requests import (
+    EraseUserRequestsUseCase,
+)
 from app.modules.requests.application.use_cases.project_case import CaseFacts, ProjectCaseUseCase
 from app.modules.requests.application.use_cases.project_export import ProjectExportUseCase
 from app.modules.requests.application.use_cases.project_join_request import (
@@ -379,4 +382,46 @@ def reports_subscribers(
             events_for=events_for,
         )
         for name, event_name, version in _REPORTS_EVENTS
+    )
+
+
+class _EraseUserRequestsSubscriber(Subscriber):
+    """`users.user.deleted` v2 and `users.user.merged` v1: the account's rows go (BRQ-02 R13;
+    Decision Q-AUTH-1). For a merge, `user_id` is the provisional account. These two do not
+    check `filter_erased`: they are the erasure."""
+
+    def __init__(
+        self, *, name: str, event_name: str, event_version: int, projection_for: ProjectionFor
+    ) -> None:
+        self.name = name
+        self.event_name = event_name
+        self.event_version = event_version
+        self._projection_for = projection_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        user_id = uuid_of(event.payload, "user_id")
+        deleted = await EraseUserRequestsUseCase(self._projection_for(session)).execute(user_id)
+        logger.info(
+            "requests_user_rows_deleted event=%s user_id=%s outbox_id=%s deleted=%s",
+            self.event_name,
+            user_id,
+            event.outbox_id,
+            deleted,
+        )
+
+
+def lifecycle_subscribers(projection_for: ProjectionFor) -> tuple[Subscriber, ...]:
+    return (
+        _EraseUserRequestsSubscriber(
+            name="requests.erase_on_user_deleted",
+            event_name=users.USER_DELETED,
+            event_version=users.USER_DELETED_VERSION,
+            projection_for=projection_for,
+        ),
+        _EraseUserRequestsSubscriber(
+            name="requests.erase_on_user_merged",
+            event_name=users.USER_MERGED,
+            event_version=users.USER_MERGED_VERSION,
+            projection_for=projection_for,
+        ),
     )
