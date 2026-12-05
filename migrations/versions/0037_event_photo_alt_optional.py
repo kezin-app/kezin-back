@@ -6,8 +6,8 @@ column stays NOT NULL and an empty string means no description.
 
 The downgrade restores the check as NOT VALID, so rows saved without a description survive it.
 
-Revision ID: 0036_event_photo_alt_optional
-Revises: 0035_notifications_schema
+Revision ID: 0037_event_photo_alt_optional
+Revises: 0036_analytics_schema
 Create Date: 2026-12-05 10:00:00.000000
 """
 
@@ -15,8 +15,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0036_event_photo_alt_optional"
-down_revision: str | Sequence[str] | None = "0035_notifications_schema"
+revision: str = "0037_event_photo_alt_optional"
+down_revision: str | Sequence[str] | None = "0036_analytics_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
