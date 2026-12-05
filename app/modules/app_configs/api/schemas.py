@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.address import GeoPoint
@@ -13,8 +14,9 @@ from app.modules.app_configs.application.dto import (
     AdminAppVersionPageDto,
     AppConfigDto,
     UpdateAppVersionCommand,
+    UpdateMapConfigCommand,
 )
-from app.modules.app_configs.domain.entities import AdminAppVersionRecord
+from app.modules.app_configs.domain.entities import AdminAppVersionRecord, AdminMapConfigRecord
 
 # Contract schemas of app_configs.yaml (`app_configs_get_config`) and app_configs.admin.yaml;
 # class names match the component names.
@@ -180,7 +182,7 @@ def _absolute_http_url(value: str | None) -> str | None:
         return None
     parts = urlsplit(value)
     if parts.scheme not in ("http", "https") or not parts.netloc or any(c.isspace() for c in value):
-        raise ValueError("store_url must be an absolute http or https URL")
+        raise ValueError("value must be an absolute http or https URL")
     return value
 
 
@@ -237,4 +239,72 @@ class AdminAppVersionUpdateRequest(BaseModel):
             latest_version=self.latest_version,
             minimum_version=self.minimum_version,
             store_url=self.store_url,
+        )
+
+
+# `format: uri` of `attribution_url`, checked like `store_url` (an absolute http(s) URL).
+AttributionUrl = Annotated[
+    str,
+    Field(max_length=500, json_schema_extra={"format": "uri"}),
+    AfterValidator(_absolute_http_url),
+]
+Zoom = Annotated[int, Field(ge=0, le=22)]
+
+
+class AdminAppMapConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tile_url_template: str = Field(..., max_length=500)
+    attribution_text: str = Field(..., max_length=200)
+    attribution_url: str = Field(..., max_length=500, json_schema_extra={"format": "uri"})
+    min_zoom: Zoom
+    max_zoom: Zoom
+    default_center: GeoPoint
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminMapConfigRecord) -> AdminAppMapConfig:
+        return cls(
+            tile_url_template=record.tile_url_template,
+            attribution_text=record.attribution_text,
+            attribution_url=record.attribution_url,
+            min_zoom=record.min_zoom,
+            max_zoom=record.max_zoom,
+            default_center=GeoPoint(
+                lat=float(record.default_center_lat), lng=float(record.default_center_lng)
+            ),
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppMapConfigUpdateRequest(BaseModel):
+    """The tile URL and attribution rules are business rules of the use case (their own error
+    codes); the zoom order is a schema rule, reported as `VALIDATION_FAILED` on `max_zoom`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tile_url_template: str = Field(..., max_length=500)
+    attribution_text: str = Field(..., max_length=200)
+    attribution_url: AttributionUrl
+    min_zoom: Zoom
+    max_zoom: Zoom
+    default_center: GeoPoint
+
+    @field_validator("max_zoom")
+    @classmethod
+    def _max_zoom_not_below_min_zoom(cls, value: int, info: ValidationInfo) -> int:
+        min_zoom = info.data.get("min_zoom")
+        if min_zoom is not None and value < min_zoom:
+            raise ValueError("max_zoom must not be below min_zoom")
+        return value
+
+    def to_command(self) -> UpdateMapConfigCommand:
+        return UpdateMapConfigCommand(
+            tile_url_template=self.tile_url_template,
+            attribution_text=self.attribution_text,
+            attribution_url=self.attribution_url,
+            min_zoom=self.min_zoom,
+            max_zoom=self.max_zoom,
+            default_center_lat=Decimal(str(self.default_center.lat)),
+            default_center_lng=Decimal(str(self.default_center.lng)),
         )

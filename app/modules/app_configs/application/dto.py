@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from app.common.client_limits import ClientLimits
 from app.common.pagination.schemas import PaginationMeta
@@ -40,3 +41,17 @@ class UpdateAppVersionCommand:
     latest_version: str
     minimum_version: str
     store_url: str | None
+
+
+@dataclass(frozen=True)
+class UpdateMapConfigCommand:
+    """The validated body of `admin_app_configs_update_map_config` (zoom range and order already
+    checked by the schema)."""
+
+    tile_url_template: str
+    attribution_text: str
+    attribution_url: str
+    min_zoom: int
+    max_zoom: int
+    default_center_lat: Decimal
+    default_center_lng: Decimal

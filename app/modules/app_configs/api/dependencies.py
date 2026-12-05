@@ -7,10 +7,15 @@ from app.common.admin.audit import AdminAuditContext
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import get_admin_audit_context
 from app.modules.app_configs.application.use_cases.get_config import GetConfigUseCase
+from app.modules.app_configs.application.use_cases.get_map_config import GetMapConfigUseCase
 from app.modules.app_configs.application.use_cases.list_versions import ListVersionsUseCase
+from app.modules.app_configs.application.use_cases.update_map_config import UpdateMapConfigUseCase
 from app.modules.app_configs.application.use_cases.update_version import UpdateVersionUseCase
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_app_version_repository import (
     SqlAlchemyAdminAppVersionRepository,
+)
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_map_config_repository import (
+    SqlAlchemyAdminMapConfigRepository,
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppConfigRepository,
@@ -44,3 +49,25 @@ def update_version_use_case(
 
 
 UpdateVersionUseCaseDep = Annotated[UpdateVersionUseCase, Depends(update_version_use_case)]
+
+
+def get_map_config_use_case(session: AsyncSession = Depends(get_db)) -> GetMapConfigUseCase:
+    return GetMapConfigUseCase(SqlAlchemyAdminMapConfigRepository(session))
+
+
+GetMapConfigUseCaseDep = Annotated[GetMapConfigUseCase, Depends(get_map_config_use_case)]
+
+
+def update_map_config_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> UpdateMapConfigUseCase:
+    return UpdateMapConfigUseCase(
+        SqlAlchemyAdminMapConfigRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+UpdateMapConfigUseCaseDep = Annotated[UpdateMapConfigUseCase, Depends(update_map_config_use_case)]

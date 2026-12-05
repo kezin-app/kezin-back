@@ -353,5 +353,7 @@
   "admin_report_target_not_found": "The target of the action was not found",
   "admin_report_target_state_conflict": "The target has changed since you opened it. Reload and try again",
   "admin_report_target_type_mismatch": "This action does not apply to this target",
-  "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version"
+  "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version",
+  "app_config_tile_url_invalid": "The tile URL must be an https:// address with {z}, {x} and {y} and no user identifier",
+  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»"
 }

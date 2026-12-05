@@ -37,3 +37,17 @@ class AdminAppVersionRecord:
     minimum_version: str
     store_url: str | None
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminMapConfigRecord:
+    """The map row as staff see it (`AdminAppMapConfig`)."""
+
+    tile_url_template: str
+    attribution_text: str
+    attribution_url: str
+    min_zoom: int
+    max_zoom: int
+    default_center_lat: Decimal
+    default_center_lng: Decimal
+    updated_at: datetime
