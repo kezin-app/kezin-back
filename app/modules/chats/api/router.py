@@ -16,14 +16,17 @@ from app.modules.chats.api.dependencies import (
     GetChatUseCaseDep,
     ListChatMessagesUseCaseDep,
     SendMessageUseCaseDep,
+    UpdateReadMarkerUseCaseDep,
 )
 from app.modules.chats.api.schemas import (
     ChatMessagePageResponse,
+    ChatReadMarkerResponse,
+    ChatReadMarkerUpdateRequest,
     ChatResponse,
     ChatSendMessageRequest,
     ChatSendMessageResponse,
 )
-from app.modules.chats.application.dto import SendMessageCommand
+from app.modules.chats.application.dto import SendMessageCommand, UpdateReadMarkerCommand
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -139,6 +142,34 @@ async def chats_send_message(
     )
     sent = await use_case.execute(user_id, command, idempotency)
     return stored_http_response(StoredResponse(status_code=status.HTTP_201_CREATED, body=sent))
+
+
+@router.put(
+    "/{chat_id}/read-marker",
+    operation_id="chats_update_read_marker",
+    response_model=ChatReadMarkerResponse,
+    summary="Move the read marker",
+)
+async def chats_update_read_marker(
+    chat_id: Annotated[UUID, Path()],
+    body: ChatReadMarkerUpdateRequest,
+    user_id: CurrentUserIdDep,
+    use_case: UpdateReadMarkerUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ChatReadMarkerResponse:
+    """Moves the caller's read marker to the given message (sent when the chat is opened and while
+    new messages are shown). The marker only moves forward; an older message id leaves it
+    unchanged. Unread = later messages of other authors with status sent, excluding authors the
+    caller blocked; own messages and system messages are never unread. Returns the new unread
+    count of this chat; the My events item and tab badge read the same value through plans.
+    Allowed in states open and read_only. Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403),
+    CHAT_MESSAGE_NOT_FOUND (404). Trace: BRQ-09 S1, R4, R8, AC11, AC12; BRQ-08 R7, AC12."""
+    command = UpdateReadMarkerCommand(
+        chat_id=chat_id, last_read_message_id=body.last_read_message_id
+    )
+    return ChatReadMarkerResponse.from_dto(await use_case.execute(user_id, command))
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
