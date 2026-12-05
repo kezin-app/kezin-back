@@ -12,7 +12,12 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from tests.error_contract import assert_error_response
 from tests.factories.places import localized, make_exception, make_photo, seed_place
-from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
+from tests.integration_helpers import (
+    auth_headers,
+    create_authenticated_user,
+    prefill_guest_limit,
+    run_db_operation,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -163,14 +168,14 @@ def test_a_malformed_place_id_is_a_validation_error(integration_client: TestClie
 
 def test_the_sixty_first_guest_request_is_rate_limited(integration_client: TestClient) -> None:
     place_id = _seed()
+    prefill_guest_limit()
     statuses = [
         integration_client.get(_url(place_id), headers={"X-Client-Instance": INSTANCE}).status_code
-        for _ in range(60)
     ]
 
     rejected = integration_client.get(_url(place_id), headers={"X-Client-Instance": INSTANCE})
 
-    assert statuses == [200] * 60
+    assert statuses == [200]
     assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
 
 

@@ -223,3 +223,31 @@ def stub_storage_without_s3_store(application: Any) -> None:
     """Replace `object_storage` with a passing stub unless a real S3 store is configured."""
     if not s3_store_configured():
         application.state.object_storage = PassingStorageStub()
+
+
+# The peer address TestClient reports; the guest limit counts it as is (it is not an IP).
+TEST_CLIENT_PEER = "testclient"
+
+
+def prefill_guest_limit(accepted: int | None = None) -> None:
+    """Record `accepted` guest requests of the TestClient peer as made just now (default: one
+    short of the limit), so a route test proves the 60th request passes and the 61st is refused
+    with two real requests instead of 61. tests/auth/integration/test_guest_rate_limit_integration.py
+    still makes all 61 requests against the counter itself."""
+    from redis import Redis as SyncRedis
+
+    from app.common.clock import utc_now
+    from app.common.rate_limit.dependency import GUEST_LIMIT, GUEST_WINDOW, guest_ip_key
+    from app.common.rate_limit.store import to_milliseconds
+    from app.core.config import get_settings
+    from app.core.security import get_identifier_hasher
+
+    count = GUEST_LIMIT - 1 if accepted is None else accepted
+    key = guest_ip_key(get_identifier_hasher().digest(TEST_CLIENT_PEER))
+    now = to_milliseconds(utc_now())
+    redis = SyncRedis.from_url(get_settings().redis_url)
+    try:
+        redis.zadd(key, {f"prefilled-{index}": now for index in range(count)})
+        redis.pexpire(key, int(GUEST_WINDOW.total_seconds() * 1000))
+    finally:
+        redis.close()

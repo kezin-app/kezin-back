@@ -1751,7 +1751,13 @@ def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) 
 # Vendor ports (CAP-13). `*_PROVIDER` settings were checked at startup; modules depend on the
 # Protocols in `app/common/integrations` and receive the selected implementation here.
 def get_push_provider() -> PushProvider:
-    return build_push_provider(get_settings().push_provider)
+    settings = get_settings()
+    return build_push_provider(
+        settings.push_provider,
+        fcm_credentials_file=settings.fcm_credentials_file,
+        fcm_project_id=settings.fcm_project_id,
+        fcm_http_timeout_seconds=settings.fcm_http_timeout_seconds,
+    )
 
 
 def get_email_provider() -> EmailProvider:

@@ -20,7 +20,7 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories 
     SqlAlchemyAppConfigRepository,
 )
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import run_db_operation
+from tests.integration_helpers import prefill_guest_limit, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -152,8 +152,8 @@ def test_an_invalid_header_is_a_validation_error(
 
 
 def test_the_sixty_first_request_in_a_minute_is_rate_limited(client: TestClient) -> None:
-    statuses = [_get(client).status_code for _ in range(60)]
-    assert set(statuses) == {200}
+    prefill_guest_limit()
+    assert _get(client).status_code == 200
 
     response = _get(client)
 

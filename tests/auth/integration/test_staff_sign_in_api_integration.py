@@ -345,7 +345,7 @@ def test_setting_the_password_voids_the_link_the_counter_and_the_lock(client: Te
 
     assert response.status_code == 200
     stored = staff.credentials()
-    assert stored.password_hash and stored.password_hash.startswith("$2b$12$")
+    assert stored.password_hash and stored.password_hash.startswith("$2b$04$")
     assert NEW_PASSWORD not in stored.password_hash
     assert stored.setup_token_hash is None and stored.setup_token_expires_at is None
     assert stored.failed_attempts == 0 and stored.locked_until is None

@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.core.dependencies import get_event_activity_reader
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import run_db_operation
+from tests.integration_helpers import prefill_guest_limit, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -240,11 +240,12 @@ def test_a_bearer_token_is_accepted_but_never_required(integration_client: TestC
 
 def test_the_category_list_is_guest_rate_limited(integration_client: TestClient) -> None:
     headers = {"X-Client-Instance": INSTANCE}
-    statuses = [integration_client.get(CATEGORIES, headers=headers).status_code for _ in range(60)]
+    prefill_guest_limit()
+    statuses = [integration_client.get(CATEGORIES, headers=headers).status_code]
 
     rejected = integration_client.get(CATEGORIES, headers=headers)
 
-    assert statuses == [200] * 60
+    assert statuses == [200]
     assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
 
 
