@@ -174,7 +174,8 @@ class FeedCriteria:
 
     `starts_after` is the earliest start still listed; `excluded_organizer_ids` are the users who
     blocked the viewer; `district_id` is a filter, never a ranking input; `ranking` is `None` for
-    the order by start time only.
+    the order by start time only. A feed groups by time first; a search orders by title match
+    (relevance) or by start time alone.
     """
 
     city_id: UUID
@@ -188,3 +189,5 @@ class FeedCriteria:
     district_id: UUID | None
     query: str | None
     ranking: FeedRanking | None
+    group_by_time: bool = True
+    title_match_first: bool = False

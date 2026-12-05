@@ -297,4 +297,5 @@ def _case_model(case: NewCase) -> ReportCaseModel:
         appeal_of_case_id=case.appeal_of_case_id,
         appeal_of_action_id=case.appeal_of_action_id,
         appeal_of_automated_decision_id=case.appeal_of_automated_decision_id,
+        review_round=case.review_round,
     )

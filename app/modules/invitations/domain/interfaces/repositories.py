@@ -74,6 +74,23 @@ class InvitationRepository(Protocol):
         """Of `recipient_ids`, those the sender already invited to the event."""
         ...
 
+    async def get(self, invitation_id: UUID) -> Invitation | None: ...
+
+    async def mark_reported(
+        self, invitation_id: UUID, *, case_id: UUID, decided_at: datetime
+    ) -> bool:
+        """Status `reported` with the reports case; False when the invitation is missing or
+        already reported (the first case wins)."""
+        ...
+
+    async def count_sent(self, sender_id: UUID, *, since: datetime | None) -> int:
+        """Rows the sender created, delivered or not, optionally since a time."""
+        ...
+
+    async def count_reported(self, sender_id: UUID, *, since: datetime) -> int:
+        """Rows of the sender in status `reported` decided since a time."""
+        ...
+
     async def lock_sender_quota(self, sender_id: UUID) -> None:
         """Serializes the sender's batches until the transaction ends (advisory lock)."""
         ...

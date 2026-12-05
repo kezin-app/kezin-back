@@ -35,6 +35,7 @@ from app.modules.events.application.dto import FeedQueryDto
 from app.modules.events.application.use_cases.count_feed import CountFeedUseCase
 from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.application.use_cases.list_feed import ListFeedUseCase
+from app.modules.events.application.use_cases.search_events import SearchEventsUseCase
 from app.modules.events.domain.enums import EventLanguage, FeedMode
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
@@ -107,6 +108,32 @@ def get_list_feed_use_case(
     )
 
 
+def get_search_events_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    preferences: FeedPreferencesReader = Depends(get_feed_preferences_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    persons: PersonReader = Depends(get_person_reader),
+    event_stats: OrganizerEventStatsReader = Depends(get_organizer_event_stats_reader),
+    attendance_stats: AttendanceStatsReader = Depends(get_attendance_stats_reader),
+) -> SearchEventsUseCase:
+    return SearchEventsUseCase(
+        events=SqlAlchemyEventRepository(session),
+        membership=membership,
+        blocks=blocks,
+        catalogs=catalogs,
+        preferences=preferences,
+        places=places,
+        media=media,
+        persons=persons,
+        event_stats=event_stats,
+        attendance_stats=attendance_stats,
+    )
+
+
 def get_count_feed_use_case(
     session: AsyncSession = Depends(get_db),
     membership: EventMembershipReader = Depends(get_event_membership_reader),
@@ -125,6 +152,7 @@ def get_count_feed_use_case(
 
 ListFeedUseCaseDep = Annotated[ListFeedUseCase, Depends(get_list_feed_use_case)]
 CountFeedUseCaseDep = Annotated[CountFeedUseCase, Depends(get_count_feed_use_case)]
+SearchEventsUseCaseDep = Annotated[SearchEventsUseCase, Depends(get_search_events_use_case)]
 
 APP_PAGE_SIZE_MAX = 20
 WEB_PAGE_SIZE_MAX = 50
@@ -240,6 +268,54 @@ def get_feed_query(
     )
 
 
+def get_search_query(
+    q: Annotated[
+        str,
+        Query(
+            max_length=100,
+            description="At least 2 characters.",
+            json_schema_extra={"minLength": 2},
+        ),
+    ],
+    client_platform: Annotated[
+        Literal["ios", "android", "web"] | None, Header(alias="X-Client-Platform")
+    ] = None,
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.DESC,
+    sort_key: SortKeyQuery = "relevance",
+    city_id: CityIdQuery = None,
+    district_id: DistrictIdQuery = None,
+    near_lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    near_lng: Annotated[float | None, Query(ge=-180, le=180)] = None,
+    category_ids: CategoryIdsQuery = [],  # noqa: B006
+    date_from: DateFromQuery = None,
+    date_to: DateToQuery = None,
+    languages: LanguagesQuery = [],  # noqa: B006
+    has_free_seats: HasFreeSeatsQuery = False,
+) -> FeedQueryDto:
+    """The query of `events_search_events`. The text is checked in the use case, so a too short
+    text answers SEARCH_QUERY_TOO_SHORT; `sorting_method` is accepted and ignored; the near point
+    is accepted for parity with the feed and does not change the fixed search order."""
+    return FeedQueryDto(
+        page_number=page_number,
+        limit=_page_limit(limit, client_platform),
+        sort_key=sort_key,
+        city_id=city_id,
+        district_id=district_id,
+        near_lat=None,
+        near_lng=None,
+        mode=None,
+        ranking_interest_ids=(),
+        category_ids=tuple(dict.fromkeys(category_ids)),
+        date_from=date_from,
+        date_to=date_to,
+        languages=_languages(languages),
+        has_free_seats=has_free_seats,
+        query=q,
+    )
+
+
 def get_feed_count_query(
     city_id: CityIdQuery = None,
     district_id: DistrictIdQuery = None,
@@ -274,4 +350,5 @@ def get_feed_count_query(
 
 
 FeedQueryDep = Annotated[FeedQueryDto, Depends(get_feed_query)]
+SearchQueryDep = Annotated[FeedQueryDto, Depends(get_search_query)]
 FeedCountQueryDep = Annotated[FeedQueryDto, Depends(get_feed_count_query)]
