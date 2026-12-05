@@ -42,8 +42,9 @@ _STORED_STATUS: Final = {
 def upcoming_participant_status(
     stored: PlanItemRelation, live: ViewerRelation | None
 ) -> PlanParticipationStatus:
-    """The live relation wins; when participations knows none yet (the projection is ahead of
-    or behind the read), the stored relation is shown (D-PLN-42)."""
+    """The live relation wins; when participations reports none (the projection has not yet
+    applied a leave or a close), the stored relation is shown while the item lasts, but the
+    caller treats it as not going: no chat entry, no action (D-PLN-42)."""
     if live is not None and live in _LIVE_STATUS:
         return _LIVE_STATUS[live]
     return _STORED_STATUS.get(stored, PlanParticipationStatus.GOING)
@@ -79,8 +80,9 @@ def organizer_check_off(
 def organizer_next_action(
     now: datetime, *, state: EventState, start_at: datetime, end_at: datetime
 ) -> PlanNextAction:
-    """check_off in [start, end + 24 h) over show_qr in [start - 1 h, end + 2 h] (D-18); only
-    for a published event (D-PLN-43)."""
+    """check_off in [start, end + 24 h) over show_qr in [start - 1 h, end + 2 h] (D-18). As
+    check_off covers the QR window from the start, show_qr is offered in [start - 1 h, start)
+    only; the event page still opens the QR (D-PLN-43). Only for a published event."""
     if state != "published":
         return PlanNextAction.NONE
     if start_at <= now < end_at + CHECK_OFF_CLOSES_AFTER_END:

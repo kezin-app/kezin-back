@@ -23,6 +23,7 @@ from app.modules.plans.application.dto import (
 )
 from app.modules.plans.domain.entities import PlanItem
 from app.modules.plans.domain.enums import (
+    PlanItemRelation,
     PlanItemRole,
     PlanParticipationStatus,
     PlanSection,
@@ -167,7 +168,12 @@ class _Page:
             return False
         if self.section is PlanSection.PAST:
             return True  # past lists participations only (D-PLN-41)
-        return self.upcoming_status(item) is PlanParticipationStatus.GOING
+        relation = self.relations.get(item.event_id)
+        if relation is not None:
+            # participations is the source: a live `none` (left, removed) never opens the chat
+            # or offers an action, whatever the projection still holds (D-PLN-42)
+            return relation.relation is ViewerRelation.GOING
+        return item.relation is PlanItemRelation.GOING
 
     def upcoming_status(self, item: PlanItem) -> PlanParticipationStatus:
         relation = self.relations.get(item.event_id)
@@ -226,7 +232,7 @@ class _Page:
                     and relation is not None
                     and relation.relation is ViewerRelation.WAITLISTED
                 ):
-                    position = relation.waitlist_position
+                    position = _position(relation.waitlist_position)
             next_action = participant_next_action(
                 now,
                 state=ref.state,
@@ -259,6 +265,12 @@ def _chat_entry(info: ChatUnreadInfo | None) -> PlanChatEntryDto | None:
         unread_count=None if read_only else info.unread_count,
         read_only=read_only,
     )
+
+
+def _position(value: int | None) -> int | None:
+    """A waitlist position is 1 or more (`PlanItem.waitlist_position`); anything else is not
+    shown rather than failing the page."""
+    return value if value is not None and value >= 1 else None
 
 
 def _unique(event_ids: Iterable[UUID]) -> list[UUID]:
