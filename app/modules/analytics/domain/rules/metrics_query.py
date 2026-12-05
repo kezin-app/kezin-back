@@ -1,5 +1,5 @@
-"""The period and sort rules shared by the Metrics screen lists and their CSV export
-(analytics.admin.yaml; analytics.md §8; BRQ-13 S8 steps 2-5)."""
+"""The period and sort rules shared by the Metrics screen lists, their CSV export and the
+counters list (analytics.admin.yaml; analytics.md §8; BRQ-13 S8 steps 2-5; BRQ-14 S4 step 3)."""
 
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
@@ -11,6 +11,7 @@ from app.modules.analytics.domain.rules.metric_week import METRICS_TIMEZONE
 MAX_PERIOD_DAYS: Final = 400
 WEEKLY_SORT_KEYS: Final = ("week_start",)
 EVENT_SORT_KEYS: Final = ("start_at", "attendance_rate_percent", "fill_rate_percent")
+COUNTER_SORT_KEYS: Final = ("day", "count")
 
 
 def metrics_period(first_day: date, last_day: date) -> MetricsPeriod:

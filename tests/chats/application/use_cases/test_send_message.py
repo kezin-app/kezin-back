@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.modules.chats.application.dto import SendMessageCommand
+from app.modules.chats.application.mappers.chat_message_mapper import utc_text
 from app.modules.chats.application.use_cases.send_message import (
     SendMessageUseCase,
     SendRateLimit,
@@ -123,7 +124,7 @@ def test_a_participant_message_is_stored_emitted_recorded_and_committed_before_t
         "is_own": True,
         "text": SECRET_TEXT,
         "contains_link": False,
-        "created_at": NOW.isoformat(),
+        "created_at": utc_text(NOW),
     }
     assert world.completion.recorded is not None
     assert world.completion.recorded.status_code == 200  # the replay status (D-CHT-22)

@@ -6,6 +6,7 @@ from app.modules.chats.domain.rules.socket_session import (
     CLOSE_FORBIDDEN,
     CLOSE_UNAUTHORIZED,
     close_code_for_token_error,
+    closes_on_status_change,
     refusal_of_claims,
     socket_live_until,
 )
@@ -58,3 +59,19 @@ def test_a_staff_restricted_or_inactive_session_is_refused_with_4403(
 
 def test_a_socket_lives_for_the_idle_window() -> None:
     assert socket_live_until(NOW, timedelta(seconds=90)) == NOW + timedelta(seconds=90)
+
+
+@pytest.mark.parametrize(
+    ("previous", "status", "closes"),
+    [
+        ("active", "suspended", True),
+        ("active", "banned", True),
+        ("active", "deletion_requested", True),
+        ("active", "deleted", True),
+        ("suspended", "banned", False),
+        ("suspended", "active", False),
+        ("active", "active", False),
+    ],
+)
+def test_only_leaving_active_closes_the_sockets(previous: str, status: str, closes: bool) -> None:
+    assert closes_on_status_change(previous, status) is closes

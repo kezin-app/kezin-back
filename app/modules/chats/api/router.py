@@ -338,7 +338,8 @@ class _ChatSocket:
     its own; the writer is the only task that sends, so published frames, answers and the close
     keep their order. The hub hands over published frames without waiting: chat frames reach the
     socket only for its subscribed chats, `unread_changed` always, and an answer frame only for a
-    request of this socket. More than 256 frames waiting closes the socket with 1013, so a slow
+    request of this socket; an internal `socket_close` closes it with its code (D-CHT-55). More
+    than 256 frames waiting closes the socket with 1013, so a slow
     client reconnects and catches up from history. No token and no message text is logged.
     """
 
@@ -358,6 +359,9 @@ class _ChatSocket:
 
     def deliver(self, frame: Mapping[str, Any]) -> None:
         target = frame_target(frame)
+        if target.route is FrameRoute.CLOSE and target.close_code is not None:
+            self.close(target.close_code)
+            return
         if target.route is FrameRoute.CHAT:
             if target.key not in self._subscribed:
                 return

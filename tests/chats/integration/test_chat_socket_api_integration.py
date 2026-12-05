@@ -7,7 +7,7 @@ and fails the test when no frame arrives within `RECEIVE_TIMEOUT_SECONDS`.
 
 import json
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -19,18 +19,20 @@ from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from redis import Redis as SyncRedis
 from sqlalchemy import select
-from starlette.testclient import WebSocketTestSession
-from starlette.websockets import WebSocketDisconnect
 
 from app.common.authorization.enums import UserRole, UserStatus
 from app.core.outbox.models import OutboxEventModel
 from app.modules.chats.api.dependencies import ChatSocketDeps, get_chat_socket_deps
 from app.modules.chats.application.dto import SocketLimits
-from app.modules.chats.infrastructure.persistence.sqlalchemy_models import ChatModel
-from app.modules.participations.infrastructure.persistence.sqlalchemy_models import (
-    ParticipationModel,
+from tests.chats.socket_support import (
+    RECEIVE_TIMEOUT_SECONDS,
 )
-from tests.factories.events import seed_event
+from tests.chats.socket_support import close_code as _close_code
+from tests.chats.socket_support import connect as _connect
+from tests.chats.socket_support import ready as _ready
+from tests.chats.socket_support import receive as _receive
+from tests.chats.socket_support import receive_until as _receive_until
+from tests.chats.socket_support import subscribe as _subscribe
 from tests.integration_helpers import (
     AuthenticatedUser,
     auth_headers,
@@ -42,82 +44,6 @@ from tests.integration_helpers import (
 
 pytestmark = pytest.mark.integration
 
-RECEIVE_TIMEOUT_SECONDS = 5.0
-BASE = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
-WS_PATH = "/v1/chats/ws"
-
-
-@pytest.fixture
-def receiver() -> Iterator[ThreadPoolExecutor]:
-    executor = ThreadPoolExecutor(max_workers=4)
-    try:
-        yield executor
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
-
-
-@pytest.fixture
-def sync_redis(integration_settings: Any) -> Iterator[SyncRedis]:
-    redis = SyncRedis.from_url(integration_settings.redis_url)
-    try:
-        yield redis
-    finally:
-        redis.close()
-
-
-def _receive(executor: ThreadPoolExecutor, socket: WebSocketTestSession) -> dict[str, Any]:
-    """The next frame, or a failure after the timeout; a close raises `WebSocketDisconnect`."""
-    return executor.submit(socket.receive_json).result(timeout=RECEIVE_TIMEOUT_SECONDS)
-
-
-def _close_code(executor: ThreadPoolExecutor, socket: WebSocketTestSession) -> int:
-    with pytest.raises(WebSocketDisconnect) as closed:
-        _receive(executor, socket)
-    return closed.value.code
-
-
-def _receive_until(
-    executor: ThreadPoolExecutor, socket: WebSocketTestSession, frame_type: str
-) -> list[dict[str, Any]]:
-    """Frames up to and including the first of `frame_type`."""
-    frames = [_receive(executor, socket)]
-    while frames[-1]["type"] != frame_type:
-        frames.append(_receive(executor, socket))
-    return frames
-
-
-def _seed_chat(organizer_id: UUID) -> tuple[UUID, UUID]:
-    async def operation(session: Any) -> tuple[UUID, UUID]:
-        event = await seed_event(session, organizer_id=organizer_id, title="Board games night")
-        chat = ChatModel(
-            event_id=event.id,
-            organizer_id=organizer_id,
-            event_end_at=event.end_at,
-            read_only_at=event.end_at + timedelta(days=7),
-        )
-        session.add(chat)
-        await session.commit()
-        return event.id, chat.id
-
-    return run_db_operation(operation)
-
-
-def _seed_going(event_id: UUID, user_id: UUID) -> None:
-    async def operation(session: Any) -> None:
-        session.add(
-            ParticipationModel(
-                event_id=event_id,
-                user_id=user_id,
-                status="going",
-                join_path="open",
-                joined_at=BASE,
-                created_at=BASE,
-            )
-        )
-        await session.commit()
-
-    run_db_operation(operation)
-
 
 def _sent_events() -> list[OutboxEventModel]:
     async def operation(session: Any) -> list[OutboxEventModel]:
@@ -127,39 +53,6 @@ def _sent_events() -> list[OutboxEventModel]:
         return list(rows)
 
     return run_db_operation(operation)
-
-
-def _connect(client: TestClient, user: AuthenticatedUser | None = None, token: str | None = None):
-    headers = auth_headers(token or user.access_token) if (user or token) else {}
-    return client.websocket_connect(WS_PATH, headers=headers)
-
-
-def _ready(executor: ThreadPoolExecutor, socket: WebSocketTestSession, user_id: UUID) -> None:
-    frame = _receive(executor, socket)
-    assert frame["type"] == "ready"
-    assert frame["user_id"] == str(user_id)
-    datetime.fromisoformat(frame["server_time"])
-
-
-def _subscribe(
-    executor: ThreadPoolExecutor, socket: WebSocketTestSession, chat_id: UUID
-) -> dict[str, Any]:
-    request_id = uuid4()
-    socket.send_json({"type": "subscribe", "request_id": str(request_id), "chat_id": str(chat_id)})
-    frame = _receive(executor, socket)
-    assert frame["request_id"] == str(request_id)
-    return frame
-
-
-@pytest.fixture
-def chat_world(
-    integration_client: TestClient, integration_settings: Any
-) -> tuple[AuthenticatedUser, AuthenticatedUser, UUID, UUID]:
-    organizer = create_authenticated_user(integration_client, integration_settings)
-    member = create_authenticated_user(integration_client, integration_settings)
-    event_id, chat_id = _seed_chat(organizer.id)
-    _seed_going(event_id, member.id)
-    return organizer, member, event_id, chat_id
 
 
 def test_a_socket_without_a_token_closes_with_4401(
