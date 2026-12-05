@@ -7,6 +7,8 @@ from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
     AdminActionFilter,
     AdminActionRecord,
+    AdminAutomatedDecisionFilter,
+    AdminAutomatedDecisionRecord,
     AdminCaseDetailRecord,
     AdminCaseFilter,
     AdminCaseListEntry,
@@ -25,6 +27,9 @@ from app.modules.reports.domain.entities import (
     DeadlineCase,
     DecisionRecord,
     FinalizationState,
+    InvitationCooldownRecord,
+    InvitationFileReportRecord,
+    InvitationFileState,
     ModerationActionRecord,
     NewAutomatedDecision,
     NewCase,
@@ -40,10 +45,12 @@ from app.modules.reports.domain.entities import (
     StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
+    AgeCheckOutcome,
     AppealOutcome,
     CaseOutcome,
     Category,
     CloseReason,
+    GroupDecision,
     LiftReason,
     ReplyTemplatePurpose,
     Severity,
@@ -515,4 +522,56 @@ class AdminActionRepository(Protocol):
         sorting_method: SortingMethod,
     ) -> tuple[Sequence[AdminActionRecord], int]:
         """A page of actions and the total; the status filter is derived at `now`."""
+        ...
+
+
+class AgeCheckRepository(Protocol):
+    async def decide_age_check(
+        self, action_id: UUID, outcome: AgeCheckOutcome, staff_id: UUID, at: datetime
+    ) -> None:
+        """Set the staff outcome of the age check (`age_check_outcome`, `_decided_at`,
+        `_decided_by`) of a locked action."""
+        ...
+
+
+class AdminAutomatedDecisionRepository(Protocol):
+    async def list_decisions(
+        self,
+        filters: AdminAutomatedDecisionFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAutomatedDecisionRecord], int]:
+        """A page of automated decisions and the total. Raises `InvalidSortKeyError`."""
+        ...
+
+
+class InvitationFileRepository(Protocol):
+    async def get_file(self, group_id: UUID) -> InvitationFileState | None:
+        """The `invitation_sender` group; None for an unknown id or a group of another kind."""
+        ...
+
+    async def lock_file(self, group_id: UUID) -> InvitationFileState | None:
+        """`get_file` under a row lock."""
+        ...
+
+    async def list_reports(self, group_id: UUID) -> Sequence[InvitationFileReportRecord]:
+        """Every member case, oldest first."""
+        ...
+
+    async def list_cooldowns(self, sender_user_id: UUID) -> Sequence[InvitationCooldownRecord]:
+        """The sender's invitation cooldowns, automated and moderator, newest first."""
+        ...
+
+    async def list_restrictions(
+        self, sender_user_id: UUID, limit: int
+    ) -> Sequence[AdminActionRecord]:
+        """Measures against the sender from the action log, newest first; reversals, lifts and
+        event approvals left out."""
+        ...
+
+    async def mark_replied(self, group_id: UUID, decision: GroupDecision, at: datetime) -> None:
+        """Store the decision and move the file to `replied`: every reporter was answered."""
         ...

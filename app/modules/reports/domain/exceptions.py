@@ -237,6 +237,28 @@ class AdminReportAppealPauseActiveError(ApplicationError):
         super().__init__("ADMIN_REPORT_APPEAL_PAUSE_ACTIVE", {"retry_at": retry_at})
 
 
+class AdminReportAgeCheckNotPendingError(ApplicationError):
+    """The action is not a suspected-minor suspension whose age check still runs
+    (ADMIN_REPORT_AGE_CHECK_NOT_PENDING)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_AGE_CHECK_NOT_PENDING")
+
+
+class AdminReportFileNotFoundError(ApplicationError):
+    """No invitation-report file has this id (ADMIN_REPORT_FILE_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_FILE_NOT_FOUND")
+
+
+class AdminReportFileAlreadyDecidedError(ApplicationError):
+    """The invitation-report file was already decided (ADMIN_REPORT_FILE_ALREADY_DECIDED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_FILE_ALREADY_DECIDED")
+
+
 class AdminReportStopWordNotFoundError(ApplicationError):
     """No stop word has this id (ADMIN_REPORT_STOP_WORD_NOT_FOUND)."""
 
