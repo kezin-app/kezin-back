@@ -22,11 +22,18 @@ from tests.integration_helpers import app_profile_fields, run_db_operation
 
 SIGN_IN = "/v1/admin/auth/sign-in"
 PASSWORD = "synthetic-staff-password-1"
+# The cheapest cost bcrypt allows: a sign-in at the production cost takes about 0.25 s.
+TEST_BCRYPT_ROUNDS = 4
+
+
+@cache
+def cheap_password_hasher() -> BcryptStaffPasswordHasher:
+    return BcryptStaffPasswordHasher(rounds=TEST_BCRYPT_ROUNDS)
 
 
 @cache
 def stored_hash() -> str:
-    return asyncio.run(BcryptStaffPasswordHasher().hash(PASSWORD))
+    return asyncio.run(cheap_password_hasher().hash(PASSWORD))
 
 
 class Staff:

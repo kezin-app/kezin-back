@@ -66,3 +66,5 @@
   - workflow orchestration
   - state-changing logic
   - complex transformations
+
+- Test IDs must be the same on every collection: full runs spread over pytest-xdist workers, and xdist refuses to run when two workers collect different tests. A `parametrize` value built at import time from `uuid4()`, `os.urandom`, `secrets` or the clock gets an explicit `pytest.param(..., id="...")`.

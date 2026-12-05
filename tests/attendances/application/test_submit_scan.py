@@ -241,7 +241,10 @@ def test_after_the_window_the_code_has_expired() -> None:
     "token",
     [
         "not-a-kezin-code-at-all",
-        HmacQrTokenSigner("another-synthetic-secret-of-32-bytes!").sign(uuid4(), 1),
+        pytest.param(
+            HmacQrTokenSigner("another-synthetic-secret-of-32-bytes!").sign(uuid4(), 1),
+            id="signed-with-another-secret",
+        ),
     ],
 )
 def test_a_malformed_or_foreign_signed_code_is_invalid(token: str) -> None:

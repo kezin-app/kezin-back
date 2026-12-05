@@ -10,7 +10,7 @@ from app.modules.users.domain.rules.admin_user_search import SearchMode, resolve
     ("text", "mode"),
     [
         ("+77011234567", SearchMode.PHONE),
-        (str(uuid4()), SearchMode.USER_ID),
+        pytest.param(str(uuid4()), SearchMode.USER_ID, id="user-id"),
         ("Anna", SearchMode.DISPLAY_NAME),
         ("87011234567", SearchMode.DISPLAY_NAME),
         ("+7 701 123", SearchMode.DISPLAY_NAME),
