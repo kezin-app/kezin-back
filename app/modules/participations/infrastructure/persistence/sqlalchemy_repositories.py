@@ -385,6 +385,32 @@ class SqlAlchemyParticipationRepository:
         row = (await self._session.execute(select(queue).where(queue.c.id == entry_id))).first()
         return None if row is None else _queue_row_to_entry(row)
 
+    async def list_counters_of_user_relations(
+        self, user_id: UUID, now: datetime, *, organizer_id: UUID | None = None
+    ) -> Sequence[EventCounter]:
+        counter = ParticipationEventCounterModel
+        related = (
+            select(ParticipationModel.event_id)
+            .where(
+                ParticipationModel.user_id == user_id,
+                ParticipationModel.status.in_((_GOING, _PENDING)),
+            )
+            .union(
+                select(WaitlistEntryModel.event_id).where(
+                    WaitlistEntryModel.user_id == user_id, WaitlistEntryModel.status == _WAITING
+                )
+            )
+        )
+        statement = select(counter).where(
+            counter.event_id.in_(related),
+            counter.cancelled_at.is_(None),
+            counter.end_at > now,
+        )
+        if organizer_id is not None:
+            statement = statement.where(counter.organizer_id == organizer_id)
+        rows = await self._session.scalars(statement.order_by(counter.event_id))
+        return [to_counter(model) for model in rows]
+
     async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]:
         by_status = dict(
             (

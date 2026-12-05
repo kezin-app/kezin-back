@@ -87,6 +87,14 @@ class ParticipationRepository(Protocol):
         self, event_id: UUID, entry_id: UUID
     ) -> WaitingEntry | None: ...  # waiting only, with its position
 
+    async def list_counters_of_user_relations(
+        self, user_id: UUID, now: datetime, *, organizer_id: UUID | None = None
+    ) -> Sequence[EventCounter]: ...
+
+    # Counters, by event id, of the events not cancelled and not ended at `now` where the user
+    # has a going or pending participation or a waiting entry; `organizer_id` keeps that
+    # organizer's events only.
+
     async def count_user_active(self, user_id: UUID) -> tuple[int, int, int]: ...
 
     # going, waiting, pending

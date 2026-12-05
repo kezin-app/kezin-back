@@ -306,7 +306,10 @@ from app.modules.participations.application.jobs import (
     promote_waitlist_job,
     sweep_event_starts_job,
 )
-from app.modules.participations.application.subscribers import event_terms_subscribers
+from app.modules.participations.application.subscribers import (
+    account_and_block_subscribers,
+    event_terms_subscribers,
+)
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
@@ -316,6 +319,9 @@ from app.modules.participations.public.event_membership_reader import (
 )
 from app.modules.participations.public.participation_terms_service import (
     ParticipationsTermsService,
+)
+from app.modules.participations.public.personal_data_export_reader import (
+    ParticipationsPersonalDataExportReader,
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
@@ -1178,6 +1184,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
         *event_terms_subscribers(SqlAlchemyParticipationRepository, outbox_for),
+        *account_and_block_subscribers(SqlAlchemyParticipationRepository, outbox_for),
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
@@ -1206,7 +1213,7 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "reports"})
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "participations", "reports"})
 USERS_EXPORT_SECTION = "users"
 
 
@@ -1217,6 +1224,7 @@ class ExportProviderRegistryError(RuntimeError):
 def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
     return (
         EventsPersonalDataExportService(_own_session, SqlAlchemyEventRepository),
+        ParticipationsPersonalDataExportReader(_own_session),
         ReportsPersonalDataExportReader(_own_session),
     )
 
