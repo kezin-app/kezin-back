@@ -7,6 +7,7 @@ from app.common.integrations.sms import SmsProvider
 from app.core.config import (
     IntegrationSettingsError,
     Settings,
+    check_attendance_qr_secret,
     check_dev_otp_code,
     check_hmac_keys,
     check_integration_settings,
@@ -358,3 +359,22 @@ def test_media_cdn_base_url_setting_wins_and_loses_its_trailing_slash(
     assert settings.media_cdn_base_url == "https://cdn.example"
     assert (settings.media_public_prefix, settings.media_staging_prefix) == ("public", "staging")
     assert settings.media_restricted_prefix == "restricted"
+
+
+def test_the_example_attendance_qr_secret_is_refused_outside_development(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    example = "change-me-synthetic-attendance-qr-secret-32-bytes"
+    with pytest.raises(IntegrationSettingsError) as error:
+        check_attendance_qr_secret(key=example, environment="production")
+
+    assert "ATTENDANCE_QR_SECRET still holds the example value" in str(error.value)
+    assert example not in str(error.value)
+    check_attendance_qr_secret(key=example, environment="test")
+    settings = _settings(monkeypatch, ENVIRONMENT="development", ATTENDANCE_QR_SECRET=example)
+    assert settings.attendance_qr_secret == example
+
+
+def test_a_short_attendance_qr_secret_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError):
+        _settings(monkeypatch, ATTENDANCE_QR_SECRET="too-short")
