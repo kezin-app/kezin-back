@@ -2,7 +2,7 @@
 R1-R7, R10, A5, A12, A14, AC1-AC4, AC9-AC11). The catalog, eligibility and screening owners are
 replaced; everything events owns is real."""
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -11,125 +11,22 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.common.contracts.catalogs import CatalogItemValue
-from app.common.contracts.eligibility import OrganizerEligibility
-from app.common.contracts.text_screening import (
-    ScreenedText,
-    ScreeningResult,
-    ScreeningVerdict,
-    StopWordMatch,
-)
-from app.core.dependencies import (
-    get_app_config_reader,
-    get_catalog_reader,
-    get_organizer_eligibility_reader,
-    get_text_screening_service,
-)
-from app.core.outbox.models import OutboxEventModel
-from app.modules.events.infrastructure.persistence.sqlalchemy_models import (
-    EventModel,
-    EventStateTransitionModel,
+from app.common.contracts.text_screening import ScreeningVerdict
+from app.modules.events.infrastructure.persistence.sqlalchemy_models import EventModel
+from tests.events.integration.support import (
+    CATEGORY_ID,
+    CITY_ID,
+    PUBLISHED_KEYS,
+    REVIEW_REQUESTED_KEYS,
+    FakeEligibility,
+    Owners,
+    outbox_rows,
+    transitions,
 )
 from tests.geo.integration.geo_support import headers_for, new_user
 from tests.integration_helpers import run_db_operation
 
 pytestmark = pytest.mark.integration
-
-CATEGORY_ID = uuid4()
-CITY_ID = uuid4()
-
-# `_events.md` payload keys.
-PUBLISHED_KEYS = {
-    "event_id", "organizer_id", "type", "occurred_at", "title", "category_id", "city_id",
-    "start_at", "end_at", "capacity", "published_at", "via", "is_resume", "review_round",
-    "post_review_flagged",
-}  # fmt: skip
-REVIEW_REQUESTED_KEYS = {
-    "event_id", "organizer_id", "type", "occurred_at", "title", "reasons", "review_round",
-    "is_resume", "requested_at", "target_due_at", "due_at", "always_review",
-}  # fmt: skip
-
-
-class FakeCatalogs:
-    """Categories are empty in the seed until the catalogs epic (Q-E14-1)."""
-
-    async def get_categories(
-        self, ids: Sequence[UUID], language: str
-    ) -> Mapping[UUID, CatalogItemValue]:
-        return {CATEGORY_ID: CatalogItemValue(CATEGORY_ID, "Board games", "board-games", True)}
-
-    async def get_cities(
-        self, ids: Sequence[UUID], language: str
-    ) -> Mapping[UUID, CatalogItemValue]:
-        return {CITY_ID: CatalogItemValue(CITY_ID, "Almaty", "almaty", True)}
-
-    async def get_districts(
-        self, ids: Sequence[UUID], language: str
-    ) -> Mapping[UUID, CatalogItemValue]:
-        return {}
-
-    async def get_default_city_id(self) -> UUID:
-        return CITY_ID
-
-    async def get_city_bbox(self, city_id: UUID) -> tuple[float, float, float, float] | None:
-        return None
-
-    async def get_district_center(self, district_id: UUID) -> tuple[float, float] | None:
-        return None
-
-    async def resolve_district(self, city_id: UUID, lat: float, lng: float) -> UUID | None:
-        return None
-
-
-class FakeEligibility:
-    def __init__(self, *, phone_verified: bool = True, acknowledged: bool = True) -> None:
-        self._status = OrganizerEligibility("active", phone_verified, acknowledged)
-
-    async def get_eligibility(self, user_id: UUID) -> OrganizerEligibility:
-        return self._status
-
-
-class FakeScreening:
-    def __init__(self, verdict: ScreeningVerdict = ScreeningVerdict.PASS) -> None:
-        self.verdict = verdict
-
-    async def screen(self, texts: Sequence[ScreenedText]) -> ScreeningResult:
-        matches = (
-            ()
-            if self.verdict is ScreeningVerdict.PASS
-            else (StopWordMatch("title", uuid4(), "term", "en", "clear"),)
-        )
-        return ScreeningResult(self.verdict, matches, "P19")
-
-
-class FakeAppConfig:
-    """The truncated test database holds no seeded parameter; the pilot flag is on."""
-
-    async def get_bool(self, key: str) -> bool:
-        return True
-
-    async def get_int(self, key: str) -> int:
-        raise AssertionError(key)
-
-
-class Owners:
-    def __init__(self, client: TestClient) -> None:
-        self._overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
-        self.eligibility = FakeEligibility()
-        self.screening = FakeScreening()
-        self._overrides[get_catalog_reader] = lambda: FakeCatalogs()
-        self._overrides[get_app_config_reader] = lambda: FakeAppConfig()
-        self._overrides[get_organizer_eligibility_reader] = lambda: self.eligibility
-        self._overrides[get_text_screening_service] = lambda: self.screening
-
-    def remove(self) -> None:
-        for dependency in (
-            get_app_config_reader,
-            get_catalog_reader,
-            get_organizer_eligibility_reader,
-            get_text_screening_service,
-        ):
-            self._overrides.pop(dependency, None)
 
 
 @pytest.fixture
@@ -162,30 +59,6 @@ def _body(**overrides: Any) -> dict[str, Any]:
     return body
 
 
-def _outbox(event_id: str) -> list[tuple[str, dict[str, Any]]]:
-    async def query(session: Any) -> list[tuple[str, dict[str, Any]]]:
-        rows = await session.execute(
-            select(OutboxEventModel)
-            .where(OutboxEventModel.payload["event_id"].astext == event_id)
-            .order_by(OutboxEventModel.aggregate_seq)
-        )
-        return [(row.name, dict(row.payload)) for row in rows.scalars()]
-
-    return run_db_operation(query)
-
-
-def _transitions(event_id: str) -> list[tuple[str | None, str, str]]:
-    async def query(session: Any) -> list[tuple[str | None, str, str]]:
-        rows = await session.execute(
-            select(EventStateTransitionModel).where(
-                EventStateTransitionModel.event_id == UUID(event_id)
-            )
-        )
-        return [(row.from_state, row.to_state, row.actor_kind) for row in rows.scalars()]
-
-    return run_db_operation(query)
-
-
 def _create(client: TestClient, settings: Any, body: dict[str, Any]) -> Any:
     organizer = new_user(client, settings)
     return client.post("/v1/events", json=body, headers=headers_for(organizer)), organizer
@@ -200,8 +73,8 @@ def test_a_private_event_is_published_with_its_history_row_and_event(
     body = response.json()
     event_id = body["event"]["event_id"]
     assert (body["outcome"], body["event"]["state"]) == ("published", "published")
-    assert _transitions(event_id) == [(None, "published", "organizer")]
-    (name, payload), *rest = _outbox(event_id)
+    assert transitions(event_id) == [(None, "published", "organizer")]
+    (name, payload), *rest = outbox_rows(event_id)
     assert (name, rest) == ("events.event.published", [])
     assert set(payload) == PUBLISHED_KEYS
     assert (payload["via"], payload["is_resume"], payload["review_round"]) == ("direct", False, 0)
@@ -216,8 +89,8 @@ def test_a_public_event_goes_to_pilot_review_with_the_review_deadlines(
     assert response.status_code == 201, response.text
     event_id = response.json()["event"]["event_id"]
     assert response.json()["outcome"] == "under_review"
-    assert _transitions(event_id) == [(None, "under_review", "organizer")]
-    ((name, payload),) = _outbox(event_id)
+    assert transitions(event_id) == [(None, "under_review", "organizer")]
+    ((name, payload),) = outbox_rows(event_id)
     assert name == "events.event.review_requested"
     assert set(payload) == REVIEW_REQUESTED_KEYS
     assert (payload["reasons"], payload["review_round"], payload["always_review"]) == (
@@ -255,8 +128,8 @@ def test_a_repeated_client_draft_id_returns_the_event_without_a_second_publicati
     assert (first.status_code, second.status_code) == (201, 201)
     assert second.json()["event"]["event_id"] == first.json()["event"]["event_id"]
     event_id = first.json()["event"]["event_id"]
-    assert len(_outbox(event_id)) == 1
-    assert len(_transitions(event_id)) == 1
+    assert len(outbox_rows(event_id)) == 1
+    assert len(transitions(event_id)) == 1
 
 
 def test_a_clear_stop_word_match_refuses_and_saves_nothing(

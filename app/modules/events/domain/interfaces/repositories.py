@@ -148,6 +148,10 @@ class EventLifecycleRepository(Protocol):
 
     async def insert_transition(self, transition: EventStateTransition) -> None: ...
 
+    async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
+        """Marks a never-published event deleted (events.md §2 `deleted_never_published`)."""
+        ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

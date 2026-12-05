@@ -15,8 +15,6 @@ from app.modules.events.application.dto import (
     CreateEventCommand,
     EventPublishResult,
     EventViewReaders,
-    PublishTransition,
-    ReviewTransition,
     TransitionActor,
 )
 from app.modules.events.application.mappers.event_mapper import build_event
@@ -29,6 +27,7 @@ from app.modules.events.application.operations.check_organizer_eligibility_opera
 )
 from app.modules.events.application.operations.decide_event_routing_operation import (
     decide_event_routing,
+    routing_transition,
 )
 from app.modules.events.application.operations.resolve_event_location_operation import (
     resolve_event_location,
@@ -171,14 +170,9 @@ class CreateEventUseCase:
         locked = await self._repository.get_event(event.id, for_update=True)
         if locked is None:
             raise EventTransitionNotAllowedError(EventState.DRAFT.value, routing.target_state.value)
-        transition = (
-            PublishTransition(PublishVia.DIRECT, routing.post_review_flagged)
-            if routing.target_state is EventState.PUBLISHED
-            else ReviewTransition(routing.reasons, routing.always_review)
-        )
         stored = await transition_event(
             locked,
-            transition,
+            routing_transition(routing, PublishVia.DIRECT),
             TransitionActor(kind=ActorKind.ORGANIZER, actor_id=organizer_id),
             now=now,
             repository=self._repository,

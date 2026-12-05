@@ -58,6 +58,7 @@
   "event_content_prohibited": "Текст нарушает правила Kezin",
   "event_cost_details_required": "Укажите, что входит в стоимость",
   "event_delete_not_allowed": "Опубликованное событие нельзя удалить, отмените его",
+  "event_deleted": "Черновик удалён",
   "event_end_before_start": "Окончание должно быть позже начала",
   "event_justification_age_appropriate_activity": "Занятие, подходящее по возрасту",
   "event_justification_comfort_and_trust_in_group": "Комфорт и доверие в группе",

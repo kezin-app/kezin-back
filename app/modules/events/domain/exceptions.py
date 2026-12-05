@@ -173,3 +173,39 @@ class EventTransitionNotAllowedError(RuntimeError):
 
     def __init__(self, from_state: str, to_state: str) -> None:
         super().__init__(f"event transition {from_state} -> {to_state} is not allowed")
+
+
+class EventActionForbiddenError(ApplicationError):
+    """The caller is not the organizer of the event (EVENT_ACTION_FORBIDDEN)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_ACTION_FORBIDDEN")
+
+
+class EventNotPublishableError(ApplicationError):
+    """Only a draft can be published again (EVENT_NOT_PUBLISHABLE; BRQ-04 S4.2)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_PUBLISHABLE")
+
+
+class EventAlreadyStartedError(ApplicationError):
+    """An ever-published draft cannot resume once its start has passed (EVENT_ALREADY_STARTED;
+    Decision Q-EVENTS-16)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_ALREADY_STARTED")
+
+
+class EventNotDeletableError(ApplicationError):
+    """Only a returned draft can be deleted (EVENT_NOT_DELETABLE; BRQ-04 4.6)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_DELETABLE")
+
+
+class EventDeleteNotAllowedError(ApplicationError):
+    """An ever-published event is cancelled, never deleted (EVENT_DELETE_NOT_ALLOWED; AD-16)."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_DELETE_NOT_ALLOWED")

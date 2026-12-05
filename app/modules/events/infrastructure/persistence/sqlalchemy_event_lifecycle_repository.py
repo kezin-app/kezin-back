@@ -293,6 +293,13 @@ class SqlAlchemyEventLifecycleRepository:
             .values(state=state.value, updated_at=updated_at, **columns)
         )
 
+    async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
+        await self._session.execute(
+            update(EventModel)
+            .where(EventModel.id == event_id)
+            .values(deleted_at=deleted_at, updated_at=deleted_at)
+        )
+
     async def insert_transition(self, transition: EventStateTransition) -> None:
         self._session.add(
             EventStateTransitionModel(

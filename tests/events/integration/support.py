@@ -1,0 +1,153 @@
+"""Shared helpers of the events API integration tests: fake owners of the ports events
+consumes (their modules are not built or their data is truncated between tests) and readers of
+the outbox and history rows."""
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.eligibility import OrganizerEligibility
+from app.common.contracts.text_screening import (
+    ScreenedText,
+    ScreeningResult,
+    ScreeningVerdict,
+    StopWordMatch,
+)
+from app.core.dependencies import (
+    get_app_config_reader,
+    get_catalog_reader,
+    get_organizer_eligibility_reader,
+    get_text_screening_service,
+)
+from app.core.outbox.models import OutboxEventModel
+from app.modules.events.infrastructure.persistence.sqlalchemy_models import (
+    EventStateTransitionModel,
+)
+from tests.integration_helpers import run_db_operation
+
+CATEGORY_ID = uuid4()
+CITY_ID = uuid4()
+
+# `_events.md` payload keys.
+PUBLISHED_KEYS = {
+    "event_id", "organizer_id", "type", "occurred_at", "title", "category_id", "city_id",
+    "start_at", "end_at", "capacity", "published_at", "via", "is_resume", "review_round",
+    "post_review_flagged",
+}  # fmt: skip
+REVIEW_REQUESTED_KEYS = {
+    "event_id", "organizer_id", "type", "occurred_at", "title", "reasons", "review_round",
+    "is_resume", "requested_at", "target_due_at", "due_at", "always_review",
+}  # fmt: skip
+
+
+class FakeCatalogs:
+    """Categories are empty in the seed until the catalogs epic (Q-E14-1)."""
+
+    async def get_categories(
+        self, ids: Sequence[UUID], language: str
+    ) -> Mapping[UUID, CatalogItemValue]:
+        return {CATEGORY_ID: CatalogItemValue(CATEGORY_ID, "Board games", "board-games", True)}
+
+    async def get_cities(
+        self, ids: Sequence[UUID], language: str
+    ) -> Mapping[UUID, CatalogItemValue]:
+        return {CITY_ID: CatalogItemValue(CITY_ID, "Almaty", "almaty", True)}
+
+    async def get_districts(
+        self, ids: Sequence[UUID], language: str
+    ) -> Mapping[UUID, CatalogItemValue]:
+        return {}
+
+    async def get_default_city_id(self) -> UUID:
+        return CITY_ID
+
+    async def get_city_bbox(self, city_id: UUID) -> tuple[float, float, float, float] | None:
+        return None
+
+    async def get_district_center(self, district_id: UUID) -> tuple[float, float] | None:
+        return None
+
+    async def resolve_district(self, city_id: UUID, lat: float, lng: float) -> UUID | None:
+        return None
+
+
+class FakeEligibility:
+    def __init__(self, *, phone_verified: bool = True, acknowledged: bool = True) -> None:
+        self._status = OrganizerEligibility("active", phone_verified, acknowledged)
+
+    async def get_eligibility(self, user_id: UUID) -> OrganizerEligibility:
+        return self._status
+
+
+class FakeScreening:
+    def __init__(self, verdict: ScreeningVerdict = ScreeningVerdict.PASS) -> None:
+        self.verdict = verdict
+
+    async def screen(self, texts: Sequence[ScreenedText]) -> ScreeningResult:
+        matches = (
+            ()
+            if self.verdict is ScreeningVerdict.PASS
+            else (StopWordMatch("title", uuid4(), "term", "en", "clear"),)
+        )
+        return ScreeningResult(self.verdict, matches, "P19")
+
+
+class FakeAppConfig:
+    """The truncated test database holds no seeded parameter; the pilot flag is on."""
+
+    async def get_bool(self, key: str) -> bool:
+        return True
+
+    async def get_int(self, key: str) -> int:
+        raise AssertionError(key)
+
+
+class Owners:
+    def __init__(self, client: TestClient) -> None:
+        self._overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
+        self.eligibility = FakeEligibility()
+        self.screening = FakeScreening()
+        self._overrides[get_catalog_reader] = lambda: FakeCatalogs()
+        self._overrides[get_app_config_reader] = lambda: FakeAppConfig()
+        self._overrides[get_organizer_eligibility_reader] = lambda: self.eligibility
+        self._overrides[get_text_screening_service] = lambda: self.screening
+
+    def remove(self) -> None:
+        for dependency in (
+            get_app_config_reader,
+            get_catalog_reader,
+            get_organizer_eligibility_reader,
+            get_text_screening_service,
+        ):
+            self._overrides.pop(dependency, None)
+
+
+def outbox_rows(event_id: str) -> list[tuple[str, dict[str, Any]]]:
+    async def query(session: Any) -> list[tuple[str, dict[str, Any]]]:
+        rows = await session.execute(
+            select(OutboxEventModel)
+            .where(OutboxEventModel.payload["event_id"].astext == event_id)
+            .order_by(OutboxEventModel.aggregate_seq)
+        )
+        return [(row.name, dict(row.payload)) for row in rows.scalars()]
+
+    return run_db_operation(query)
+
+
+def transitions(event_id: str) -> list[tuple[str | None, str, str]]:
+    async def query(session: Any) -> list[tuple[str | None, str, str]]:
+        rows = await session.execute(
+            select(EventStateTransitionModel).where(
+                EventStateTransitionModel.event_id == UUID(event_id)
+            )
+        )
+        return [(row.from_state, row.to_state, row.actor_kind) for row in rows.scalars()]
+
+    return run_db_operation(query)
+
+
+DELETED_KEYS = {"event_id", "organizer_id", "type", "occurred_at", "deleted_at"}

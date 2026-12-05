@@ -3,17 +3,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Path, Response, status
 
-from app.common.localization.service import get_locale
+from app.common.localization.service import get_locale, translate
+from app.common.responses.success_response import SuccessResponse
 from app.core.authentication import CurrentUserIdDep, OptionalPrincipalDep
 from app.modules.events.api.dependencies import (
     CountFeedUseCaseDep,
     CreateEventUseCaseDep,
+    DeleteEventUseCaseDep,
     FeedCountQueryDep,
     FeedQueryDep,
     GetEventUseCaseDep,
     GuestRateLimitDep,
     ListFeedUseCaseDep,
     ListSavedEventsUseCaseDep,
+    PublishEventUseCaseDep,
     SavedListQueryDep,
     SaveEventUseCaseDep,
     SearchEventsUseCaseDep,
@@ -216,6 +219,45 @@ async def events_create_event(
     A19, A21, A23, A24, AC1-AC4, AC9-AC11, AC15-AC17; BRQ-14 S3.2, A5, AC9."""
     result = await use_case.execute(user_id, body.to_command(), get_locale())
     return EventPublishResponse.from_dto(result)
+
+
+@router.post(
+    "/events/{event_id}/publish",
+    operation_id="events_publish_event",
+    response_model=EventPublishResponse,
+    summary="Publish a returned draft again",
+)
+async def events_publish_event(
+    event_id: UUID,
+    user_id: CurrentUserIdDep,
+    use_case: PublishEventUseCaseDep,
+) -> EventPublishResponse:
+    """Resubmits a draft a moderator returned: the same checks, screening and routing as create.
+    An ever-published draft is a resume, refused after the start. Errors: EVENT_NOT_FOUND (404),
+    EVENT_ACTION_FORBIDDEN (403), EVENT_NOT_PUBLISHABLE (409), EVENT_ALREADY_STARTED (409),
+    PHONE_VERIFICATION_REQUIRED, ORGANIZER_ACKNOWLEDGMENT_REQUIRED, ORGANIZING_RESTRICTED (403),
+    EVENT_START_IN_PAST, EVENT_PHOTO_ALT_TEXT_REQUIRED, EVENT_CONTENT_PROHIBITED (422),
+    DEPENDENCY_UNAVAILABLE (503). Trace: BRQ-04 S1.4, S1.5, S4.2, S5, A11, R1, R10, AC9."""
+    result = await use_case.execute(user_id, event_id, get_locale())
+    return EventPublishResponse.from_dto(result)
+
+
+@router.delete(
+    "/events/{event_id}",
+    operation_id="events_delete_event",
+    response_model=SuccessResponse,
+    summary="Delete a returned draft that was never published",
+)
+async def events_delete_event(
+    event_id: UUID,
+    user_id: CurrentUserIdDep,
+    use_case: DeleteEventUseCaseDep,
+) -> SuccessResponse:
+    """Soft-deletes a draft that was declined at its first review. Errors: EVENT_NOT_FOUND (404),
+    EVENT_ACTION_FORBIDDEN (403), EVENT_NOT_DELETABLE (409), EVENT_DELETE_NOT_ALLOWED (409).
+    Trace: BRQ-04 4.6 (Draft to Deleted), R12."""
+    await use_case.execute(user_id, event_id)
+    return SuccessResponse(message=translate("event_deleted"))
 
 
 @router.put(
