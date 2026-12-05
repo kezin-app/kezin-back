@@ -1,8 +1,8 @@
 import os
 
 import pytest
-from cryptography.exceptions import InvalidTag
 
+from app.modules.notifications.domain.exceptions import PushTokenKeyUnknownError
 from app.modules.notifications.infrastructure.integrations.aes_gcm_push_token_cipher import (
     AesGcmPushTokenCipher,
 )
@@ -39,7 +39,7 @@ def test_after_rotation_the_old_key_still_decrypts_and_the_new_key_encrypts() ->
 def test_an_unknown_key_id_is_refused() -> None:
     written = AesGcmPushTokenCipher([OLD]).encrypt(TOKEN)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(PushTokenKeyUnknownError):
         AesGcmPushTokenCipher([NEW]).decrypt(written)
 
 
@@ -47,7 +47,7 @@ def test_a_relabelled_ciphertext_is_refused() -> None:
     both = AesGcmPushTokenCipher([OLD, ("k3", OLD[1])])
     written = both.encrypt(TOKEN)
 
-    with pytest.raises(InvalidTag):
+    with pytest.raises(ValueError, match="does not authenticate"):
         both.decrypt(b"k3" + written[2:])
 
 

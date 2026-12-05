@@ -1,11 +1,15 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.notifications.domain.entities import DeviceLanguage, StoredPushToken
+from app.modules.notifications.domain.entities import (
+    DeviceLanguage,
+    DeviceToken,
+    StoredPushToken,
+)
 from app.modules.notifications.domain.enums import PushPermission, PushPlatform
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
     NotificationPushTokenModel,
@@ -14,7 +18,7 @@ from app.modules.notifications.infrastructure.persistence.sqlalchemy_models impo
 _Model = NotificationPushTokenModel
 
 
-def _language(value: str) -> DeviceLanguage:
+def device_language(value: str) -> DeviceLanguage:
     if value == "kk":
         return "kk"
     if value == "en":
@@ -72,7 +76,7 @@ class SqlAlchemyPushTokenRepository:
             user_id=row.user_id,
             session_id=row.session_id,
             platform=PushPlatform(row.platform),
-            language=_language(row.language),
+            language=device_language(row.language),
             permission=PushPermission(row.permission),
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -83,3 +87,22 @@ class SqlAlchemyPushTokenRepository:
             delete(_Model).where(_Model.session_id == session_id).returning(_Model.id)
         )
         return result.first() is not None
+
+    async def list_devices(self, user_id: UUID) -> list[DeviceToken]:
+        rows = await self._session.execute(
+            select(_Model.id, _Model.token_ciphertext, _Model.language, _Model.permission)
+            .where(_Model.user_id == user_id)
+            .order_by(_Model.created_at, _Model.id)
+        )
+        return [
+            DeviceToken(
+                id=row.id,
+                token_ciphertext=row.token_ciphertext,
+                language=device_language(row.language),
+                permission=PushPermission(row.permission),
+            )
+            for row in rows
+        ]
+
+    async def delete_by_id(self, token_id: UUID) -> None:
+        await self._session.execute(delete(_Model).where(_Model.id == token_id))
