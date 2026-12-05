@@ -248,3 +248,96 @@ def event_cancelled_event(
             "cancelled_at": cancelled_at,
         },
     )
+
+
+def event_review_declined_event(
+    event: Event,
+    *,
+    reason: str,
+    rule_code: str | None,
+    actor_id: UUID | None,
+    case_id: UUID | None,
+    declined_at: datetime,
+) -> DomainEvent:
+    """`events.event.review_declined` v1: a moderator declined the review."""
+    return DomainEvent(
+        name=EVENT_REVIEW_DECLINED,
+        version=EVENT_REVIEW_DECLINED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": declined_at,
+            "reason": reason,
+            "rule_code": rule_code,
+            "actor_id": actor_id,
+            "case_id": case_id,
+        },
+    )
+
+
+def event_unpublished_event(
+    event: Event,
+    *,
+    previous_state: EventState,
+    reason: str,
+    actor_kind: str,
+    by_account_status: bool,
+    case_id: UUID | None,
+    action_id: UUID | None,
+    joined_user_ids: tuple[UUID, ...],
+    waitlisted_user_ids: tuple[UUID, ...],
+    unpublished_at: datetime,
+) -> DomainEvent:
+    """`events.event.unpublished` v2: a moderator unpublish, or the owner's suspension or ban."""
+    return DomainEvent(
+        name=EVENT_UNPUBLISHED,
+        version=EVENT_UNPUBLISHED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": unpublished_at,
+            "previous_state": previous_state.value,
+            "reason": reason,
+            "actor_kind": actor_kind,
+            "by_account_status": by_account_status,
+            "case_id": case_id,
+            "action_id": action_id,
+            "joined_user_ids": list(joined_user_ids),
+            "waitlisted_user_ids": list(waitlisted_user_ids),
+            "unpublished_at": unpublished_at,
+        },
+    )
+
+
+def moderation_action_rejected_event(
+    event: Event,
+    *,
+    action_id: UUID,
+    action_type: str,
+    expected_state: str | None,
+    reason: str,
+    rejected_at: datetime,
+) -> DomainEvent:
+    """`events.moderation_action.rejected` v1: a moderation action no longer matched the event's
+    state or review round (reason `state_changed`, `review_round_changed`, `already_applied`)."""
+    return DomainEvent(
+        name=MODERATION_ACTION_REJECTED,
+        version=MODERATION_ACTION_REJECTED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": rejected_at,
+            "action_id": action_id,
+            "action_type": action_type,
+            "expected_state": expected_state,
+            "current_state": event.state.value,
+            "reason": reason,
+            "rejected_at": rejected_at,
+        },
+    )

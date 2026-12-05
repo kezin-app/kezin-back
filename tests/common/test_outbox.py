@@ -320,6 +320,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.reattribute_merged_cases",
         "blocks.move_merged_blocks",
         "blocks.remove_user_blocks",
+        "events.apply_moderation_action",
+        "events.revert_moderation_action",
         "reports.reload_stop_words",
         "requests.erase_on_user_deleted",
         "requests.erase_on_user_merged",
@@ -367,6 +369,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.expire_staff_setup_tokens",
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
+        "events.auto_approve_overdue_reviews",
         "invitations.expire_links_at_start",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
@@ -412,6 +415,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.expire_automated_decisions",
         "audits.purge_access_log",
         "audits.verify_chain",
+        "events.auto_approve_overdue_reviews",
     ]
 
 

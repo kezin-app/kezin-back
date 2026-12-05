@@ -65,6 +65,7 @@
   "event_justification_comfort_and_trust_in_group": "Топтағы жайлылық пен сенім",
   "event_justification_venue_or_legal_requirement": "Орын немесе заң талабы",
   "event_location_invalid": "Орынды таңдаңыз немесе мекенжайды енгізіңіз, екеуін бірге емес",
+  "event_moderation_reason": "Модератордың шешімі",
   "event_not_cancellable": "Бұл іс-шараны болдырмауға болмайды",
   "event_not_deletable": "Бұл іс-шараны жоюға болмайды",
   "event_not_editable": "Бұл іс-шараны енді өзгертуге болмайды",
