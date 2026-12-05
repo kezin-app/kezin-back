@@ -43,7 +43,7 @@ def test_subscriber_listens_to_user_deleted_v2_and_is_registered() -> None:
     assert subscriber.name == ERASE_DELETED_USER_SUBSCRIBER == "auth.erase_deleted_user"
     assert (subscriber.event_name, subscriber.event_version) == ("users.user.deleted", 2)
     registry = SubscriberRegistry.build(build_subscribers(), build_event_registry())
-    # Auth, media, invitations, requests, blocks and plans all react to the deletion; each effect is independent.
+    # Auth, media, invitations, requests, blocks, plans and chats all react to the deletion; each effect is independent.
     assert [item.name for item in registry.for_event("users.user.deleted", 2)] == [
         ERASE_DELETED_USER_SUBSCRIBER,
         "media.erase_user_media",
@@ -52,6 +52,7 @@ def test_subscriber_listens_to_user_deleted_v2_and_is_registered() -> None:
         "blocks.remove_user_blocks",
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
+        "chats.erase_on_user_deleted",
     ]
     assert registry.for_event("users.user.status_changed", 1) == ()
 
