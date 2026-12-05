@@ -20,7 +20,11 @@ from app.common.contracts.event_membership import (
 )
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
-from app.modules.attendances.domain.entities import AttendanceEventState, AttendanceRecord
+from app.modules.attendances.domain.entities import (
+    AttendanceEventState,
+    AttendanceRecord,
+    CorrectionLogEntry,
+)
 from app.modules.attendances.domain.enums import AttendanceMethod
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
@@ -103,13 +107,24 @@ class FakeEventReader:
 
 
 class RecordingOutbox:
-    """`EventOutbox` double that keeps the job requests; the lifecycle intake emits no event."""
+    """`EventOutbox` double that keeps the job requests and the emitted events."""
 
     def __init__(self) -> None:
         self.requests: list[JobRequest] = []
+        self.events: list[DomainEvent] = []
 
     async def emit(self, event: DomainEvent) -> EventEnvelope:
-        raise AssertionError(f"unexpected event {event.name}")
+        self.events.append(event)
+        return EventEnvelope(
+            outbox_id=uuid4(),
+            name=event.name,
+            version=event.version,
+            occurred_at=datetime.now(UTC),
+            aggregate_type=event.aggregate_type,
+            aggregate_id=event.aggregate_id,
+            aggregate_seq=len(self.events),
+            payload=dict(event.payload),
+        )
 
     async def request_job(self, request: JobRequest) -> UUID:
         self.requests.append(request)
@@ -166,6 +181,53 @@ class InMemoryEventStateRepository:
         if row.cancelled_at is None:
             self.rows[event_id] = replace(row, cancelled_at=cancelled_at, updated_at=now)
 
+    async def mark_author_record_created(self, event_id: UUID, *, now: datetime) -> None:
+        row = self.rows[event_id]
+        if row.author_record_created_at is None:
+            self.rows[event_id] = replace(row, author_record_created_at=now, updated_at=now)
+
+    async def mark_evaluated(
+        self,
+        event_id: UUID,
+        *,
+        recording_status: RecordingStatus,
+        confirmations_count: int,
+        now: datetime,
+    ) -> None:
+        row = self.rows[event_id]
+        if row.evaluated_at is None:
+            self.rows[event_id] = replace(
+                row,
+                recording_status=recording_status,
+                confirmations_count=confirmations_count,
+                evaluated_at=now,
+                updated_at=now,
+            )
+
+    async def list_author_record_due(
+        self, *, start_from: datetime, start_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.cancelled_at is None
+            and row.author_record_created_at is None
+            and start_from <= row.start_at <= start_to
+        ]
+        return [row.event_id for row in sorted(due, key=lambda r: r.start_at)][:limit]
+
+    async def list_evaluation_due(
+        self, *, end_from: datetime, end_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.cancelled_at is None
+            and row.evaluated_at is None
+            and end_from <= row.end_at <= end_to
+        ]
+        return [row.event_id for row in sorted(due, key=lambda r: r.end_at)][:limit]
+
 
 class FakeMembershipReader:
     """`EventMembershipReader` double: going user ids and the other relations per event."""
@@ -173,6 +235,7 @@ class FakeMembershipReader:
     def __init__(self) -> None:
         self.going: dict[UUID, list[UUID]] = {}
         self.relations: dict[tuple[UUID, UUID], ViewerRelation] = {}
+        self.confirmations: dict[UUID, int] = {}
 
     def join(self, event_id: UUID, *user_ids: UUID) -> None:
         self.going.setdefault(event_id, []).extend(user_ids)
@@ -215,7 +278,7 @@ class FakeMembershipReader:
         return len(self.going.get(event_id, []))
 
     async def count_confirmations(self, event_id: UUID) -> int:
-        return 0
+        return self.confirmations.get(event_id, 0)
 
     async def get_counts(
         self, event_ids: Sequence[UUID]
@@ -283,6 +346,7 @@ class InMemoryRecordRepository:
 
     def __init__(self, *records: AttendanceRecord) -> None:
         self.records: list[AttendanceRecord] = list(records)
+        self.logs: list[CorrectionLogEntry] = []
 
     def add(self, record: AttendanceRecord) -> AttendanceRecord:
         self.records.append(record)
@@ -305,6 +369,30 @@ class InMemoryRecordRepository:
             if r.event_id == event_id
             and r.removed_at is None
             and (include_author or not r.is_author)
+        )
+
+    async def insert_author_record(
+        self, *, event_id: UUID, organizer_id: UUID, now: datetime
+    ) -> UUID | None:
+        if await self.get_active(event_id, organizer_id) is not None:
+            return None
+        record = make_record(
+            event_id=event_id,
+            user_id=organizer_id,
+            methods=frozenset({AttendanceMethod.AUTHOR}),
+            is_author=True,
+            created_at=now,
+        )
+        return self.add(record).id
+
+    async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
+        self.logs.append(entry)
+
+    async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return sorted(
+            r.user_id
+            for r in self.records
+            if r.event_id == event_id and r.removed_at is None and not r.is_author
         )
 
 
