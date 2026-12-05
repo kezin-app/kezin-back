@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.blocks.domain.entities import Block
+from app.modules.blocks.domain.entities import Block, BlockDirection
 
 
 class BlockRepository(Protocol):
@@ -28,6 +28,21 @@ class BlockRepository(Protocol):
         ...
 
     async def count_by_blocker(self, blocker_id: UUID) -> int: ...
+
+    async def list_blocks(
+        self,
+        user_id: UUID,
+        *,
+        direction: BlockDirection,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> list[Block]:
+        """Blocks made by (`by`) or against (`against`) the user by `created_at`, ties by id so
+        pages are stable (CR 23, staff view)."""
+        ...
+
+    async def count_blocks(self, user_id: UUID, *, direction: BlockDirection) -> int: ...
 
     async def delete_all_of_user(self, user_id: UUID) -> list[Block]:
         """Delete every block where the user is the blocker or the blocked and return the rows,
