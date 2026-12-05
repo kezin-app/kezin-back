@@ -1,10 +1,12 @@
-"""Staff-only response of `admin_participations_list_participations` (story 15-12): the stored
-`blocked` end reason is shown as `released` (Decision D3), Waitlist rows carry nulls, and the
+"""Staff-only response of `admin_participations_list_participations` (story 15-12): every stored
+end reason is shown as is, `blocked` included (DECISIONS D-A5), Waitlist rows carry nulls, and the
 staff-only flags never reach a non-admin `/v1` schema (BRQ-02 R1, R4; BRQ-05 R9)."""
 
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
+
+import pytest
 
 from app.common.contracts.event_facts import EventRefValue
 from app.main import create_app
@@ -47,13 +49,22 @@ def _row(**overrides: Any) -> AdminParticipationRow:
     return AdminParticipationRow(**values)
 
 
-def test_a_participation_ended_by_a_block_is_shown_as_released() -> None:
+def test_a_participation_ended_by_a_block_shows_the_blocked_reason() -> None:
     item = AdminParticipationItem.from_dto(AdminParticipationItemDto(_row(), _event()))
 
     body = item.model_dump(mode="json")
-    assert body["end_reason"] == "released"
+    assert body["end_reason"] == "blocked"
     assert body["join_path"] == "approval"
     assert body["via_reliability_restriction"] is True
+
+
+@pytest.mark.parametrize("reason", list(EndReason))
+def test_every_stored_end_reason_is_shown_as_is(reason: EndReason) -> None:
+    item = AdminParticipationItem.from_dto(
+        AdminParticipationItemDto(_row(end_reason=reason), _event())
+    )
+
+    assert item.model_dump(mode="json")["end_reason"] == reason.value
 
 
 def test_a_waitlist_entry_carries_no_join_path_confirmation_or_end_reason() -> None:

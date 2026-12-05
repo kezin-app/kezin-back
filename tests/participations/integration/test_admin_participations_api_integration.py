@@ -208,7 +208,7 @@ def test_the_list_carries_participations_and_waitlist_entries_with_the_staff_onl
     left = items[str(world.left_late)]
     assert (left["late_withdrawal"], left["end_reason"], left["confirmed"]) == (
         True,
-        "released",
+        "blocked",
         False,
     )
     restricted = items[str(world.restricted)]

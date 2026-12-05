@@ -31,7 +31,6 @@ from app.modules.participations.application.dto import (
 from app.modules.participations.domain.entities import Restriction
 from app.modules.participations.domain.enums import (
     AdminParticipationKind,
-    EndReason,
     RestrictionSource,
 )
 from app.modules.participations.domain.rules.reliability import RELIABILITY_THRESHOLD_PERCENT
@@ -441,17 +440,8 @@ class AdminParticipationEndReason(StrEnum):
     SELF = "self"
     RELEASED = "released"
     REMOVED_BY_MODERATION = "removed_by_moderation"
+    BLOCKED = "blocked"  # removed from the blocker's upcoming event (BRQ-11 A9; DECISIONS D-A5)
     ACCOUNT_CLOSED = "account_closed"
-
-
-def _admin_end_reason(reason: EndReason | None) -> AdminParticipationEndReason | None:
-    """The stored `blocked` (BRQ-11 A9) is not in the admin contract enum: the Organizer ended
-    the participation, so staff see `released` (Decision D3 of story 15-12)."""
-    if reason is None:
-        return None
-    if reason is EndReason.BLOCKED:
-        return AdminParticipationEndReason.RELEASED
-    return AdminParticipationEndReason(reason.value)
 
 
 class AdminParticipationItem(BaseModel):
@@ -502,7 +492,9 @@ class AdminParticipationItem(BaseModel):
             confirmed=row.confirmed,
             late_withdrawal=row.late_withdrawal,
             via_reliability_restriction=row.via_reliability_restriction,
-            end_reason=_admin_end_reason(row.end_reason),
+            end_reason=(
+                AdminParticipationEndReason(row.end_reason.value) if row.end_reason else None
+            ),
             created_at=row.created_at,
             joined_at=row.joined_at,
             left_at=row.left_at,
