@@ -6,12 +6,14 @@ Settings validate the `*_PROVIDER` names and refuse a fake outside `development`
 
 from collections.abc import Callable, Mapping
 
+from app.common.integrations.email import EmailProvider
 from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import DEFAULT_MAPTILER_BASE_URL, FAKE_PROVIDER, MAPTILER_PROVIDER
 from app.core.integrations.fakes import (
     FakeGeocodingProvider,
+    LoggingEmailProvider,
     LoggingPushProvider,
     LoggingSmsProvider,
 )
@@ -20,6 +22,7 @@ from app.modules.geo.infrastructure.integrations.maptiler_geocoding_provider imp
 )
 
 _SMS_PROVIDERS: Mapping[str, Callable[[], SmsProvider]] = {FAKE_PROVIDER: LoggingSmsProvider}
+_EMAIL_PROVIDERS: Mapping[str, Callable[[], EmailProvider]] = {FAKE_PROVIDER: LoggingEmailProvider}
 _PUSH_PROVIDERS: Mapping[str, Callable[[], PushProvider]] = {FAKE_PROVIDER: LoggingPushProvider}
 
 
@@ -29,6 +32,10 @@ def build_sms_provider(name: str) -> SmsProvider:
 
 def build_push_provider(name: str) -> PushProvider:
     return _PUSH_PROVIDERS[name]()
+
+
+def build_email_provider(name: str) -> EmailProvider:
+    return _EMAIL_PROVIDERS[name]()
 
 
 def build_geocoding_provider(

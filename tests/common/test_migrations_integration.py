@@ -77,6 +77,16 @@ PLACES_TABLES = {
     "place_categories",
 }
 REQUESTS_TABLES = {"requests", "request_timeline_entries"}
+NOTIFICATIONS_TABLES = {
+    "notifications",
+    "notification_push_tokens",
+    "notification_deliveries",
+    "notification_settings",
+    "notification_staff_alerts",
+    "notification_staff_alert_reads",
+    "notification_staff_push_tokens",
+    "notification_check_off_schedules",
+}
 INVITATIONS_TABLES = {
     "private_links",
     "private_link_redemptions",
@@ -117,6 +127,7 @@ MODEL_TABLES = (
     | CHATS_TABLES
     | PARTICIPATIONS_TABLES
     | ATTENDANCES_TABLES
+    | NOTIFICATIONS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -156,7 +167,10 @@ _KEY_CONSTRAINT_NAMES = """
           'participations', 'participation_event_counters', 'waitlist_entries',
           'attendance_confirmations', 'restriction_override_logs', 'reliability_samples',
           'reliability_restrictions',
-          'attendance_event_states', 'attendance_records', 'attendance_correction_logs'
+          'attendance_event_states', 'attendance_records', 'attendance_correction_logs',
+          'notifications', 'notification_push_tokens', 'notification_deliveries',
+          'notification_settings', 'notification_staff_alerts', 'notification_staff_alert_reads',
+          'notification_staff_push_tokens', 'notification_check_off_schedules'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -468,6 +482,22 @@ def test_attendances_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_notifications_downgrade_drops_the_eight_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0035_notifications_schema")
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0034_attendances_schema")
+
+    assert NOTIFICATIONS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

@@ -14,6 +14,7 @@ from app.modules.geo.api.errors import ERROR_STATUS as GEO_ERROR_STATUS
 from app.modules.invitations.api.errors import ERROR_STATUS as INVITATIONS_ERROR_STATUS
 from app.modules.legal_documents.api.errors import ERROR_STATUS as LEGAL_DOCUMENTS_ERROR_STATUS
 from app.modules.media.api.errors import ERROR_STATUS as MEDIA_ERROR_STATUS
+from app.modules.notifications.api.errors import ERROR_STATUS as NOTIFICATIONS_ERROR_STATUS
 from app.modules.participations.api.errors import ERROR_STATUS as PARTICIPATIONS_ERROR_STATUS
 from app.modules.places.api.errors import ERROR_STATUS as PLACES_ERROR_STATUS
 from app.modules.reports.api.errors import ERROR_STATUS as REPORTS_ERROR_STATUS
@@ -37,6 +38,7 @@ MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
     "legal_documents": LEGAL_DOCUMENTS_ERROR_STATUS,
     "participations": PARTICIPATIONS_ERROR_STATUS,
     "media": MEDIA_ERROR_STATUS,
+    "notifications": NOTIFICATIONS_ERROR_STATUS,
     "places": PLACES_ERROR_STATUS,
     "reports": REPORTS_ERROR_STATUS,
     "requests": REQUESTS_ERROR_STATUS,
