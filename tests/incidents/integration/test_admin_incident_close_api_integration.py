@@ -333,3 +333,25 @@ def test_a_request_without_a_staff_token_is_unauthorized(client: TestClient) -> 
     )
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("justification", "overrides"),
+    [
+        (JUSTIFICATION, {"root_cause": f"{ROOT_CAUSE}\u0000"}),
+        (JUSTIFICATION, {"fix": f"{FIX}\u0000"}),
+        (f"{JUSTIFICATION}\u0000", {}),
+    ],
+)
+def test_a_nul_character_in_a_close_text_is_a_validation_error(
+    client: TestClient, justification: str, overrides: dict[str, Any]
+) -> None:
+    _, headers = _staff(client, "admin")
+    incident_id = _register(client, headers)
+    _step(client, headers, incident_id, "assess", "not_personal_data_breach")
+
+    response = _close(client, headers, incident_id, justification, **overrides)
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _row(incident_id).status != "closed"
+    assert _close_audits(incident_id) == []
