@@ -33,6 +33,22 @@ class PrivateLinkRepository(Protocol):
         """One redemption per user and link; a second one changes nothing."""
         ...
 
+    async def delete_redemptions_of_user(self, user_id: UUID) -> int: ...
+
+    async def get_redeemed_active_link(self, event_id: UUID, user_id: UUID) -> PrivateLink | None:
+        """The event's active link when the user redeemed it."""
+        ...
+
+    async def is_use_counted(self, link_id: UUID, user_id: UUID) -> bool | None:
+        """Whether the user's redemption of the link already counted a use; None when the user has
+        no redemption of it."""
+        ...
+
+    async def count_use(self, link_id: UUID, user_id: UUID, *, now: datetime) -> PrivateLink:
+        """Sets `join_counted_at` and adds one use; the link becomes `expired` (`max_uses`) at the
+        last use. Returns the updated link."""
+        ...
+
     async def get_active_by_event(
         self, event_id: UUID, *, for_update: bool = False
     ) -> PrivateLink | None:
@@ -72,6 +88,37 @@ class InvitationRepository(Protocol):
         self, *, event_id: UUID, sender_id: UUID, recipient_ids: Collection[UUID]
     ) -> frozenset[UUID]:
         """Of `recipient_ids`, those the sender already invited to the event."""
+        ...
+
+    async def has_active_invitation(self, event_id: UUID, user_id: UUID) -> bool:
+        """A delivered invitation in status `sent` to the user for the event."""
+        ...
+
+    async def get(self, invitation_id: UUID) -> Invitation | None: ...
+
+    async def mark_reported(
+        self, invitation_id: UUID, *, case_id: UUID, decided_at: datetime
+    ) -> bool:
+        """Status `reported` with the reports case; False when the invitation is missing or
+        already reported (the first case wins)."""
+        ...
+
+    async def count_sent(self, sender_id: UUID, *, since: datetime | None) -> int:
+        """Rows the sender created, delivered or not, optionally since a time."""
+        ...
+
+    async def count_reported(self, sender_id: UUID, *, since: datetime) -> int:
+        """Rows of the sender in status `reported` decided since a time."""
+        ...
+
+    async def delete_of_user(self, user_id: UUID, *, except_ids: Collection[UUID]) -> int:
+        """Deletes the invitations the user sent or received, except the held ids."""
+        ...
+
+    async def delete_by_ids(self, invitation_ids: Collection[UUID]) -> int: ...
+
+    async def mark_undelivered(self, *, sender_id: UUID, recipient_id: UUID) -> int:
+        """Pending (`sent`) invitations from the sender to the recipient become undelivered."""
         ...
 
     async def lock_sender_quota(self, sender_id: UUID) -> None:

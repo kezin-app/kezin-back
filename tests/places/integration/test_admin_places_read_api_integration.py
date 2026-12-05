@@ -80,7 +80,7 @@ def test_an_unknown_sort_key_is_refused(client: TestClient) -> None:
         "/v1/admin/places", headers=_headers(client, "admin"), params={"sort_key": "popularity"}
     )
 
-    assert_error_response(response, 422, "INVALID_SORT_KEY")
+    assert_error_response(response, status=422, error_code="INVALID_SORT_KEY")
 
 
 def test_one_place_carries_every_curated_field(client: TestClient) -> None:
@@ -103,4 +103,4 @@ def test_one_place_carries_every_curated_field(client: TestClient) -> None:
 def test_an_unknown_place_is_not_found(client: TestClient) -> None:
     response = client.get(f"/v1/admin/places/{uuid4()}", headers=_headers(client, "admin"))
 
-    assert_error_response(response, 404, "PLACE_NOT_FOUND")
+    assert_error_response(response, status=404, error_code="PLACE_NOT_FOUND")

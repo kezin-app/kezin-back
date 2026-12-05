@@ -68,6 +68,9 @@ OPTED_IN_ROUTES = {
     ("get", "/v1/reports/decisions/{moderation_action_id}"),
     ("post", "/v1/appeals"),
     ("get", "/v1/reports/automated-decisions/{automated_decision_id}"),
+    ("get", "/v1/requests"),
+    ("get", "/v1/requests/summary"),
+    ("get", "/v1/requests/{request_id}"),
 }
 
 

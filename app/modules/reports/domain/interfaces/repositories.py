@@ -3,7 +3,12 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
+    AdminCaseFilter,
+    AdminCaseListEntry,
+    AdminQueueEntry,
+    AdminQueueFilter,
     AppealableAction,
     AppealableCase,
     AppealableDecision,
@@ -11,6 +16,7 @@ from app.modules.reports.domain.entities import (
     CaseRecord,
     CaseToClose,
     CaseViewRecord,
+    DeadlineCase,
     DecisionRecord,
     FinalizationState,
     ModerationActionRecord,
@@ -18,6 +24,10 @@ from app.modules.reports.domain.entities import (
     NewCase,
     NewCaseSnapshot,
     NewModerationAction,
+    PurgedCases,
+    RejectedActionRef,
+    ReplyTemplateRecord,
+    ReviewCaseRef,
     StopWordFingerprint,
     StopWordTerm,
 )
@@ -26,6 +36,7 @@ from app.modules.reports.domain.enums import (
     Category,
     CloseReason,
     LiftReason,
+    ReplyTemplatePurpose,
     TargetType,
 )
 
@@ -222,4 +233,104 @@ class AppealRepository(Protocol):
 
     async def mark_appealed(self, case_id: UUID, at: datetime) -> None:
         """Set the case `appealed` and write the history row."""
+        ...
+
+
+class MergeRepository(Protocol):
+    async def reattribute(self, provisional_user_id: UUID, merged_into_user_id: UUID) -> int:
+        """Move the cases and case groups of the provisional account to the account it was merged
+        into (Q-AUTH-1); a case that would break a unique index of the target stays. Returns the
+        number of cases moved."""
+        ...
+
+
+class EventReviewRepository(Protocol):
+    async def find_review_case(self, event_id: UUID, review_round: int) -> ReviewCaseRef | None: ...
+
+    async def list_open_review_cases(self, event_id: UUID) -> Sequence[UUID]:
+        """Ids of the event's `event_review` cases that are not closed."""
+        ...
+
+    async def next_review_round(self, event_id: UUID) -> int:
+        """The round after the highest one the event has (1 when none)."""
+        ...
+
+    async def add_snapshot(self, snapshot: NewCaseSnapshot) -> None: ...
+
+    async def get_rejected_action(self, action_id: UUID) -> RejectedActionRef | None:
+        """Lock the action an owner rejected; None when it does not exist."""
+        ...
+
+    async def mark_rejected(self, action_id: UUID, reason: str, at: datetime) -> None:
+        """Set `rejected_at` and `rejection_reason`; a second call changes nothing."""
+        ...
+
+    async def reopen_case(self, case_id: UUID, at: datetime) -> bool:
+        """Put a decided, answered or closed case back to `received` (adversary F8); False when
+        it is already open."""
+        ...
+
+
+class DeadlineRepository(Protocol):
+    async def list_candidates(self, limit: int) -> Sequence[UUID]:
+        """Cases not answered yet that still lack the 80 % or the overdue mark."""
+        ...
+
+    async def lock_case(self, case_id: UUID) -> DeadlineCase | None: ...
+
+    async def mark(
+        self, case_id: UUID, *, alerted_at: datetime | None, overdue_at: datetime | None
+    ) -> None: ...
+
+
+class RetentionRepository(Protocol):
+    async def list_purgeable(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Closed cases whose `retention_until` passed, with no police report (D-E10-4)."""
+        ...
+
+    async def purge(self, case_ids: Sequence[UUID]) -> PurgedCases:
+        """Delete the cases with their history, evidence links, snapshots and empty groups; keep
+        the action log by clearing its case link. Returns what media can delete."""
+        ...
+
+
+class AdminQueueRepository(Protocol):
+    async def list_queue(
+        self,
+        filters: AdminQueueFilter,
+        *,
+        now: datetime,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminQueueEntry], int]:
+        """Open cases (received, triaged, decided), one entry per case, case group or invitation
+        file. Raises `InvalidSortKeyError`."""
+        ...
+
+    async def list_cases(
+        self,
+        filters: AdminCaseFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminCaseListEntry], int]:
+        """Raises `InvalidSortKeyError`."""
+        ...
+
+
+class ReplyTemplateRepository(Protocol):
+    async def list_active(
+        self,
+        purposes: Sequence[ReplyTemplatePurpose],
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[ReplyTemplateRecord], int]:
+        """The latest active version of each template. Raises `InvalidSortKeyError`."""
         ...

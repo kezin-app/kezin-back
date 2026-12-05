@@ -30,3 +30,6 @@ AUTOMATED_DECISION_LIFTED: Final = "reports.automated_decision.lifted"
 AUTOMATED_DECISION_LIFTED_VERSION: Final = 2
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
+# Consumed by requests (epic 21, story 6); reports declares and emits it.
+CASE_STATUS_CHANGED: Final = "reports.case.status_changed"
+CASE_STATUS_CHANGED_VERSION: Final = 1
