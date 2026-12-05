@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -53,11 +53,36 @@ class ChatRepository(Protocol):
         `excluded_author_ids`, created strictly after `after` (all of them when `None`)."""
         ...
 
+    async def count_unread_by_chat(
+        self, user_id: UUID, chat_ids: Collection[UUID], excluded_author_ids: Collection[UUID]
+    ) -> Mapping[UUID, int]:
+        """`count_unread_messages` for many chats at once, each after the user's own read marker
+        (all messages when the user has none). The same formula, one query; a chat with nothing
+        unread is absent."""
+        ...
+
+    async def move_read_marker(self, marker: ChatReadMarker) -> bool:
+        """Store the marker unless the stored one is at the same or a later message
+        (`last_read_created_at` only moves forward, chats.md §2). True when it was written."""
+        ...
+
+    async def list_chats_by_event_ids(self, event_ids: Collection[UUID]) -> Sequence[Chat]:
+        """The chats of these events in any state, deleted included."""
+        ...
+
     async def list_author_message_times_since(
         self, author_id: UUID, since: datetime
     ) -> Sequence[datetime]:
         """`created_at` of the author's user messages in all chats strictly after `since`, oldest
         first (`ix_chat_messages_author_created`; the rate-limit fallback, D-CHT-4)."""
+        ...
+
+    async def close_due_chats(self, now: datetime, *, limit: int) -> Sequence[Chat]:
+        """Set `state = read_only` and `read_only_since = now` on at most `limit` `open` chats
+        whose `read_only_at <= now`, oldest `read_only_at` first, and return them as written.
+        One statement re-reads each row as it locks it, so a chat whose `read_only_at` moved
+        later is skipped, and a chat locked by another transaction is left for the next run
+        (Decision D-CHT-30)."""
         ...
 
 
@@ -97,3 +122,10 @@ class ChatMessageRepository(Protocol):
         before: datetime | None,
         after: datetime | None,
     ) -> int: ...
+
+    async def get_visible_message(
+        self, chat_id: UUID, message_id: UUID, *, excluded_author_ids: Collection[UUID]
+    ) -> ChatMessage | None:
+        """The message with this id when it is in the chat and visible by the rule above (what the
+        history shows the caller); None otherwise."""
+        ...

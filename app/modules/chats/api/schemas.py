@@ -17,6 +17,7 @@ from app.modules.chats.application.dto import (
     ChatSystemMessageDto,
     ChatUserMessageDto,
     ChatViewDto,
+    ReadMarkerDto,
 )
 from app.modules.chats.domain.enums import ChatMemberRole, ChatWriteBlockReason, SystemEvent
 
@@ -199,3 +200,25 @@ class ChatSendMessageResponse(BaseModel):
 
     client_message_id: UUID
     message: ChatUserMessage
+
+
+class ChatReadMarkerUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    last_read_message_id: UUID = Field(..., description="Latest message the client has shown.")
+
+
+class ChatReadMarkerResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chat_id: UUID
+    last_read_message_id: UUID
+    unread_count: int = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, marker: ReadMarkerDto) -> ChatReadMarkerResponse:
+        return cls(
+            chat_id=marker.chat_id,
+            last_read_message_id=marker.last_read_message_id,
+            unread_count=marker.unread_count,
+        )
