@@ -440,6 +440,7 @@
   "waitlist_requires_request": "This event needs a request instead of the waitlist",
   "analytics_batch_invalid": "The counter batch is not valid",
   "analytics_range_invalid": "Choose a period of up to 400 days with the end date not before the start date",
+  "analytics_category_unknown": "Unknown category",
   "admin_report_assignee_invalid": "Only an active moderator or administrator can be assigned",
   "admin_report_case_closed": "This case is closed",
   "admin_report_reply_not_allowed": "This case cannot be answered now",

@@ -440,6 +440,7 @@
   "waitlist_requires_request": "Для этого события нужна заявка, а не лист ожидания",
   "analytics_batch_invalid": "Пакет счётчиков некорректен",
   "analytics_range_invalid": "Выберите период до 400 дней, где дата окончания не раньше даты начала",
+  "analytics_category_unknown": "Неизвестная категория",
   "admin_report_assignee_invalid": "Назначить можно только действующего модератора или администратора",
   "admin_report_case_closed": "Это обращение закрыто",
   "admin_report_reply_not_allowed": "Сейчас ответить на это обращение нельзя",
