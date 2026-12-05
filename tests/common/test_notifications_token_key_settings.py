@@ -38,11 +38,11 @@ def test_keys_parse_in_order_the_first_one_encrypting() -> None:
     "value",
     [
         "no-separator",
-        _entry("k1", os.urandom(16)),
+        pytest.param(_entry("k1", os.urandom(16)), id="k1-short-key"),
         "k1:not-base64!!",
-        _entry("bad:id", KEY_1),
-        _entry("", KEY_1),
-        f"{_entry('k1', KEY_1)},{_entry('k1', KEY_2)}",
+        pytest.param(_entry("bad:id", KEY_1), id="separator-in-id"),
+        pytest.param(_entry("", KEY_1), id="empty-id"),
+        pytest.param(f"{_entry('k1', KEY_1)},{_entry('k1', KEY_2)}", id="duplicate-id"),
     ],
 )
 def test_malformed_keys_are_refused(value: str) -> None:

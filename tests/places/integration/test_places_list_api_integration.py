@@ -15,7 +15,7 @@ from geoalchemy2 import WKTElement
 from app.core.dependencies import get_event_activity_reader
 from tests.error_contract import assert_error_response
 from tests.factories.places import localized, make_exception, make_photo, seed_place
-from tests.integration_helpers import run_db_operation
+from tests.integration_helpers import prefill_guest_limit, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -282,14 +282,12 @@ def test_places_are_paginated(integration_client: TestClient) -> None:
 
 
 def test_the_sixty_first_guest_request_is_rate_limited(integration_client: TestClient) -> None:
-    statuses = [
-        integration_client.get(PLACES, headers={"X-Client-Instance": INSTANCE}).status_code
-        for _ in range(60)
-    ]
+    prefill_guest_limit()
+    statuses = [integration_client.get(PLACES, headers={"X-Client-Instance": INSTANCE}).status_code]
 
     rejected = integration_client.get(PLACES, headers={"X-Client-Instance": INSTANCE})
 
-    assert statuses == [200] * 60
+    assert statuses == [200]
     body = assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
     assert "retry_at" in body["details"]
 

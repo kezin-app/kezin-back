@@ -35,7 +35,12 @@ from tests.events.read_side_support import (
 )
 from tests.factories.events import NOW as FACTORY_NOW
 from tests.factories.events import point
-from tests.integration_helpers import AuthenticatedUser, auth_headers, create_authenticated_user
+from tests.integration_helpers import (
+    AuthenticatedUser,
+    auth_headers,
+    create_authenticated_user,
+    prefill_guest_limit,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -566,10 +571,10 @@ def test_the_guest_limit_refuses_the_61st_request_but_never_a_signed_in_user(
 ) -> None:
     event = _event(organizer, category_id)
 
-    guest = [_get(integration_client, event.id).status_code for _ in range(61)]
+    prefill_guest_limit()
+    guest = [_get(integration_client, event.id).status_code for _ in range(2)]
 
-    assert guest[:60] == [200] * 60
-    assert guest[60] == 429
+    assert guest == [200, 429]
     limited = _get(integration_client, event.id)
     assert_error_response(limited, status=429, error_code="RATE_LIMITED")
     assert limited.json()["details"]["retry_at"]
