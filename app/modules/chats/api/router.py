@@ -1,22 +1,51 @@
+import asyncio
+import contextlib
+import json
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Literal
-from uuid import UUID
+from typing import Annotated, Any, Final, Literal
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
+from pydantic import BaseModel, TypeAdapter, ValidationError
+from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.common.clock import utc_now
+from app.common.exceptions.base import ApplicationError, DependencyUnavailableError
 from app.common.idempotency.dependency import IDEMPOTENCY_KEY_HEADER, IdempotentRequest
 from app.common.idempotency.entities import StoredResponse
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.common.idempotency.responses import stored_http_response
+from app.common.localization.locale_resolver import locale_from_request
+from app.common.localization.service import reset_locale, set_locale
 from app.common.pagination.schemas import PaginationDep
+from app.common.responses.error_response import ErrorDetails, ErrorPresentation
 from app.core.authentication import CurrentUserIdDep
 from app.core.idempotency import idempotent
 from app.modules.chats.api.dependencies import (
+    ChatSocketDeps,
+    ChatSocketDepsDep,
     GetChatByEventUseCaseDep,
     GetChatUseCaseDep,
     ListChatMessagesUseCaseDep,
     SendMessageUseCaseDep,
     UpdateReadMarkerUseCaseDep,
+    claim_socket_send,
+    release_socket_send,
 )
 from app.modules.chats.api.schemas import (
     ChatMessagePageResponse,
@@ -25,8 +54,35 @@ from app.modules.chats.api.schemas import (
     ChatResponse,
     ChatSendMessageRequest,
     ChatSendMessageResponse,
+    ChatSocketClientFrame,
+    ChatSocketErrorFrame,
+    ChatSocketMarkReadFrame,
+    ChatSocketMessageAckFrame,
+    ChatSocketPingFrame,
+    ChatSocketPongFrame,
+    ChatSocketReadMarkerUpdatedFrame,
+    ChatSocketReadyFrame,
+    ChatSocketSendMessageFrame,
+    ChatSocketSubscribedFrame,
+    ChatSocketSubscribeFrame,
+    ChatSocketUnsubscribeFrame,
+    ChatUserMessage,
 )
-from app.modules.chats.application.dto import SendMessageCommand, UpdateReadMarkerCommand
+from app.modules.chats.application.dto import (
+    OpenedSocketDto,
+    SendMessageCommand,
+    UpdateReadMarkerCommand,
+)
+from app.modules.chats.domain.exceptions import ChatSocketRefusedError
+from app.modules.chats.domain.rules.socket_frames import FrameRoute, frame_target
+from app.modules.chats.domain.rules.socket_session import (
+    CLOSE_IDLE,
+    CLOSE_SERVER_ERROR,
+    CLOSE_TRY_AGAIN_LATER,
+    CLOSE_UNAUTHORIZED,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -223,3 +279,384 @@ async def chats_list_messages(
             after=_as_utc(after_created_at),
         )
     )
+
+
+# ---------- /v1/chats/ws (chats_connect_socket; story 19-8) ----------
+
+_CLIENT_FRAME: Final = TypeAdapter(ChatSocketClientFrame)
+_FRAME_TYPES: Final = frozenset({"subscribe", "unsubscribe", "send_message", "mark_read", "ping"})
+_OUTBOX_LIMIT: Final = 256
+_CLOSE_DRAIN_SECONDS: Final = 5.0
+_BEARER_PREFIX: Final = "bearer "
+_FIELD_MESSAGE_KEYS: Final = {
+    "missing": "field_required",
+    "string_too_short": "string_too_short",
+    "string_too_long": "string_too_long",
+    "string_type": "invalid_string",
+    "uuid_parsing": "invalid_uuid",
+    "uuid_type": "invalid_uuid",
+}
+
+
+@dataclass(frozen=True)
+class _Close:
+    code: int
+
+
+def _bearer_token(websocket: WebSocket) -> str | None:
+    """The access token of the handshake's `Authorization: Bearer` header; never logged."""
+    authorization = websocket.headers.get("authorization", "")
+    if not authorization.lower().startswith(_BEARER_PREFIX):
+        return None
+    return authorization[len(_BEARER_PREFIX) :].strip() or None
+
+
+def _frame_json(frame: BaseModel) -> dict[str, Any]:
+    return frame.model_dump(mode="json")
+
+
+def _raw_request_id(raw: Any) -> UUID | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("request_id"), str):
+        return None
+    try:
+        return UUID(raw["request_id"])
+    except ValueError:
+        return None
+
+
+def _field_name(location: tuple[int | str, ...]) -> str:
+    """The field of a frame error without the discriminator tag pydantic puts first."""
+    parts = location[1:] if location and location[0] in _FRAME_TYPES else location
+    return ".".join(str(part) for part in parts) or "request"
+
+
+class _ChatSocket:
+    """One accepted socket (chats.yaml `chats_connect_socket`; Decision D-CHT-42, D-CHT-43).
+
+    The reader handles client frames one at a time, each through its use case on a session of
+    its own; the writer is the only task that sends, so published frames, answers and the close
+    keep their order. The hub hands over published frames without waiting: chat frames reach the
+    socket only for its subscribed chats, `unread_changed` always, and an answer frame only for a
+    request of this socket. More than 256 frames waiting closes the socket with 1013, so a slow
+    client reconnects and catches up from history. No token and no message text is logged.
+    """
+
+    def __init__(self, websocket: WebSocket, deps: ChatSocketDeps, token: str | None) -> None:
+        self._websocket = websocket
+        self._deps = deps
+        self._token = token
+        self.connection_id = uuid4()
+        self._user_id: UUID | None = None
+        self._subscribed: set[UUID] = set()
+        self._awaiting: set[UUID] = set()
+        self._outbox: asyncio.Queue[dict[str, Any] | _Close] = asyncio.Queue()
+        self._closing = False
+
+    # ---- ChatSocketListener ----
+
+    def deliver(self, frame: Mapping[str, Any]) -> None:
+        target = frame_target(frame)
+        if target.route is FrameRoute.CHAT:
+            if target.key not in self._subscribed:
+                return
+            if target.ends_subscription and target.key is not None:
+                self._subscribed.discard(target.key)
+        elif target.route is FrameRoute.ANSWER:
+            if target.key not in self._awaiting:
+                return
+            self._awaiting.discard(target.key)
+        elif target.route is FrameRoute.DROP:
+            return
+        self._send(dict(frame))
+
+    def close(self, code: int) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        self._outbox.put_nowait(_Close(code))
+
+    # ---- lifecycle ----
+
+    async def serve(self) -> None:
+        await self._websocket.accept()
+        try:
+            opened = await self._open()
+        except ChatSocketRefusedError as refused:
+            await self._websocket.close(refused.close_code)
+            return
+        except Exception:
+            logger.exception("chat_socket_open_failed")
+            await self._websocket.close(CLOSE_SERVER_ERROR)
+            return
+        self._user_id = opened.user_id
+        try:
+            await self._deps.hub.attach(opened.user_id, self)
+        except DependencyUnavailableError:
+            logger.warning("chat_socket_hub_unavailable dependency=redis")
+            await self._deps.close_socket().execute(opened.user_id, self.connection_id, ())
+            await self._websocket.close(CLOSE_SERVER_ERROR)
+            return
+        try:
+            self._send(
+                _frame_json(ChatSocketReadyFrame(user_id=opened.user_id, server_time=utc_now()))
+            )
+            await self._run(opened.expires_at)
+        finally:
+            self._deps.hub.detach(opened.user_id, self)
+            await self._deps.close_socket().execute(
+                opened.user_id, self.connection_id, tuple(self._subscribed)
+            )
+
+    async def _open(self) -> OpenedSocketDto:
+        async with self._deps.session() as session:
+            return await self._deps.open_socket(session).execute(self._token, self.connection_id)
+
+    async def _run(self, token_expires_at: datetime) -> None:
+        reader = asyncio.create_task(self._read(token_expires_at))
+        writer = asyncio.create_task(self._write())
+        done, _ = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
+        if reader in done and self._closing:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(writer), _CLOSE_DRAIN_SECONDS)
+        for task in (reader, writer):
+            task.cancel()
+        await asyncio.gather(reader, writer, return_exceptions=True)
+
+    async def _write(self) -> None:
+        while True:
+            item = await self._outbox.get()
+            try:
+                if isinstance(item, _Close):
+                    await self._websocket.close(item.code)
+                    return
+                await self._websocket.send_text(json.dumps(item, ensure_ascii=False))
+            except WebSocketDisconnect, RuntimeError, OSError:
+                return
+
+    def _send(self, frame: dict[str, Any]) -> None:
+        if self._closing:
+            return
+        if self._outbox.qsize() >= _OUTBOX_LIMIT:
+            logger.warning(
+                "chat_socket_backlog_full user_id=%s connection_id=%s",
+                self._user_id,
+                self.connection_id,
+            )
+            while not self._outbox.empty():
+                self._outbox.get_nowait()
+            self.close(CLOSE_TRY_AGAIN_LATER)
+            return
+        self._outbox.put_nowait(frame)
+
+    async def _read(self, token_expires_at: datetime) -> None:
+        idle = self._deps.limits.idle_close.total_seconds()
+        while not self._closing:
+            token_left = (token_expires_at - utc_now()).total_seconds()
+            try:
+                async with asyncio.timeout(max(min(idle, token_left), 0)):
+                    message = await self._websocket.receive()
+            except TimeoutError:
+                self.close(CLOSE_UNAUTHORIZED if token_left <= idle else CLOSE_IDLE)
+                return
+            if message["type"] == "websocket.disconnect":
+                return
+            await self._handle(message.get("text"))
+
+    # ---- frames ----
+
+    async def _handle(self, text: str | None) -> None:
+        raw: Any = None
+        try:
+            raw = json.loads(text) if text is not None else None
+            frame = _CLIENT_FRAME.validate_python(raw)
+        except (ValueError, ValidationError) as error:
+            self._send_validation_error(_raw_request_id(raw), error)
+            return
+        request_id = getattr(frame, "request_id", None)
+        try:
+            await self._refresh()
+            await self._dispatch(frame)
+        except ChatSocketRefusedError as refused:
+            self.close(refused.close_code)
+        except ApplicationError as error:
+            self._forget(request_id)
+            self._log_frame_error(frame.type, error)
+            self._send_error(request_id, self._deps.error_body(error))
+        except RedisError, SQLAlchemyError, OSError:
+            self._forget(request_id)
+            logger.error(
+                "chat_socket_dependency_failed frame=%s user_id=%s",
+                frame.type,
+                self._user_id,
+                exc_info=True,
+            )
+            self._send_error(
+                request_id,
+                self._deps.code_body(
+                    "DEPENDENCY_UNAVAILABLE", presentation=ErrorPresentation.ALERT
+                ),
+            )
+        except Exception:
+            self._forget(request_id)
+            logger.exception(
+                "chat_socket_frame_failed frame=%s user_id=%s", frame.type, self._user_id
+            )
+            self._send_error(request_id, self._deps.internal_error_body())
+
+    def _forget(self, request_id: UUID | None) -> None:
+        if request_id is not None:
+            self._awaiting.discard(request_id)
+
+    async def _refresh(self) -> None:
+        assert self._user_id is not None
+        async with self._deps.session() as session:
+            await self._deps.refresh_socket(session).execute(
+                self._token, self._user_id, self.connection_id, tuple(self._subscribed)
+            )
+
+    async def _dispatch(self, frame: Any) -> None:
+        match frame:
+            case ChatSocketPingFrame():
+                self._send(_frame_json(ChatSocketPongFrame(server_time=utc_now())))
+            case ChatSocketSubscribeFrame():
+                await self._subscribe(frame)
+            case ChatSocketUnsubscribeFrame():
+                await self._unsubscribe(frame)
+            case ChatSocketSendMessageFrame():
+                await self._send_message(frame)
+            case ChatSocketMarkReadFrame():
+                await self._mark_read(frame)
+
+    async def _subscribe(self, frame: ChatSocketSubscribeFrame) -> None:
+        assert self._user_id is not None
+        async with self._deps.session() as session:
+            view = await self._deps.subscribe_chat(session).execute(
+                self._user_id, frame.chat_id, self.connection_id
+            )
+        self._subscribed.add(frame.chat_id)
+        self._send(
+            _frame_json(
+                ChatSocketSubscribedFrame(
+                    request_id=frame.request_id, chat=ChatResponse.from_dto(view)
+                )
+            )
+        )
+
+    async def _unsubscribe(self, frame: ChatSocketUnsubscribeFrame) -> None:
+        assert self._user_id is not None
+        self._subscribed.discard(frame.chat_id)
+        await self._deps.unsubscribe_chat().execute(
+            self._user_id, frame.chat_id, self.connection_id
+        )
+
+    async def _send_message(self, frame: ChatSocketSendMessageFrame) -> None:
+        assert self._user_id is not None
+        async with self._deps.session() as session:
+            claim = await claim_socket_send(
+                session, self._user_id, frame.chat_id, frame.client_message_id, frame.text
+            )
+            try:
+                if claim.replay is not None:
+                    body = claim.replay.body
+                else:
+                    assert claim.completion is not None
+                    body = await self._deps.send_message(session).execute(
+                        self._user_id,
+                        SendMessageCommand(
+                            chat_id=frame.chat_id,
+                            client_message_id=frame.client_message_id,
+                            text=frame.text,
+                        ),
+                        claim.completion,
+                    )
+            finally:
+                await release_socket_send(claim)
+        ack = ChatSocketMessageAckFrame(
+            request_id=frame.request_id,
+            client_message_id=frame.client_message_id,
+            message=ChatUserMessage.model_validate(body["message"]),
+        )
+        # The stored message is sent as stored, byte for byte the REST answer and its replays.
+        self._send({**_frame_json(ack), "message": body["message"]})
+
+    async def _mark_read(self, frame: ChatSocketMarkReadFrame) -> None:
+        assert self._user_id is not None
+        self._awaiting.add(frame.request_id)
+        async with self._deps.session() as session:
+            marker = await self._deps.update_read_marker(session).execute(
+                self._user_id,
+                UpdateReadMarkerCommand(
+                    chat_id=frame.chat_id,
+                    last_read_message_id=frame.last_read_message_id,
+                    request_id=frame.request_id,
+                ),
+            )
+        if frame.request_id not in self._awaiting:
+            return
+        self._awaiting.discard(frame.request_id)
+        self._send(
+            _frame_json(
+                ChatSocketReadMarkerUpdatedFrame(
+                    request_id=frame.request_id, marker=ChatReadMarkerResponse.from_dto(marker)
+                )
+            )
+        )
+
+    # ---- errors ----
+
+    def _send_error(self, request_id: UUID | None, body: Mapping[str, Any]) -> None:
+        frame = ChatSocketErrorFrame(
+            request_id=request_id,
+            message=body["message"],
+            details=ErrorDetails.model_validate(body["details"]),
+        )
+        self._send(_frame_json(frame))
+
+    def _send_validation_error(self, request_id: UUID | None, error: Exception) -> None:
+        field_errors = [{"field_name": "request", "message": "invalid_value"}]
+        if isinstance(error, ValidationError):
+            field_errors = [
+                {
+                    "field_name": _field_name(item["loc"]),
+                    "message": _FIELD_MESSAGE_KEYS.get(item["type"], "invalid_value"),
+                }
+                for item in error.errors()
+            ]
+        logger.info(
+            "chat_socket_frame_invalid user_id=%s fields=%s",
+            self._user_id,
+            [item["field_name"] for item in field_errors],
+        )
+        self._send_error(
+            request_id,
+            self._deps.code_body(
+                "VALIDATION_FAILED",
+                presentation=ErrorPresentation.INLINE,
+                context={"field_errors": field_errors},
+            ),
+        )
+
+    def _log_frame_error(self, frame_type: str, error: ApplicationError) -> None:
+        logger.log(
+            error.log_level,
+            "chat_socket_frame_error code=%s frame=%s user_id=%s context=%r",
+            error.code,
+            frame_type,
+            self._user_id,
+            error.log_context,
+        )
+
+
+@router.websocket("/ws", name="chats_connect_socket")
+async def chats_connect_socket(websocket: WebSocket, deps: ChatSocketDepsDep) -> None:
+    """`chats_connect_socket` (chats.yaml): the access token of the `Authorization` header is
+    validated on connect (4401 invalid or expired, 4403 restricted or not active, 4429 more than
+    5 sockets), then `ready`, the client frames and the published frames until the client leaves,
+    90 s pass without a frame or the token expires (4401). Trace: BRQ-09 S1, A2, A3, A11, R1, R4,
+    R8, AC1, AC4, AC7, AC10, AC12; BRQ-08 R7; AD-13."""
+    handshake = Request({"type": "http", "headers": websocket.scope.get("headers", [])})
+    locale = set_locale(locale_from_request(handshake))
+    try:
+        await _ChatSocket(websocket, deps, _bearer_token(websocket)).serve()
+    finally:
+        reset_locale(locale)

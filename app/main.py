@@ -30,6 +30,7 @@ from app.modules.auth.api.router import staff_router as staff_auth_router
 from app.modules.blocks.api.admin_blocks_router import router as admin_blocks_router
 from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
+from app.modules.chats.api.dependencies import build_chat_socket_hub
 from app.modules.chats.api.router import router as chats_router
 from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
@@ -85,6 +86,8 @@ async def lifespan(app: FastAPI):
         redis = Redis.from_url(settings.redis_url, decode_responses=False)
         resources.push_async_callback(redis.aclose)
         app.state.redis = redis
+        app.state.chat_socket_hub = build_chat_socket_hub(redis)
+        resources.push_async_callback(app.state.chat_socket_hub.aclose)
         app.state.object_storage = await resources.enter_async_context(
             open_object_storage(settings),
         )

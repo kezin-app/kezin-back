@@ -38,3 +38,42 @@ class ChatRealtimeStore(Protocol):
     async def publish(self, frames: Sequence[RealtimeFrame]) -> None:
         """Publish each frame on `chats:user:{user_id}` (AD-13)."""
         ...
+
+
+class ChatSocketRegistryStore(Protocol):
+    """The Redis socket registry and the subscribed-chat presence (chats.md §2 "Realtime
+    presence"; Decision D-CHT-41). `chats:sockets:{user_id}` holds the user's live sockets and
+    `chats:presence:{chat_id}` the subscribed ones, each scored by `live_until`. Every method
+    raises `DEPENDENCY_UNAVAILABLE` when Redis fails."""
+
+    async def register_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        *,
+        now: datetime,
+        live_until: datetime,
+        limit: int,
+    ) -> bool:
+        """Add the socket unless the user already holds `limit` live sockets; False then."""
+        ...
+
+    async def refresh_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        chat_ids: Collection[UUID],
+        *,
+        now: datetime,
+        live_until: datetime,
+    ) -> None:
+        """Keep the socket and its subscriptions in `chat_ids` live until `live_until`."""
+        ...
+
+    async def remove_presence(self, chat_id: UUID, user_id: UUID, connection_id: UUID) -> None: ...
+
+    async def unregister_socket(
+        self, user_id: UUID, connection_id: UUID, chat_ids: Collection[UUID]
+    ) -> None:
+        """Remove the socket and its subscriptions in `chat_ids`."""
+        ...
