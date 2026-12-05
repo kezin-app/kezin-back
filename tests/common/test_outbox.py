@@ -238,6 +238,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
+            # Emitted by legal_documents on announce; informational (no subscriber).
+            EventDefinition("legal_documents.document.published"),
             EventDefinition("reports.case.created"),
             EventDefinition("reports.case.status_changed"),
             EventDefinition("reports.moderation_action.applied", 3),
