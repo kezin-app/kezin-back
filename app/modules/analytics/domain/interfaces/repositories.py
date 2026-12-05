@@ -4,7 +4,12 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.analytics.domain.entities import EventMetric, KzDailyCount, WeekEventCounts
+from app.modules.analytics.domain.entities import (
+    DailyCounterKey,
+    EventMetric,
+    KzDailyCount,
+    WeekEventCounts,
+)
 
 
 class EventMetricRepository(Protocol):
@@ -49,6 +54,21 @@ class WeeklyMetricRepository(Protocol):
         ...
 
 
+class DailyCounterRepository(Protocol):
+    """`analytics_daily_counters`: per-day sums only (analytics.md §2.1)."""
+
+    async def add(self, key: DailyCounterKey, amount: int, *, now: datetime) -> None:
+        """Insert the row of `key` with `amount` or add `amount` to it (one upsert)."""
+        ...
+
+    async def subtract_if_possible(
+        self, key: DailyCounterKey, amount: int, *, now: datetime
+    ) -> bool:
+        """Subtract `amount` from the row of `key` when its count is at least `amount`. False
+        (nothing changed) when the row is missing or the count would fall below zero."""
+        ...
+
+
 class KzCountRepository(Protocol):
     """`analytics_kz_daily_counts`, `analytics_kz_monthly_counts`, `analytics_threshold_alerts`,
     and the guest feed counter read from `analytics_daily_counters` (analytics.md §2.1, §2.5 to
@@ -88,6 +108,12 @@ class KzCountRepository(Protocol):
     async def get_last_alerted_at(self, kind: str) -> datetime | None: ...
 
     async def add_alert(self, kind: str, measured_value: Decimal, alerted_at: datetime) -> None: ...
+
+
+class MetricsStateRepository(Protocol):
+    """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
+
+    async def set_last_recalculated_at(self, at: datetime) -> None: ...
 
 
 class UnitOfWork(Protocol):
