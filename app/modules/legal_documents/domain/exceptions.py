@@ -20,3 +20,10 @@ class LegalDocumentVersionNotIncreasingError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("LEGAL_DOCUMENT_VERSION_NOT_INCREASING")
+
+
+class LegalDocumentNotDraftError(ApplicationError):
+    """The version has left the draft stage; its texts and state are fixed."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_NOT_DRAFT")

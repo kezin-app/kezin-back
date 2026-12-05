@@ -245,3 +245,86 @@ def test_without_a_staff_token_the_list_is_unauthorized(client: TestClient) -> N
     response = client.get(VERSIONS)
 
     assert response.status_code == 401
+
+
+# Story 6-7: draft texts.
+
+
+def text_body(title: str = "Title", body: str = "Body") -> dict[str, str]:
+    return {"title": title, "summary": "Key terms", "body": body}
+
+
+def put_text(
+    client: TestClient, headers: dict[str, str], version_id: UUID, language: str, **fields: str
+) -> httpx.Response:
+    return client.put(
+        f"{VERSIONS}/{version_id}/texts/{language}", headers=headers, json=text_body(**fields)
+    )
+
+
+def seeded_version_id(client: TestClient, headers: dict[str, str], document_type: str) -> str:
+    items = client.get(
+        f"{VERSIONS}?document_type={document_type}&status=effective", headers=headers
+    ).json()["items"]
+    return str(items[0]["version_id"])
+
+
+def test_an_admin_writes_and_rewrites_draft_texts_audited_without_the_body(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+    assert create(client, headers, created).status_code == 201
+    version_id = created[0]
+
+    kk = put_text(client, headers, version_id, "kk", body="Long secret-free body kk")
+    en = put_text(client, headers, version_id, "en")
+    rewrite = put_text(client, headers, version_id, "kk", title="New title")
+
+    assert kk.status_code == 200, kk.text
+    assert_matches_contract_schema(rewrite.json(), "AdminLegalDocumentVersionResponse")
+    assert en.json()["version"]["languages"] == ["kk", "en"]
+    texts = {text["language"]: text for text in rewrite.json()["texts"]}
+    assert texts["kk"]["title"] == "New title"
+    assert texts["kk"]["document_id"] == kk.json()["texts"][0]["document_id"]
+    assert texts["kk"]["is_authoritative"] is True and texts["en"]["is_authoritative"] is False
+    entries = audit_actions(version_id)
+    assert [entry.action for entry in entries] == [
+        "legal_documents.version.created",
+        "legal_documents.version.text_updated",
+        "legal_documents.version.text_updated",
+        "legal_documents.version.text_updated",
+    ]
+    assert entries[1].details == {
+        "document_type": "privacy_policy",
+        "version": rewrite.json()["version"]["version"],
+        "language": "kk",
+        "status": "draft",
+    }
+    assert all("Long secret-free body" not in str(entry.details) for entry in entries)
+
+
+def test_an_effective_text_is_not_edited_and_an_unknown_version_is_not_found(
+    client: TestClient,
+) -> None:
+    _, headers = staff_headers(client)
+    seeded = seeded_version_id(client, headers, "terms_of_service")
+
+    not_draft = put_text(client, headers, UUID(seeded), "ru")
+    missing = put_text(client, headers, UUID("00000000-0000-4000-8000-000000000002"), "ru")
+
+    assert_error_response(not_draft, status=409, error_code="LEGAL_DOCUMENT_NOT_DRAFT")
+    assert_error_response(missing, status=404, error_code="LEGAL_DOCUMENT_NOT_FOUND")
+
+
+def test_an_empty_title_and_a_support_writer_are_refused(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, admin = staff_headers(client)
+    _, support = staff_headers(client, "support")
+    assert create(client, admin, created).status_code == 201
+
+    empty = put_text(client, admin, created[0], "ru", title="")
+    forbidden = put_text(client, support, created[0], "ru")
+
+    assert empty.status_code == 422
+    assert_error_response(forbidden, status=403, error_code="FORBIDDEN")

@@ -209,6 +209,14 @@ class AdminLegalDocumentVersionCreateRequest(BaseModel):
     requires_reconsent: bool
 
 
+class AdminLegalDocumentTextUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=200)
+    summary: str = Field(..., min_length=1, max_length=5000)
+    body: str = Field(..., min_length=1, max_length=500000)
+
+
 class AdminLegalDocumentVersionSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

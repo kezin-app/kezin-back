@@ -20,6 +20,9 @@ from app.modules.legal_documents.application.use_cases.list_current_documents im
     ListCurrentDocumentsUseCase,
 )
 from app.modules.legal_documents.application.use_cases.list_versions import ListVersionsUseCase
+from app.modules.legal_documents.application.use_cases.update_draft_texts import (
+    UpdateDraftTextsUseCase,
+)
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_admin_repository import (
     SqlAlchemyLegalDocumentAdminRepository,
 )
@@ -75,8 +78,23 @@ def create_version_use_case(
     )
 
 
+def update_draft_texts_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> UpdateDraftTextsUseCase:
+    return UpdateDraftTextsUseCase(
+        SqlAlchemyLegalDocumentAdminRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 ListAdminVersionsUseCaseDep = Annotated[
     ListAdminVersionsUseCase, Depends(list_admin_versions_use_case)
 ]
 GetAdminVersionUseCaseDep = Annotated[GetAdminVersionUseCase, Depends(get_admin_version_use_case)]
 CreateVersionUseCaseDep = Annotated[CreateVersionUseCase, Depends(create_version_use_case)]
+UpdateDraftTextsUseCaseDep = Annotated[
+    UpdateDraftTextsUseCase, Depends(update_draft_texts_use_case)
+]

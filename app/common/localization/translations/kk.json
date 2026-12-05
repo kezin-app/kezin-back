@@ -145,6 +145,7 @@
   "language_other": "Басқа",
   "language_ru": "Орыс тілі",
   "legal_document_not_found": "Құқықтық құжат табылмады",
+  "legal_document_not_draft": "Тек жобаны өзгертуге болады",
   "legal_document_version_exists": "Құжаттың бұл нұсқасы бұрыннан бар",
   "legal_document_version_not_increasing": "Нұсқа құжаттың барлық бар нұсқаларынан жоғары болуы керек",
   "link_token_invalid": "Растау уақыты өтіп кетті. Телефон нөмірін қайта растаңыз",

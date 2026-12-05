@@ -13,12 +13,15 @@ from app.modules.legal_documents.api.dependencies import (
     CreateVersionUseCaseDep,
     GetAdminVersionUseCaseDep,
     ListAdminVersionsUseCaseDep,
+    UpdateDraftTextsUseCaseDep,
 )
 from app.modules.legal_documents.api.schemas import (
     AdminLegalDocumentStatus,
+    AdminLegalDocumentTextUpdateRequest,
     AdminLegalDocumentVersionCreateRequest,
     AdminLegalDocumentVersionPageResponse,
     AdminLegalDocumentVersionResponse,
+    Language,
     LegalDocumentType,
 )
 
@@ -108,3 +111,31 @@ async def admin_legal_documents_get_version(
 ) -> AdminLegalDocumentVersionResponse:
     """Roles: super_admin, admin, moderator, support (read-only)."""
     return AdminLegalDocumentVersionResponse.from_record(await use_case.execute(version_id))
+
+
+@router.put(
+    "/versions/{version_id}/texts/{language}",
+    operation_id="admin_legal_documents_update_text",
+    response_model=AdminLegalDocumentVersionResponse,
+    summary="Write the text of a draft in one language.",
+)
+async def admin_legal_documents_update_text(
+    version_id: VersionIdPath,
+    language: Annotated[Language, Path()],
+    body: AdminLegalDocumentTextUpdateRequest,
+    staff: LegalDocumentWriterDep,
+    use_case: UpdateDraftTextsUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminLegalDocumentVersionResponse:
+    """Title, short summary of key terms and full body (Markdown). Editable only while the
+    version is a draft. KK and RU are authoritative; EN is a courtesy translation.
+    Roles: super_admin, admin."""
+    record = await use_case.execute(
+        staff,
+        version_id,
+        language=language.value,
+        title=body.title,
+        summary=body.summary,
+        body=body.body,
+    )
+    return AdminLegalDocumentVersionResponse.from_record(record)

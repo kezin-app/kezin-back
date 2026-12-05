@@ -164,3 +164,29 @@ class AdminRepositoryFake:
         self.texts[row.id] = {}
         self.created_by[row.id] = created_by
         return row.id
+
+    async def lock_version(self, version_id: UUID) -> AdminVersionRecord | None:
+        self._log.steps.append("lock_version")
+        return self.versions.get(version_id)
+
+    async def upsert_text(
+        self,
+        version_id: UUID,
+        *,
+        language: str,
+        title: str,
+        summary: str,
+        body: str,
+        updated_at: datetime,
+    ) -> None:
+        self._log.steps.append(f"upsert:{language}")
+        current = self.texts[version_id].get(language)
+        self.texts[version_id][language] = AdminTextRecord(
+            uuid4() if current is None else current.document_id,
+            language,
+            title,
+            summary,
+            body,
+            language != "en",
+            updated_at,
+        )

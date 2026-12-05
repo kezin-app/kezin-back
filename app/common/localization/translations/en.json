@@ -145,6 +145,7 @@
   "language_other": "Other",
   "language_ru": "Russian",
   "legal_document_not_found": "Legal document not found",
+  "legal_document_not_draft": "Only a draft can be changed",
   "legal_document_version_exists": "This document version already exists",
   "legal_document_version_not_increasing": "The version must be higher than every existing version of this document",
   "link_token_invalid": "The link confirmation has expired. Verify the phone number again",

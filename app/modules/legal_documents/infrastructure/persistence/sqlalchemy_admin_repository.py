@@ -1,8 +1,9 @@
 from collections import defaultdict
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.admin.paging import page_admin_query
@@ -109,6 +110,47 @@ class SqlAlchemyLegalDocumentAdminRepository:
         self._session.add(row)
         await self._session.flush()
         return row.id
+
+    async def lock_version(self, version_id: UUID) -> AdminVersionRecord | None:
+        row = await self._session.scalar(
+            select(LegalDocumentVersionModel)
+            .where(LegalDocumentVersionModel.id == version_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if row is None else _record(row, ())
+
+    async def upsert_text(
+        self,
+        version_id: UUID,
+        *,
+        language: str,
+        title: str,
+        summary: str,
+        body: str,
+        updated_at: datetime,
+    ) -> None:
+        statement = insert(LegalDocumentTextModel).values(
+            id=uuid4(),
+            version_id=version_id,
+            language=language,
+            title=title,
+            summary=summary,
+            body=body,
+            updated_at=updated_at,
+        )
+        await self._session.execute(
+            statement.on_conflict_do_update(
+                constraint="uq_legal_document_texts_version_language",
+                set_={
+                    "title": statement.excluded.title,
+                    "summary": statement.excluded.summary,
+                    "body": statement.excluded.body,
+                    "updated_at": statement.excluded.updated_at,
+                },
+            )
+        )
+        await self._session.flush()
 
     async def _languages_of(self, version_ids: list[UUID]) -> dict[UUID, tuple[str, ...]]:
         if not version_ids:
