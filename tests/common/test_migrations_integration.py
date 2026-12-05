@@ -76,6 +76,17 @@ PLACES_TABLES = {
     "place_photos",
     "place_categories",
 }
+REQUESTS_TABLES = {"requests", "request_timeline_entries"}
+NOTIFICATIONS_TABLES = {
+    "notifications",
+    "notification_push_tokens",
+    "notification_deliveries",
+    "notification_settings",
+    "notification_staff_alerts",
+    "notification_staff_alert_reads",
+    "notification_staff_push_tokens",
+    "notification_check_off_schedules",
+}
 INVITATIONS_TABLES = {
     "private_links",
     "private_link_redemptions",
@@ -97,6 +108,8 @@ MODEL_TABLES = (
     | BLOCKS_TABLES
     | PLACES_TABLES
     | INVITATIONS_TABLES
+    | REQUESTS_TABLES
+    | NOTIFICATIONS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -130,7 +143,11 @@ _KEY_CONSTRAINT_NAMES = """
           'events', 'event_photos', 'event_changes', 'event_state_transitions', 'event_saves',
           'block',
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
-          'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns'
+          'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
+          'requests', 'request_timeline_entries',
+          'notifications', 'notification_push_tokens', 'notification_deliveries',
+          'notification_settings', 'notification_staff_alerts', 'notification_staff_alert_reads',
+          'notification_staff_push_tokens', 'notification_check_off_schedules'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -378,6 +395,38 @@ def test_invitations_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert INVITATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_requests_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0030_requests_schema")
+    assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0029_blocks_schema")
+
+    assert REQUESTS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_notifications_downgrade_drops_the_eight_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0031_notifications_schema")
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0030_requests_schema")
+
+    assert NOTIFICATIONS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

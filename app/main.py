@@ -34,6 +34,7 @@ from app.modules.notifications.api.router import router as notifications_router
 from app.modules.places.api.router import router as places_router
 from app.modules.reports.api.router import appeals_router as appeals_router
 from app.modules.reports.api.router import router as reports_router
+from app.modules.requests.api.router import router as requests_router
 from app.modules.users.api.admin_age_reviews_router import router as admin_age_reviews_router
 from app.modules.users.api.admin_deletions_router import router as admin_deletions_router
 from app.modules.users.api.admin_holds_router import router as admin_holds_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     api_router.include_router(places_router)
     api_router.include_router(audits_router)
     api_router.include_router(reports_router)
+    api_router.include_router(requests_router)
     api_router.include_router(appeals_router)
     api_router.include_router(events_router)
     api_router.include_router(invitations_router)
