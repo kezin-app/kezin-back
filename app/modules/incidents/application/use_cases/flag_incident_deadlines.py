@@ -91,13 +91,17 @@ class FlagIncidentDeadlinesUseCase:
             return None
         # A late run that reaches both points sends the overdue alert only (D-INC-7-2).
         alert_type = OVERDUE_ALERT_TYPE if marks.overdue else DEADLINE_75_ALERT_TYPE
+        params = {"incident_number": candidate.incident_number}
+        if alert_type == DEADLINE_75_ALERT_TYPE:
+            # The 75 % alert text names the deadline (notifications story 20-12).
+            params["due_at"] = candidate.authority_due_at.isoformat()
         await self._alerts.send(
             self._session,
             alert_type,
             ALERT_ROLES,
             INCIDENT_OBJECT_TYPE,
             candidate.id,
-            {"incident_number": candidate.incident_number},
+            params,
         )
         logger.info(
             "incident_deadline_flagged incident_id=%s incident_number=%s alert_type=%s",

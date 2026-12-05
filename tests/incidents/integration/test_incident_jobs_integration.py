@@ -196,7 +196,7 @@ async def test_the_worker_flags_75_percent_then_overdue_once_each(
     assert overdue.alerted_75_at == POINT_75 and overdue.overdue_alerted_at == AUTHORITY_DUE
     params = {"incident_number": counting.incident_number}
     assert alerts.sent == [
-        ("incident_deadline_75", counting.id, params),
+        ("incident_deadline_75", counting.id, {**params, "due_at": AUTHORITY_DUE.isoformat()}),
         ("incident_overdue", counting.id, params),
     ]
     assert overdue.status == "open"

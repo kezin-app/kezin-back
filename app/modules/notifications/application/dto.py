@@ -33,6 +33,7 @@ from app.modules.notifications.domain.interfaces.repositories import (
     NotificationRepository,
     PushTokenRepository,
     SettingRepository,
+    StaffAlertRepository,
 )
 from app.modules.notifications.domain.rules.params import RawParamValue
 
@@ -63,6 +64,8 @@ class NotificationDeps:
     deliveries_for: Callable[[AsyncSession], DeliveryRepository]
     push_tokens_for: Callable[[AsyncSession], PushTokenRepository]
     settings_for: Callable[[AsyncSession], SettingRepository]
+    # Story 20-12: staff alerts (e-mail job, alert subscribers).
+    staff_alerts_for: Callable[[AsyncSession], StaffAlertRepository]
 
 
 @dataclass(frozen=True, slots=True)

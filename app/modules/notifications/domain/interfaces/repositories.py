@@ -9,8 +9,10 @@ from app.modules.notifications.domain.entities import (
     DueDelivery,
     MergeCandidate,
     NewNotification,
+    NewStaffAlert,
     NotificationRecord,
     SettingSwitch,
+    StaffAlertRecord,
     StoredPushToken,
 )
 from app.modules.notifications.domain.enums import (
@@ -82,6 +84,17 @@ class NotificationRepository(Protocol):
 
     async def insert(self, notification: NewNotification) -> bool:
         """Insert the row; False when (`source_outbox_id`, `user_id`) already exists."""
+        ...
+
+    async def insert_many(self, notifications: Sequence[NewNotification]) -> None:
+        """Insert the rows in one statement; an existing (`source_outbox_id`, `user_id`) is
+        skipped (story 20-12, incident notice batches)."""
+        ...
+
+    async def list_ids_by_source(
+        self, source_outbox_id: UUID, user_ids: Sequence[UUID]
+    ) -> list[UUID]:
+        """The ids of the rows of one source for these users (story 20-12)."""
         ...
 
     async def lock_merge_candidate(
@@ -197,6 +210,20 @@ class DeliveryRepository(Protocol):
         """The delivery statuses of each notification's current version: deliveries created
         since its `created_at`, which a merged N4 bumps (an id without any maps to [])."""
         ...
+
+
+class StaffAlertRepository(Protocol):
+    """`notification_staff_alerts` on one SQLAlchemy session; never commits (story 20-12)."""
+
+    async def insert(self, alert: NewStaffAlert) -> bool:
+        """False when the idempotency index already holds the same alert: nothing written."""
+        ...
+
+    async def lock(self, alert_id: UUID) -> StaffAlertRecord | None:
+        """The alert under `FOR UPDATE`, or None when it is gone."""
+        ...
+
+    async def mark_email_sent(self, alert_id: UUID, *, now: datetime) -> None: ...
 
 
 class UnitOfWork(Protocol):

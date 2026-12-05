@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Final
 from uuid import UUID
 
@@ -37,7 +37,7 @@ from app.modules.users.domain.interfaces.repositories import (
     DataExportRepository,
     UnitOfWork,
 )
-from app.modules.users.domain.rules.age import almaty_date
+from app.modules.users.domain.rules.age import ALMATY, almaty_date
 from app.modules.users.domain.rules.erasure import (
     DUE_SOON_WORKING_DAYS,
     build_held_scopes,
@@ -49,6 +49,13 @@ logger = logging.getLogger(__name__)
 
 ERASURE_BATCH_SIZE: Final = 100
 _DUE_SOON_ALERT_ROLES: Final[tuple[StaffRole, ...]] = ("admin", "super_admin")
+# The alert names the last moment of the due day in Almaty: notifications renders `due_at` as a
+# date and time in the staff member's locale (`deletion_due_soon` params, story 20-12).
+_DUE_DAY_END: Final = time(23, 59)
+
+
+def _due_at(due_on: date) -> datetime:
+    return datetime.combine(due_on, _DUE_DAY_END, tzinfo=ALMATY)
 
 
 class ProcessAccountDeletionsUseCase:
@@ -198,7 +205,7 @@ class ProcessAccountDeletionsUseCase:
                         _DUE_SOON_ALERT_ROLES,
                         "deletion",
                         deletion.id,
-                        {"due_on": deletion.due_on.isoformat()},
+                        {"due_at": _due_at(deletion.due_on).isoformat()},
                     )
                     await unit_of_work.commit()
                 except BaseException:

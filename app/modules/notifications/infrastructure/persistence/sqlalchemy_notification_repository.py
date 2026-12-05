@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -81,41 +82,67 @@ def _params(raw: dict[str, object]) -> NotificationParams:
     return params
 
 
+def _new_values(notification: NewNotification) -> dict[str, object]:
+    target = notification.target
+    return {
+        "id": notification.id,
+        "user_id": notification.user_id,
+        "type": notification.type.value,
+        "variant": notification.variant.value if notification.variant else None,
+        "params": notification.params,
+        "event_id": notification.event_id,
+        "event_title": notification.event_title,
+        "target_type": target.type.value,
+        "target_event_id": target.event_id,
+        "target_chat_id": target.chat_id,
+        "target_request_id": target.request_id,
+        "target_decision_id": target.decision_id,
+        "source_outbox_id": notification.source_outbox_id,
+        "merge_key": notification.merge_key,
+        "merge_window_ends_at": notification.merge_window_ends_at,
+        "counts_in_badge": notification.counts_in_badge,
+        "delivery_status": notification.delivery_status.value,
+        "held_until": notification.held_until,
+        "created_at": notification.created_at,
+        "updated_at": notification.created_at,
+        "expires_at": notification.expires_at,
+    }
+
+
 class SqlAlchemyNotificationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def insert(self, notification: NewNotification) -> bool:
-        target = notification.target
         statement = (
             insert(_Model)
-            .values(
-                id=notification.id,
-                user_id=notification.user_id,
-                type=notification.type.value,
-                variant=notification.variant.value if notification.variant else None,
-                params=notification.params,
-                event_id=notification.event_id,
-                event_title=notification.event_title,
-                target_type=target.type.value,
-                target_event_id=target.event_id,
-                target_chat_id=target.chat_id,
-                target_request_id=target.request_id,
-                target_decision_id=target.decision_id,
-                source_outbox_id=notification.source_outbox_id,
-                merge_key=notification.merge_key,
-                merge_window_ends_at=notification.merge_window_ends_at,
-                counts_in_badge=notification.counts_in_badge,
-                delivery_status=notification.delivery_status.value,
-                held_until=notification.held_until,
-                created_at=notification.created_at,
-                updated_at=notification.created_at,
-                expires_at=notification.expires_at,
-            )
+            .values(**_new_values(notification))
             .on_conflict_do_nothing(constraint="ux_notifications_source")
             .returning(_Model.id)
         )
         return (await self._session.execute(statement)).first() is not None
+
+    async def insert_many(self, notifications: Sequence[NewNotification]) -> None:
+        if not notifications:
+            return
+        statement = (
+            insert(_Model)
+            .values([_new_values(notification) for notification in notifications])
+            .on_conflict_do_nothing(constraint="ux_notifications_source")
+        )
+        await self._session.execute(statement)
+
+    async def list_ids_by_source(
+        self, source_outbox_id: UUID, user_ids: Sequence[UUID]
+    ) -> list[UUID]:
+        if not user_ids:
+            return []
+        rows = await self._session.execute(
+            select(_Model.id)
+            .where(_Model.source_outbox_id == source_outbox_id, _Model.user_id.in_(user_ids))
+            .order_by(_Model.id)
+        )
+        return list(rows.scalars())
 
     async def lock_merge_candidate(
         self, user_id: UUID, merge_key: str, now: datetime

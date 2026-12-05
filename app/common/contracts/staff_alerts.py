@@ -1,8 +1,7 @@
 """Staff alert port. Owner: notifications (epic 20). Consumers: reports (case deadline alerts),
 analytics (80 000 users early warning), incidents, and users (deletion due soon).
 
-Until the notifications epic, users binds it to an `INTERIM (epic 13)` adapter that logs and
-drops the alert.
+Implemented by notifications `NotificationsStaffAlertService` (story 20-12).
 """
 
 from collections.abc import Collection, Mapping

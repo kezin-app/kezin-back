@@ -129,7 +129,7 @@ def test_at_75_percent_the_flag_is_set_and_staff_get_the_75_alert() -> None:
             ("super_admin", "admin"),
             "incident",
             candidate.id,
-            {"incident_number": "INC-2026-001"},
+            {"incident_number": "INC-2026-001", "due_at": AUTHORITY_DUE.isoformat()},
         )
     ]
     assert deadlines.log == [f"mark:{candidate.id}", f"alert:{candidate.id}"]
