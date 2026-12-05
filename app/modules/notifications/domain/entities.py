@@ -179,3 +179,20 @@ class DueDelivery:
     first_try_at: datetime
     device: DeviceToken
     notification: NotificationRecord
+
+
+@dataclass(frozen=True, slots=True)
+class CenterItem:
+    """One live item of the notification center as stored (story 20-3): texts are rendered at
+    read time from `type`, `variant` and `params` (`notifications.md` §2)."""
+
+    id: UUID
+    type: NotificationType
+    variant: NotificationVariant | None
+    params: dict[str, str | dict[str, str]]
+    event_id: UUID | None
+    event_title: str | None
+    target: NotificationTarget
+    created_at: datetime
+    is_read: bool
+    counts_in_badge: bool

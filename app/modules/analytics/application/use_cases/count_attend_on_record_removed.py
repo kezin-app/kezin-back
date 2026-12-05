@@ -4,8 +4,8 @@ from uuid import UUID
 from app.common.clock import Clock, utc_now
 from app.common.contracts.event_facts import EventReader
 from app.modules.analytics.domain.exceptions import (
-    AnalyticsEventFactsMissingError,
     AttendCounterNotYetVisibleError,
+    EventFactsMissingError,
 )
 from app.modules.analytics.domain.interfaces.repositories import DailyCounterRepository
 from app.modules.analytics.domain.rules.attend_counter import attend_counter_key
@@ -22,7 +22,7 @@ class CountAttendOnRecordRemovedUseCase:
     after the creation (D-ANL-3-2).
 
     Order: stop for an author record → clock once → `EventReader.get_event` (raises
-    `AnalyticsEventFactsMissingError` when the event is unknown) → one conditional update. The
+    `EventFactsMissingError` when the event is unknown) → one conditional update. The
     worker commits with the inbox row.
     """
 
@@ -40,7 +40,7 @@ class CountAttendOnRecordRemovedUseCase:
         now = self._clock()
         facts = await self._events.get_event(event_id)
         if facts is None:
-            raise AnalyticsEventFactsMissingError(event_id)
+            raise EventFactsMissingError(event_id)
         key = attend_counter_key(
             start_at=facts.start_at, category_id=facts.category_id, event_type=facts.type
         )

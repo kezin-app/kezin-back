@@ -31,8 +31,8 @@ from app.modules.analytics.application.use_cases.count_attend_on_record_removed 
 from app.modules.analytics.domain.entities import DailyCounterKey
 from app.modules.analytics.domain.enums import CounterName
 from app.modules.analytics.domain.exceptions import (
-    AnalyticsEventFactsMissingError,
     AttendCounterNotYetVisibleError,
+    EventFactsMissingError,
 )
 from tests.analytics.fakes import FakeDailyCounterRepository, FakeEventReader, make_event_facts
 
@@ -42,9 +42,9 @@ START = datetime(2026, 12, 10, 20, 0, tzinfo=UTC)  # 01:00 on 11 December in Alm
 
 class World:
     def __init__(self) -> None:
-        self.events = FakeEventReader()
+        self.event = make_event_facts(start_at=START, type="private")
+        self.events = FakeEventReader(self.event)
         self.counters = FakeDailyCounterRepository()
-        self.event = self.events.add(make_event_facts(start_at=START, type="private"))
 
     @property
     def key(self) -> DailyCounterKey:
@@ -81,7 +81,7 @@ def test_the_organizer_automatic_record_is_not_counted_and_reads_nothing() -> No
     assert world.removed(is_author=True) is False
 
     assert world.counters.counts == {}
-    assert world.events.reads == 0
+    assert world.events.get_event_calls == 0
 
 
 def test_a_removed_participant_record_subtracts_one() -> None:
@@ -119,9 +119,9 @@ def test_an_unknown_event_fails_the_delivery_and_changes_nothing() -> None:
     world = World()
     unknown = uuid4()
 
-    with pytest.raises(AnalyticsEventFactsMissingError):
+    with pytest.raises(EventFactsMissingError):
         world.created(event_id=unknown)
-    with pytest.raises(AnalyticsEventFactsMissingError):
+    with pytest.raises(EventFactsMissingError):
         world.removed(event_id=unknown)
 
     assert world.counters.counts == {}

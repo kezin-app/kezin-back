@@ -2,11 +2,13 @@
 (attendances.md §2; BRQ-13 R13; BRQ-06 4.7). These tests fail as soon as one appears anywhere in
 `app/`: an UPDATE or DELETE statement on the log model or table (SQLAlchemy core or raw SQL),
 an ORM `session.delete` / `session.merge` in the module, an assignment to a log row's column,
-or a repository method other than `add_correction_log` that touches the log."""
+or a repository method other than `add_correction_log` (insert) and `list_correction_logs`
+(a plain SELECT, story 17-8) that touches the log."""
 
 import ast
 import inspect
 import re
+import textwrap
 from pathlib import Path
 
 from app.modules.attendances.domain.interfaces import repositories as repository_interfaces
@@ -92,13 +94,24 @@ def test_the_module_never_deletes_or_merges_orm_rows_and_never_assigns_a_log_col
     assert offenders == []
 
 
-def test_only_add_correction_log_touches_the_log_in_the_record_repository() -> None:
+def test_only_the_insert_and_the_read_touch_the_log_in_the_record_repository() -> None:
     touching = sorted(
         name
         for name, member in inspect.getmembers(SqlAlchemyAttendanceRecordRepository)
         if inspect.isfunction(member) and LOG_MODEL in inspect.getsource(member)
     )
-    assert touching == ["add_correction_log"]
+    assert touching == ["add_correction_log", "list_correction_logs"]
+
+
+def test_the_log_read_only_selects() -> None:
+    source = inspect.getsource(SqlAlchemyAttendanceRecordRepository.list_correction_logs)
+    called = {
+        _called_name(node)
+        for node in ast.walk(ast.parse(textwrap.dedent(source)))
+        if isinstance(node, ast.Call)
+    }
+    assert "select" in called
+    assert not called & {"update", "delete", "insert", "add", "merge", "execute", "flush"}
 
 
 def test_no_repository_contract_offers_to_change_or_remove_log_rows() -> None:

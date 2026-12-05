@@ -3,12 +3,23 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.event_facts import EventReader
 from app.core.database import SqlAlchemyUnitOfWork, get_db
-from app.core.dependencies import get_push_token_cipher
+from app.core.dependencies import get_event_reader, get_push_token_cipher
 from app.modules.notifications.application.use_cases.delete_push_token import (
     DeletePushTokenUseCase,
 )
 from app.modules.notifications.application.use_cases.get_settings import GetSettingsUseCase
+from app.modules.notifications.application.use_cases.get_unread_count import (
+    GetUnreadCountUseCase,
+)
+from app.modules.notifications.application.use_cases.list_notifications import (
+    ListNotificationsUseCase,
+)
+from app.modules.notifications.application.use_cases.mark_all_read import MarkAllReadUseCase
+from app.modules.notifications.application.use_cases.mark_notification_read import (
+    MarkNotificationReadUseCase,
+)
 from app.modules.notifications.application.use_cases.register_push_token import (
     RegisterPushTokenUseCase,
 )
@@ -16,6 +27,9 @@ from app.modules.notifications.application.use_cases.update_settings import Upda
 from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
 from app.modules.notifications.infrastructure.integrations.sha256_push_token_hasher import (
     Sha256PushTokenHasher,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_notification_repository import (
+    SqlAlchemyNotificationRepository,
 )
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_push_token_repository import (
     SqlAlchemyPushTokenRepository,
@@ -65,3 +79,44 @@ def delete_push_token_use_case(session: AsyncSession = Depends(get_db)) -> Delet
 
 
 DeletePushTokenUseCaseDep = Annotated[DeletePushTokenUseCase, Depends(delete_push_token_use_case)]
+
+
+def list_notifications_use_case(
+    session: AsyncSession = Depends(get_db),
+    events: EventReader = Depends(get_event_reader),
+) -> ListNotificationsUseCase:
+    return ListNotificationsUseCase(SqlAlchemyNotificationRepository(session), events)
+
+
+ListNotificationsUseCaseDep = Annotated[
+    ListNotificationsUseCase, Depends(list_notifications_use_case)
+]
+
+
+def get_unread_count_use_case(session: AsyncSession = Depends(get_db)) -> GetUnreadCountUseCase:
+    return GetUnreadCountUseCase(SqlAlchemyNotificationRepository(session))
+
+
+GetUnreadCountUseCaseDep = Annotated[GetUnreadCountUseCase, Depends(get_unread_count_use_case)]
+
+
+def mark_notification_read_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> MarkNotificationReadUseCase:
+    return MarkNotificationReadUseCase(
+        SqlAlchemyNotificationRepository(session), SqlAlchemyUnitOfWork(session)
+    )
+
+
+MarkNotificationReadUseCaseDep = Annotated[
+    MarkNotificationReadUseCase, Depends(mark_notification_read_use_case)
+]
+
+
+def mark_all_read_use_case(session: AsyncSession = Depends(get_db)) -> MarkAllReadUseCase:
+    return MarkAllReadUseCase(
+        SqlAlchemyNotificationRepository(session), SqlAlchemyUnitOfWork(session)
+    )
+
+
+MarkAllReadUseCaseDep = Annotated[MarkAllReadUseCase, Depends(mark_all_read_use_case)]

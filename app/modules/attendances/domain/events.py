@@ -105,3 +105,31 @@ def record_removed_event(
             "removed_at": removed_at,
         },
     )
+
+
+def recording_corrected_event(
+    *,
+    event_id: UUID,
+    organizer_id: UUID,
+    start_at: datetime,
+    recording_status: RecordingStatus,
+    participant_user_ids: Sequence[UUID],
+    confirmations_count: int,
+    corrected_at: datetime,
+) -> DomainEvent:
+    """`attendances.recording.corrected` v1, emitted by every staff correction after the window
+    (BRQ-13 S7 step 4; BRQ-06 A8). Consumers handle it as they handle `event.evaluated`."""
+    return DomainEvent(
+        name=RECORDING_CORRECTED,
+        version=RECORDING_CORRECTED_VERSION,
+        aggregate_id=event_id,
+        payload={
+            "event_id": event_id,
+            "organizer_id": organizer_id,
+            "start_at": start_at,
+            "recording_status": recording_status.value,
+            "participant_user_ids": list(participant_user_ids),
+            "confirmations_count": confirmations_count,
+            "corrected_at": corrected_at,
+        },
+    )

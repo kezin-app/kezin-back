@@ -2,7 +2,7 @@ from uuid import UUID
 
 from app.common.clock import Clock, utc_now
 from app.common.contracts.event_facts import EventReader
-from app.modules.analytics.domain.exceptions import AnalyticsEventFactsMissingError
+from app.modules.analytics.domain.exceptions import EventFactsMissingError
 from app.modules.analytics.domain.interfaces.repositories import DailyCounterRepository
 from app.modules.analytics.domain.rules.attend_counter import attend_counter_key
 
@@ -13,7 +13,7 @@ class CountAttendOnRecordCreatedUseCase:
     person is never known here: the subscriber passes the event id and `is_author` only.
 
     Order: stop for an author record → clock once → `EventReader.get_event` (raises
-    `AnalyticsEventFactsMissingError` when the event is unknown) → one upsert. The worker commits
+    `EventFactsMissingError` when the event is unknown) → one upsert. The worker commits
     with the inbox row.
     """
 
@@ -31,7 +31,7 @@ class CountAttendOnRecordCreatedUseCase:
         now = self._clock()
         facts = await self._events.get_event(event_id)
         if facts is None:
-            raise AnalyticsEventFactsMissingError(event_id)
+            raise EventFactsMissingError(event_id)
         key = attend_counter_key(
             start_at=facts.start_at, category_id=facts.category_id, event_type=facts.type
         )
