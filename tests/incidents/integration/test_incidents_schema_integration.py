@@ -611,7 +611,7 @@ async def test_the_counter_only_moves_forward(integration_session_maker: Session
         integration_session_maker,
         "UPDATE incident_counter SET last_value = last_value + 1 WHERE year = 2026",
     )
-    for assignment in ("last_value = 1", "year = 2027"):
+    for assignment in ("last_value = 1", "last_value = last_value + 2", "year = 2027"):
         message = await _refused(
             integration_session_maker,
             f"UPDATE incident_counter SET {assignment} WHERE year = 2026",
@@ -624,3 +624,34 @@ async def test_the_counter_only_moves_forward(integration_session_maker: Session
         )
         == 2
     )
+
+
+@_async_test
+async def test_a_refusal_names_the_column_but_never_the_value(
+    integration_session_maker: SessionMaker,
+) -> None:
+    incident_id, _, _ = await _seed(integration_session_maker)
+
+    message = await _refused(
+        integration_session_maker,
+        "UPDATE incidents SET title = 'Another title' WHERE id = :id",
+        id=incident_id,
+    )
+
+    assert "incidents.title" in message
+    assert "Leaked export" not in message
+
+
+@_async_test
+async def test_an_unknown_status_is_refused_on_update(
+    integration_session_maker: SessionMaker,
+) -> None:
+    incident_id, _, _ = await _seed(integration_session_maker)
+
+    message = await _refused(
+        integration_session_maker,
+        "UPDATE incidents SET status = 'reopened' WHERE id = :id",
+        id=incident_id,
+    )
+
+    assert "ck_incidents_status" in message

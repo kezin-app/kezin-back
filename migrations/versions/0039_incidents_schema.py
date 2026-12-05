@@ -14,8 +14,8 @@ test stack run with one database role:
 - `incident_steps`: UPDATE, DELETE and TRUNCATE are refused.
 - `incident_user_notices`: UPDATE is refused except emptying `user_ids` with every other column
   unchanged (the D-27 erasure); DELETE and TRUNCATE are refused.
-- `incident_counter`: `last_value` never decreases and `year` never changes; DELETE and TRUNCATE
-  are refused.
+- `incident_counter`: `last_value` stays or moves up by exactly one (gap-free numbers) and
+  `year` never changes; DELETE and TRUNCATE are refused.
 
 Error messages name the table and the column, never a value: incident text may hold third-party
 personal data. A test harness that must empty the tables sets `session_replication_role =
@@ -133,10 +133,10 @@ GUARD_COUNTER_UPDATE_FUNCTION = """
 CREATE FUNCTION incident_counter_guard_update() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.year = OLD.year AND NEW.last_value >= OLD.last_value THEN
+    IF NEW.year = OLD.year AND NEW.last_value IN (OLD.last_value, OLD.last_value + 1) THEN
         RETURN NEW;
     END IF;
-    RAISE EXCEPTION 'UPDATE on incident_counter is refused: numbers only move forward'
+    RAISE EXCEPTION 'UPDATE on incident_counter is refused: numbers move forward one at a time'
         USING ERRCODE = 'restrict_violation';
 END;
 $$
