@@ -7,15 +7,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.events.outbox import EventOutbox
 from app.modules.events.application.dto import (
+    CancelTransition,
     EventTransition,
     HideTransition,
     PublishTransition,
     ReviewTransition,
     TransitionActor,
 )
-from app.modules.events.domain.entities import Event, EventStateTransition, StateColumns
+from app.modules.events.domain.entities import (
+    Event,
+    EventCancellation,
+    EventStateTransition,
+    StateColumns,
+)
 from app.modules.events.domain.enums import EventState
 from app.modules.events.domain.events import (
+    event_cancelled_event,
     event_hidden_event,
     event_published_event,
     event_review_requested_event,
@@ -46,6 +53,8 @@ async def transition_event(
     """
     if isinstance(transition, PublishTransition):
         return await _publish(event, transition, actor, now, repository, terms, outbox, session)
+    if isinstance(transition, CancelTransition):
+        return await _cancel(event, transition, actor, now, repository, terms, outbox, session)
     if isinstance(transition, HideTransition):
         return await _hide(event, transition, actor, now, repository, terms, outbox, session)
     return await _request_review(event, transition, actor, now, repository, outbox)
@@ -182,6 +191,54 @@ async def _hide(
             joined_user_ids=audience.joined_user_ids,
             waitlisted_user_ids=audience.waitlisted_user_ids,
             hidden_at=now,
+        )
+    )
+    return updated
+
+
+async def _cancel(
+    event: Event,
+    transition: CancelTransition,
+    actor: TransitionActor,
+    now: datetime,
+    repository: EventLifecycleRepository,
+    terms: ParticipationTermsService,
+    outbox: EventOutbox,
+    session: AsyncSession,
+) -> Event:
+    _assert_allowed(event, EventState.CANCELLED)
+    columns: StateColumns = {
+        "cancelled_at": now,
+        "cancel_reason_code": transition.reason_code.value,
+        "cancel_reason_text": transition.reason_text,
+        "cancelled_by": actor.kind.value,
+        "cancellation_counted": transition.counted,
+    }
+    await _write(event, EventState.CANCELLED, columns, actor, now, repository)
+    updated = replace(
+        event,
+        state=EventState.CANCELLED,
+        cancellation=EventCancellation(
+            cancelled_at=now,
+            reason_code=transition.reason_code,
+            reason_text=transition.reason_text,
+            cancelled_by=actor.kind,
+            counted=transition.counted,
+        ),
+        updated_at=now,
+    )
+    audience = await terms.set_joinable(session, event.id, False, "cancelled")
+    await outbox.emit(
+        event_cancelled_event(
+            updated,
+            previous_state=event.state,
+            reason_code=transition.reason_code.value,
+            reason_text=transition.reason_text,
+            cancelled_by=actor.kind.value,
+            counted_in_reputation=transition.counted,
+            joined_user_ids=audience.joined_user_ids,
+            waitlisted_user_ids=audience.waitlisted_user_ids,
+            cancelled_at=now,
         )
     )
     return updated

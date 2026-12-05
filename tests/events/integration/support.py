@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.eligibility import OrganizerEligibility
 from app.common.contracts.event_membership import EventParticipationCounts
+from app.common.contracts.participation_terms import EventAudienceSnapshot
 from app.common.contracts.text_screening import (
     ScreenedText,
     ScreeningResult,
@@ -24,6 +25,7 @@ from app.core.dependencies import (
     get_event_membership_reader,
     get_media_attachment_service,
     get_organizer_eligibility_reader,
+    get_participation_terms_service,
     get_text_screening_service,
 )
 from app.core.outbox.models import OutboxEventModel
@@ -157,6 +159,27 @@ class FakeMediaAttachment:
         self.released.extend(media_ids)
 
 
+class FakeTerms:
+    """Participations is not built: records the calls and returns a chosen audience."""
+
+    def __init__(self) -> None:
+        self.joined: tuple[UUID, ...] = ()
+        self.waitlisted: tuple[UUID, ...] = ()
+        self.joinable_calls: list[tuple[bool, str]] = []
+
+    def _audience(self) -> EventAudienceSnapshot:
+        return EventAudienceSnapshot(self.joined, self.waitlisted, ())
+
+    async def apply_event_terms(self, *arguments: Any) -> EventAudienceSnapshot:
+        return self._audience()
+
+    async def set_joinable(
+        self, session: Any, event_id: UUID, joinable: bool, reason: str
+    ) -> EventAudienceSnapshot:
+        self.joinable_calls.append((joinable, reason))
+        return self._audience()
+
+
 class Owners:
     def __init__(self, client: TestClient) -> None:
         self._overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
@@ -164,12 +187,14 @@ class Owners:
         self.screening = FakeScreening()
         self.membership = FakeMembership()
         self.media = FakeMediaAttachment()
+        self.terms = FakeTerms()
         self._overrides[get_catalog_reader] = lambda: FakeCatalogs()
         self._overrides[get_app_config_reader] = lambda: FakeAppConfig()
         self._overrides[get_organizer_eligibility_reader] = lambda: self.eligibility
         self._overrides[get_text_screening_service] = lambda: self.screening
         self._overrides[get_event_membership_reader] = lambda: self.membership
         self._overrides[get_media_attachment_service] = lambda: self.media
+        self._overrides[get_participation_terms_service] = lambda: self.terms
 
     def remove(self) -> None:
         for dependency in (
@@ -179,6 +204,7 @@ class Owners:
             get_text_screening_service,
             get_event_membership_reader,
             get_media_attachment_service,
+            get_participation_terms_service,
         ):
             self._overrides.pop(dependency, None)
 
@@ -218,4 +244,10 @@ CHANGED_KEYS = {
 HIDDEN_KEYS = {
     "event_id", "organizer_id", "type", "occurred_at", "reason_kind", "reason", "case_id",
     "action_id", "matched_stop_word_ids", "joined_user_ids", "waitlisted_user_ids", "hidden_at",
+}  # fmt: skip
+
+CANCELLED_KEYS = {
+    "event_id", "organizer_id", "type", "occurred_at", "previous_state", "reason_code",
+    "reason_text", "cancelled_by", "counted_in_reputation", "start_at", "joined_user_ids",
+    "waitlisted_user_ids", "cancelled_at",
 }  # fmt: skip

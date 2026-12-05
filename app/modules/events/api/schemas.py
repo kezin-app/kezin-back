@@ -28,6 +28,7 @@ from app.modules.events.application.dto import (
     CardViewerStateDto,
     CreateEventCommand,
     EventAttributesChoice,
+    EventCancelResult,
     EventCardDto,
     EventCardPageDto,
     EventLocationChoice,
@@ -213,6 +214,23 @@ class EventUpdateRequest(BaseModel):
         if "photos" in sent and self.photos is not None:
             values["photos"] = tuple(photo.to_choice() for photo in self.photos)
         return UpdateEventCommand(**values)
+
+
+class EventCancelReasonCode(StrEnum):
+    WEATHER_OR_FORCE_MAJEURE = "weather_or_force_majeure"
+    NOT_ENOUGH_PARTICIPANTS = "not_enough_participants"
+    ORGANIZER_CANNOT_ATTEND = "organizer_cannot_attend"
+    VENUE_UNAVAILABLE = "venue_unavailable"
+    OTHER = "other"
+
+
+class EventCancelRequest(BaseModel):
+    """The reason an organizer gives; `other` needs text (BRQ-04 S3.1, R9, AC7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: EventCancelReasonCode
+    reason_text: str | None = Field(..., min_length=1, max_length=500)
 
 
 class EventTimeInterval(BaseModel):
@@ -1105,4 +1123,18 @@ class EventUpdateResponse(BaseModel):
             outcome=EventUpdateOutcome(UpdateOutcome(dto.outcome).value),
             participants_notified=dto.participants_notified,
             warnings=warnings,
+        )
+
+
+class EventCancelResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    counted_in_reputation: bool
+
+    @classmethod
+    def from_dto(cls, dto: EventCancelResult) -> EventCancelResponse:
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page),
+            counted_in_reputation=dto.counted_in_reputation,
         )
