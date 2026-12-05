@@ -7,6 +7,7 @@ from app.common.contracts.access_tokens import AccessTokenService
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.media import MediaReader
+from app.common.contracts.people import PersonReader
 from app.common.pagination.schemas import SortingMethod
 from app.core.database import get_db
 from app.core.dependencies import (
@@ -14,9 +15,15 @@ from app.core.dependencies import (
     get_catalog_reader,
     get_event_activity_reader,
     get_media_reader,
+    get_person_reader,
 )
+from app.modules.places.application.use_cases.get_admin_place import GetAdminPlaceUseCase
 from app.modules.places.application.use_cases.get_place import GetPlaceUseCase
+from app.modules.places.application.use_cases.list_admin_places import ListAdminPlacesUseCase
 from app.modules.places.application.use_cases.list_places import ListPlacesUseCase
+from app.modules.places.infrastructure.persistence.sqlalchemy_admin_place_repository import (
+    SqlAlchemyAdminPlaceRepository,
+)
 from app.modules.places.infrastructure.persistence.sqlalchemy_place_list_repository import (
     SqlAlchemyPlaceListRepository,
 )
@@ -93,3 +100,36 @@ async def is_signed_in(
 
 
 IsSignedInDep = Annotated[bool, Depends(is_signed_in)]
+
+
+def list_admin_places_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+) -> ListAdminPlacesUseCase:
+    return ListAdminPlacesUseCase(
+        SqlAlchemyPlaceRepository(session), SqlAlchemyAdminPlaceRepository(session), catalogs, media
+    )
+
+
+ListAdminPlacesUseCaseDep = Annotated[ListAdminPlacesUseCase, Depends(list_admin_places_use_case)]
+
+
+def get_admin_place_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+    media: MediaReader = Depends(get_media_reader),
+    people: PersonReader = Depends(get_person_reader),
+) -> GetAdminPlaceUseCase:
+    return GetAdminPlaceUseCase(
+        SqlAlchemyPlaceRepository(session),
+        SqlAlchemyAdminPlaceRepository(session),
+        catalogs,
+        activity,
+        media,
+        people,
+    )
+
+
+GetAdminPlaceUseCaseDep = Annotated[GetAdminPlaceUseCase, Depends(get_admin_place_use_case)]
