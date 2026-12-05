@@ -5,7 +5,7 @@ through the platform test helper: the one-tap operation `reports_create_invitati
 belongs to reports, which adds the real producer-consumer test."""
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -83,11 +83,27 @@ def test_a_case_created_event_marks_the_invitation_reported_and_the_file_view_re
     invitation_id = _invite(sender, recipient)
     other_id = _invite(sender, uuid4())
     case_id = uuid4()
+    now = datetime.now(UTC)
+    # A full `reports.case.created` v1 body: every subscriber of the event receives it, and the
+    # requests projection reads the case fields the producer always sends.
     payload = {
         "case_id": str(case_id),
+        "case_number": "KZ-2026-000001",
+        "kind": "report",
+        "source": "app",
+        "reporter_user_id": str(recipient),
         "target_type": "invitation",
         "target_id": str(invitation_id),
-        "created_at": datetime.now(UTC).isoformat(),
+        "target_owner_user_id": str(sender),
+        "target_title": None,
+        "category": "r11",
+        "severity": None,
+        "status": "received",
+        "created_at": now.isoformat(),
+        "due_at": (now + timedelta(days=3)).isoformat(),
+        "review_due_at": None,
+        "appeal_subject_type": None,
+        "appeal_subject_id": None,
     }
 
     async def deliver() -> None:
