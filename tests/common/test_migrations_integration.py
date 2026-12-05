@@ -108,6 +108,7 @@ ATTENDANCES_TABLES = {
     "attendance_correction_logs",
 }
 CHATS_TABLES = {"chats", "chat_messages", "chat_read_markers"}
+PLANS_TABLES = {"plan_items", "plan_reminders"}
 PARTICIPATIONS_TABLES = {
     "participations",
     "participation_event_counters",
@@ -138,6 +139,7 @@ MODEL_TABLES = (
     | ATTENDANCES_TABLES
     | NOTIFICATIONS_TABLES
     | ANALYTICS_TABLES
+    | PLANS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -183,7 +185,8 @@ _KEY_CONSTRAINT_NAMES = """
           'notification_staff_push_tokens', 'notification_check_off_schedules',
           'analytics_daily_counters', 'analytics_event_metrics', 'analytics_weekly_metrics',
           'analytics_metrics_state', 'analytics_kz_daily_counts', 'analytics_kz_monthly_counts',
-          'analytics_threshold_alerts'
+          'analytics_threshold_alerts',
+          'plan_items', 'plan_reminders'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -561,3 +564,19 @@ def test_application_starts_on_an_unmigrated_database_without_issuing_ddl(
     assert liveness.status_code == 200
     assert readiness.status_code == 200
     assert _query(empty_database_url, _PUBLIC_TABLES) == []
+
+
+def test_plans_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0038_plans_schema")
+    assert PLANS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0037_event_photo_alt_optional")
+
+    assert PLANS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert PLANS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))

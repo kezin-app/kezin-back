@@ -30,6 +30,7 @@ from app.common.contracts.automated_decisions import (
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
+from app.common.contracts.chat_unread import ChatUnreadReader
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -57,7 +58,6 @@ from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.place_catalog import PlaceCatalogReader
-from app.common.contracts.plans_events import PLANS_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.scanner_join import ScannerJoinService
 from app.common.contracts.sessions import SessionService
@@ -85,7 +85,7 @@ from app.core.integrations.providers import (
 )
 from app.core.logging import get_request_id
 from app.core.outbox.store import OutboxStore
-from app.core.redis import WorkerAccessStateStore, get_redis
+from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
@@ -103,7 +103,7 @@ from app.modules.attendances.application.jobs import (
 )
 from app.modules.attendances.application.subscribers import event_lifecycle_subscribers
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
-from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_record_repository import (  # noqa: E501
+from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_record_repository import (
     SqlAlchemyAttendanceRecordRepository,
 )
 from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
@@ -213,11 +213,16 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
 from app.modules.chats.domain.events import CHATS_EVENTS
 from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyChatRepository,
 )
+from app.modules.chats.infrastructure.redis.redis_chat_realtime_store import (
+    RedisChatRealtimeStore,
+)
+from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -320,6 +325,22 @@ from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.notifications.application.dto import NotificationDeps
 from app.modules.notifications.application.jobs import build_notification_jobs
 from app.modules.notifications.application.subscribers import build_notification_subscribers
+from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
+from app.modules.notifications.infrastructure.integrations.aes_gcm_push_token_cipher import (
+    AesGcmPushTokenCipher,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_delivery_repository import (
+    SqlAlchemyDeliveryRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_notification_repository import (
+    SqlAlchemyNotificationRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_push_token_repository import (
+    SqlAlchemyPushTokenRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_setting_repository import (
+    SqlAlchemySettingRepository,
+)
 from app.modules.participations.application.jobs import (
     process_event_start_job,
     promote_waitlist_job,
@@ -333,7 +354,7 @@ from app.modules.participations.application.subscribers import (
     restriction_projection_subscribers,
 )
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
-from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (  # noqa: E501
+from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (
     SqlAlchemyReliabilityRepository,
 )
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
@@ -356,6 +377,16 @@ from app.modules.participations.public.scanner_join_service import (
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
+from app.modules.plans.application.dto import PlansDeps
+from app.modules.plans.application.jobs import build_plans_jobs
+from app.modules.plans.application.subscribers import build_plans_subscribers
+from app.modules.plans.domain.events import PLANS_EVENTS
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
+    SqlAlchemyPlanItemRepository,
+)
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_reminder_repository import (
+    SqlAlchemyPlanReminderRepository,
+)
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
@@ -790,6 +821,12 @@ def get_attendance_record_reader(
     session: AsyncSession = Depends(get_db),
 ) -> AttendanceRecordReader:
     return AttendancesAttendanceRecordReader(session)
+
+
+# Owner: chats (epic 19). Consumer: plans (the chat entry and unread count of My events and the
+# tab badge). Reads the chats tables over the caller's session; blocked authors through blocks.
+def get_chat_unread_reader(session: AsyncSession = Depends(get_db)) -> ChatUnreadReader:
+    return ChatsChatUnreadReader(SqlAlchemyChatRepository(session), BlocksBlockReader(session))
 
 
 # Owner: participations (epic 15, `_ports.md` ScannerJoinService). Consumer: attendances (scanner
@@ -1255,6 +1292,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *event_lifecycle_subscribers(
             SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
         ),
+        *build_plans_subscribers(build_plans_deps(events)),
     )
 
 
@@ -1378,6 +1416,21 @@ def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
     return AuthIdentityReader(session, get_identifier_hasher())
 
 
+# Owner: plans (epic 18). The repositories and readers its subscribers and jobs use, built once
+# per process; each is a factory over the session of the delivery or the job run. A later plans
+# story appends its own factory (the reminder repository) to `PlansDeps` and here.
+def build_plans_deps(events: EventRegistry) -> PlansDeps:
+    return PlansDeps(
+        items_for=SqlAlchemyPlanItemRepository,
+        accounts_for=UsersAccountReader,
+        events_for=event_reader_for,
+        memberships_for=event_membership_reader_for,
+        outbox_for=lambda session: OutboxStore(session, events),
+        clock=utc_now,
+        reminders_for=SqlAlchemyPlanReminderRepository,
+    )
+
+
 # Owner: notifications (epic 20). The readers and providers its subscribers and jobs use, built
 # once per process; each reader is a factory over the session of the delivery or the job run.
 # `EventReader`, `EventMembershipReader` and `StaffCredentialReader` are the real readers;
@@ -1401,6 +1454,11 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         sms=get_sms_provider(),
         email=get_email_provider(),
         clock=utc_now,
+        push_token_cipher=get_push_token_cipher(),
+        notifications_for=SqlAlchemyNotificationRepository,
+        deliveries_for=SqlAlchemyDeliveryRepository,
+        push_tokens_for=SqlAlchemyPushTokenRepository,
+        settings_for=SqlAlchemySettingRepository,
     )
 
 
@@ -1561,6 +1619,13 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             memberships_for=event_membership_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
+        close_chats_job(
+            chats_for=SqlAlchemyChatRepository,
+            memberships_for=event_membership_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+            realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
+        ),
+        *build_plans_jobs(build_plans_deps(events)),
     )
 
 
@@ -1617,3 +1682,10 @@ def get_admin_audit_context(
 
 def get_setup_link_builder() -> SetupLinkBuilder:
     return SetupLinkBuilder(get_settings().admin_app_base_url)
+
+
+# Owner: notifications (story 20-4). The AES-GCM cipher of the stored push tokens, keyed by
+# NOTIFICATIONS_TOKEN_KEY (Decision Q-NOTIFICATIONS-6, D-6); one per process.
+@cache
+def get_push_token_cipher() -> PushTokenCipher:
+    return AesGcmPushTokenCipher(get_settings().notifications_token_keys)

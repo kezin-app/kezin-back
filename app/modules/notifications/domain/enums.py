@@ -109,3 +109,26 @@ class CheckOffStatus(StrEnum):
     SENT = "sent"
     SKIPPED = "skipped"
     CANCELLED = "cancelled"
+
+
+class NotificationPushAction(StrEnum):
+    """Inline push actions (`NotificationPushAction`; BRQ-10 AC3, S2 step 3)."""
+
+    CONFIRM_ATTENDANCE = "confirm_attendance"
+    TURN_OFF_MARKETING = "turn_off_marketing"
+
+
+class StaffAlertType(StrEnum):
+    """`AdminStaffAlertType` (`notifications.admin.yaml`; Decision D-A3)."""
+
+    CASE_DEADLINE_80 = "case_deadline_80"
+    CASE_OVERDUE = "case_overdue"
+    EMERGENCY_ADMIN_ACTIVITY = "emergency_admin_activity"
+    DAILY_USERS_THRESHOLD = "daily_users_threshold"
+    INCIDENT_REGISTERED = "incident_registered"
+    INCIDENT_DEADLINE_75 = "incident_deadline_75"
+    INCIDENT_OVERDUE = "incident_overdue"
+    DELETION_DUE_SOON = "deletion_due_soon"
+    STAFF_ACCOUNT_LOCKED = "staff_account_locked"
+    AGE_REVIEW_QUEUED = "age_review_queued"
+    AUDIT_CHAIN_MISMATCH = "audit_chain_mismatch"

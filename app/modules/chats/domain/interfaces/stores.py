@@ -1,0 +1,40 @@
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Protocol
+from uuid import UUID
+
+
+@dataclass(frozen=True)
+class RealtimeFrame:
+    """One server frame of `/v1/chats/ws` (chats.yaml `ChatSocketServerFrame`) for one user."""
+
+    user_id: UUID
+    frame: Mapping[str, Any]  # JSON-ready
+
+
+class ChatRealtimeStore(Protocol):
+    """Redis state of the realtime channel and the send limit (chats.md §2; chats-design
+    "Placement"). Every method raises `DEPENDENCY_UNAVAILABLE` when Redis fails."""
+
+    async def hit_send_rate(
+        self, author_id: UUID, *, now: datetime, limit: int, window: timedelta, pause: timedelta
+    ) -> datetime | None:
+        """Record one send of the author unless paused or the window already holds `limit`
+        sends; the send that finds the window full starts the pause (`chats:pause:{author_id}`).
+        None when recorded, else `retry_at`."""
+        ...
+
+    async def list_present_user_ids(
+        self, chat_id: UUID, user_ids: Collection[UUID], *, now: datetime
+    ) -> frozenset[UUID]:
+        """The users of `user_ids` with a live socket subscribed to the chat (D-CHT-20)."""
+        ...
+
+    async def list_connected_user_ids(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
+        """The users of `user_ids` with at least one live socket (`chats:sockets:{user_id}`)."""
+        ...
+
+    async def publish(self, frames: Sequence[RealtimeFrame]) -> None:
+        """Publish each frame on `chats:user:{user_id}` (AD-13)."""
+        ...

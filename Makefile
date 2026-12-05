@@ -46,10 +46,12 @@ SHARED_REDIS_PORT ?= 16498
 SHARED_S3_PORT ?= 18498
 SHARED_POSTGRES_IMAGE = kezin-test-postgres:19-3.7
 SHARED_POSTGRES_PLATFORM := linux/$(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
-# Full integration suites (no TESTS) take a machine-wide lock, so only one runs at a time and
-# parallel sessions do not slow each other down. Scoped runs (TESTS=...) never wait.
+# Full integration suites (no TESTS) take one of FULL_SUITE_SLOTS machine-wide slots, so at most
+# that many run at once and parallel sessions do not overload the shared test stack. A run uses
+# about two cores (pytest and PostgreSQL). Scoped runs (TESTS=...) never wait.
+FULL_SUITE_SLOTS ?= 3
 FULL_SUITE_LOCK_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-full-suite.lock
-FULL_SUITE_LOCK = $(if $(TESTS)$(CI),,echo "waiting for the full-suite lock ($(FULL_SUITE_LOCK_FILE))" >&2; lockf -k "$(FULL_SUITE_LOCK_FILE)")
+FULL_SUITE_LOCK = $(if $(TESTS)$(CI),,./tool/local/full_suite_slot.sh "$(FULL_SUITE_LOCK_FILE)" $(FULL_SUITE_SLOTS))
 SHARED_TEST_NAME := $(shell echo "$(WORKTREE_SLUG)" | tr '-' '_' | cut -c1-40 | sed -e 's/_$$//')
 SHARED_REDIS_DB_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-shared-test-redis-dbs
 # Line n of the file is the worktree that owns Redis database n.

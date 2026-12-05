@@ -1,5 +1,8 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +19,16 @@ from app.common.events.outbox import EventOutbox
 from app.common.integrations.email import EmailProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
+from app.modules.notifications.domain.entities import NotificationTarget, SettingRow
+from app.modules.notifications.domain.enums import NotificationType, NotificationVariant
+from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
+from app.modules.notifications.domain.interfaces.repositories import (
+    DeliveryRepository,
+    NotificationRepository,
+    PushTokenRepository,
+    SettingRepository,
+)
+from app.modules.notifications.domain.rules.params import RawParamValue
 
 
 @dataclass(frozen=True)
@@ -37,3 +50,55 @@ class NotificationDeps:
     sms: SmsProvider
     email: EmailProvider
     clock: Clock
+    # Story 20-4: decrypts the stored FCM tokens for delivery (Decision Q-NOTIFICATIONS-6).
+    push_token_cipher: PushTokenCipher
+    # Story 20-5: the module's own repositories for creation and delivery.
+    notifications_for: Callable[[AsyncSession], NotificationRepository]
+    deliveries_for: Callable[[AsyncSession], DeliveryRepository]
+    push_tokens_for: Callable[[AsyncSession], PushTokenRepository]
+    settings_for: Callable[[AsyncSession], SettingRepository]
+
+
+@dataclass(frozen=True, slots=True)
+class SettingsDto:
+    """`NotificationSettingsResponse`: the 15 rows and the user's last change (None while every
+    type is at its default)."""
+
+    items: list[SettingRow]
+    updated_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class NotificationDraft:
+    """What a reaction asks the creation pipeline for (story 20-5): one notification for each
+    recipient that survives the filters.
+
+    `params` are raw values for the whitelist builder; `is_private_event` drops location texts.
+    `author_id` is the chat author (N9) or invitation sender (N12) whose blockers get nothing
+    (BRQ-10 A4). N4 drafts with an `event_id` merge within 10 minutes (A3)."""
+
+    recipient_ids: Sequence[UUID]
+    type: NotificationType
+    variant: NotificationVariant | None
+    params: Mapping[str, RawParamValue | None]
+    is_private_event: bool
+    target: NotificationTarget
+    source_outbox_id: UUID
+    event_id: UUID | None = None
+    event_title: str | None = None
+    author_id: UUID | None = None
+
+
+class DeviceSendResult(StrEnum):
+    """The answer to one push to one device (story 20-5). A failure value is also the
+    `last_error_code` of the delivery."""
+
+    SENT = "sent"
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
+    NOT_ACCEPTED = "not_accepted"
+    TOKEN_KEY_UNKNOWN = "token_key_unknown"
+    INVALID_TOKEN = "invalid_token"
+
+    @property
+    def is_failure(self) -> bool:
+        return self not in (DeviceSendResult.SENT, DeviceSendResult.INVALID_TOKEN)

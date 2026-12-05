@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID
 
 from app.common.contracts.attendance_records import RecordingStatus
+from app.common.contracts.people import PersonRefValue
+from app.common.pagination.schemas import PaginationMeta
 from app.modules.attendances.domain.enums import AttendanceMethod
 from app.modules.attendances.domain.rules.windows import CheckOffPhase, QrState
 
@@ -39,3 +42,51 @@ class SummaryDto:
     check_off_opens_at: datetime
     check_off_closes_at: datetime
     recording_status: RecordingStatus
+
+
+class ScanResult(StrEnum):
+    CHECKED_IN = "checked_in"
+    ALREADY_RECORDED = "already_recorded"
+    JOIN_AVAILABLE = "join_available"
+    JOINED_AND_CHECKED_IN = "joined_and_checked_in"
+
+
+@dataclass(frozen=True, slots=True)
+class SubmitScanCommand:
+    """No location field by design (BRQ-06 4.9)."""
+
+    token: str
+    join_and_check_in: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScanOutcomeDto:
+    result: ScanResult
+    record: RecordInfoDto | None  # None for join_available
+
+
+@dataclass(frozen=True, slots=True)
+class RosterItemDto:
+    """A «Кто был» row (BRQ-06 S2 step 1, R11): names and avatars only."""
+
+    person: PersonRefValue
+    is_organizer: bool
+    attended: bool
+    locked: bool
+    methods: frozenset[AttendanceMethod]
+    editable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RosterPageDto:
+    items: tuple[RosterItemDto, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class CheckOffCommand:
+    """The changes of «Кто был» "Done"; the request schema keeps the two lists disjoint."""
+
+    mark_user_ids: tuple[UUID, ...]
+    unmark_user_ids: tuple[UUID, ...]
+    confirm_qr_removal: bool

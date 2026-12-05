@@ -1,0 +1,180 @@
+from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from app.modules.notifications.domain.entities import (
+    DeviceToken,
+    DueDelivery,
+    MergeCandidate,
+    NewNotification,
+    NotificationRecord,
+    SettingSwitch,
+    StoredPushToken,
+)
+from app.modules.notifications.domain.enums import (
+    AttemptStatus,
+    DeliveryStatus,
+    NotDeliveredReason,
+    NotificationType,
+    PushPermission,
+    PushPlatform,
+)
+from app.modules.notifications.domain.rules.params import NotificationParams
+
+
+class SettingRepository(Protocol):
+    """`notification_settings` on one SQLAlchemy session; never commits."""
+
+    async def list_switches(self, user_id: UUID) -> list[SettingSwitch]: ...
+
+    async def save_switches(
+        self, user_id: UUID, switches: Mapping[NotificationType, bool], *, updated_at: datetime
+    ) -> None:
+        """Insert or overwrite one row per optional type in `switches`."""
+        ...
+
+    async def list_disabled_user_ids(
+        self, user_ids: Collection[UUID], notification_type: NotificationType
+    ) -> frozenset[UUID]:
+        """The users among `user_ids` who switched `notification_type` off (A2)."""
+        ...
+
+
+class PushTokenRepository(Protocol):
+    """`notification_push_tokens` on one SQLAlchemy session; never commits. Never reads or
+    returns the token value."""
+
+    async def save_for_session(
+        self,
+        *,
+        user_id: UUID,
+        session_id: UUID,
+        platform: PushPlatform,
+        language: str,
+        permission: PushPermission,
+        token_ciphertext: bytes,
+        token_hash: str,
+        now: datetime,
+    ) -> StoredPushToken:
+        """Upsert the session's single token. A row of another session (and so possibly of
+        another user) holding the same `token_hash` is deleted first: the token moves to this
+        session."""
+        ...
+
+    async def delete_for_session(self, session_id: UUID) -> bool:
+        """Delete the session's token; False when there was none."""
+        ...
+
+    async def list_devices(self, user_id: UUID) -> list[DeviceToken]:
+        """Every token of the user with its ciphertext, oldest first (delivery only)."""
+        ...
+
+    async def delete_by_id(self, token_id: UUID) -> None:
+        """Delete a token the provider rejected; its deliveries go with it (FK cascade)."""
+        ...
+
+
+class NotificationRepository(Protocol):
+    """`notifications` on one SQLAlchemy session; never commits. The creation pipeline is the
+    only writer of new rows (story 20-5)."""
+
+    async def insert(self, notification: NewNotification) -> bool:
+        """Insert the row; False when (`source_outbox_id`, `user_id`) already exists."""
+        ...
+
+    async def lock_merge_candidate(
+        self, user_id: UUID, merge_key: str, now: datetime
+    ) -> MergeCandidate | None:
+        """The user's row with `merge_key` whose window ends after `now`, locked for update."""
+        ...
+
+    async def apply_merge(
+        self,
+        notification_id: UUID,
+        *,
+        params: NotificationParams,
+        event_title: str | None,
+        now: datetime,
+        expires_at: datetime,
+    ) -> None:
+        """Store the merged params, bump `created_at` to `now`, clear `read_at` and put the row
+        back to `pending` for a re-push (§3 delivered -> sending on merge)."""
+        ...
+
+    async def lock(self, notification_id: UUID) -> NotificationRecord | None: ...
+
+    async def set_outcome(
+        self,
+        notification_id: UUID,
+        status: DeliveryStatus,
+        reason: NotDeliveredReason | None,
+        *,
+        now: datetime,
+    ) -> None:
+        """Set the delivery state; `delivered_at` keeps the first success."""
+        ...
+
+    async def lock_due_held(self, now: datetime, limit: int) -> list[NotificationRecord]:
+        """Held rows with `held_until <= now`, oldest first, skipping rows locked elsewhere."""
+        ...
+
+    async def release(self, notification_id: UUID, *, now: datetime) -> None:
+        """`held` -> `pending`, `held_until` cleared, `updated_at` = `now`."""
+        ...
+
+    async def delete(self, notification_id: UUID) -> None: ...
+
+    async def delete_expired(self, now: datetime) -> int:
+        """Delete rows with `expires_at < now` (deliveries cascade); returns the count."""
+        ...
+
+
+class DeliveryRepository(Protocol):
+    """`notification_deliveries` on one SQLAlchemy session; never commits."""
+
+    async def add(
+        self,
+        *,
+        notification_id: UUID,
+        push_token_id: UUID,
+        status: AttemptStatus,
+        next_attempt_at: datetime | None,
+        last_error_code: str | None,
+        now: datetime,
+    ) -> None:
+        """Record the first try of one device (`attempt_count` 1)."""
+        ...
+
+    async def abandon_failed(self, notification_id: UUID) -> None:
+        """Retire the retries of an earlier push of this notification (a merged N4 re-push)."""
+        ...
+
+    async def lock_due(self, now: datetime, limit: int) -> list[DueDelivery]:
+        """`failed` deliveries with `next_attempt_at <= now`; the delivery and its notification
+        are locked, skipping rows locked elsewhere (a running dispatch)."""
+        ...
+
+    async def record_attempt(
+        self,
+        delivery_id: UUID,
+        *,
+        status: AttemptStatus,
+        attempt_count: int,
+        next_attempt_at: datetime | None,
+        last_error_code: str | None,
+        now: datetime,
+    ) -> None: ...
+
+    async def list_statuses(
+        self, notification_ids: Sequence[UUID]
+    ) -> dict[UUID, list[AttemptStatus]]:
+        """The delivery statuses of each notification's current version: deliveries created
+        since its `created_at`, which a merged N4 bumps (an id without any maps to [])."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
