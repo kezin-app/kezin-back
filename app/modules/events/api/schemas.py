@@ -774,6 +774,16 @@ class EventViewerCardPageResponse(BaseModel):
 EventFeedResponse = EventCardPageResponse | EventViewerCardPageResponse
 
 
+def build_viewer_card_page(dto: EventCardPageDto) -> EventViewerCardPageResponse:
+    """A page of signed-in cards, as the saved list returns."""
+    return EventViewerCardPageResponse(
+        items=[EventViewerCard.from_dto(card) for card in dto.items],
+        pagination=build_pagination_meta(
+            page=dto.page_number, limit=dto.limit, total_items=dto.total_items
+        ),
+    )
+
+
 def build_event_feed(dto: EventCardPageDto) -> EventFeedResponse:
     """Guests get `EventCardPageResponse`, signed-in users `EventViewerCardPageResponse`."""
     pagination = build_pagination_meta(
@@ -963,3 +973,12 @@ class EventPublishResponse(BaseModel):
             join_policy_adjusted=dto.join_policy_adjusted,
             warnings=warnings,
         )
+
+
+class EventSaveResponse(BaseModel):
+    """Whether the event is saved after the call (Decision Q-SAVE)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    is_saved: bool
