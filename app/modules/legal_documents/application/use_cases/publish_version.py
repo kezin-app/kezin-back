@@ -27,7 +27,7 @@ from app.modules.legal_documents.domain.rules.lifecycle import has_authoritative
 class PublishVersionUseCase:
     """`admin_legal_documents_publish_version` (BRQ-14 4.6, 4.3; Decision D-25; BRQ-13 R6).
 
-    Design notes: the clock is read once and is the effective date. Lock order as announce: the
+    Design notes: the clock is read once, after the locks, and is the effective date. Lock order as announce: the
     version row `FOR UPDATE`, the type's advisory lock, then the type's `effective` and
     `announced` rows in ascending version order. Checks in the contract's order:
     `LEGAL_DOCUMENT_NOT_FOUND`, `LEGAL_DOCUMENT_NOT_DRAFT`, `LEGAL_DOCUMENT_NOT_FIRST_VERSION`
@@ -56,7 +56,6 @@ class PublishVersionUseCase:
     async def execute(
         self, principal: StaffPrincipal, version_id: UUID
     ) -> AdminVersionDetailRecord:
-        now = self._clock()
         try:
             version = await self._repository.lock_version(version_id)
             if version is None:
@@ -64,8 +63,9 @@ class PublishVersionUseCase:
             if version.status != "draft":
                 raise LegalDocumentNotDraftError()
             await self._repository.lock_document_type(version.document_type)
-            if await self._repository.lock_live_statuses(version.document_type):
+            if await self._repository.lock_live_versions(version.document_type):
                 raise LegalDocumentNotFirstVersionError()
+            now = self._clock()
             if not has_authoritative_texts(version.languages):
                 raise LegalDocumentTextsMissingError()
             await self._repository.publish(version_id, effective_at=now)

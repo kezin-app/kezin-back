@@ -20,6 +20,7 @@ from app.modules.legal_documents.domain.exceptions import (
     LegalDocumentNotFoundError,
     LegalDocumentNoticeTooShortError,
     LegalDocumentTextsMissingError,
+    LegalDocumentVersionNotIncreasingError,
 )
 from tests.legal_documents.admin_fakes import (
     DB_SESSION,
@@ -39,11 +40,15 @@ TEN_DAYS = NOW + timedelta(days=10)
 
 class Run:
     def __init__(
-        self, *languages: str, status: str = "draft", announced_other: bool = False
+        self,
+        *languages: str,
+        status: str = "draft",
+        announced_other: bool = False,
+        effective: str = "1.0",
     ) -> None:
         self.log = Log()
         self.draft = make_version(version="2.0", status=status)
-        rows = [make_version(version="1.0"), self.draft]
+        rows = [make_version(version=effective), self.draft]
         if announced_other:
             rows.append(make_version(version="1.5", status="announced"))
         self.repository = AdminRepositoryFake(self.log, *rows)
@@ -133,6 +138,8 @@ def test_requires_reconsent_of_the_request_replaces_the_drafts_value() -> None:
             LegalDocumentNoticeTooShortError,
         ),
         (lambda: Run("kk", "ru", announced_other=True), {}, LegalDocumentAlreadyAnnouncedError),
+        # A stale draft below the effective version would replace it through the job.
+        (lambda: Run("kk", "ru", effective="3.0"), {}, LegalDocumentVersionNotIncreasingError),
         # The contract order: missing texts are named before a short notice.
         (
             lambda: Run("kk"),
@@ -159,3 +166,12 @@ def test_an_unknown_version_is_not_found() -> None:
 
     with pytest.raises(LegalDocumentNotFoundError):
         run.announce(uuid4())
+
+
+def test_the_first_version_of_a_type_without_an_effective_one_can_be_announced() -> None:
+    run = Run("kk", "ru", effective="1.0")
+    run.repository.versions = {run.draft.id: run.draft}
+
+    record = run.announce()
+
+    assert record.version.status == "announced"

@@ -15,15 +15,15 @@ from app.modules.legal_documents.domain.exceptions import (
 from app.modules.legal_documents.domain.interfaces.repositories import (
     LegalDocumentAdminRepository,
 )
-from app.modules.legal_documents.domain.rules.lifecycle import is_increasing
+from app.modules.legal_documents.domain.rules.lifecycle import is_increasing, is_same_version
 
 
 class CreateVersionUseCase:
     """`admin_legal_documents_create_version` (BRQ-14 4.6 Draft, 4.7; BRQ-13 R6).
 
-    Design notes: the clock is read once. Order: take the type's advisory lock (so two staff
-    cannot claim the same number), read every version number of the type, refuse
-    `LEGAL_DOCUMENT_VERSION_EXISTS` then `LEGAL_DOCUMENT_VERSION_NOT_INCREASING` (drafts count),
+    Design notes: the clock is read once, after the lock. Order: take the type's advisory lock (so
+    two staff cannot claim the same number), read every version number of the type, refuse
+    `LEGAL_DOCUMENT_VERSION_EXISTS` (equal by number: `1.00` is `1.0`) then `LEGAL_DOCUMENT_VERSION_NOT_INCREASING` (drafts count),
     insert the draft with `created_by` from the principal, audit last, commit. No texts yet; no
     event.
     """
@@ -50,11 +50,11 @@ class CreateVersionUseCase:
         version: str,
         requires_reconsent: bool,
     ) -> AdminVersionDetailRecord:
-        now = self._clock()
         try:
             await self._repository.lock_document_type(document_type)
+            now = self._clock()
             existing = await self._repository.list_version_numbers(document_type)
-            if version in existing:
+            if is_same_version(version, existing):
                 raise LegalDocumentVersionExistsError()
             if not is_increasing(version, existing):
                 raise LegalDocumentVersionNotIncreasingError()

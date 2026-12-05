@@ -192,10 +192,10 @@ class AdminRepositoryFake:
             updated_at,
         )
 
-    async def lock_live_statuses(self, document_type: str) -> list[str]:
+    async def lock_live_versions(self, document_type: str) -> list[tuple[str, str]]:
         self._log.steps.append(f"lock_live:{document_type}")
         return [
-            row.status
+            (row.status, row.version)
             for row in self.versions.values()
             if row.document_type == document_type and row.status in ("effective", "announced")
         ]

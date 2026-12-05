@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.common.pagination.schemas import PaginatedResponse, PaginationMeta
 from app.modules.legal_documents.application.dto import DocumentDto, DocumentPageDto
@@ -207,6 +207,14 @@ class AdminLegalDocumentVersionCreateRequest(BaseModel):
     document_type: LegalDocumentType
     version: str = Field(..., pattern=_VERSION_PATTERN, max_length=10)
     requires_reconsent: bool
+
+    @field_validator("version")
+    @classmethod
+    def _ascii_digits(cls, value: str) -> str:
+        # The pattern's \d matches any Unicode digit; versions are compared as ASCII numbers.
+        if not value.isascii():
+            raise ValueError("version must use the digits 0-9")
+        return value
 
 
 class AdminLegalDocumentAnnounceRequest(BaseModel):

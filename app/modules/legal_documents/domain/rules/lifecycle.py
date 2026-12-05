@@ -27,3 +27,9 @@ def notice_is_long_enough(effective_at: datetime, now: datetime) -> bool:
     """At least 10 calendar days between the announcement and the effective date (BRQ-14 A3).
     Asia/Almaty has no daylight saving time, so 10 calendar days are 10 x 24 hours."""
     return effective_at >= now + NOTICE
+
+
+def is_same_version(candidate: str, existing: list[str]) -> bool:
+    """`candidate` equals an existing version by `(major, minor)`: `1.00` is `1.0`."""
+    key = parse_version(candidate)
+    return any(key == parse_version(version) for version in existing)

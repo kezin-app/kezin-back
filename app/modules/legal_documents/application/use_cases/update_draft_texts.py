@@ -22,7 +22,7 @@ from app.modules.legal_documents.domain.interfaces.repositories import (
 class UpdateDraftTextsUseCase:
     """`admin_legal_documents_update_text` (BRQ-14 S2 step 2, R4, 4.3, 4.7; BRQ-13 R6).
 
-    Design notes: the clock is read once. Order: lock the version row `FOR UPDATE`
+    Design notes: the clock is read once, after the row lock. Order: lock the version row `FOR UPDATE`
     (`LEGAL_DOCUMENT_NOT_FOUND`), refuse anything but a draft (`LEGAL_DOCUMENT_NOT_DRAFT`), upsert
     the text of the language (its `document_id` is kept on a rewrite), audit last, commit. The
     audit entry names the version and the language, never the title, summary or body. kk and ru
@@ -53,9 +53,9 @@ class UpdateDraftTextsUseCase:
         summary: str,
         body: str,
     ) -> AdminVersionDetailRecord:
-        now = self._clock()
         try:
             version = await self._repository.lock_version(version_id)
+            now = self._clock()
             if version is None:
                 raise LegalDocumentNotFoundError()
             if version.status != "draft":

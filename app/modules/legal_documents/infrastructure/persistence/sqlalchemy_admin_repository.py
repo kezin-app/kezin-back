@@ -155,10 +155,10 @@ class SqlAlchemyLegalDocumentAdminRepository:
         )
         await self._session.flush()
 
-    async def lock_live_statuses(self, document_type: str) -> list[str]:
+    async def lock_live_versions(self, document_type: str) -> list[tuple[str, str]]:
         version = LegalDocumentVersionModel
-        rows = await self._session.scalars(
-            select(version.status)
+        rows = await self._session.execute(
+            select(version.status, version.version)
             .where(
                 version.document_type == document_type,
                 version.status.in_(["effective", "announced"]),
@@ -169,7 +169,7 @@ class SqlAlchemyLegalDocumentAdminRepository:
             )
             .with_for_update()
         )
-        return list(rows)
+        return [(status, number) for status, number in rows]
 
     async def announce(
         self,

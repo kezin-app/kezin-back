@@ -19,12 +19,14 @@ from app.modules.legal_documents.domain.exceptions import (
     LegalDocumentNotFoundError,
     LegalDocumentNoticeTooShortError,
     LegalDocumentTextsMissingError,
+    LegalDocumentVersionNotIncreasingError,
 )
 from app.modules.legal_documents.domain.interfaces.repositories import (
     LegalDocumentAdminRepository,
 )
 from app.modules.legal_documents.domain.rules.lifecycle import (
     has_authoritative_texts,
+    is_increasing,
     notice_is_long_enough,
 )
 
@@ -33,12 +35,15 @@ class AnnounceVersionUseCase:
     """`admin_legal_documents_announce_version` (BRQ-14 A3, 4.6 Draft -> Announced, 4.3; BRQ-01
     A22; BRQ-13 R6).
 
-    Design notes: the clock is read once; the notice is judged against that instant. Lock order:
+    Design notes: the clock is read once, after the locks; the notice is judged against that
+    instant. Lock order:
     the version row `FOR UPDATE`, then the type's advisory lock, then the type's `effective` and
     `announced` rows in ascending version order (the activation job's order). Checks in the
     contract's order: `LEGAL_DOCUMENT_NOT_FOUND`, `LEGAL_DOCUMENT_NOT_DRAFT`,
     `LEGAL_DOCUMENT_TEXTS_MISSING` (kk and ru), `LEGAL_DOCUMENT_NOTICE_TOO_SHORT` (effective_at >=
-    now + 10 calendar days), `LEGAL_DOCUMENT_ALREADY_ANNOUNCED`. Writes: the state with
+    now + 10 calendar days), `LEGAL_DOCUMENT_ALREADY_ANNOUNCED`, then
+    `LEGAL_DOCUMENT_VERSION_NOT_INCREASING` when the draft is not above the effective version (a
+    stale draft must never replace a newer version through the activation job). Writes: the state with
     `announced_at = now`, `announced_by` from the principal, `effective_at` and
     `requires_reconsent`; then `legal_documents.document.published` v1 to the outbox; audit last;
     commit. The activation job makes the version effective when `effective_at` is reached.
@@ -68,7 +73,6 @@ class AnnounceVersionUseCase:
         effective_at: datetime,
         requires_reconsent: bool,
     ) -> AdminVersionDetailRecord:
-        now = self._clock()
         try:
             version = await self._repository.lock_version(version_id)
             if version is None:
@@ -76,13 +80,16 @@ class AnnounceVersionUseCase:
             if version.status != "draft":
                 raise LegalDocumentNotDraftError()
             await self._repository.lock_document_type(version.document_type)
-            live = await self._repository.lock_live_statuses(version.document_type)
+            live = await self._repository.lock_live_versions(version.document_type)
+            now = self._clock()
             if not has_authoritative_texts(version.languages):
                 raise LegalDocumentTextsMissingError()
             if not notice_is_long_enough(effective_at, now):
                 raise LegalDocumentNoticeTooShortError()
-            if "announced" in live:
+            if any(status == "announced" for status, _ in live):
                 raise LegalDocumentAlreadyAnnouncedError()
+            if not is_increasing(version.version, [number for _, number in live]):
+                raise LegalDocumentVersionNotIncreasingError()
             await self._repository.announce(
                 version_id,
                 announced_at=now,

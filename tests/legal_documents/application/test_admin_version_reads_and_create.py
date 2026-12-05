@@ -110,6 +110,22 @@ def test_an_existing_number_is_refused_before_the_increase_rule_and_nothing_is_w
     assert audit.actions == []
 
 
+def test_a_number_equal_by_value_is_an_existing_version() -> None:
+    log = Log()
+    repository = AdminRepositoryFake(log, make_version(version="1.0"))
+    use_case, _ = _create(repository, log)
+
+    with pytest.raises(LegalDocumentVersionExistsError):
+        asyncio.run(
+            use_case.execute(
+                principal(),
+                document_type="privacy_policy",
+                version="01.00",
+                requires_reconsent=False,
+            )
+        )
+
+
 def test_a_number_below_a_draft_of_the_type_is_not_increasing() -> None:
     log = Log()
     repository = AdminRepositoryFake(

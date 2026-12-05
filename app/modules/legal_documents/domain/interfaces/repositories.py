@@ -138,8 +138,8 @@ class LegalDocumentAdminRepository(Protocol):
         (the public `document_id`) of an existing text is kept."""
         ...
 
-    async def lock_live_statuses(self, document_type: str) -> list[str]:
-        """The statuses of the type's `effective` and `announced` versions, rows locked
+    async def lock_live_versions(self, document_type: str) -> list[tuple[str, str]]:
+        """`(status, version)` of the type's `effective` and `announced` versions, rows locked
         `FOR UPDATE` in ascending version order (the activation job's order)."""
         ...
 

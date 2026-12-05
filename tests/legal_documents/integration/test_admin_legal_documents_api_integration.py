@@ -207,9 +207,16 @@ def test_staff_list_drafts_by_type_and_status_and_read_one(
     )
     one = client.get(f"{VERSIONS}/{created[0]}", headers=support)
 
+    descending = client.get(
+        f"{VERSIONS}?document_type=organizer_terms&sort_key=effective_at&sorting_method=desc",
+        headers=support,
+    )
+
     assert drafts.status_code == 200, drafts.text
     assert_matches_contract_schema(drafts.json(), "AdminLegalDocumentVersionPageResponse")
     assert [item["version_id"] for item in drafts.json()["items"]] == [str(created[0])]
+    assert drafts.json()["pagination"]["total_items"] == 1
+    assert descending.json()["items"][-1]["status"] == "draft"
     # The seeded 1.0 is effective; the draft has no effective_at and sorts last.
     statuses = [item["status"] for item in effective.json()["items"]]
     assert statuses[0] == "effective" and statuses[-1] == "draft"
@@ -241,6 +248,16 @@ def test_an_unknown_version_and_an_unknown_sort_key_are_refused(client: TestClie
 
     assert_error_response(missing, status=404, error_code="LEGAL_DOCUMENT_NOT_FOUND")
     assert_error_response(bad_sort, status=422, error_code="INVALID_SORT_KEY")
+
+
+def test_a_version_with_non_ascii_digits_is_refused(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+
+    response = create(client, headers, created, version="\u0661.\u0660")
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("role", ["moderator", "support"])
@@ -356,6 +373,17 @@ def outbox_events(name: str, aggregate_id: UUID) -> list[OutboxEventModel]:
     return run_db_operation(run)
 
 
+def stored_announced_by(version_id: UUID) -> UUID | None:
+    async def run(session: AsyncSession) -> UUID | None:
+        return await session.scalar(
+            select(LegalDocumentVersionModel.announced_by).where(
+                LegalDocumentVersionModel.id == version_id
+            )
+        )
+
+    return run_db_operation(run)
+
+
 def draft_with_texts(
     client: TestClient,
     headers: dict[str, str],
@@ -419,6 +447,7 @@ def test_an_admin_announces_a_draft_emits_published_and_the_public_list_shows_it
         "announced_at",
         "effective_at",
     }
+    assert stored_announced_by(version_id) == staff.user_id
     entries = audit_actions(version_id)
     assert entries[-1].action == "legal_documents.version.announced"
     assert entries[-1].actor_id == staff.user_id
@@ -574,6 +603,18 @@ def c5_methods(user_id: UUID) -> list[tuple[bool, str]]:
     return run_db_operation(run)
 
 
+def remove_user(user_id: UUID) -> None:
+    async def run(session: AsyncSession) -> None:
+        await session.execute(
+            delete(UserConsentRecordModel).where(UserConsentRecordModel.user_id == user_id)
+        )
+        await session.execute(delete(UserModel).where(UserModel.id == user_id))
+        await session.commit()
+
+    remove_outbox_events([user_id])
+    run_db_operation(run)
+
+
 def publish(client: TestClient, headers: dict[str, str], version_id: UUID) -> httpx.Response:
     return client.post(f"{VERSIONS}/{version_id}/publish", headers=headers)
 
@@ -586,8 +627,8 @@ def test_the_first_c5_version_published_through_the_api_resets_granted_c5_consen
     staff, headers = staff_headers(client)
     # A type without an effective version: the seeded 1.0 is set aside for the test.
     set_seeded_status(C5, "superseded")
+    user_id = granted_c5_user()
     try:
-        user_id = granted_c5_user()
         version_id = draft_with_texts(client, headers, created, C5, requires_reconsent=True)
 
         response = publish(client, headers, version_id)
@@ -621,6 +662,7 @@ def test_the_first_c5_version_published_through_the_api_resets_granted_c5_consen
             remove_outbox_events(created)
             remove_versions(*created)
             created.clear()
+        remove_user(user_id)
         set_seeded_status(C5, "effective")
 
 
