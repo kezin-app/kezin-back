@@ -4,6 +4,8 @@ from enum import StrEnum
 from uuid import UUID
 
 from app.common.contracts.attendance_records import RecordingStatus
+from app.common.contracts.people import PersonRefValue
+from app.common.pagination.schemas import PaginationMeta
 from app.modules.attendances.domain.enums import AttendanceMethod
 from app.modules.attendances.domain.rules.windows import CheckOffPhase, QrState
 
@@ -61,3 +63,30 @@ class SubmitScanCommand:
 class ScanOutcomeDto:
     result: ScanResult
     record: RecordInfoDto | None  # None for join_available
+
+
+@dataclass(frozen=True, slots=True)
+class RosterItemDto:
+    """A «Кто был» row (BRQ-06 S2 step 1, R11): names and avatars only."""
+
+    person: PersonRefValue
+    is_organizer: bool
+    attended: bool
+    locked: bool
+    methods: frozenset[AttendanceMethod]
+    editable: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RosterPageDto:
+    items: tuple[RosterItemDto, ...]
+    pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class CheckOffCommand:
+    """The changes of «Кто был» "Done"; the request schema keeps the two lists disjoint."""
+
+    mark_user_ids: tuple[UUID, ...]
+    unmark_user_ids: tuple[UUID, ...]
+    confirm_qr_removal: bool
