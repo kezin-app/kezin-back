@@ -2,11 +2,18 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.reports.domain.entities import AutomatedDecisionRecord, NewAutomatedDecision
+from app.common.admin.paging import sort_admin_query
+from app.common.pagination.schemas import PaginationParams, SortingMethod
+from app.modules.reports.domain.entities import (
+    AdminAutomatedDecisionFilter,
+    AdminAutomatedDecisionRecord,
+    AutomatedDecisionRecord,
+    NewAutomatedDecision,
+)
 from app.modules.reports.domain.enums import (
     AppealOutcome,
     AutomatedDecisionStatus,
@@ -134,6 +141,38 @@ class SqlAlchemyAutomatedDecisionRepository:
             )
         ).scalar_one_or_none()
 
+    async def list_decisions(
+        self,
+        filters: AdminAutomatedDecisionFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAutomatedDecisionRecord], int]:
+        conditions = []
+        if filters.user_id is not None:
+            conditions.append(D.user_id == filters.user_id)
+        if filters.status is not None:
+            conditions.append(D.status == filters.status.value)
+        base = select(D).where(*conditions)
+        ordered = sort_admin_query(
+            base,
+            PaginationParams(
+                page_number=offset // limit + 1,
+                limit=limit,
+                sorting_method=sorting_method,
+                sort_key=sort_key,
+            ),
+            {"applied_at": D.applied_at},
+            tie_breakers=(D.id,),
+        )
+        total = (
+            await self._session.execute(select(func.count()).select_from(base.subquery()))
+        ).scalar_one()
+        rows = (await self._session.execute(ordered.offset(offset).limit(limit))).scalars()
+        return [_admin_record(model) for model in rows], total
+
     async def _record(self, model: AutomatedDecisionModel) -> AutomatedDecisionRecord:
         appeal = (
             await self._session.execute(
@@ -178,3 +217,21 @@ class SqlAlchemyAutomatedDecisionRepository:
                 else AppealOutcome(appeal.appeal_outcome)
             ),
         )
+
+
+def _admin_record(model: AutomatedDecisionModel) -> AdminAutomatedDecisionRecord:
+    return AdminAutomatedDecisionRecord(
+        id=model.id,
+        user_id=model.user_id,
+        decision_type=AutomatedDecisionType(model.decision_type),
+        subject_id=model.subject_id,
+        metric_name=model.metric_name,
+        metric_value=model.metric_value,
+        threshold=model.threshold,
+        unit=model.unit,
+        status=AutomatedDecisionStatus(model.status),
+        applied_at=model.applied_at,
+        ends_at=model.ends_at,
+        lifted_at=model.lifted_at,
+        lift_reason=None if model.lift_reason is None else LiftReason(model.lift_reason),
+    )

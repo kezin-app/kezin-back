@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 from uuid import UUID
 
 from app.modules.participations.domain.enums import (
+    AdminParticipationKind,
     ConfirmationSource,
     ConfirmationStatus,
     Decision,
@@ -107,3 +109,25 @@ class ReliabilitySample:
     event_id: UUID
     event_start_at: datetime
     attended: bool
+
+
+ADMIN_PARTICIPATION_SORT_KEYS: Final = ("created_at", "event_start_at")
+
+
+@dataclass(frozen=True, slots=True)
+class AdminParticipationRow:
+    """One row of the staff "events joined" list (BRQ-13 S3 step 2): a participation or a
+    Waitlist entry of one user. Waitlist rows carry no join path, flags or confirmation."""
+
+    id: UUID
+    kind: AdminParticipationKind
+    event_id: UUID
+    status: str  # ParticipationStatus for a participation, WaitlistStatus for an entry
+    join_path: JoinPath | None
+    confirmed: bool | None
+    late_withdrawal: bool
+    via_reliability_restriction: bool
+    end_reason: EndReason | None
+    created_at: datetime
+    joined_at: datetime | None
+    left_at: datetime | None
