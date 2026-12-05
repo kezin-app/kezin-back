@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.incidents.application.dto import (
+    AuthorityNoticeDto,
     CreateIncidentCommand,
     IncidentDto,
     IncidentPageDto,
@@ -281,3 +282,32 @@ class AdminIncidentCreateRequest(BaseModel):
 
 def status_filter(value: AdminIncidentStatus | None) -> IncidentStatus | None:
     return IncidentStatus(value.value) if value is not None else None
+
+
+class AdminIncidentAuthorityNoticeTexts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ru: str
+    kk: str
+
+
+class AdminIncidentAuthorityNoticeResponse(BaseModel):
+    """Trace BRQ-13 S5 step 2, R10."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    incident_id: UUID
+    operator_name: str
+    operator_contact: str
+    texts: AdminIncidentAuthorityNoticeTexts
+    generated_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AuthorityNoticeDto) -> AdminIncidentAuthorityNoticeResponse:
+        return cls(
+            incident_id=dto.incident_id,
+            operator_name=dto.operator_name,
+            operator_contact=dto.operator_contact,
+            texts=AdminIncidentAuthorityNoticeTexts(ru=dto.text_ru, kk=dto.text_kk),
+            generated_at=dto.generated_at,
+        )
