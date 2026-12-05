@@ -946,6 +946,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         EMIT_STARTED_JOB_NAME: EMIT_STARTED_CRON,
         COMPLETE_FINISHED_JOB_NAME: COMPLETE_FINISHED_CRON,
         PURGE_COMPLETED_JOB_NAME: PURGE_COMPLETED_CRON,
+        "participations.sweep_event_starts": "* * * * *",
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks
