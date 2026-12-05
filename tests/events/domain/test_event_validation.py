@@ -14,7 +14,6 @@ from app.modules.events.domain.enums import (
 )
 from app.modules.events.domain.exceptions import (
     EventEndBeforeStartError,
-    EventPhotoAltTextRequiredError,
     EventPhotoInvalidError,
     EventRestrictionInvalidError,
     EventRestrictionJustificationRequiredError,
@@ -68,15 +67,14 @@ def test_a_restriction_needs_a_justification() -> None:
     validate_restriction(None)
 
 
-def test_photos_are_at_most_five_distinct_files_each_with_an_alt_text() -> None:
+def test_photos_are_at_most_five_distinct_files_with_an_optional_alt_text() -> None:
     validate_photo_inputs(["a"] * 5, [uuid4() for _ in range(5)])
     with pytest.raises(EventPhotoInvalidError):
         validate_photo_inputs(["a"] * 6, [uuid4() for _ in range(6)])
     repeated = uuid4()
     with pytest.raises(EventPhotoInvalidError):
         validate_photo_inputs(["a", "b"], [repeated, repeated])
-    with pytest.raises(EventPhotoAltTextRequiredError):
-        validate_photo_inputs(["a", " "], [uuid4(), uuid4()])
+    validate_photo_inputs(["", " "], [uuid4(), uuid4()])
 
 
 @pytest.mark.parametrize(

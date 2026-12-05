@@ -979,7 +979,7 @@ class EventPhotoInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     media_id: UUID
-    alt_text: str = Field(..., min_length=1, max_length=120)
+    alt_text: str = Field(..., max_length=120)
 
     def to_choice(self) -> EventPhotoChoice:
         return EventPhotoChoice(media_id=self.media_id, alt_text=self.alt_text)
