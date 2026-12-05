@@ -66,6 +66,7 @@
   "event_justification_venue_or_legal_requirement": "Venue or legal requirement",
   "event_location_invalid": "Choose a place or enter an address, not both",
   "event_moderation_reason": "Decision of a moderator",
+  "event_unpublished_account_status": "Unpublished while the organizer's account is restricted",
   "event_not_cancellable": "This event cannot be cancelled",
   "event_not_deletable": "This event cannot be deleted",
   "event_not_editable": "This event can no longer be edited",

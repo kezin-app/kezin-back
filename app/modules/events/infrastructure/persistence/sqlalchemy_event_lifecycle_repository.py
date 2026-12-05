@@ -371,6 +371,64 @@ class SqlAlchemyEventLifecycleRepository:
             .values(deleted_at=deleted_at, updated_at=deleted_at)
         )
 
+    async def list_organizer_event_ids(
+        self,
+        organizer_id: UUID,
+        states: Sequence[EventState],
+        *,
+        account_status_drafts_only: bool = False,
+    ) -> Sequence[UUID]:
+        query = select(EventModel.id).where(
+            EventModel.organizer_id == organizer_id,
+            EventModel.state.in_([state.value for state in states]),
+            EventModel.deleted_at.is_(None),
+        )
+        if account_status_drafts_only:
+            query = query.where(EventModel.unpublished_by_account_status.is_(True))
+        rows = await self._session.execute(query.order_by(EventModel.start_at, EventModel.id))
+        return list(rows.scalars().all())
+
+    async def get_latest_change(
+        self, event_id: UUID, at_or_before: datetime, *, for_update: bool = False
+    ) -> EventChange | None:
+        query = (
+            select(EventChangeModel)
+            .where(
+                EventChangeModel.event_id == event_id,
+                EventChangeModel.changed_at <= at_or_before,
+            )
+            .order_by(EventChangeModel.changed_at.desc(), EventChangeModel.id.desc())
+            .limit(1)
+        )
+        if for_update:
+            query = query.with_for_update()
+        model = (await self._session.execute(query)).scalar_one_or_none()
+        if model is None:
+            return None
+        return EventChange(
+            id=model.id,
+            event_id=model.event_id,
+            changed_fields=tuple(model.changed_fields),
+            old_values=dict(model.old_values),
+            changed_at=model.changed_at,
+            within_two_hours_of_start=model.within_two_hours_of_start,
+            confirmed_count_at_change=model.confirmed_count_at_change,
+            left_after_change_count=model.left_after_change_count,
+            counted_as_cancellation=model.counted_as_cancellation,
+        )
+
+    async def write_change_leave_count(
+        self, change_id: UUID, left_after_change_count: int, counted_as_cancellation: bool
+    ) -> None:
+        await self._session.execute(
+            update(EventChangeModel)
+            .where(EventChangeModel.id == change_id)
+            .values(
+                left_after_change_count=left_after_change_count,
+                counted_as_cancellation=counted_as_cancellation,
+            )
+        )
+
     async def insert_transition(self, transition: EventStateTransition) -> None:
         self._session.add(
             EventStateTransitionModel(

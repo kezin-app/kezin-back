@@ -282,6 +282,7 @@ async def _cancel(
         "cancel_reason_text": transition.reason_text,
         "cancelled_by": actor.kind.value,
         "cancellation_counted": transition.counted,
+        "unpublished_by_account_status": False,
     }
     await _write(event, EventState.CANCELLED, columns, actor, now, repository)
     updated = replace(
@@ -294,6 +295,7 @@ async def _cancel(
             cancelled_by=actor.kind,
             counted=transition.counted,
         ),
+        unpublished_by_account_status=False,
         updated_at=now,
     )
     audience = await terms.set_joinable(session, event.id, False, "cancelled")

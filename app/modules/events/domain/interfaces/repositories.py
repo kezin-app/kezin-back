@@ -170,6 +170,27 @@ class EventLifecycleRepository(Protocol):
         """Marks a never-published event deleted (events.md §2 `deleted_never_published`)."""
         ...
 
+    async def list_organizer_event_ids(
+        self,
+        organizer_id: UUID,
+        states: Sequence[EventState],
+        *,
+        account_status_drafts_only: bool = False,
+    ) -> Sequence[UUID]:
+        """Ids of the organizer's events that are not soft-deleted and are in one of `states`,
+        by start; `account_status_drafts_only` keeps only `unpublished_by_account_status` rows."""
+        ...
+
+    async def get_latest_change(
+        self, event_id: UUID, at_or_before: datetime, *, for_update: bool = False
+    ) -> EventChange | None:
+        """The event's newest `event_changes` row saved at or before `at_or_before`."""
+        ...
+
+    async def write_change_leave_count(
+        self, change_id: UUID, left_after_change_count: int, counted_as_cancellation: bool
+    ) -> None: ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

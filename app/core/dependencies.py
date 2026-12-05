@@ -186,6 +186,9 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.events.application.jobs import auto_approve_overdue_reviews_job
 from app.modules.events.application.subscribers import (
     apply_moderation_action_subscriber,
+    apply_owner_status_subscriber,
+    cancel_events_of_deleted_user_subscriber,
+    count_leave_after_change_subscriber,
     revert_moderation_action_subscriber,
 )
 from app.modules.events.domain.events import EVENTS_EVENTS
@@ -1041,6 +1044,13 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         revert_moderation_action_subscriber(
             SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
         ),
+        apply_owner_status_subscriber(
+            SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
+        ),
+        cancel_events_of_deleted_user_subscriber(
+            SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
+        ),
+        count_leave_after_change_subscriber(SqlAlchemyEventLifecycleRepository),
         restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
         remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
         release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),
