@@ -7,6 +7,9 @@ from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
 
 
 class ChatRepository(Protocol):
+    """Chats, read markers and the write side of messages (send, lifecycle, rate fallback).
+    History reads are in `ChatMessageRepository`."""
+
     async def lock_event(self, event_id: UUID) -> None:
         """Transaction-scoped lock on the event id, taken first by every lifecycle reaction, so a
         reaction that runs while the chat is being created waits and then sees it."""
@@ -32,8 +35,9 @@ class ChatRepository(Protocol):
         """Delete the read markers and the messages of the chat; the chat row stays."""
         ...
 
-    async def get_chat(self, chat_id: UUID) -> Chat | None:
-        """The chat with this id in any state, deleted included."""
+    async def get_chat(self, chat_id: UUID, *, for_update: bool = False) -> Chat | None:
+        """The chat with this id in any state, deleted included; `for_update` takes the per-chat
+        row lock."""
         ...
 
     async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None: ...
@@ -49,9 +53,23 @@ class ChatRepository(Protocol):
         `excluded_author_ids`, created strictly after `after` (all of them when `None`)."""
         ...
 
+    async def list_author_message_times_since(
+        self, author_id: UUID, since: datetime
+    ) -> Sequence[datetime]:
+        """`created_at` of the author's user messages in all chats strictly after `since`, oldest
+        first (`ix_chat_messages_author_created`; the rate-limit fallback, D-CHT-4)."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
+
 
 class ChatMessageRepository(Protocol):
-    """Read side of the chat history (chats_list_messages; BRQ-09 S1 step 4, A11, R4).
+    """Read side of the chat history (chats_list_messages; BRQ-09 S1 step 4, A11, R4); messages
+    are written through `ChatRepository`.
 
     A visible message is any message of the chat except one hidden at triage
     (`hidden_pending_review`) and except user messages of `excluded_author_ids`; system messages

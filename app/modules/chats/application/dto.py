@@ -54,8 +54,17 @@ class ChatViewDto:
 
 
 @dataclass(frozen=True)
+class SendMessageCommand:
+    """`chats_send_message`: the `Idempotency-Key` is the message's `client_message_id`."""
+
+    chat_id: UUID
+    client_message_id: UUID
+    text: str
+
+
+@dataclass(frozen=True)
 class ChatUserMessageDto:
-    """A visible text message (chats.yaml `ChatUserMessage`)."""
+    """A visible text message as seen by one member (chats.yaml `ChatUserMessage`)."""
 
     message_id: UUID
     chat_id: UUID

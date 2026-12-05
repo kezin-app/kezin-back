@@ -8,7 +8,7 @@ from app.common.pagination.exceptions import InvalidSortKeyError
 from app.common.pagination.schemas import BaseListRequest, SortingMethod
 from app.common.pagination.utils import build_pagination_meta, pagination_offset
 from app.modules.chats.application.dto import ChatMessagePageDto
-from app.modules.chats.application.mappers.message_mapper import to_message_dto
+from app.modules.chats.application.mappers.chat_message_mapper import to_message_dto
 from app.modules.chats.application.operations.resolve_chat_role_operation import (
     resolve_chat_role,
 )

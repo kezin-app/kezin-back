@@ -72,7 +72,7 @@ class _World:
     messages: InMemoryChatMessageRepository = field(default_factory=InMemoryChatMessageRepository)
     memberships: FakeMembership = field(default_factory=FakeMembership)
     blocks: FakeBlocks = field(default_factory=FakeBlocks)
-    people: FakePeople = field(default_factory=FakePeople)
+    people: FakePeople = field(default_factory=lambda: FakePeople(answer_unknown=False))
 
     def __post_init__(self) -> None:
         self.chats.add(self.chat)

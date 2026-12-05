@@ -69,8 +69,21 @@ class ChatResponse(BaseModel):
         )
 
 
+class ChatSendMessageRequest(BaseModel):
+    """The idempotency key travels in the Idempotency-Key header. Trace BRQ-09 S1, A4, A5."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Trimmed by the server; blank after trimming → CHAT_MESSAGE_INVALID_LENGTH.",
+    )
+
+
 class ChatUserMessage(BaseModel):
-    """A visible text message. Trace BRQ-09 S1, A11, R2, 4.7."""
+    """A visible text message. Trace BRQ-09 S1, A11, R2, 4.7; MessageBubble."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -179,3 +192,10 @@ class ChatMessagePageResponse(BaseModel):
             items=[chat_message_from_dto(item) for item in dto.items],
             pagination=dto.pagination,
         )
+
+
+class ChatSendMessageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_message_id: UUID
+    message: ChatUserMessage
