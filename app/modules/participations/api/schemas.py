@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.common.localization.service import translate
+from app.common.responses.participation_status import ParticipationStatus
+from app.modules.participations.application.dto import MyParticipationDto
+from app.modules.participations.domain.entities import Restriction
+from app.modules.participations.domain.enums import RestrictionSource
+from app.modules.participations.domain.rules.reliability import RELIABILITY_THRESHOLD_PERCENT
+
+# Contract schemas of participations.yaml; class names match the component names.
+
+
+class ParticipationRelation(StrEnum):
+    NONE = "none"
+    PENDING = "pending"
+    WAITLISTED = "waitlisted"
+    GOING = "going"
+    ORGANIZER = "organizer"
+
+
+class ParticipationJoinMode(StrEnum):
+    INSTANT = "instant"
+    REQUEST = "request"
+
+
+class ParticipationConfirmationStatus(StrEnum):
+    NONE = "none"
+    CONFIRMED = "confirmed"
+    RESET = "reset"
+
+
+class ParticipationConfirmationSource(StrEnum):
+    USER = "user"
+    SCANNER = "scanner"
+
+
+class ParticipationRequestDecision(StrEnum):
+    APPROVED = "approved"
+    DECLINED = "declined"
+
+
+class ParticipationExpiryReason(StrEnum):
+    EVENT_STARTED = "event_started"
+    EVENT_CANCELLED = "event_cancelled"
+
+
+class ParticipationTimeWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    opens_at: datetime
+    closes_at: datetime
+
+
+class ParticipationJoinRequestInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requested_at: datetime
+    decision: ParticipationRequestDecision | None
+    decided_at: datetime | None
+    expiry_reason: ParticipationExpiryReason | None
+
+
+class ParticipationWaitlistInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    waitlist_entry_id: UUID
+    position: int = Field(..., ge=1)
+    joined_at: datetime
+
+
+class ParticipationConfirmationInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ParticipationConfirmationStatus
+    confirmed_at: datetime | None
+    source: ParticipationConfirmationSource | None
+    reset_at: datetime | None
+
+
+class ParticipationRestrictionNotice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    restriction_id: UUID
+    decision_id: UUID
+    reason: str
+    applied_at: datetime
+    ends_at: datetime | None
+    appealable: bool
+
+    @classmethod
+    def from_restriction(cls, restriction: Restriction) -> Self:
+        if (
+            restriction.source is RestrictionSource.AUTOMATED
+            and restriction.metric_percent is not None
+        ):
+            reason = translate("reliability_restriction_reason_automated").format(
+                percent=restriction.metric_percent, threshold=RELIABILITY_THRESHOLD_PERCENT
+            )
+        else:
+            reason = translate("reliability_restriction_reason_moderator")
+        return cls(
+            restriction_id=restriction.id,
+            decision_id=restriction.decision_id,
+            reason=reason,
+            applied_at=restriction.applied_at,
+            ends_at=restriction.ends_at,
+            appealable=True,  # the appeal is filed on decision_id through reports (BRQ-11 S4)
+        )
+
+
+class ParticipationMeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    relation: ParticipationRelation
+    participation_id: UUID | None
+    status: ParticipationStatus | None
+    join_mode: ParticipationJoinMode
+    join_request: ParticipationJoinRequestInfo | None
+    waitlist: ParticipationWaitlistInfo | None
+    confirmation: ParticipationConfirmationInfo | None
+    confirmation_window: ParticipationTimeWindow
+    leave_is_late_withdrawal: bool
+    reliability_restriction: ParticipationRestrictionNotice | None
+
+    @classmethod
+    def from_dto(cls, dto: MyParticipationDto) -> Self:
+        participation = dto.participation
+        confirmation = dto.confirmation
+        join_request = None
+        if participation is not None and participation.requested_at is not None:
+            join_request = ParticipationJoinRequestInfo(
+                requested_at=participation.requested_at,
+                decision=ParticipationRequestDecision(participation.decision)
+                if participation.decision
+                else None,
+                decided_at=participation.decided_at,
+                expiry_reason=ParticipationExpiryReason(participation.expiry_reason)
+                if participation.expiry_reason
+                else None,
+            )
+        confirmation_info = None
+        if dto.relation.value == ParticipationRelation.GOING:
+            confirmation_info = (
+                ParticipationConfirmationInfo(
+                    status=ParticipationConfirmationStatus.NONE,
+                    confirmed_at=None,
+                    source=None,
+                    reset_at=None,
+                )
+                if confirmation is None
+                else ParticipationConfirmationInfo(
+                    status=ParticipationConfirmationStatus(confirmation.status),
+                    confirmed_at=confirmation.confirmed_at,
+                    source=ParticipationConfirmationSource(confirmation.source),
+                    reset_at=confirmation.reset_at,
+                )
+            )
+        return cls(
+            event_id=dto.event_id,
+            relation=ParticipationRelation(dto.relation),
+            participation_id=None if participation is None else participation.id,
+            status=None if participation is None else ParticipationStatus(participation.status),
+            join_mode=ParticipationJoinMode(dto.join_mode),
+            join_request=join_request,
+            waitlist=None
+            if dto.waitlist is None
+            else ParticipationWaitlistInfo(
+                waitlist_entry_id=dto.waitlist.waitlist_entry_id,
+                position=dto.waitlist.position,
+                joined_at=dto.waitlist.joined_at,
+            ),
+            confirmation=confirmation_info,
+            confirmation_window=ParticipationTimeWindow(
+                opens_at=dto.confirmation_opens_at, closes_at=dto.confirmation_closes_at
+            ),
+            leave_is_late_withdrawal=dto.leave_is_late_withdrawal,
+            reliability_restriction=None
+            if dto.restriction is None
+            else ParticipationRestrictionNotice.from_restriction(dto.restriction),
+        )

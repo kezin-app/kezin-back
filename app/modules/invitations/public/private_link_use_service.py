@@ -24,11 +24,11 @@ class InvitationsPrivateLinkUseService:
     def __init__(
         self,
         links_for: Callable[[AsyncSession], PrivateLinkRepository],
-        events: EventReader,
+        events_for: Callable[[AsyncSession], EventReader],
         clock: Clock = utc_now,
     ) -> None:
         self._links_for = links_for
-        self._events = events
+        self._events_for = events_for
         self._clock = clock
 
     async def record_join_use(self, session: AsyncSession, event_id: UUID, user_id: UUID) -> None:
@@ -41,7 +41,7 @@ class InvitationsPrivateLinkUseService:
             raise PrivateLinkInvalid
         if counted:
             return
-        event = await self._events.get_event(event_id)
+        event = await self._events_for(session).get_event(event_id)
         now = self._clock()
         if event is None:
             raise PrivateLinkInvalid

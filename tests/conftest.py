@@ -90,6 +90,7 @@ REFERENCE_DATA_TABLES = frozenset(
         "catalog_districts",
         "legal_document_versions",
         "legal_document_texts",
+        "report_reply_template",
     }
 )
 
@@ -103,7 +104,8 @@ async def _truncate_tables(database_url_async: str, connect_timeout: float) -> N
     # run in the next one.
     # The catalog tables are reference data loaded by migrations (Almaty and its districts): they
     # keep their rows, and a test that adds a catalog row removes it again. The legal document
-    # tables hold the seeded first versions the same way.
+    # tables hold the seeded first versions the same way, and so do the
+    # seeded report reply templates.
     table_names = ", ".join(
         f'"{name}"'
         for name in [
