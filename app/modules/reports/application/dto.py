@@ -2,22 +2,28 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
+from app.common.contracts.event_facts import EventRefValue
 from app.common.contracts.media import MediaImageValue
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.reports.domain.entities import (
     AdminActionRecord,
+    AdminAutomatedDecisionRecord,
     AdminCaseDetailRecord,
     AdminPartyHistoryRecord,
     AdminPoliceReportRecord,
+    InvitationFileReportRecord,
+    InvitationFileState,
 )
 from app.modules.reports.domain.enums import (
     ActionType,
+    AgeCheckOutcome,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
     CaseOutcome,
     Category,
+    GroupDecision,
     LiftReason,
     QueueItemKind,
     ReplyTemplatePurpose,
@@ -408,3 +414,62 @@ class DecideAppealCommand:
     reason: str
     template_id: UUID
     reply_text: str
+
+
+@dataclass(frozen=True)
+class ResolveAgeCheckCommand:
+    outcome: AgeCheckOutcome
+    rule_code: str
+    reason: str
+    evidence_ref: str | None
+
+
+@dataclass(frozen=True)
+class AdminAutomatedDecisionPageDto:
+    items: tuple[AdminAutomatedDecisionRecord, ...]
+    total_items: int
+
+
+@dataclass(frozen=True)
+class InvitationFileReportDto:
+    report: InvitationFileReportRecord
+    reporter: PersonRefValue | None
+    event: EventRefValue | None
+
+
+@dataclass(frozen=True)
+class InvitationCooldownDto:
+    cooldown_id: UUID
+    source: str
+    is_active: bool
+    applied_at: datetime
+    until: datetime
+
+
+@dataclass(frozen=True)
+class SenderHistoryDto:
+    sent_total: int
+    sent_last_30_days: int
+    reported_last_30_days: int
+    cooldowns: tuple[InvitationCooldownDto, ...]
+
+
+@dataclass(frozen=True)
+class InvitationFileDto:
+    """The staff view of one invitation-report file (admin `AdminReportInvitationFileResponse`)."""
+
+    file: InvitationFileState
+    sender: PersonRefValue
+    is_overdue: bool
+    reports: tuple[InvitationFileReportDto, ...]
+    sender_history: SenderHistoryDto
+    earlier_restrictions: tuple[AdminActionDto, ...]
+
+
+@dataclass(frozen=True)
+class ResolveInvitationFileCommand:
+    decision: GroupDecision
+    rule_code: str | None
+    reason: str | None
+    cooldown_days: int | None
+    template_id: UUID

@@ -1,5 +1,8 @@
 # Each story adds the codes it emits, with the statuses of `_errors.md`.
 ERROR_STATUS: dict[str, int] = {
+    "ADMIN_REPORT_AGE_CHECK_NOT_PENDING": 409,
+    "ADMIN_REPORT_FILE_ALREADY_DECIDED": 409,
+    "ADMIN_REPORT_FILE_NOT_FOUND": 404,
     "ADMIN_REPORT_TEMPLATE_NOT_FOUND": 422,
     "ADMIN_REPORT_REPLY_NOT_ALLOWED": 409,
     "ADMIN_REPORT_NOT_AN_APPEAL": 409,

@@ -1,8 +1,11 @@
 from app.modules.reports.api.errors import ERROR_STATUS
 
 # Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) `reports_get_automated_decision` (10-8) the admin case operations (10-16), the admin actions (10-17) and the reply and appeal
-# decision (10-18) emit.
+# decision (10-18) and the age check and invitation files (10-19) emit.
 EXPECTED = {
+    "ADMIN_REPORT_AGE_CHECK_NOT_PENDING": 409,
+    "ADMIN_REPORT_FILE_ALREADY_DECIDED": 409,
+    "ADMIN_REPORT_FILE_NOT_FOUND": 404,
     "ADMIN_REPORT_TEMPLATE_NOT_FOUND": 422,
     "ADMIN_REPORT_REPLY_NOT_ALLOWED": 409,
     "ADMIN_REPORT_NOT_AN_APPEAL": 409,
