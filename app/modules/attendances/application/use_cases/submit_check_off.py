@@ -52,8 +52,10 @@ class SubmitCheckOffUseCase:
     4. Lock the `attendance_event_states` row (`FOR UPDATE`), the lock the scan and the author
        job take, so the person's record cannot change underneath; a state cancelled meanwhile is
        ATTENDANCE_NOT_AVAILABLE.
-    5. Every listed user must be going now: ATTENDANCE_USER_NOT_PARTICIPANT (R3, AC7).
-    6. The event's active records; unticking a record that holds `qr` without
+    5. The event's active records. A ticked user must be going now, an unticked user going or
+       holding a record (a person who scanned, then left, can still be unticked, D-ATT-27):
+       ATTENDANCE_USER_NOT_PARTICIPANT otherwise (R3, AC7).
+    6. Unticking a record that holds `qr` without
        `confirm_qr_removal`: ATTENDANCE_QR_REMOVAL_CONFIRMATION_REQUIRED (S3 step 1, AC13).
     7. Writes, in user id order: each untick removes the person's whole record (one log row per
        method, `attendances.record.removed`); then each tick creates the record with `checkoff`
@@ -98,9 +100,11 @@ class SubmitCheckOffUseCase:
         if locked is None or locked.cancelled_at is not None:
             raise AttendanceNotAvailableError
         going = set(await self._memberships.list_joined_user_ids(event_id))
-        if not listed <= going:
-            raise AttendanceUserNotParticipantError
         records = {record.user_id: record for record in await self._records.list_active(event_id)}
+        if not set(command.mark_user_ids) <= going or not set(command.unmark_user_ids) <= (
+            going | records.keys()
+        ):
+            raise AttendanceUserNotParticipantError
         removals = [records[uid] for uid in sorted(set(command.unmark_user_ids)) if uid in records]
         if not command.confirm_qr_removal and any(
             AttendanceMethod.QR in record.methods for record in removals

@@ -24,7 +24,8 @@ ROSTER_SORT_KEYS = ("display_name",)
 class ListRosterUseCase:
     """`attendances_list_roster` (BRQ-06 S2 step 1, A7, R3, R11, AC6, AC7, AC14).
 
-    An unknown sort key is INVALID_SORT_KEY before any read. Organizer only (EVENT_NOT_FOUND, NOT_EVENT_ORGANIZER, ATTENDANCE_NOT_AVAILABLE), from the
+    Organizer only (EVENT_NOT_FOUND, NOT_EVENT_ORGANIZER, ATTENDANCE_NOT_AVAILABLE; then
+    INVALID_SORT_KEY), from the
     start (CHECK_OFF_NOT_OPEN before it, one clock read against the live event times). The
     Organizer's row comes first on page 1: ticked and locked from the start, with method
     `author` once the start job created the record (R11, AC14). Then the participants who are
@@ -54,10 +55,10 @@ class ListRosterUseCase:
     async def execute(
         self, user_id: UUID, event_id: UUID, request: BaseListRequest
     ) -> RosterPageDto:
-        if request.sort_key not in ROSTER_SORT_KEYS:
-            raise InvalidSortKeyError(request.sort_key, list(ROSTER_SORT_KEYS))
         now = self._clock()
         event = await load_attendance_event(self._events, self._states, event_id, user_id)
+        if request.sort_key not in ROSTER_SORT_KEYS:
+            raise InvalidSortKeyError(request.sort_key, list(ROSTER_SORT_KEYS))
         phase = check_off_phase(now, start_at=event.facts.start_at, end_at=event.facts.end_at)
         if phase is CheckOffPhase.BEFORE_START:
             raise CheckOffNotOpenError

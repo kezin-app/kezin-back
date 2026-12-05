@@ -303,6 +303,7 @@ def test_the_roster_list_query_fields(stage: Stage) -> None:
         bolat.id,
         dana.id,
     ]
+    assert _ids(stage.roster()) == [organizer, aru.id, bolat.id, dana.id]  # default asc
     assert _ids(stage.roster(sorting_method="desc")) == [organizer, dana.id, bolat.id, aru.id]
     paged = stage.roster(page_number=2, limit=2)
     assert _ids(paged) == [bolat.id, dana.id]
@@ -457,3 +458,15 @@ def test_check_off_before_the_start_is_not_open(stage: Stage, doubles: Doubles) 
     aru = later.going("Aru")
 
     _assert_code(later.check_off(mark=[aru.id]), 409, "CHECK_OFF_NOT_OPEN")
+
+
+def test_a_person_who_left_after_scanning_can_be_unticked(stage: Stage) -> None:
+    left = stage.user("Dana")
+    _record(stage.event_id, left.id, ["qr"])
+
+    response = stage.check_off(unmark=[left.id], confirm_qr_removal=True)
+
+    assert response.status_code == 200, response.text
+    written = _written(stage.event_id)
+    assert written.active(left.id) is None
+    assert [event.name for event in written.events] == [RECORD_REMOVED]

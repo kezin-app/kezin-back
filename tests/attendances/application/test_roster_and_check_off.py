@@ -450,3 +450,23 @@ def test_the_removal_event_names_staff_for_a_moderator_and_refuses_other_actors(
     for actor in (CorrectionActorKind.PARTICIPANT, CorrectionActorKind.SYSTEM):
         with pytest.raises(ValueError):
             removal_event_actor_kind(actor)
+
+
+def test_a_person_who_left_after_scanning_can_still_be_unticked_but_not_ticked() -> None:
+    world = World()
+    left = world.people.name(uuid4(), "Dana")
+    world.record(left, QR)
+
+    assert _code(lambda: world.check_off(mark=[left])) == "ATTENDANCE_USER_NOT_PARTICIPANT"
+    world.check_off(unmark=[left], confirm=True)
+
+    assert world.active_methods(left) is None
+    assert [event.name for event in world.outbox.events] == [RECORD_REMOVED]
+
+
+def test_a_stranger_with_an_unknown_sort_key_gets_the_access_error_first() -> None:
+    world = World()
+
+    assert _code(lambda: world.roster(user_id=uuid4(), sort_key="joined_at")) == (
+        "NOT_EVENT_ORGANIZER"
+    )
