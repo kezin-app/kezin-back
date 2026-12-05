@@ -238,3 +238,12 @@ def test_the_served_operation_declares_no_identity_header(client) -> None:
     names = {parameter.get("name") for parameter in operation.get("parameters", [])}
     assert "X-Client-Instance" not in names and "Authorization" not in names
     assert operation.get("security", []) == []
+
+
+def test_a_too_long_app_version_is_refused_without_a_write(client) -> None:
+    response = client.post(
+        URL, json={"events": [_item()]}, headers={"X-App-Version": "12345678901.12345678901.1"}
+    )
+
+    assert_error_response(response, status=422, error_code="ANALYTICS_BATCH_INVALID")
+    assert _row_count() == 0

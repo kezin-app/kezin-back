@@ -116,3 +116,10 @@ def test_screen_is_only_for_screen_view() -> None:
 
 def test_attend_is_never_accepted_from_a_client() -> None:
     assert _invalid_field(_item(CounterName.ATTEND)) == "events.0.name"
+
+
+@pytest.mark.parametrize("version", ["12345678901.12345678901.1", "1.2.\u0663"])
+def test_an_app_version_the_column_cannot_hold_is_refused(version: str) -> None:
+    with pytest.raises(AnalyticsBatchInvalidError) as raised:
+        aggregate_batch([_item()], platform=None, app_version=version, now=NOW)
+    assert raised.value.details["field_errors"][0]["field_name"] == "X-App-Version"

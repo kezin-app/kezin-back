@@ -1,5 +1,6 @@
 """Whole-batch rules of `analytics_ingest_events` (BRQ-14 S4 steps 2-3, A10; analytics.yaml)."""
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -12,6 +13,9 @@ ALMATY = ZoneInfo("Asia/Almaty")
 MAX_HOUR_AGE = timedelta(hours=48)
 INGEST_LIMIT = 60  # batches per source address and rolling minute (analytics.yaml, D-26)
 INGEST_WINDOW = timedelta(minutes=1)
+# `analytics_daily_counters.app_version` is varchar(20); ASCII digits only, unlike the header's `\d`.
+APP_VERSION_MAX_LENGTH = 20
+_APP_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
 def current_hour(now: datetime) -> datetime:
@@ -49,6 +53,10 @@ def aggregate_batch(
 
     `attend` never comes from a client (Q-ANALYTICS-1).
     """
+    if app_version is not None and (
+        len(app_version) > APP_VERSION_MAX_LENGTH or not _APP_VERSION.fullmatch(app_version)
+    ):
+        raise AnalyticsBatchInvalidError("X-App-Version")
     for index, item in enumerate(items):
         if item.name is CounterName.ATTEND:
             raise AnalyticsBatchInvalidError(f"events.{index}.name")

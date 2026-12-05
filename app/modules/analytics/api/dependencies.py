@@ -24,13 +24,14 @@ def get_ingest_rate_gate() -> MemoryBatchRateGate:
     return _INGEST_RATE_GATE
 
 
-def ingest_rate_limit(
+async def ingest_rate_limit(
     request: Request,
     gate: Annotated[MemoryBatchRateGate, Depends(get_ingest_rate_gate)],
 ) -> None:
     """60 batches per rolling minute per source address, before the body is validated.
 
     The address (an IPv6 address as its /64) is only the in-memory key; it is not logged.
+    `async` and never awaiting, so it runs on the event loop and the gate needs no lock.
     """
     retry_at = gate.admit(client_ip(request), utc_now())
     if retry_at is not None:
