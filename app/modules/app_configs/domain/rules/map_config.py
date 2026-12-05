@@ -1,0 +1,42 @@
+"""The map configuration staff may save (BRQ-14 S3.4, R7, AC7, AC8).
+
+The tile URL template is an absolute `https://` URL with the `{z}`, `{x}` and `{y}` placeholders
+and no placeholder that would send a user identifier to the tile provider (`{user…}`, `{uid…}`,
+`{device…}`, `{session…}`, `{phone…}`, `{email…}`, any case). Other placeholders such as `{s}` or
+`{r}` stay allowed. The attribution keeps the OpenStreetMap credit.
+"""
+
+from urllib.parse import urlsplit
+
+from app.modules.app_configs.domain.exceptions import AttributionRequiredError, TileUrlInvalidError
+
+REQUIRED_PLACEHOLDERS = ("{z}", "{x}", "{y}")
+USER_PLACEHOLDER_PREFIXES = ("{user", "{uid", "{device", "{session", "{phone", "{email")
+OSM_CREDIT = "© OpenStreetMap contributors"
+
+
+def _is_https_url(value: str) -> bool:
+    if any(character.isspace() for character in value):
+        return False
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.netloc)
+
+
+def check_tile_url_template(template: str) -> None:
+    """Raises `TileUrlInvalidError` when the template breaks the rule."""
+    if not _is_https_url(template):
+        raise TileUrlInvalidError()
+    if not all(placeholder in template for placeholder in REQUIRED_PLACEHOLDERS):
+        raise TileUrlInvalidError()
+    lowered = template.lower()
+    if any(prefix in lowered for prefix in USER_PLACEHOLDER_PREFIXES):
+        raise TileUrlInvalidError()
+
+
+def check_attribution_text(text: str) -> None:
+    """Raises `AttributionRequiredError` when the OpenStreetMap credit is missing."""
+    if OSM_CREDIT not in text:
+        raise AttributionRequiredError()

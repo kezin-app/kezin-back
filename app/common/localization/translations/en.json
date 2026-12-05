@@ -358,5 +358,8 @@
   "admin_report_file_already_decided": "This invitation report file has already been decided",
   "chat_not_found": "This chat is not available",
   "chat_members_only": "Chat available to participants only",
+  "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version",
+  "app_config_tile_url_invalid": "The tile URL must be an https:// address with {z}, {x} and {y} and no user identifier",
+  "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»",
   "chat_system_event_cancelled": "Event cancelled"
 }
