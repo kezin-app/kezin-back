@@ -1,9 +1,7 @@
 """Incident notice port. Owner: notifications (epic 20). Consumer: incidents (the user notice of a
 personal-data incident, BRQ-13 S5 step 3, AC11; admin-surface CR 18).
 
-Until the notifications service (story 12) binds it, no implementation exists and incidents
-(epic 23) binds an `INTERIM (epic 23)` adapter that logs, delivers nothing and returns the
-recipient count it would address.
+Implemented by notifications `NotificationsIncidentNoticeService` (story 20-12).
 """
 
 from collections.abc import Collection, Mapping, Sequence

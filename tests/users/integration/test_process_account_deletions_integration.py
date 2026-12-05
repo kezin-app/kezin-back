@@ -350,6 +350,7 @@ def test_an_erased_account_frees_its_phone_for_a_new_registration(
             ERASE_DELETED_USER_SUBSCRIBER,
             "blocks.remove_user_blocks",
             "chats.erase_on_user_deleted",
+            "chats.close_sockets_on_user_deleted",
             "invitations.erase_on_user_deleted",
             "media.erase_user_media",
             "notifications.erase_on_user_deleted",

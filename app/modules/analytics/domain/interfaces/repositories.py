@@ -5,9 +5,13 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.analytics.domain.entities import (
+    CounterFilter,
+    DailyCounter,
     DailyCounterKey,
+    DailyCounterSum,
     EventMetric,
     EventMetricFilter,
+    FunnelFilter,
     KzDailyCount,
     MetricsOrder,
     MetricsPeriod,
@@ -16,6 +20,7 @@ from app.modules.analytics.domain.entities import (
     WeekEventCounts,
     WeeklyMetric,
 )
+from app.modules.analytics.domain.enums import CounterName
 
 
 class EventMetricRepository(Protocol):
@@ -87,6 +92,21 @@ class DailyCounterRepository(Protocol):
     ) -> bool:
         """Subtract `amount` from the row of `key` when its count is at least `amount`. False
         (nothing changed) when the row is missing or the count would fall below zero."""
+        ...
+
+    async def sum_by_day(
+        self, filters: FunnelFilter, names: Collection[CounterName]
+    ) -> Sequence[DailyCounterSum]:
+        """The sum of each of `names` per day over the rows of the period that match every given
+        filter (an equality, so a platform filter never matches a row without a platform); one
+        item per (day, name) that has at least one row."""
+        ...
+
+    async def list_counters(
+        self, filters: CounterFilter, order: MetricsOrder, window: MetricsWindow
+    ) -> tuple[list[DailyCounter], int]:
+        """The rows of the period that match every given filter, in `order` (`day` or `count`),
+        then by name and row, cut to `window`; and the number of matching rows."""
         ...
 
 

@@ -5,9 +5,16 @@ from uuid import uuid4
 from app.common.clock import Clock, utc_now
 from app.common.contracts.event_facts import EventReader
 from app.common.events.outbox import EventOutbox
-from app.modules.chats.application.dto import ChatPublishOutcome, PublishedEvent
+from app.modules.chats.application.dto import (
+    ChatPublishOutcome,
+    ChatStateRealtime,
+    PublishedEvent,
+)
 from app.modules.chats.application.operations.apply_cancellation_operation import (
     apply_cancellation,
+)
+from app.modules.chats.application.operations.queue_chat_state_frames_operation import (
+    queue_chat_state_frames,
 )
 from app.modules.chats.domain.entities import Chat
 from app.modules.chats.domain.enums import ChatState
@@ -33,7 +40,8 @@ class CreateOrResumeChatUseCase:
     reader has no event.
 
     Writes, under the event lock: the chat row (inserted, or locked), its `event_cancelled` system message, the
-    `chats.chat.created` outbox row.
+    `chats.chat.created` outbox row. A resume sends `chat_state_changed` to the members after the
+    commit; a new chat has no member with a view of it yet (Decision D-CHT-61).
     """
 
     def __init__(
@@ -43,11 +51,13 @@ class CreateOrResumeChatUseCase:
         outbox: EventOutbox,
         *,
         clock: Clock = utc_now,
+        state_frames: ChatStateRealtime | None = None,
     ) -> None:
         self._chats = chats
         self._events = events
         self._outbox = outbox
         self._clock = clock
+        self._state_frames = state_frames
 
     async def execute(self, published: PublishedEvent) -> ChatPublishOutcome:
         await self._chats.lock_event(published.event_id)
@@ -65,6 +75,7 @@ class CreateOrResumeChatUseCase:
         if resumed is None:
             return ChatPublishOutcome.UNCHANGED
         await self._chats.update_lifecycle(resumed)
+        await queue_chat_state_frames(chat, resumed, self._state_frames)
         return ChatPublishOutcome.RESUMED
 
     async def _create(self, published: PublishedEvent, now: datetime) -> ChatPublishOutcome:

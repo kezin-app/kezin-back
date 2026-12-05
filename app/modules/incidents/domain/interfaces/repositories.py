@@ -12,6 +12,7 @@ from app.modules.incidents.domain.entities import (
     IncidentSummary,
     IncidentUserNotice,
     NewIncident,
+    NewIncidentUserNotice,
 )
 from app.modules.incidents.domain.enums import IncidentClassification, IncidentStatus
 
@@ -43,9 +44,15 @@ class IncidentRepository(Protocol):
         status: IncidentStatus,
         classification: IncidentClassification | None,
         authority_notified_at: datetime | None,
+        users_notified_at: datetime | None = None,
     ) -> None:
-        """Write the status, and the classification and `authority_notified_at` when given (None
-        leaves the column as it is). The database refuses a backward status."""
+        """Write the status, and the classification, `authority_notified_at` and
+        `users_notified_at` when given (None leaves the column as it is). The database refuses a
+        backward status and a second value of a set-once column."""
+        ...
+
+    async def insert_user_notice(self, notice: NewIncidentUserNotice) -> None:
+        """Append one user notice (the table is append-only)."""
         ...
 
     async def list_steps(self, incident_id: UUID) -> Sequence[IncidentStep]:
@@ -67,6 +74,20 @@ class IncidentRepository(Protocol):
     ) -> tuple[Sequence[IncidentSummary], int]:
         """One page and the total. `sort_key` is `discovered_at` or `authority_due_at`, else
         `INVALID_SORT_KEY`; ties are broken by the incident number."""
+        ...
+
+    async def close_incident(
+        self,
+        incident_id: UUID,
+        *,
+        root_cause: str,
+        fix: str,
+        not_breach_justification: str | None,
+        closed_at: datetime,
+        closed_by: UUID,
+    ) -> None:
+        """Set the status `closed` with the root cause, the fix, the justification (None leaves
+        it empty) and `closed_at/by`. The database refuses any later change of the row."""
         ...
 
 

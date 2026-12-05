@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.modules.chats.application.mappers.chat_message_mapper import utc_text
 from app.modules.chats.application.use_cases.close_chats import CloseChatsUseCase
 from app.modules.chats.domain.enums import ChatState
 from tests.chats.fakes import (
@@ -112,7 +113,7 @@ def test_publish_tells_only_connected_members_the_new_state_and_a_zero_unread() 
                 "type": "chat_state_changed",
                 "chat_id": str(chat.id),
                 "state": "read_only",
-                "read_only_at": chat.read_only_at.isoformat(),
+                "read_only_at": utc_text(chat.read_only_at),
             },
         ),
         (

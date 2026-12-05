@@ -10,6 +10,7 @@ CLOSE_TOO_MANY_SOCKETS: Final = 4429
 CLOSE_IDLE: Final = 1000
 CLOSE_SERVER_ERROR: Final = 1011
 CLOSE_TRY_AGAIN_LATER: Final = 1013
+ACTIVE_STATUS: Final = "active"
 
 # The token validation answers these codes; the socket closes instead of answering a status
 # (Decision D-CHT-40).
@@ -49,3 +50,10 @@ def socket_live_until(now: datetime, idle_close: timedelta) -> datetime:
     """Until when a socket counts as live in the registry and the presence: a socket that sends
     no frame for `idle_close` is closed by the server, so its entries lapse with it."""
     return now + idle_close
+
+
+def closes_on_status_change(previous_status: str, status: str) -> bool:
+    """An account that leaves `active` loses its sockets with 4403 (chats.md §6.2; rubric F20);
+    any other transition (a lift back to `active`, a ban of a suspended account) closes
+    nothing, because those sockets were already refused (Decision D-CHT-58)."""
+    return previous_status == ACTIVE_STATUS and status != ACTIVE_STATUS

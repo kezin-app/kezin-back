@@ -306,6 +306,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.message.removed"),
             # Emitted by incidents (story 23-2).
             EventDefinition("incidents.incident.registered"),
+            # Emitted by incidents (story 23-6).
+            EventDefinition("incidents.incident.closed"),
             # Emitted by plans (story 18-6).
             EventDefinition("plans.reminder.due"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
@@ -333,6 +335,12 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "chats.update_end_on_event_changed",
         "chats.erase_on_user_deleted",
         "chats.release_on_legal_hold_released",
+        "chats.revoke_membership_on_participation_ended",
+        "chats.publish_unread_on_participation_joined",
+        "chats.close_sockets_on_status_changed",
+        "chats.close_sockets_on_user_deleted",
+        "chats.publish_unread_on_block_created",
+        "chats.publish_unread_on_block_removed",
         "invitations.accept_on_join",
         "invitations.cooldown_on_automated_decision_applied",
         "invitations.cooldown_on_automated_decision_lifted",
@@ -445,6 +453,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.drop_marketing_on_consent_withdrawn",
         "notifications.notify_export_ready",
         "notifications.notify_export_expired",
+        "notifications.alert_staff_locked",
+        "notifications.alert_age_review_queued",
+        "notifications.alert_incident_registered",
+        "notifications.alert_emergency_activity",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -456,6 +468,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
         "chats.erase_on_user_deleted",
+        "chats.close_sockets_on_user_deleted",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
@@ -483,10 +496,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "media.purge_orphans",
         "media.purge_removed",
         "media.restrict_file",
+        "notifications.deliver_incident_notice_batch",
         "notifications.dispatch",
         "notifications.purge_expired",
         "notifications.release_quiet_hours",
         "notifications.retry_deliveries",
+        "notifications.send_staff_alert_email",
+        "notifications.send_staff_web_push",
         "participations.process_event_start",
         "participations.promote_waitlist",
         "participations.recalculate_reliability",
@@ -543,6 +559,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.retry_deliveries",
         "notifications.release_quiet_hours",
         "notifications.purge_expired",
+        "notifications.send_staff_alert_email",
+        "notifications.deliver_incident_notice_batch",
+        "notifications.send_staff_web_push",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",

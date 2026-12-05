@@ -101,6 +101,40 @@ def test_the_registry_limits_live_sockets_and_drops_lapsed_ones(integration_sett
     asyncio.run(scenario())
 
 
+def test_remove_user_presence_drops_every_socket_of_the_user_and_only_theirs(
+    integration_settings: Any,
+) -> None:
+    user_id, other_id, chat_id, other_chat = uuid4(), uuid4(), uuid4(), uuid4()
+    now = datetime.now(UTC)
+    live_until = now + timedelta(seconds=90)
+
+    async def scenario() -> None:
+        redis = Redis.from_url(integration_settings.redis_url)
+        store = RedisChatRealtimeStore(redis)
+        try:
+            first, second, others = uuid4(), uuid4(), uuid4()
+            for user, connection in ((user_id, first), (user_id, second), (other_id, others)):
+                await store.refresh_socket(
+                    user, connection, [chat_id, other_chat], now=now, live_until=live_until
+                )
+
+            await store.remove_user_presence(chat_id, user_id)
+            await store.remove_user_presence(uuid4(), user_id)
+
+            assert await store.list_present_user_ids(
+                chat_id, [user_id, other_id], now=now
+            ) == frozenset({other_id})
+            assert await store.list_present_user_ids(other_chat, [user_id], now=now) == frozenset(
+                {user_id}
+            )
+        finally:
+            await redis.delete(f"chats:presence:{chat_id}", f"chats:presence:{other_chat}")
+            await redis.delete(f"chats:sockets:{user_id}", f"chats:sockets:{other_id}")
+            await redis.aclose()
+
+    asyncio.run(scenario())
+
+
 def test_the_registry_reports_an_unreachable_redis() -> None:
     async def scenario() -> None:
         redis = Redis.from_url("redis://127.0.0.1:1/0", socket_connect_timeout=0.2)

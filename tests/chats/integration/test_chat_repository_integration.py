@@ -150,3 +150,37 @@ async def test_messages_give_the_last_time_and_delete_content_removes_messages_a
         )
         assert markers == 0
         assert await SqlAlchemyChatRepository(session).get_by_event(chat.event_id) is not None
+
+
+@_async_test
+async def test_list_open_chats_with_author_messages_finds_the_open_chats_the_author_wrote_in(
+    integration_session_maker: SessionMaker,
+) -> None:
+    from app.modules.chats.domain.rules.chat_state import delete
+
+    author = uuid4()
+    written, twice, silent, purged = make_chat(), make_chat(), make_chat(), make_chat()
+    frozen = make_chat(state=ChatState.READ_ONLY, frozen_at=NOW, read_only_since=NOW)
+    closed = make_chat(state=ChatState.READ_ONLY, read_only_since=NOW)
+    for chat in (written, twice, silent, purged, frozen, closed):
+        await _created(integration_session_maker, chat)
+
+    async with integration_session_maker() as session:
+        chats = SqlAlchemyChatRepository(session)
+        authored = ((written, 1), (twice, 2), (twice, 3), (purged, 4), (frozen, 7), (closed, 8))
+        for chat, minutes in authored:
+            await chats.add_message(replace(_message(chat.id, minutes), author_id=author))
+        await chats.add_message(_message(silent.id, 5))
+        await chats.add_message(_message(silent.id, 6, MessageKind.SYSTEM))
+        deleted = delete(purged, NOW)
+        assert deleted is not None
+        await chats.update_lifecycle(deleted)
+        await session.commit()
+
+    async with integration_session_maker() as session:
+        found = await SqlAlchemyChatRepository(session).list_open_chats_with_author_messages(author)
+        assert sorted(chat.id for chat in found) == sorted([written.id, twice.id])
+        assert (
+            await SqlAlchemyChatRepository(session).list_open_chats_with_author_messages(uuid4())
+            == []
+        )

@@ -228,3 +228,135 @@ def test_the_moderation_subscribers_apply_a_hide_after_the_commit_and_ignore_oth
         {**base, "target_type": "message", "reverted_action_type": "hide_content"},
     )
     assert messages.messages[message.id].status == MessageStatus.SENT
+
+
+def _reaction_subscribers(
+    chats: InMemoryChatRepository, memberships: Any, realtime: Any, registry: Any
+) -> dict[str, Subscriber]:
+    from app.modules.chats.application.subscribers import (
+        RealtimeReactionDeps,
+        realtime_reaction_subscribers,
+    )
+    from tests.chats.fakes import FakeBlocks
+
+    built = realtime_reaction_subscribers(
+        RealtimeReactionDeps(
+            chats_for=lambda _s: chats,
+            memberships_for=lambda _s: memberships,
+            blocks_for=lambda _s: FakeBlocks(),
+            realtime_for=lambda: realtime,
+            registry_for=lambda: registry,
+        )
+    )
+    return {item.name: item for item in built}
+
+
+def _deliver_and_commit(subscriber: Subscriber, payload: dict[str, Any]) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.common.after_commit import run_after_commit
+
+    session = AsyncSession()
+    envelope = EventEnvelope(
+        outbox_id=uuid4(),
+        name=subscriber.event_name,
+        version=subscriber.event_version,
+        occurred_at=datetime.now(UTC),
+        aggregate_type="participation",
+        aggregate_id=uuid4(),
+        aggregate_seq=1,
+        payload=to_json_safe(payload, "payload"),
+    )
+
+    async def run() -> None:
+        await subscriber.handle(envelope, session)
+        await run_after_commit(session)
+
+    asyncio.run(run())
+
+
+def test_the_realtime_reactions_subscribe_to_the_contract_events() -> None:
+    from tests.chats.fakes import FakeMembership, FakeRealtimeStore, FakeSocketRegistry
+
+    subscribers = _reaction_subscribers(
+        InMemoryChatRepository(), FakeMembership(), FakeRealtimeStore(), FakeSocketRegistry()
+    )
+
+    assert {name: (s.event_name, s.event_version) for name, s in subscribers.items()} == {
+        "chats.revoke_membership_on_participation_ended": (
+            "participations.participation.ended",
+            1,
+        ),
+        "chats.publish_unread_on_participation_joined": ("participations.participation.joined", 1),
+        "chats.close_sockets_on_status_changed": ("users.user.status_changed", 2),
+        "chats.close_sockets_on_user_deleted": ("users.user.deleted", 2),
+        "chats.publish_unread_on_block_created": ("blocks.block.created", 1),
+        "chats.publish_unread_on_block_removed": ("blocks.block.removed", 1),
+    }
+
+
+def test_the_reactions_read_the_payloads_and_push_after_the_commit() -> None:
+    from tests.chats.fakes import FakeMembership, FakeRealtimeStore, FakeSocketRegistry
+
+    chats, realtime = InMemoryChatRepository(), FakeRealtimeStore()
+    chat = chats.add(make_chat())
+    member, leaver = uuid4(), uuid4()
+    memberships = FakeMembership(going={(chat.event_id, member)})
+    subscribers = _reaction_subscribers(chats, memberships, realtime, FakeSocketRegistry())
+
+    _deliver_and_commit(
+        subscribers["chats.publish_unread_on_participation_joined"],
+        {"participation_id": uuid4(), "event_id": chat.event_id, "user_id": member},
+    )
+    _deliver_and_commit(
+        subscribers["chats.revoke_membership_on_participation_ended"],
+        {"participation_id": uuid4(), "event_id": chat.event_id, "user_id": leaver},
+    )
+    _deliver_and_commit(
+        subscribers["chats.close_sockets_on_status_changed"],
+        {"user_id": member, "status": "suspended", "previous_status": "active"},
+    )
+    _deliver_and_commit(
+        subscribers["chats.close_sockets_on_status_changed"],
+        {"user_id": member, "status": "banned", "previous_status": "suspended"},
+    )
+    _deliver_and_commit(
+        subscribers["chats.close_sockets_on_user_deleted"],
+        {"user_id": leaver, "deleted_at": NOW, "held_scopes": []},
+    )
+    _deliver_and_commit(
+        subscribers["chats.publish_unread_on_block_created"],
+        {"blocker_id": member, "blocked_id": leaver, "created_at": NOW},
+    )
+
+    assert [(f.user_id, f.frame["type"]) for f in realtime.published] == [
+        (member, "unread_changed"),
+        (leaver, "membership_revoked"),
+        (member, "socket_close"),
+        (leaver, "socket_close"),
+    ]
+
+
+def test_the_lifecycle_subscribers_push_chat_state_changed_when_built_with_frames() -> None:
+    from app.modules.chats.application.subscribers import state_frames_for
+    from tests.chats.fakes import FakeBlocks, FakeMembership, FakeRealtimeStore
+
+    chats, realtime = InMemoryChatRepository(), FakeRealtimeStore()
+    chat = chats.add(make_chat())
+    realtime.connected.add(chat.organizer_id)
+    built = chat_lifecycle_subscribers(
+        lambda _s: chats,
+        lambda _s: FakeEventReader(),
+        lambda _s: FakeOutbox(),
+        state_frames_for(
+            lambda _s: chats, lambda _s: FakeMembership(), lambda _s: FakeBlocks(), lambda: realtime
+        ),
+    )
+    hidden = {item.event_name: item for item in built}["events.event.hidden"]
+
+    _deliver_and_commit(hidden, {"event_id": chat.event_id, "hidden_at": NOW})
+
+    assert [(f.user_id, f.frame["type"]) for f in realtime.published] == [
+        (chat.organizer_id, "chat_state_changed"),
+        (chat.organizer_id, "unread_changed"),
+    ]

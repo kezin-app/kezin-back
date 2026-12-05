@@ -5,7 +5,7 @@ it is asked to send."""
 
 import re
 from collections.abc import Generator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -23,6 +23,7 @@ from app.modules.audits.infrastructure.persistence.sqlalchemy_models import (
     AuditActionEntryModel,
 )
 from app.modules.auth.infrastructure.persistence.sqlalchemy_models import AuthIdentityModel
+from app.modules.users.domain.rules.age import ALMATY
 from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserConsentRecordModel,
     UserDataExportModel,
@@ -724,7 +725,14 @@ def test_a_request_close_to_its_deadline_sends_the_staff_alert_and_is_still_eras
             ("admin", "super_admin"),
             "deletion",
             deletion_id,
-            (("due_on", datetime.now(UTC).astimezone().date().isoformat()),),
+            (
+                (
+                    "due_at",
+                    datetime.combine(
+                        datetime.now(UTC).astimezone().date(), time(23, 59), tzinfo=ALMATY
+                    ).isoformat(),
+                ),
+            ),
         )
     }
     assert _deletion(soon_user.id).status == "completed"

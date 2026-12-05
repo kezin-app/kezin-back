@@ -16,6 +16,7 @@ from app.modules.incidents.domain.entities import (
     IncidentSummary,
     IncidentUserNotice,
     NewIncident,
+    NewIncidentUserNotice,
 )
 from app.modules.incidents.domain.enums import (
     IncidentClassification,
@@ -119,15 +120,34 @@ class SqlAlchemyIncidentRepository:
         status: IncidentStatus,
         classification: IncidentClassification | None,
         authority_notified_at: datetime | None,
+        users_notified_at: datetime | None = None,
     ) -> None:
         values: dict[str, Any] = {"status": status.value}
         if classification is not None:
             values["classification"] = classification.value
         if authority_notified_at is not None:
             values["authority_notified_at"] = authority_notified_at
+        if users_notified_at is not None:
+            values["users_notified_at"] = users_notified_at
         await self._session.execute(
             update(IncidentModel).where(IncidentModel.id == incident_id).values(**values)
         )
+
+    async def insert_user_notice(self, notice: NewIncidentUserNotice) -> None:
+        self._session.add(
+            IncidentUserNoticeModel(
+                id=notice.id,
+                incident_id=notice.incident_id,
+                audience=notice.audience.value,
+                user_ids=list(notice.user_ids),
+                recipients_count=notice.recipients_count,
+                channels=[channel.value for channel in notice.channels],
+                texts={"ru": notice.texts.ru, "kk": notice.texts.kk, "en": notice.texts.en},
+                sent_at=notice.sent_at,
+                sent_by=notice.sent_by,
+            )
+        )
+        await self._session.flush()
 
     async def list_steps(self, incident_id: UUID) -> Sequence[IncidentStep]:
         rows = await self._session.scalars(
@@ -201,6 +221,29 @@ class SqlAlchemyIncidentRepository:
             for row in rows
         ]
         return items, int(total or 0)
+
+    async def close_incident(
+        self,
+        incident_id: UUID,
+        *,
+        root_cause: str,
+        fix: str,
+        not_breach_justification: str | None,
+        closed_at: datetime,
+        closed_by: UUID,
+    ) -> None:
+        await self._session.execute(
+            update(IncidentModel)
+            .where(IncidentModel.id == incident_id)
+            .values(
+                status=IncidentStatus.CLOSED.value,
+                root_cause=root_cause,
+                fix=fix,
+                not_breach_justification=not_breach_justification,
+                closed_at=closed_at,
+                closed_by=closed_by,
+            )
+        )
 
 
 def _incident(model: IncidentModel) -> Incident:
