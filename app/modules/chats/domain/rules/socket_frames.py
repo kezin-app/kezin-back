@@ -50,6 +50,8 @@ def _uuid(value: Any) -> UUID | None:
 
 def frame_target(frame: Mapping[str, Any]) -> FrameTarget:
     frame_type = frame.get("type")
+    if not isinstance(frame_type, str):
+        return FrameTarget(FrameRoute.DROP)
     if frame_type in CHAT_FRAME_TYPES:
         chat_id = _uuid(frame.get("chat_id"))
         if chat_id is None:

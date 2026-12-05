@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID, uuid4
 
+import anyio
 from fastapi import (
     APIRouter,
     Depends,
@@ -37,6 +38,7 @@ from app.common.responses.error_response import ErrorDetails, ErrorPresentation
 from app.core.authentication import CurrentUserIdDep
 from app.core.idempotency import idempotent
 from app.modules.chats.api.dependencies import (
+    SEND_MESSAGE_SCOPE,
     ChatSocketDeps,
     ChatSocketDepsDep,
     GetChatByEventUseCaseDep,
@@ -157,7 +159,7 @@ async def chats_get_chat(
 
 @router.post(
     "/{chat_id}/messages",
-    operation_id="chats_send_message",
+    operation_id=SEND_MESSAGE_SCOPE,
     response_model=ChatSendMessageResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Send a message",
@@ -174,7 +176,7 @@ async def chats_send_message(
     body: ChatSendMessageRequest,
     request: Request,
     user_id: CurrentUserIdDep,
-    idempotency: Annotated[IdempotentRequest, Depends(idempotent("chats_send_message"))],
+    idempotency: Annotated[IdempotentRequest, Depends(idempotent(SEND_MESSAGE_SCOPE))],
     use_case: SendMessageUseCaseDep,
     app_version: AppVersionHeader = None,
     client_platform: ClientPlatformHeader = None,
@@ -382,30 +384,31 @@ class _ChatSocket:
         try:
             opened = await self._open()
         except ChatSocketRefusedError as refused:
-            await self._websocket.close(refused.close_code)
+            await self._close_now(refused.close_code)
             return
         except Exception:
             logger.exception("chat_socket_open_failed")
-            await self._websocket.close(CLOSE_SERVER_ERROR)
+            await self._close_now(CLOSE_SERVER_ERROR)
             return
         self._user_id = opened.user_id
+        # `ready` is queued first, so a frame the hub hands over meanwhile follows it.
+        self._send(_frame_json(ChatSocketReadyFrame(user_id=opened.user_id, server_time=utc_now())))
         try:
             await self._deps.hub.attach(opened.user_id, self)
+            await self._run(opened.expires_at)
         except DependencyUnavailableError:
             logger.warning("chat_socket_hub_unavailable dependency=redis")
-            await self._deps.close_socket().execute(opened.user_id, self.connection_id, ())
-            await self._websocket.close(CLOSE_SERVER_ERROR)
-            return
-        try:
-            self._send(
-                _frame_json(ChatSocketReadyFrame(user_id=opened.user_id, server_time=utc_now()))
-            )
-            await self._run(opened.expires_at)
+            await self._close_now(CLOSE_SERVER_ERROR)
         finally:
             self._deps.hub.detach(opened.user_id, self)
-            await self._deps.close_socket().execute(
-                opened.user_id, self.connection_id, tuple(self._subscribed)
-            )
+            with anyio.CancelScope(shield=True):
+                await self._deps.close_socket().execute(
+                    opened.user_id, self.connection_id, tuple(self._subscribed)
+                )
+
+    async def _close_now(self, code: int) -> None:
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError):
+            await self._websocket.close(code)
 
     async def _open(self) -> OpenedSocketDto:
         async with self._deps.session() as session:
@@ -469,7 +472,7 @@ class _ChatSocket:
         try:
             raw = json.loads(text) if text is not None else None
             frame = _CLIENT_FRAME.validate_python(raw)
-        except (ValueError, ValidationError) as error:
+        except (ValueError, RecursionError, ValidationError) as error:
             self._send_validation_error(_raw_request_id(raw), error)
             return
         request_id = getattr(frame, "request_id", None)
@@ -529,11 +532,18 @@ class _ChatSocket:
 
     async def _subscribe(self, frame: ChatSocketSubscribeFrame) -> None:
         assert self._user_id is not None
-        async with self._deps.session() as session:
-            view = await self._deps.subscribe_chat(session).execute(
-                self._user_id, frame.chat_id, self.connection_id
-            )
+        # Subscribed before the view is read, so a frame published meanwhile is not dropped.
+        was_subscribed = frame.chat_id in self._subscribed
         self._subscribed.add(frame.chat_id)
+        try:
+            async with self._deps.session() as session:
+                view = await self._deps.subscribe_chat(session).execute(
+                    self._user_id, frame.chat_id, self.connection_id
+                )
+        except BaseException:
+            if not was_subscribed:
+                self._subscribed.discard(frame.chat_id)
+            raise
         self._send(
             _frame_json(
                 ChatSocketSubscribedFrame(

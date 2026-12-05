@@ -11,6 +11,7 @@ never logged.
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Mapping
 from typing import Any, Final
 from uuid import UUID
@@ -30,6 +31,9 @@ _DEPENDENCY: Final = "redis"
 _CLOSE_SERVER_ERROR: Final = 1011
 _FIRST_BACKOFF_SECONDS: Final = 0.5
 _MAX_BACKOFF_SECONDS: Final = 30.0
+_CLOSE_GOING_AWAY: Final = 1001
+# A quiet subscription is pinged; one that answers nothing for two rounds is treated as lost.
+_HEALTH_CHECK_SECONDS: Final = 15.0
 
 
 def _text(value: Any) -> str:
@@ -44,6 +48,7 @@ class RedisChatSocketHub:
         self._subscribed = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._closed = False
+        self._subscribed_once = False
 
     async def attach(self, user_id: UUID, listener: ChatSocketListener) -> None:
         if self._closed:
@@ -76,6 +81,7 @@ class RedisChatSocketHub:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        self._close_all(_CLOSE_GOING_AWAY)
 
     async def _listen(self) -> None:
         backoff = _FIRST_BACKOFF_SECONDS
@@ -86,19 +92,33 @@ class RedisChatSocketHub:
                 await self._read(pubsub)
             except RedisError, OSError:
                 logger.warning("chat_socket_hub_listener_failed dependency=redis")
+            except Exception:
+                logger.exception("chat_socket_hub_listener_failed")
             finally:
                 self._subscribed.clear()
                 await self._close_pubsub(pubsub)
-            self._close_all()
+            if self._subscribed_once:
+                backoff = _FIRST_BACKOFF_SECONDS
+                self._subscribed_once = False
+            self._close_all(_CLOSE_SERVER_ERROR)
             if not self._listeners:
                 return
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, _MAX_BACKOFF_SECONDS)
 
     async def _read(self, pubsub: PubSub) -> None:
-        async for message in pubsub.listen():
+        last_heard = time.monotonic()
+        while True:
+            message = await pubsub.get_message(timeout=_HEALTH_CHECK_SECONDS)
+            if message is None:
+                if time.monotonic() - last_heard > 2 * _HEALTH_CHECK_SECONDS:
+                    raise ConnectionError("chat socket hub subscription is silent")
+                await pubsub.ping()
+                continue
+            last_heard = time.monotonic()
             kind = _text(message.get("type"))
             if kind == "psubscribe":
+                self._subscribed_once = True
                 self._subscribed.set()
             elif kind == "pmessage":
                 self._dispatch(_text(message.get("channel")), message.get("data"))
@@ -122,12 +142,15 @@ class RedisChatSocketHub:
             logger.warning("chat_socket_frame_unreadable user_id=%s", user_id)
             return
         for listener in tuple(listeners):
-            listener.deliver(frame)
+            try:
+                listener.deliver(frame)
+            except Exception:
+                logger.exception("chat_socket_delivery_failed user_id=%s", user_id)
 
-    def _close_all(self) -> None:
+    def _close_all(self, code: int) -> None:
         for listeners in tuple(self._listeners.values()):
             for listener in tuple(listeners):
-                listener.close(_CLOSE_SERVER_ERROR)
+                listener.close(code)
 
     @staticmethod
     async def _close_pubsub(pubsub: PubSub) -> None:

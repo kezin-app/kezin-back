@@ -6,6 +6,7 @@ and fails the test when no frame arrives within `RECEIVE_TIMEOUT_SECONDS`.
 """
 
 import json
+import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -472,8 +473,10 @@ def test_a_closed_socket_leaves_the_registry(
 def _wait_for(condition: Callable[[], bool]) -> None:
     """Poll a condition the server reaches after the client left (no frame to wait on)."""
     deadline = datetime.now(UTC) + timedelta(seconds=RECEIVE_TIMEOUT_SECONDS)
+    pause = threading.Event()
     while not condition():
         assert datetime.now(UTC) < deadline, "condition not reached in time"
+        pause.wait(0.02)
 
 
 def test_an_idle_socket_is_closed(
@@ -510,7 +513,9 @@ def test_a_token_behind_a_status_change_is_closed_with_4401_on_its_next_frame(
         set_user_role_and_status(
             integration_client, user.id, role=UserRole.USER, status=UserStatus.SUSPENDED
         )
-        sync_redis.flushdb()
+        # Only this user's cached account summary is dropped (the shared test Redis keeps the
+        # rest), as the users after-commit write of the new version would.
+        sync_redis.delete(f"auth:account:{user.id}:1")
         socket.send_json({"type": "ping"})
         # The status change bumps the authorization version: the token is refused (4401) and the
         # client refreshes; the restricted token it gets then is refused on connect (4403).
