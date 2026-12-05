@@ -56,6 +56,7 @@ from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.place_catalog import PlaceCatalogReader
 from app.common.contracts.places_events import PLACES_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
+from app.common.contracts.scanner_join import ScannerJoinService
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
 from app.common.contracts.staff_credentials import StaffCredentialReader, StaffCredentialService
@@ -89,6 +90,10 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories 
 from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfigReader
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
+)
+from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
+from app.modules.attendances.infrastructure.integrations.empty_scanner_joiner import (
+    EmptyScannerJoiner,
 )
 from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
@@ -714,6 +719,12 @@ def get_attendance_record_reader() -> AttendanceRecordReader:
     return NoAttendanceRecordReader()
 
 
+# Owner: participations. A writing port (`join_and_confirm` takes the caller's session). INTERIM
+# (epic 17): the adapter answers nothing until the participations epic rebinds it and deletes it.
+def get_scanner_join_service() -> ScannerJoinService:
+    return EmptyScannerJoiner()
+
+
 # Owner: audits. A writing port: it takes the caller's session as an argument, so the entry and
 # the caller's business write commit or roll back together. The worker builds it with its own
 # registry (`build_audit_service`).
@@ -1019,6 +1030,7 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "media": MEDIA_EVENTS,
     "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
+    "attendances": ATTENDANCES_EVENTS,
     "places": PLACES_EVENTS,
 }
 

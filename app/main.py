@@ -20,6 +20,7 @@ from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
 from app.modules.app_configs.api.router import router as app_configs_router
+from app.modules.attendances.api.router import router as attendances_router
 from app.modules.audits.api.router import router as audits_router
 from app.modules.auth.api.router import router as auth_router
 from app.modules.auth.api.router import staff_router as staff_auth_router
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_report_queue_router)
     api_router.include_router(events_router)
     api_router.include_router(invitations_router)
+    api_router.include_router(attendances_router)
     api_router.include_router(participations_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)

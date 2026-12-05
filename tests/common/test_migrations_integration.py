@@ -83,6 +83,11 @@ INVITATIONS_TABLES = {
     "invitations",
     "invitation_cooldowns",
 }
+ATTENDANCES_TABLES = {
+    "attendance_event_states",
+    "attendance_records",
+    "attendance_correction_logs",
+}
 CHATS_TABLES = {"chats", "chat_messages", "chat_read_markers"}
 PARTICIPATIONS_TABLES = {
     "participations",
@@ -111,6 +116,7 @@ MODEL_TABLES = (
     | REQUESTS_TABLES
     | CHATS_TABLES
     | PARTICIPATIONS_TABLES
+    | ATTENDANCES_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -149,7 +155,8 @@ _KEY_CONSTRAINT_NAMES = """
           'chats', 'chat_messages', 'chat_read_markers',
           'participations', 'participation_event_counters', 'waitlist_entries',
           'attendance_confirmations', 'restriction_override_logs', 'reliability_samples',
-          'reliability_restrictions'
+          'reliability_restrictions',
+          'attendance_event_states', 'attendance_records', 'attendance_correction_logs'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -445,6 +452,22 @@ def test_participations_downgrade_drops_the_seven_tables_and_allows_a_new_upgrad
     command.upgrade(config, "head")
 
     assert PARTICIPATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_attendances_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0034_attendances_schema")
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0033_reports_reply_seed")
+
+    assert ATTENDANCES_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert ATTENDANCES_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
 def test_integration_database_is_migrated_to_head_without_drift(
