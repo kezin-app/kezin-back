@@ -11,3 +11,7 @@ EVENT_EVALUATED: Final = "attendances.event.evaluated"
 EVENT_EVALUATED_VERSION: Final = 1
 RECORDING_CORRECTED: Final = "attendances.recording.corrected"
 RECORDING_CORRECTED_VERSION: Final = 1
+RECORD_CREATED: Final = "attendances.record.created"
+RECORD_CREATED_VERSION: Final = 1
+RECORD_REMOVED: Final = "attendances.record.removed"
+RECORD_REMOVED_VERSION: Final = 1

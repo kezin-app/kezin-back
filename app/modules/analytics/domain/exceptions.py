@@ -25,3 +25,14 @@ class AnalyticsRangeInvalidError(ApplicationError):
             "ANALYTICS_RANGE_INVALID",
             log_context={"from": first_day.isoformat(), "to": last_day.isoformat()},
         )
+
+
+class AttendCounterNotYetVisibleError(LookupError):
+    """A participant record's removal found no `attend` count to subtract. Its creation is
+    delivered by another subscriber, so it may still be in backoff or uncommitted: the delivery
+    fails and is retried, and after the retry limit it is dead-lettered visibly. The counter is
+    never taken below zero and never left one too high by a late creation (D-ANL-3-2)."""
+
+    def __init__(self, event_id: UUID) -> None:
+        super().__init__(f"no attend count to subtract for event {event_id}")
+        self.event_id = event_id
