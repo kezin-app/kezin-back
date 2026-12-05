@@ -118,6 +118,33 @@ class IncidentUserNotice:
 
 
 @dataclass(frozen=True)
+class NoticeTexts:
+    """The user notice in the three UI languages (BRQ-14 S1.3); each recipient gets the text of
+    their own language."""
+
+    ru: str
+    kk: str
+    en: str
+
+
+@dataclass(frozen=True)
+class NewIncidentUserNotice:
+    """What the user notice operation appends (`incidents.md` §2.3): the recipients and the texts
+    are stored for the record (BRQ-13 R6) and never logged; `user_ids` is empty for
+    `all_active_users` and is erased 12 months after the incident closes (D-27)."""
+
+    id: UUID
+    incident_id: UUID
+    audience: NoticeAudience
+    user_ids: tuple[UUID, ...]
+    recipients_count: int
+    channels: tuple[NoticeChannel, ...]
+    texts: NoticeTexts
+    sent_at: datetime
+    sent_by: UUID
+
+
+@dataclass(frozen=True)
 class IncidentListFilter:
     """Filter of `admin_incidents_list_incidents`."""
 

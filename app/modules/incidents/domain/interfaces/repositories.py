@@ -11,6 +11,7 @@ from app.modules.incidents.domain.entities import (
     IncidentSummary,
     IncidentUserNotice,
     NewIncident,
+    NewIncidentUserNotice,
 )
 from app.modules.incidents.domain.enums import IncidentClassification, IncidentStatus
 
@@ -42,9 +43,15 @@ class IncidentRepository(Protocol):
         status: IncidentStatus,
         classification: IncidentClassification | None,
         authority_notified_at: datetime | None,
+        users_notified_at: datetime | None = None,
     ) -> None:
-        """Write the status, and the classification and `authority_notified_at` when given (None
-        leaves the column as it is). The database refuses a backward status."""
+        """Write the status, and the classification, `authority_notified_at` and
+        `users_notified_at` when given (None leaves the column as it is). The database refuses a
+        backward status and a second value of a set-once column."""
+        ...
+
+    async def insert_user_notice(self, notice: NewIncidentUserNotice) -> None:
+        """Append one user notice (the table is append-only)."""
         ...
 
     async def list_steps(self, incident_id: UUID) -> Sequence[IncidentStep]:
