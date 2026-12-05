@@ -34,8 +34,10 @@ class RecordMethodCommand:
     event_id: UUID
     user_id: UUID
     method: AttendanceMethod
-    actor_id: UUID
+    actor_id: UUID  # also the new record's `created_by` (attendances.md §2)
     actor_kind: CorrectionActorKind
+    reason: str | None = None  # mandatory for staff (story 17-8), optional for the Organizer
+    case_id: UUID | None = None
 
 
 async def apply_attendance_record(
@@ -50,7 +52,7 @@ async def apply_attendance_record(
 
     A new record writes a log row (action add) and emits `attendances.record.created`. A merge
     writes a log row and emits nothing: the record already exists, so analytics must not count a
-    second attendance (D-ATT-4-2). A method already present writes nothing.
+    second attendance (D-ATT-17). A method already present writes nothing.
     """
     existing = await records.get_active(command.event_id, command.user_id)
     if existing is not None and command.method in existing.methods:
@@ -60,6 +62,7 @@ async def apply_attendance_record(
             event_id=command.event_id,
             user_id=command.user_id,
             method=command.method,
+            created_by=command.actor_id,
             now=now,
         )
         if created is None:
@@ -92,4 +95,6 @@ def _log_entry(command: RecordMethodCommand, record_id: UUID, now: datetime) -> 
         action=CorrectionAction.ADD,
         method=command.method,
         created_at=now,
+        reason=command.reason,
+        case_id=command.case_id,
     )

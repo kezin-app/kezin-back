@@ -80,3 +80,29 @@ def event_evaluated_event(
             "evaluated_at": evaluated_at,
         },
     )
+
+
+def record_removed_event(
+    *,
+    record_id: UUID,
+    event_id: UUID,
+    user_id: UUID,
+    is_author: bool,
+    actor_kind: str,
+    removed_at: datetime,
+) -> DomainEvent:
+    """`attendances.record.removed` v1; `actor_kind` is `organizer` or `staff`
+    (`domain/rules/removal_actor.py`)."""
+    return DomainEvent(
+        name=RECORD_REMOVED,
+        version=RECORD_REMOVED_VERSION,
+        aggregate_id=event_id,
+        payload={
+            "record_id": record_id,
+            "event_id": event_id,
+            "user_id": user_id,
+            "is_author": is_author,
+            "actor_kind": actor_kind,
+            "removed_at": removed_at,
+        },
+    )

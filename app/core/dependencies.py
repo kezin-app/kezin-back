@@ -214,6 +214,7 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import (
     ModerationDeps,
     chat_lifecycle_subscribers,
@@ -383,6 +384,9 @@ from app.modules.plans.application.dto import PlansDeps
 from app.modules.plans.application.subscribers import build_plans_subscribers
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
+)
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_reminder_repository import (
+    SqlAlchemyPlanReminderRepository,
 )
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
@@ -1441,6 +1445,7 @@ def build_plans_deps(events: EventRegistry) -> PlansDeps:
         memberships_for=event_membership_reader_for,
         outbox_for=lambda session: OutboxStore(session, events),
         clock=utc_now,
+        reminders_for=SqlAlchemyPlanReminderRepository,
     )
 
 
@@ -1627,6 +1632,12 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             events_for=event_reader_for,
             memberships_for=event_membership_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        close_chats_job(
+            chats_for=SqlAlchemyChatRepository,
+            memberships_for=event_membership_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+            realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
         ),
     )
 

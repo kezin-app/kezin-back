@@ -6,6 +6,7 @@ from uuid import UUID
 from app.common.contracts.event_facts import EventRefValue
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
+from app.modules.chats.domain.entities import Chat
 from app.modules.chats.domain.enums import (
     ChatMemberRole,
     ChatState,
@@ -127,6 +128,15 @@ class ChatMessagePageDto:
 
     items: tuple[ChatMessageDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class ClosedChatDto:
+    """A chat the closing job made read-only, with its members at that time (Organizer and going
+    participants), who are told after the commit (story 19-7)."""
+
+    chat: Chat
+    member_ids: tuple[UUID, ...]
 
 
 @dataclass(frozen=True)

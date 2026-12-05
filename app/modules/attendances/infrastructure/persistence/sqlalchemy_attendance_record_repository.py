@@ -58,7 +58,13 @@ class SqlAlchemyAttendanceRecordRepository:
         return int((await self._session.execute(statement)).scalar_one())
 
     async def insert_record(
-        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        method: AttendanceMethod,
+        created_by: UUID,
+        now: datetime,
     ) -> AttendanceRecord | None:
         model = (
             await self._session.execute(
@@ -70,7 +76,7 @@ class SqlAlchemyAttendanceRecordRepository:
                     is_author=False,
                     methods=[method.value],
                     created_at=now,
-                    created_by=user_id,
+                    created_by=created_by,
                     updated_at=now,
                 )
                 .on_conflict_do_nothing(
@@ -106,6 +112,33 @@ class SqlAlchemyAttendanceRecordRepository:
             )
         ).scalar_one()
         return record_from_model(model)
+
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
+        model = (
+            await self._session.execute(
+                update(AttendanceRecordModel)
+                .where(
+                    AttendanceRecordModel.id == record_id,
+                    AttendanceRecordModel.removed_at.is_(None),
+                )
+                .values(removed_at=now, updated_at=now)
+                .returning(AttendanceRecordModel)
+                # As in `add_method`: the identity map may hold the record as it was read.
+                .execution_options(synchronize_session=False, populate_existing=True)
+            )
+        ).scalar_one()
+        return record_from_model(model)
+
+    async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
+        models = await self._session.scalars(
+            select(AttendanceRecordModel)
+            .where(
+                AttendanceRecordModel.event_id == event_id,
+                AttendanceRecordModel.removed_at.is_(None),
+            )
+            .order_by(AttendanceRecordModel.user_id)
+        )
+        return [record_from_model(model) for model in models]
 
     async def insert_author_record(
         self, *, event_id: UUID, organizer_id: UUID, now: datetime

@@ -280,7 +280,11 @@ def test_join_and_check_in_writes_the_join_and_the_record_in_one_transaction(
     async def join(session: AsyncSession) -> None:
         # Stands for participations' participation row: any write on the scan's session.
         await SqlAlchemyAttendanceRecordRepository(session).insert_record(
-            event_id=scan.event.event_id, user_id=other, method=AttendanceMethod.CHECKOFF, now=NOW
+            event_id=scan.event.event_id,
+            user_id=other,
+            method=AttendanceMethod.CHECKOFF,
+            created_by=scan.organizer.id,
+            now=NOW,
         )
 
     scan.doubles.scanner_join.on_join = join
@@ -301,7 +305,11 @@ def test_a_join_refused_after_writing_rolls_back_everything_and_frees_the_key(
 
     async def write_then_refuse(session: AsyncSession) -> None:
         await SqlAlchemyAttendanceRecordRepository(session).insert_record(
-            event_id=scan.event.event_id, user_id=other, method=AttendanceMethod.CHECKOFF, now=NOW
+            event_id=scan.event.event_id,
+            user_id=other,
+            method=AttendanceMethod.CHECKOFF,
+            created_by=scan.organizer.id,
+            now=NOW,
         )
 
     scan.doubles.scanner_join.on_join = write_then_refuse
@@ -391,10 +399,18 @@ def test_the_repository_inserts_once_and_merges_a_method_without_duplicates() ->
     async def write(session: AsyncSession) -> tuple[Any, Any, Any, Any]:
         records = SqlAlchemyAttendanceRecordRepository(session)
         first = await records.insert_record(
-            event_id=event_id, user_id=user_id, method=AttendanceMethod.CHECKOFF, now=NOW
+            event_id=event_id,
+            user_id=user_id,
+            method=AttendanceMethod.CHECKOFF,
+            created_by=user_id,
+            now=NOW,
         )
         second = await records.insert_record(
-            event_id=event_id, user_id=user_id, method=AttendanceMethod.QR, now=NOW
+            event_id=event_id,
+            user_id=user_id,
+            method=AttendanceMethod.QR,
+            created_by=user_id,
+            now=NOW,
         )
         assert first is not None
         merged = await records.add_method(first.id, method=AttendanceMethod.QR, now=NOW)
@@ -419,6 +435,7 @@ def test_a_scan_merges_qr_into_a_check_off_record_and_answers_both_methods(scan:
             event_id=scan.event.event_id,
             user_id=scan.user.id,
             method=AttendanceMethod.CHECKOFF,
+            created_by=scan.organizer.id,
             now=NOW,
         )
         await session.commit()
