@@ -2,13 +2,16 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.app_configs.domain.entities import AdminMapConfigRecord
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import AppMapConfigModel
-
-_MAP_ROW_ID = 1
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
+    SINGLE_ROW_ID,
+    map_config_row,
+    missing_single_row,
+)
 
 
 def _record(row: AppMapConfigModel) -> AdminMapConfigRecord:
@@ -24,32 +27,15 @@ def _record(row: AppMapConfigModel) -> AdminMapConfigRecord:
     )
 
 
-def _missing() -> LookupError:
-    return LookupError("app_map_config has no row")
-
-
 class SqlAlchemyAdminMapConfigRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def get(self) -> AdminMapConfigRecord:
-        row = await self._session.scalar(
-            select(AppMapConfigModel).where(AppMapConfigModel.id == _MAP_ROW_ID)
-        )
-        if row is None:
-            raise _missing()
-        return _record(row)
+        return _record(await map_config_row(self._session))
 
     async def lock(self) -> AdminMapConfigRecord:
-        row = await self._session.scalar(
-            select(AppMapConfigModel)
-            .where(AppMapConfigModel.id == _MAP_ROW_ID)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        if row is None:
-            raise _missing()
-        return _record(row)
+        return _record(await map_config_row(self._session, for_update=True))
 
     async def update(
         self,
@@ -66,7 +52,7 @@ class SqlAlchemyAdminMapConfigRepository:
     ) -> AdminMapConfigRecord:
         row = await self._session.scalar(
             update(AppMapConfigModel)
-            .where(AppMapConfigModel.id == _MAP_ROW_ID)
+            .where(AppMapConfigModel.id == SINGLE_ROW_ID)
             .values(
                 tile_url_template=tile_url_template,
                 attribution_text=attribution_text,
@@ -82,5 +68,5 @@ class SqlAlchemyAdminMapConfigRepository:
             .execution_options(populate_existing=True)
         )
         if row is None:
-            raise _missing()
+            raise missing_single_row(AppMapConfigModel)
         return _record(row)

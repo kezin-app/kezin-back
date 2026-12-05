@@ -9,10 +9,11 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_audit_service
+from app.modules.app_configs.application.use_cases.get_maintenance import GetMaintenanceUseCase
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_maintenance_window_repository import (
     SqlAlchemyAdminMaintenanceWindowRepository,
 )
@@ -259,6 +260,10 @@ _LATER = datetime(2030, 1, 1, 10, 0, tzinfo=UTC)
         {"starts_at": _iso(_LATER), "reason": REASON},
         {"starts_at": None, "ends_at": None},
         {**_body(_LATER, _LATER + timedelta(hours=2)), "is_active": True},
+        _body(_LATER, _LATER + timedelta(hours=2), reason="      "),
+        _body(_LATER, _LATER + timedelta(hours=2), reason="Upgrade\x00"),
+        {"starts_at": _iso(_LATER), "ends_at": "9999-12-31T23:00:00-05:00", "reason": REASON},
+        {"starts_at": "0001-01-01T01:00:00+05:00", "ends_at": _iso(_LATER), "reason": REASON},
     ],
 )
 def test_a_body_outside_the_schema_is_a_validation_failure(
@@ -355,3 +360,19 @@ def test_the_repository_reads_locks_and_updates_the_row(client: TestClient) -> N
         assert stored is not None and stored.updated_by == staff_id
 
     _rolled_back(scenario)
+
+
+def test_a_missing_row_is_a_lookup_error_for_get_and_update(client: TestClient) -> None:
+    async def scenario(session: AsyncSession) -> None:
+        await session.execute(delete(AppMaintenanceWindowModel))
+        repository = SqlAlchemyAdminMaintenanceWindowRepository(session)
+
+        with pytest.raises(LookupError):
+            await repository.get()
+        with pytest.raises(LookupError):
+            await GetMaintenanceUseCase(repository).execute()
+        with pytest.raises(LookupError):
+            await repository.update(starts_at=None, ends_at=None, staff_id=UUID(int=1), now=EARLIER)
+
+    _rolled_back(scenario)
+    assert _row().updated_at == EARLIER

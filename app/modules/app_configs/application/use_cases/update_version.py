@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,8 @@ from app.modules.app_configs.domain.interfaces.repositories import (
     UnitOfWork,
 )
 from app.modules.app_configs.domain.rules.version_order import check_version_order
+
+logger = logging.getLogger(__name__)
 
 AUDIT_ACTION = "app_configs.version.updated"
 AUDIT_MODULE = "app_configs"
@@ -59,8 +62,6 @@ class UpdateVersionUseCase:
         try:
             check_version_order(command.latest_version, command.minimum_version)
             before = await self._versions.lock_version(platform)
-            if before is None:
-                raise LookupError(f"app_versions has no row for {platform!r}")
             after = await self._versions.update_version(
                 platform,
                 latest_version=command.latest_version,
@@ -85,6 +86,10 @@ class UpdateVersionUseCase:
             )
             await self._unit_of_work.commit()
         except BaseException:
-            await self._unit_of_work.rollback()
+            try:
+                await self._unit_of_work.rollback()
+            except Exception:
+                # Logged, never raised: the caller sees the error that failed the write.
+                logger.exception("app_configs_version_rollback_failed")
             raise
         return after

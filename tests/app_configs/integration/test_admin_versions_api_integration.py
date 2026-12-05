@@ -298,7 +298,8 @@ def test_the_repository_locks_updates_and_pages_the_rows(client: TestClient) -> 
         repository = SqlAlchemyAdminAppVersionRepository(session)
 
         locked = await repository.lock_version("android")
-        missing = await repository.lock_version("desktop")
+        with pytest.raises(LookupError):
+            await repository.lock_version("desktop")
         updated = await repository.update_version(
             "android",
             latest_version="3.1.0",
@@ -312,7 +313,6 @@ def test_the_repository_locks_updates_and_pages_the_rows(client: TestClient) -> 
         )
 
         assert locked is not None and locked.latest_version == "1.0.0"
-        assert missing is None
         assert (updated.latest_version, updated.minimum_version, updated.updated_at) == (
             "3.1.0",
             "3.0.0",
@@ -324,3 +324,53 @@ def test_the_repository_locks_updates_and_pages_the_rows(client: TestClient) -> 
         assert total == 3
 
     _rolled_back(scenario)
+
+
+def test_the_list_pages_with_the_total_of_all_rows(client: TestClient) -> None:
+    _, headers = _staff(client, "support")
+
+    second = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 2})
+    past_end = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 9})
+
+    assert second.status_code == 200, second.text
+    assert [item["platform"] for item in second.json()["items"]] == ["ios"]
+    assert second.json()["pagination"] == {
+        "page": 2,
+        "limit": 1,
+        "total_items": 3,
+        "total_pages": 3,
+        "has_next": True,
+        "has_previous": True,
+    }
+    assert past_end.status_code == 200, past_end.text
+    assert past_end.json()["items"] == []
+    assert past_end.json()["pagination"]["total_items"] == 3
+
+
+@pytest.mark.parametrize("role", ["super_admin", "admin", "moderator", "support"])
+def test_every_staff_role_reads_the_list(client: TestClient, role: str) -> None:
+    _, headers = _staff(client, role)
+
+    response = client.get(LIST_URL, headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["pagination"]["total_items"] == 3
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _body(latest_version="01.2.0"),
+        _body(minimum_version="1.02.0"),
+        _body(store_url="http://store.example.test/ios"),
+    ],
+)
+def test_a_leading_zero_or_an_http_store_url_is_a_validation_failure(
+    client: TestClient, body: dict[str, Any]
+) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(f"{LIST_URL}/ios", headers=headers, json=body)
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _audits() == []

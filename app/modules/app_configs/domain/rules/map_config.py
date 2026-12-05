@@ -3,9 +3,13 @@
 The tile URL template is an absolute `https://` URL with the `{z}`, `{x}` and `{y}` placeholders
 and no placeholder that would send a user identifier to the tile provider (`{user…}`, `{uid…}`,
 `{device…}`, `{session…}`, `{phone…}`, `{email…}`, any case). Other placeholders such as `{s}` or
-`{r}` stay allowed. The attribution keeps the OpenStreetMap credit.
+`{r}` stay allowed. User info before the host (`user@`, `user:password@`) is refused too. The
+attribution keeps the OpenStreetMap credit; the check reads it with Unicode spaces as plain
+spaces, runs of spaces collapsed and `&copy;` or `(c)` as `©`, while the stored text stays what
+staff sent.
 """
 
+import re
 from urllib.parse import urlsplit
 
 from app.modules.app_configs.domain.exceptions import AttributionRequiredError, TileUrlInvalidError
@@ -13,6 +17,8 @@ from app.modules.app_configs.domain.exceptions import AttributionRequiredError, 
 REQUIRED_PLACEHOLDERS = ("{z}", "{x}", "{y}")
 USER_PLACEHOLDER_PREFIXES = ("{user", "{uid", "{device", "{session", "{phone", "{email")
 OSM_CREDIT = "© OpenStreetMap contributors"
+_COPYRIGHT_SPELLINGS = re.compile(r"&copy;|\(c\)", re.IGNORECASE)
+_SPACE_RUNS = re.compile(r" {2,}")
 
 
 def _is_https_url(value: str) -> bool:
@@ -22,7 +28,7 @@ def _is_https_url(value: str) -> bool:
         parts = urlsplit(value)
     except ValueError:
         return False
-    return parts.scheme == "https" and bool(parts.netloc)
+    return parts.scheme == "https" and bool(parts.netloc) and "@" not in parts.netloc
 
 
 def check_tile_url_template(template: str) -> None:
@@ -36,7 +42,12 @@ def check_tile_url_template(template: str) -> None:
         raise TileUrlInvalidError()
 
 
+def _normalized_attribution(text: str) -> str:
+    spaced = "".join(" " if character.isspace() else character for character in text)
+    return _COPYRIGHT_SPELLINGS.sub("©", _SPACE_RUNS.sub(" ", spaced))
+
+
 def check_attribution_text(text: str) -> None:
     """Raises `AttributionRequiredError` when the OpenStreetMap credit is missing."""
-    if OSM_CREDIT not in text:
+    if OSM_CREDIT not in _normalized_attribution(text):
         raise AttributionRequiredError()
