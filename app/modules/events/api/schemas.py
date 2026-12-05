@@ -16,6 +16,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.event_membership import JoinAvailability
 from app.common.localization.service import translate
@@ -25,6 +26,9 @@ from app.common.responses.address import Address, GeoPoint
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
+    AdminEventCardDto,
+    AdminEventListItemDto,
+    AdminEventPageDto,
     CardViewerStateDto,
     CreateEventCommand,
     EventAttributesChoice,
@@ -46,7 +50,13 @@ from app.modules.events.application.dto import (
     UpdateEventCommand,
     ViewerStateDto,
 )
-from app.modules.events.domain.entities import Event, EventCost, MeetingPoint
+from app.modules.events.domain.entities import (
+    Event,
+    EventChange,
+    EventCost,
+    EventStateTransition,
+    MeetingPoint,
+)
 from app.modules.events.domain.entities import EventRestriction as EventRestrictionEntity
 from app.modules.events.domain.entities import GeoPoint as EventGeoPoint
 from app.modules.events.domain.enums import (
@@ -1137,4 +1147,292 @@ class EventCancelResponse(BaseModel):
         return cls(
             event=EventOrganizerView.from_dto(dto.page),
             counted_in_reputation=dto.counted_in_reputation,
+        )
+
+
+# events.admin.yaml (story 14-16)
+
+AdminReviewReasonValue = Literal[
+    "pilot", "two_person", "gender_restricted", "stop_word_ambiguous", "stop_word_auto_hidden"
+]
+AdminActorKindValue = Literal["organizer", "moderator", "system"]
+
+
+def _admin_address(text: str, point: EventGeoPoint) -> Address:
+    return Address(text=text, point=GeoPoint(lat=point.latitude, lng=point.longitude))
+
+
+class AdminEventListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    title: str = Field(..., min_length=5, max_length=80)
+    type: EventType
+    state: EventState
+    category: CatalogItem
+    organizer: PersonRef
+    start_at: datetime
+    end_at: datetime
+    capacity: int = Field(..., ge=2, description="Includes the Organizer.")
+    going_count: int = Field(..., ge=0, description="Going participants, the Organizer excluded.")
+    always_review: bool
+    post_review_flagged: bool
+    review_due_at: datetime | None
+    removed_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventListItemDto) -> AdminEventListItem:
+        event = dto.event
+        return cls(
+            event_id=event.id,
+            title=event.title,
+            type=event.type,
+            state=event.state,
+            category=CatalogItem.from_value(dto.category),
+            organizer=PersonRef.from_value(dto.organizer),
+            start_at=event.start_at,
+            end_at=event.end_at,
+            capacity=event.capacity,
+            going_count=dto.going_count,
+            always_review=event.always_review,
+            post_review_flagged=event.post_review_flagged,
+            review_due_at=event.review_due_at,
+            removed_at=event.removed_at,
+            created_at=event.created_at,
+        )
+
+
+class AdminEventPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminEventListItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventPageDto) -> AdminEventPageResponse:
+        return cls(
+            items=[AdminEventListItem.from_dto(item) for item in dto.items],
+            pagination=build_pagination_meta(
+                page=dto.page_number, limit=dto.limit, total_items=dto.total_items
+            ),
+        )
+
+
+class AdminEventLocation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: UUID | None
+    address: Address
+
+
+class AdminEventMeetingPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    note: str | None = Field(..., max_length=200)
+
+
+class AdminEventRestriction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_min: int | None = Field(..., ge=18)
+    age_max: int | None = Field(..., ge=18)
+    gender: Literal["female", "male"] | None
+    justification: str = Field(..., description="Localized justification label.")
+
+    @classmethod
+    def from_entity(cls, restriction: EventRestrictionEntity) -> AdminEventRestriction:
+        justification = restriction.justification
+        return cls(
+            age_min=restriction.age_min,
+            age_max=restriction.age_max,
+            gender=None if restriction.gender is None else restriction.gender.value,
+            justification=""
+            if justification is None
+            else translate(f"event_restriction_justification_{justification.value}"),
+        )
+
+
+class AdminEventReview(BaseModel):
+    """Review routing (BRQ-04 S4, S5; BRQ-13 R1, R3, R4, A1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reasons: list[AdminReviewReasonValue]
+    always_review: bool
+    requested_at: datetime | None
+    target_due_at: datetime | None
+    due_at: datetime | None
+    post_review_flagged: bool
+    review_case_id: UUID | None = Field(
+        ..., description="Open event_review case in reports, when any."
+    )
+
+
+class AdminEventCancellation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: str = Field(..., max_length=32)
+    reason_text: str | None = Field(..., max_length=500)
+    cancelled_by: AdminActorKindValue
+    counted_in_reputation: bool
+    cancelled_at: datetime
+
+
+class AdminEventTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    from_state: EventState | None
+    to_state: EventState
+    actor_kind: AdminActorKindValue
+    actor_id: UUID | None
+    case_id: UUID | None
+    reason: str | None = Field(..., max_length=1000)
+    created_at: datetime
+
+    @classmethod
+    def from_entity(cls, transition: EventStateTransition) -> AdminEventTransition:
+        return cls(
+            from_state=transition.from_state,
+            to_state=transition.to_state,
+            actor_kind=transition.actor_kind.value,
+            actor_id=transition.actor_id,
+            case_id=transition.case_id,
+            reason=transition.reason,
+            created_at=transition.created_at,
+        )
+
+
+class AdminEventChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changed_fields: list[Annotated[str, Field(max_length=32)]]
+    changed_at: datetime
+    within_two_hours_of_start: bool
+    counted_as_cancellation: bool
+
+    @classmethod
+    def from_entity(cls, change: EventChange) -> AdminEventChange:
+        return cls(
+            changed_fields=list(change.changed_fields),
+            changed_at=change.changed_at,
+            within_two_hours_of_start=change.within_two_hours_of_start,
+            counted_as_cancellation=change.counted_as_cancellation,
+        )
+
+
+class AdminEventCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    going_count: int = Field(..., ge=0)
+    confirmed_count: int = Field(..., ge=0)
+    waitlist_count: int = Field(..., ge=0)
+    pending_count: int = Field(..., ge=0)
+
+
+class AdminEventResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    title: str = Field(..., min_length=5, max_length=80)
+    description: str = Field(..., min_length=20, max_length=2000)
+    type: EventType
+    state: EventState
+    category: CatalogItem
+    languages: list[EventLanguage]
+    city: CatalogItem
+    district: CatalogItem | None
+    start_at: datetime
+    end_at: datetime
+    location: AdminEventLocation
+    meeting_point: AdminEventMeetingPoint | None
+    capacity: int = Field(..., ge=2, description="Includes the Organizer.")
+    join_policy: Literal["open", "approval"]
+    restriction: AdminEventRestriction | None
+    photos: list[MediaImage] = Field(
+        ..., max_length=5, description="Signed URLs, hidden photos included."
+    )
+    organizer: PersonRef
+    counts: AdminEventCounts
+    review: AdminEventReview
+    return_reason: str | None = Field(..., max_length=1000)
+    hidden_reason: str | None = Field(..., max_length=1000)
+    removed_at: datetime | None
+    cancellation: AdminEventCancellation | None
+    recording_status: RecordingStatus
+    first_published_at: datetime | None
+    review_round: int = Field(..., ge=0)
+    unpublished_by_account_status: bool
+    created_at: datetime
+    transitions: list[AdminEventTransition]
+    changes: list[AdminEventChange]
+
+    @classmethod
+    def from_dto(cls, dto: AdminEventCardDto) -> AdminEventResponse:
+        event = dto.event
+        meeting = event.meeting_point
+        cancellation = event.cancellation
+        return cls(
+            event_id=event.id,
+            title=event.title,
+            description=event.description,
+            type=event.type,
+            state=event.state,
+            category=CatalogItem.from_value(dto.category),
+            languages=list(event.languages),
+            city=CatalogItem.from_value(dto.city),
+            district=None if dto.district is None else CatalogItem.from_value(dto.district),
+            start_at=event.start_at,
+            end_at=event.end_at,
+            location=AdminEventLocation(
+                place_id=event.location_place_id,
+                address=_admin_address(event.location_address, event.location_point),
+            ),
+            meeting_point=None
+            if meeting is None
+            else AdminEventMeetingPoint(
+                address=_admin_address(meeting.address, meeting.point), note=meeting.note
+            ),
+            capacity=event.capacity,
+            join_policy=event.join_policy.value,
+            restriction=None
+            if event.restriction is None
+            else AdminEventRestriction.from_entity(event.restriction),
+            photos=[MediaImage.from_value(photo) for photo in dto.photos],
+            organizer=PersonRef.from_value(dto.organizer),
+            counts=AdminEventCounts(
+                going_count=dto.counts.going_count,
+                confirmed_count=dto.counts.confirmed_count,
+                waitlist_count=dto.counts.waitlist_count,
+                pending_count=dto.counts.pending_count,
+            ),
+            review=AdminEventReview(
+                reasons=[reason.value for reason in event.review_reasons or ()],
+                always_review=event.always_review,
+                requested_at=event.review_requested_at,
+                target_due_at=event.review_target_due_at,
+                due_at=event.review_due_at,
+                post_review_flagged=event.post_review_flagged,
+                review_case_id=dto.review_case_id,
+            ),
+            return_reason=event.return_reason,
+            hidden_reason=event.hidden_reason,
+            removed_at=event.removed_at,
+            cancellation=None
+            if cancellation is None
+            else AdminEventCancellation(
+                reason_code=cancellation.reason_code.value,
+                reason_text=cancellation.reason_text,
+                cancelled_by=cancellation.cancelled_by.value,
+                counted_in_reputation=bool(cancellation.counted),
+                cancelled_at=cancellation.cancelled_at,
+            ),
+            recording_status=dto.recording_status,
+            first_published_at=event.first_published_at,
+            review_round=event.review_round,
+            unpublished_by_account_status=event.unpublished_by_account_status,
+            created_at=event.created_at,
+            transitions=[AdminEventTransition.from_entity(item) for item in dto.transitions],
+            changes=[AdminEventChange.from_entity(item) for item in dto.changes],
         )

@@ -25,6 +25,7 @@ from app.modules.auth.api.router import router as auth_router
 from app.modules.auth.api.router import staff_router as staff_auth_router
 from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
+from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.invitations.api.router import router as invitations_router
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_staff_router)
     api_router.include_router(admin_requests_router)
     api_router.include_router(admin_deletions_router)
+    api_router.include_router(admin_events_router)
     api_router.include_router(legal_documents_router)
     api_router.include_router(geo_router)
     api_router.include_router(media_router)

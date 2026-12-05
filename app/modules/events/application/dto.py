@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import Final, Literal, TypeVar
 from uuid import UUID
 
+from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.catalogs import CatalogItemValue, CatalogReader
 from app.common.contracts.event_membership import (
@@ -20,8 +21,10 @@ from app.common.contracts.place_catalog import (
 )
 from app.modules.events.domain.entities import (
     Event,
+    EventChange,
     EventCost,
     EventRestriction,
+    EventStateTransition,
     GeoPoint,
     MeetingPoint,
 )
@@ -478,3 +481,46 @@ class SavedListQueryDto:
     limit: int
     sort_key: str
     descending: bool
+
+
+@dataclass(frozen=True)
+class AdminEventListItemDto:
+    """One row of `admin_events_list_events`."""
+
+    event: Event
+    category: CatalogItemValue
+    organizer: PersonRefValue
+    going_count: int
+
+
+@dataclass(frozen=True)
+class AdminEventPageDto:
+    items: tuple[AdminEventListItemDto, ...]
+    page_number: int
+    limit: int
+    total_items: int
+
+
+@dataclass(frozen=True)
+class AdminEventCountsDto:
+    going_count: int
+    confirmed_count: int
+    waitlist_count: int
+    pending_count: int
+
+
+@dataclass(frozen=True)
+class AdminEventCardDto:
+    """`admin_events_get_event`: every field of the event for staff (events.admin.yaml)."""
+
+    event: Event
+    category: CatalogItemValue
+    city: CatalogItemValue
+    district: CatalogItemValue | None
+    photos: tuple[MediaImageValue, ...]
+    organizer: PersonRefValue
+    counts: AdminEventCountsDto
+    review_case_id: UUID | None
+    recording_status: RecordingStatus
+    transitions: tuple[EventStateTransition, ...]
+    changes: tuple[EventChange, ...]
