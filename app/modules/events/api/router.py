@@ -11,6 +11,8 @@ from app.modules.events.api.dependencies import (
     GetEventUseCaseDep,
     GuestRateLimitDep,
     ListFeedUseCaseDep,
+    SearchEventsUseCaseDep,
+    SearchQueryDep,
 )
 from app.modules.events.api.schemas import (
     EventDetailResponse,
@@ -151,3 +153,26 @@ async def events_count_feed(
     count = await use_case.execute(query, principal.user_id if principal else None)
     _set_feed_cache_headers(response, is_signed_in=principal is not None)
     return EventFeedCountResponse(count=count)
+
+
+@router.get(
+    "/feed/search",
+    operation_id="events_search_events",
+    response_model=EventFeedResponse,
+    summary="Search events",
+    openapi_extra=OPTIONAL_BEARER,
+    dependencies=[GuestRateLimitDep],
+)
+async def events_search_events(
+    use_case: SearchEventsUseCaseDep,
+    query: SearchQueryDep,
+    principal: OptionalPrincipalDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    app_version: AppVersionHeader = None,
+    client_instance: ClientInstanceHeader = None,
+) -> EventFeedResponse:
+    """Search of Public events in the city with the feed's filters and blocks."""
+    page = await use_case.execute(query, principal.user_id if principal else None)
+    _set_feed_cache_headers(response, is_signed_in=page.is_signed_in)
+    return build_event_feed(page)

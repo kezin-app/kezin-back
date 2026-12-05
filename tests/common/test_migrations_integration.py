@@ -76,6 +76,7 @@ PLACES_TABLES = {
     "place_photos",
     "place_categories",
 }
+REQUESTS_TABLES = {"requests", "request_timeline_entries"}
 INVITATIONS_TABLES = {
     "private_links",
     "private_link_redemptions",
@@ -98,6 +99,7 @@ MODEL_TABLES = (
     | BLOCKS_TABLES
     | PLACES_TABLES
     | INVITATIONS_TABLES
+    | REQUESTS_TABLES
     | CHATS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
@@ -133,6 +135,7 @@ _KEY_CONSTRAINT_NAMES = """
           'block',
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
           'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
+          'requests', 'request_timeline_entries',
           'chats', 'chat_messages', 'chat_read_markers'
       )
 """
@@ -383,14 +386,30 @@ def test_invitations_downgrade_drops_the_four_tables_and_allows_a_new_upgrade(
     assert INVITATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
 
+def test_requests_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0030_requests_schema")
+    assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0029_blocks_schema")
+
+    assert REQUESTS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
 def test_chats_downgrade_drops_the_three_tables_and_allows_a_new_upgrade(
     empty_database_url: str,
 ) -> None:
     config = alembic_config(empty_database_url)
-    command.upgrade(config, "0030_chats_schema")
+    command.upgrade(config, "0031_chats_schema")
     assert CHATS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
 
-    command.downgrade(config, "0029_blocks_schema")
+    command.downgrade(config, "0030_requests_schema")
 
     assert CHATS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
 
