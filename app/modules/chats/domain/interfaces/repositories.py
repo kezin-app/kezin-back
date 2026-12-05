@@ -1,0 +1,32 @@
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from app.modules.chats.domain.entities import Chat, ChatMessage
+
+
+class ChatRepository(Protocol):
+    async def lock_event(self, event_id: UUID) -> None:
+        """Transaction-scoped lock on the event id, taken first by every lifecycle reaction, so a
+        reaction that runs while the chat is being created waits and then sees it."""
+        ...
+
+    async def get_by_event(self, event_id: UUID, *, for_update: bool = False) -> Chat | None:
+        """The chat of an event; `for_update` takes the per-chat row lock."""
+        ...
+
+    async def create(self, chat: Chat) -> bool:
+        """Insert the chat. False when the event already has one (UNIQUE `event_id`)."""
+        ...
+
+    async def update_lifecycle(self, chat: Chat) -> None:
+        """Write the state, times and freeze of the chat."""
+        ...
+
+    async def get_last_message_created_at(self, chat_id: UUID) -> datetime | None: ...
+
+    async def add_message(self, message: ChatMessage) -> None: ...
+
+    async def delete_content(self, chat_id: UUID) -> None:
+        """Delete the read markers and the messages of the chat; the chat row stays."""
+        ...
