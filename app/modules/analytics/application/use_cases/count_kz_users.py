@@ -23,6 +23,7 @@ from app.modules.analytics.domain.rules.kz_counts import (
     days_to_count,
     guest_estimate,
     is_alert_due,
+    is_month_write_due,
     month_bounds,
     previous_month,
     rounded_count,
@@ -47,9 +48,12 @@ class CountKzUsersUseCase:
     1. Every day to count (the missing ones oldest first, then yesterday, which is always
        recounted) is written in a session of its own: the auth count of that day and the guest
        estimate from the guest feed `screen_view` counter, upserted by day. A failing day (an
-       expired day is a `ValueError` from auth) is rolled back, logged and left for the next run.
+       expired day is a `ValueError` from auth) is rolled back, logged at ERROR and left for the
+       next run.
     2. On the 1st, the month that just ended is written: auth's unique users of the month and
-       the mean of its daily rows. With no daily row in that month nothing is written.
+       the mean of its daily rows. On the `CATCH_UP_DAYS` after it the month is written again
+       when it has no row or this run filled one of its days, so a late day corrects the mean.
+       With no daily row, or a month auth no longer holds, nothing is written.
     3. The rolling average of the newest `ROLLING_AVERAGE_ROWS` daily rows is checked under an
        advisory lock. Above 80 000, and with no alert in the last 30 days, an
        `analytics_threshold_alerts` row is written and one staff alert sent on the same session.
@@ -82,16 +86,25 @@ class CountKzUsersUseCase:
     async def execute(self, today: date) -> KzCountsRun:
         first, last = catch_up_range(today)
         stored = await self._listing.list_daily_days(first, last)
+        month = previous_month(today)
+        has_month_row = month is not None and await self._listing.has_monthly(month)
         # The listing transaction ends here: each day is counted on a connection of its own.
         await self._listing_unit_of_work.rollback()
-        counted = failed = 0
+        counted_days: list[date] = []
+        failed = 0
         for day in days_to_count(today, stored):
             if await self._count_day(day):
-                counted += 1
+                counted_days.append(day)
             else:
                 failed += 1
-        month = previous_month(today)
-        month_written = month if month is not None and await self._write_month(month) else None
+        counted = len(counted_days)
+        month_written = None
+        if (
+            month is not None
+            and is_month_write_due(today, month, counted_days, has_month_row)
+            and await self._write_month(month)
+        ):
+            month_written = month
         alerted = await self._check_threshold()
         outcome = KzCountsRun(
             days_counted=counted, days_failed=failed, month_written=month_written, alerted=alerted
@@ -127,9 +140,6 @@ class CountKzUsersUseCase:
                 except BaseException:
                     await unit_of_work.rollback()
                     raise
-        except ValueError as error:
-            logger.warning("analytics_kz_day_not_counted day=%s reason=%s", day, error)
-            return False
         except Exception as error:
             logger.error(
                 "analytics_kz_day_failed day=%s error=%s", day, type(error).__name__, exc_info=True
@@ -151,9 +161,17 @@ class CountKzUsersUseCase:
                     )
                     await unit_of_work.rollback()
                     return False
-                unique_users = await self._readers_for(session).count_kz_active_users_in_month(
-                    month
-                )
+                try:
+                    unique_users = await self._readers_for(session).count_kz_active_users_in_month(
+                        month
+                    )
+                except ValueError as error:
+                    # The month's first day left auth's 35-day window: the row stays as it is.
+                    logger.warning(
+                        "analytics_kz_month_not_counted month=%s reason=%s", month, error
+                    )
+                    await unit_of_work.rollback()
+                    return False
                 await counts.upsert_monthly(
                     month, unique_users, average, days[-1].method_version, self._clock()
                 )

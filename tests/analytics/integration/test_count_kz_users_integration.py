@@ -28,7 +28,7 @@ from app.core.dependencies import (
     get_staff_alert_service,
 )
 from app.modules.analytics.application.jobs import COUNT_KZ_USERS_JOB_NAME, count_kz_users_job
-from app.modules.analytics.domain.rules.kz_counts import analytics_day
+from app.modules.analytics.domain.rules.kz_counts import analytics_day, previous_month
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_kz_count_repository import (
     SqlAlchemyKzCountRepository,
 )
@@ -110,10 +110,11 @@ async def test_the_worker_writes_yesterday_and_the_week_before_from_the_auth_act
         daily[yesterday - timedelta(days=1)].guest_estimate,
     ) == (1, None)
     assert {row.count for day, row in daily.items() if day < yesterday - timedelta(days=1)} == {0}
-    monthly = await _rows(maker, KzMonthlyCountModel)
-    assert [row.month for row in monthly] == (
-        [yesterday.strftime("%Y-%m")] if today.day == 1 else []
-    )
+    if today.day == 1:
+        months = [row.month for row in await _rows(maker, KzMonthlyCountModel)]
+        assert months == [yesterday.strftime("%Y-%m")]
+    elif previous_month(today) is None:
+        assert await _rows(maker, KzMonthlyCountModel) == []
     assert await _rows(maker, ThresholdAlertModel) == []
     assert ALERT_LOG not in caplog.text
     assert "analytics_kz_users_counted days_counted=8 days_failed=0" in caplog.text

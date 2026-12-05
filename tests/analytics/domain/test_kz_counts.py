@@ -11,6 +11,7 @@ from app.modules.analytics.domain.rules.kz_counts import (
     days_to_count,
     guest_estimate,
     is_alert_due,
+    is_month_write_due,
     month_bounds,
     previous_month,
     rounded_count,
@@ -49,10 +50,21 @@ def test_guest_estimate_is_views_divided_by_three_rounded_half_up(
     assert guest_estimate(views) == estimate
 
 
-def test_previous_month_only_on_the_first() -> None:
+def test_previous_month_while_its_last_days_may_still_be_filled() -> None:
     assert previous_month(date(2026, 12, 1)) == "2026-11"
     assert previous_month(date(2027, 1, 1)) == "2026-12"
-    assert previous_month(date(2026, 12, 2)) is None
+    assert previous_month(date(2026, 12, 8)) == "2026-11"
+    assert previous_month(date(2026, 12, 9)) is None
+
+
+def test_the_month_is_written_on_the_first_and_again_when_a_late_day_or_the_row_is_missing() -> (
+    None
+):
+    first, second = date(2026, 12, 1), date(2026, 12, 2)
+    assert is_month_write_due(first, "2026-11", [], has_row=True)
+    assert not is_month_write_due(second, "2026-11", [date(2026, 12, 1)], has_row=True)
+    assert is_month_write_due(second, "2026-11", [date(2026, 11, 30)], has_row=True)
+    assert is_month_write_due(second, "2026-11", [], has_row=False)
 
 
 @pytest.mark.parametrize(

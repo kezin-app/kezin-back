@@ -27,6 +27,8 @@ class KzCountRepository(Protocol):
         """`count` of the newest `limit` rows by day."""
         ...
 
+    async def has_monthly(self, month: str) -> bool: ...
+
     async def upsert_monthly(
         self,
         month: str,

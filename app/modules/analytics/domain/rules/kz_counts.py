@@ -62,10 +62,21 @@ def guest_estimate(guest_feed_views: int | None) -> int | None:
 
 
 def previous_month(today: date) -> str | None:
-    """On the 1st of a month, the month that just ended as `YYYY-MM`; on any other day `None`."""
-    if today.day != 1:
+    """The month that just ended as `YYYY-MM`, while it may still change: on the 1st and on the
+    `CATCH_UP_DAYS` after it, when a run may still fill its last days. Later `None`."""
+    if today.day > CATCH_UP_DAYS + 1:
         return None
-    return (today - timedelta(days=1)).strftime("%Y-%m")
+    return (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def is_month_write_due(
+    today: date, month: str, counted_days: Collection[date], has_row: bool
+) -> bool:
+    """Always on the 1st; on the days after it, when the month has no row yet or this run
+    counted one of its days, so a day filled late corrects the month's mean."""
+    if today.day == 1 or not has_row:
+        return True
+    return any(day.strftime("%Y-%m") == month for day in counted_days)
 
 
 def month_bounds(month: str) -> tuple[date, date]:

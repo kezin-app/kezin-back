@@ -20,8 +20,8 @@ from app.modules.analytics.application.use_cases.count_kz_users import CountKzUs
 from app.modules.analytics.domain.entities import KzDailyCount
 from tests.audits.fakes import FakeStaffAlerts
 
-NOW = datetime(2026, 12, 5, 19, 20, tzinfo=UTC)
-TODAY = date(2026, 12, 6)  # Almaty date of NOW
+NOW = datetime(2026, 12, 15, 19, 20, tzinfo=UTC)
+TODAY = date(2026, 12, 16)  # Almaty date of NOW
 YESTERDAY = TODAY - timedelta(days=1)
 SESSION = cast(AsyncSession, object())
 
@@ -49,6 +49,9 @@ class FakeCounts:
 
     async def list_latest_daily_counts(self, limit: int) -> Sequence[int]:
         return [self.daily[day].count for day in sorted(self.daily, reverse=True)[:limit]]
+
+    async def has_monthly(self, month: str) -> bool:
+        return month in self.monthly
 
     async def upsert_monthly(
         self,
@@ -198,7 +201,7 @@ def test_a_failing_day_is_logged_and_the_other_days_are_still_counted(
     }
     assert (outcome.days_counted, outcome.days_failed) == (6, 2)
     assert f"analytics_kz_day_failed day={broken} error=RuntimeError" in caplog.text
-    assert f"analytics_kz_day_not_counted day={expired}" in caplog.text
+    assert f"analytics_kz_day_failed day={expired} error=ValueError" in caplog.text
     warnings = [r for r in caplog.records if r.message.startswith("analytics_kz_users_counted")]
     assert warnings[0].levelno == logging.WARNING
 
@@ -217,6 +220,56 @@ def test_on_the_first_the_previous_month_is_written_with_the_mean_of_its_daily_r
     assert len(november) == 9
     assert stack.counts.monthly["2026-11"] == (42, Decimal("12.67"), "auth-activity-v1")
     assert outcome.month_written == "2026-11"
+
+
+def test_a_last_day_counted_late_rewrites_the_month_and_a_later_run_leaves_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    last_day = date(2026, 11, 30)
+    stack = Stack(FakeReader(count=10, failing={last_day}))
+
+    with caplog.at_level(logging.ERROR):
+        on_the_first = stack.run(date(2026, 12, 1))
+    assert f"analytics_kz_day_failed day={last_day} error=RuntimeError" in caplog.text
+    assert on_the_first.month_written == "2026-11"
+    assert stack.counts.monthly["2026-11"][1] == Decimal("10.00")
+
+    stack.reader.failing.clear()
+    stack.reader.count = 31
+    on_the_second = stack.run(date(2026, 12, 2))
+    assert on_the_second.month_written == "2026-11"
+    # 2026-11-23 to 2026-11-29 at 10, 2026-11-30 at 31.
+    assert stack.counts.monthly["2026-11"][1] == Decimal("12.63")
+
+    assert stack.run(date(2026, 12, 3)).month_written is None
+    assert stack.reader.months == ["2026-11", "2026-11"]
+
+
+def test_a_month_missing_after_the_first_is_written_until_the_eighth() -> None:
+    stack = Stack(FakeReader(count=4))
+    stack.fill(4, days=40, end=date(2026, 12, 7))
+
+    assert stack.run(date(2026, 12, 8)).month_written == "2026-11"
+    assert stack.counts.monthly["2026-11"] == (42, Decimal("4.00"), "auth-activity-v1")
+    del stack.counts.monthly["2026-11"]
+    assert stack.run(date(2026, 12, 9)).month_written is None
+    assert stack.counts.monthly == {}
+
+
+def test_a_month_auth_no_longer_holds_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    stack = Stack(FakeReader(count=4))
+    stack.fill(4, days=40, end=date(2026, 12, 7))
+
+    async def expired(month: str) -> int:
+        raise ValueError("2026-11-01 is outside the 35-day activity window")
+
+    stack.reader.count_kz_active_users_in_month = expired  # type: ignore[method-assign]
+    with caplog.at_level(logging.WARNING):
+        outcome = stack.run(date(2026, 12, 8))
+
+    assert outcome.month_written is None
+    assert stack.counts.monthly == {}
+    assert "analytics_kz_month_not_counted month=2026-11" in caplog.text
 
 
 def test_a_month_without_daily_rows_is_not_written(caplog: pytest.LogCaptureFixture) -> None:

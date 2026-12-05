@@ -81,6 +81,12 @@ class SqlAlchemyKzCountRepository(KzCountRepository):
         )
         return list(rows.all())
 
+    async def has_monthly(self, month: str) -> bool:
+        found = await self._session.scalar(
+            select(KzMonthlyCountModel.month).where(KzMonthlyCountModel.month == month)
+        )
+        return found is not None
+
     async def upsert_monthly(
         self,
         month: str,
