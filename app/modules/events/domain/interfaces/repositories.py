@@ -5,13 +5,18 @@ from uuid import UUID
 
 from app.modules.events.domain.entities import (
     Event,
+    EventChange,
     EventMembershipFacts,
     EventPhoto,
     EventReadRecord,
+    EventStateTransition,
     ExportedEvent,
     FeedCriteria,
     OrganizerStatsRecord,
+    SavedEventRef,
+    StateColumns,
 )
+from app.modules.events.domain.enums import EventState, SavedSortKey
 
 
 class EventRepository(Protocol):
@@ -54,6 +59,21 @@ class EventRepository(Protocol):
     async def get_saved_event_ids(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> frozenset[UUID]: ...
+
+    async def add_save(self, user_id: UUID, event_id: UUID, saved_at: datetime) -> None:
+        """Save an event for a user; saving it again changes nothing."""
+        ...
+
+    async def remove_save(self, user_id: UUID, event_id: UUID) -> None:
+        """Remove a save; removing one that does not exist changes nothing."""
+        ...
+
+    async def list_saved_event_refs(
+        self, user_id: UUID, *, sort_key: SavedSortKey, descending: bool
+    ) -> Sequence[SavedEventRef]:
+        """The user's saved events that exist, are not deleted and are not draft, under review or
+        hidden, ordered by start or by save time (event id breaks ties)."""
+        ...
 
     async def get_read_records(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventReadRecord]:
         """The `EventReader` columns of the events that exist and are not deleted."""
@@ -98,3 +118,79 @@ class EventRepository(Protocol):
     async def list_saved_for_export(self, user_id: UUID) -> Sequence[tuple[UUID, datetime]]:
         """`(event_id, saved_at)` of the user's saves, newest first."""
         ...
+
+
+class EventLifecycleRepository(Protocol):
+    """The write side of the `events` aggregate. Nothing here commits; the use case owns the
+    transaction. `write_state` is the only method that writes `events.state` after the insert."""
+
+    async def insert_event(self, event: Event) -> bool:
+        """Insert the event as a never-published draft; False when the organizer already has an
+        event with the same `client_draft_id` (the unique constraint decides, nothing is raised)."""
+        ...
+
+    async def get_event(self, event_id: UUID, *, for_update: bool = False) -> Event | None:
+        """The event unless it is soft-deleted; `for_update` takes the row lock."""
+        ...
+
+    async def get_event_by_client_draft_id(
+        self, organizer_id: UUID, client_draft_id: UUID
+    ) -> Event | None: ...
+
+    async def insert_photos(self, photos: Sequence[EventPhoto]) -> None: ...
+
+    async def list_photos(self, event_id: UUID) -> Sequence[EventPhoto]:
+        """The photo rows of an event in cover order (position ascending)."""
+        ...
+
+    async def write_state(
+        self, event_id: UUID, state: EventState, columns: StateColumns, updated_at: datetime
+    ) -> None: ...
+
+    async def insert_transition(self, transition: EventStateTransition) -> None: ...
+
+    async def list_overdue_reviews(self, now: datetime, limit: int) -> Sequence[tuple[UUID, int]]:
+        """(event id, review round) of events in review past their 24 h limit that are not
+        `always_review`, oldest first."""
+        ...
+
+    async def find_photo_by_media_id(self, media_id: UUID) -> EventPhoto | None: ...
+
+    async def write_event_content(self, event: Event) -> None:
+        """Writes the fields an edit may change (never `state` or the review columns)."""
+        ...
+
+    async def replace_photos(self, event_id: UUID, photos: Sequence[EventPhoto]) -> None:
+        """Replaces the whole photo list, in the given order."""
+        ...
+
+    async def insert_change(self, change: EventChange) -> None: ...
+
+    async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
+        """Marks a never-published event deleted (events.md §2 `deleted_never_published`)."""
+        ...
+
+    async def list_organizer_event_ids(
+        self,
+        organizer_id: UUID,
+        states: Sequence[EventState],
+        *,
+        account_status_drafts_only: bool = False,
+    ) -> Sequence[UUID]:
+        """Ids of the organizer's events that are not soft-deleted and are in one of `states`,
+        by start; `account_status_drafts_only` keeps only `unpublished_by_account_status` rows."""
+        ...
+
+    async def get_latest_change(
+        self, event_id: UUID, at_or_before: datetime, *, for_update: bool = False
+    ) -> EventChange | None:
+        """The event's newest `event_changes` row saved at or before `at_or_before`."""
+        ...
+
+    async def write_change_leave_count(
+        self, change_id: UUID, left_after_change_count: int, counted_as_cancellation: bool
+    ) -> None: ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
