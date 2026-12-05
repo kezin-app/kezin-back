@@ -110,6 +110,12 @@ class KzCountRepository(Protocol):
     async def add_alert(self, kind: str, measured_value: Decimal, alerted_at: datetime) -> None: ...
 
 
+class MetricsStateRepository(Protocol):
+    """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
+
+    async def set_last_recalculated_at(self, at: datetime) -> None: ...
+
+
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 

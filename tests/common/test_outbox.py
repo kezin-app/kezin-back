@@ -449,6 +449,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
         "analytics.count_kz_users",
+        "analytics.recalculate_metrics",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
@@ -534,6 +535,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.send_reminder",
         "plans.sweep_reminders",
         "analytics.count_kz_users",
+        "analytics.recalculate_metrics",
     ]
 
 
