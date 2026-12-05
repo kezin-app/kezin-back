@@ -100,7 +100,15 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.attendances.application.jobs import (
+    create_author_record_job,
+    evaluate_recording_job,
+)
+from app.modules.attendances.application.subscribers import event_lifecycle_subscribers
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
+from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
+    SqlAlchemyAttendanceEventStateRepository,
+)
 from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
@@ -1220,6 +1228,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
         *build_notification_subscribers(build_notification_deps(events)),
+        *event_lifecycle_subscribers(
+            SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
+        ),
     )
 
 
@@ -1503,6 +1514,8 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             decisions=get_automated_decision_service(),
         ),
         *build_notification_jobs(build_notification_deps(events)),
+        create_author_record_job(),
+        evaluate_recording_job(),
     )
 
 
