@@ -8,6 +8,7 @@ from app.modules.participations.domain.entities import (
     Confirmation,
     EventCounter,
     Participation,
+    ReliabilitySample,
     Restriction,
     WaitingEntry,
 )
@@ -212,6 +213,39 @@ class ParticipationRepository(Protocol):
     async def reset_confirmations(
         self, event_id: UUID, now: datetime
     ) -> Sequence[UUID]: ...  # confirmed -> reset for going participants; their user ids
+
+
+class ReliabilityRepository(Protocol):
+    """Reliability samples and the restriction projection (BRQ-02 S3, R4; AD-17)."""
+
+    async def list_sample_population(self, event_id: UUID, start_at: datetime) -> Sequence[UUID]:
+        """User ids going at start with a confirmed confirmation (Q-PARTICIPATIONS-6): still
+        going, or ended at or after the start."""
+        ...
+
+    async def upsert_samples(
+        self,
+        event_id: UUID,
+        event_start_at: datetime,
+        attended_by_user: Mapping[UUID, bool],
+        *,
+        counted: bool,
+        now: datetime,
+    ) -> None: ...
+
+    async def lock_user(self, user_id: UUID) -> None: ...
+
+    # transaction-scoped advisory lock: one recalculation of a user at a time
+
+    async def list_latest_counted_samples(
+        self, user_id: UUID, limit: int
+    ) -> Sequence[ReliabilitySample]: ...  # newest event start first
+
+    async def list_active_restrictions(
+        self, user_id: UUID, now: datetime
+    ) -> Sequence[Restriction]: ...  # active and not past ends_at
+
+    async def get_restriction(self, restriction_id: UUID) -> Restriction | None: ...
 
 
 class UnitOfWork(Protocol):

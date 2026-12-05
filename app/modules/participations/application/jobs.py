@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.common.clock import Clock, utc_now
+from app.common.contracts.automated_decisions import AutomatedDecisionService
 from app.common.contracts.event_facts import EventReader
 from app.common.events.jobs import JobDefinition
 from app.common.events.outbox import EventOutbox
@@ -16,12 +17,19 @@ from app.modules.participations.application.use_cases.process_event_start import
 from app.modules.participations.application.use_cases.promote_waitlist import (
     PromoteWaitlistUseCase,
 )
+from app.modules.participations.application.use_cases.recalculate_reliability import (
+    RecalculateReliabilityUseCase,
+)
 from app.modules.participations.domain.events import (
     PROCESS_EVENT_START_JOB_NAME,
     PROMOTE_WAITLIST_JOB_NAME,
+    RECALCULATE_RELIABILITY_JOB_NAME,
     SWEEP_EVENT_STARTS_JOB_NAME,
 )
-from app.modules.participations.domain.interfaces.repositories import ParticipationRepository
+from app.modules.participations.domain.interfaces.repositories import (
+    ParticipationRepository,
+    ReliabilityRepository,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -109,3 +117,20 @@ def sweep_event_starts_job(
     return JobDefinition(
         name=SWEEP_EVENT_STARTS_JOB_NAME, handler=run, cron=SWEEP_EVENT_STARTS_CRON
     )
+
+
+def recalculate_reliability_job(
+    *,
+    reliability_for: Callable[[AsyncSession], ReliabilityRepository],
+    decisions: AutomatedDecisionService,
+    clock: Clock = utc_now,
+) -> JobDefinition:
+    """On request, with arg `user_id`; requested by the consumers of the attendances evaluation
+    events. The worker commits the session."""
+
+    async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
+        await RecalculateReliabilityUseCase(
+            reliability_for(session), decisions, session, clock
+        ).execute(UUID(str(args["user_id"])))
+
+    return JobDefinition(name=RECALCULATE_RELIABILITY_JOB_NAME, handler=run)
