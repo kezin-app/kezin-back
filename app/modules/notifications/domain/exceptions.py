@@ -12,6 +12,11 @@ class NotificationTypeLockedError(ApplicationError):
         )
 
 
+class PushTokenKeyUnknownError(ValueError):
+    """A stored token names a key the process does not hold: a configuration fault, never a
+    sign that the token itself is invalid."""
+
+
 class PushTokenInvalidError(ApplicationError):
     """The FCM registration token is malformed. Registration runs in the background, so the
     client shows nothing; the token never reaches the details or the log."""
