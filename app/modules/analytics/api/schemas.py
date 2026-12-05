@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from app.common.pagination.utils import build_pagination_meta
 from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.event_ref import EventType
 from app.modules.analytics.application.dto import (
+    CounterPageDto,
     EventMetricItem,
     EventMetricPageDto,
     KzDailyCountPage,
@@ -21,7 +23,13 @@ from app.modules.analytics.application.dto import (
     KzUserCountSummary,
     WeeklyMetricPageDto,
 )
-from app.modules.analytics.domain.entities import StoredKzDailyCount, WeeklyMetric
+from app.modules.analytics.domain.entities import (
+    DailyCounter,
+    Funnel,
+    FunnelSteps,
+    StoredKzDailyCount,
+    WeeklyMetric,
+)
 
 
 class AdminAnalyticsWeeklyMetric(BaseModel):
@@ -252,3 +260,111 @@ class AnalyticsEventBatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     events: list[AnalyticsEventItem] = Field(min_length=1, max_length=100)
+
+
+# Contract schemas of analytics.admin.yaml (funnel and daily counters); class names match the
+# component names. Days, counter dimensions and counts only (BRQ-14 R10; BRQ-13 R14).
+
+
+class AdminAnalyticsCounterName(StrEnum):
+    SCREEN_VIEW = "screen_view"
+    EVENT_VIEW = "event_view"
+    JOIN = "join"
+    CONFIRM = "confirm"
+    ATTEND = "attend"
+    CREATE = "create"
+    PUBLISH = "publish"
+    REPORT = "report"
+    SHARE_OPENED = "share_opened"
+
+
+class AdminAnalyticsFunnelSteps(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    view: int = Field(..., ge=0)
+    join: int = Field(..., ge=0)
+    confirm: int = Field(..., ge=0)
+    attend: int = Field(..., ge=0)
+
+    @classmethod
+    def from_entity(cls, steps: FunnelSteps) -> AdminAnalyticsFunnelSteps:
+        return cls(view=steps.view, join=steps.join, confirm=steps.confirm, attend=steps.attend)
+
+
+class AdminAnalyticsFunnelDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    steps: AdminAnalyticsFunnelSteps
+
+
+class AdminAnalyticsFunnelResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    from_day: date = Field(..., alias="from")
+    to_day: date = Field(..., alias="to")
+    totals: AdminAnalyticsFunnelSteps
+    days: list[AdminAnalyticsFunnelDay]
+
+    @classmethod
+    def from_entity(cls, funnel: Funnel) -> AdminAnalyticsFunnelResponse:
+        return cls.model_validate(
+            {
+                "from": funnel.period.first_day,
+                "to": funnel.period.last_day,
+                "totals": AdminAnalyticsFunnelSteps.from_entity(funnel.totals),
+                "days": [
+                    AdminAnalyticsFunnelDay(
+                        day=item.day, steps=AdminAnalyticsFunnelSteps.from_entity(item.steps)
+                    )
+                    for item in funnel.days
+                ],
+            }
+        )
+
+
+class AdminAnalyticsCounter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    name: AdminAnalyticsCounterName
+    platform: Literal["ios", "android", "web"] | None = Field(
+        ..., description="Null for server-side counters (attend)."
+    )
+    app_version: str | None = Field(..., max_length=20)
+    screen: str | None = Field(..., max_length=40)
+    category_id: UUID | None
+    event_type: Literal["public", "private"] | None
+    count: int = Field(..., ge=0)
+
+    @classmethod
+    def from_entity(cls, counter: DailyCounter) -> AdminAnalyticsCounter:
+        key = counter.key
+        return cls.model_validate(
+            {
+                "day": key.day,
+                "name": key.name.value,
+                "platform": key.platform,
+                "app_version": key.app_version,
+                "screen": key.screen,
+                "category_id": key.category_id,
+                "event_type": key.event_type,
+                "count": counter.count,
+            }
+        )
+
+
+class AdminAnalyticsCounterPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAnalyticsCounter]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, page: CounterPageDto) -> AdminAnalyticsCounterPageResponse:
+        return cls(
+            items=[AdminAnalyticsCounter.from_entity(item) for item in page.items],
+            pagination=build_pagination_meta(
+                page=page.page_number, limit=page.limit, total_items=page.total_items
+            ),
+        )

@@ -5,8 +5,13 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.common.contracts.catalogs import CatalogItemValue
-from app.modules.analytics.domain.entities import EventMetric, StoredKzDailyCount, WeeklyMetric
-from app.modules.analytics.domain.enums import EventType, MetricRecordingStatus
+from app.modules.analytics.domain.entities import (
+    DailyCounter,
+    EventMetric,
+    StoredKzDailyCount,
+    WeeklyMetric,
+)
+from app.modules.analytics.domain.enums import CounterName, EventType, MetricRecordingStatus
 
 
 @dataclass(frozen=True)
@@ -94,6 +99,35 @@ class KzUserCountSummary:
 @dataclass(frozen=True)
 class KzDailyCountPage:
     items: Sequence[StoredKzDailyCount]
+    page_number: int
+    limit: int
+    total_items: int
+
+
+@dataclass(frozen=True)
+class FunnelQuery:
+    """The parameters of `admin_analytics_get_funnel`."""
+
+    first_day: date
+    last_day: date
+    platform: str | None = None
+    category_id: UUID | None = None
+    event_type: EventType | None = None
+
+
+@dataclass(frozen=True)
+class CounterQuery:
+    """The filters of `admin_analytics_list_counters`."""
+
+    first_day: date
+    last_day: date
+    name: CounterName | None = None
+    platform: str | None = None
+
+
+@dataclass(frozen=True)
+class CounterPageDto:
+    items: tuple[DailyCounter, ...]
     page_number: int
     limit: int
     total_items: int

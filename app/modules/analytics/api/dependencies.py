@@ -14,10 +14,12 @@ from app.modules.analytics.application.use_cases.export_kz_user_counts import (
     ExportKzUserCountsUseCase,
 )
 from app.modules.analytics.application.use_cases.export_metrics import ExportMetricsUseCase
+from app.modules.analytics.application.use_cases.get_funnel import GetFunnelUseCase
 from app.modules.analytics.application.use_cases.get_kz_user_count_summary import (
     GetKzUserCountSummaryUseCase,
 )
 from app.modules.analytics.application.use_cases.ingest_events import IngestEventsUseCase
+from app.modules.analytics.application.use_cases.list_counters import ListCountersUseCase
 from app.modules.analytics.application.use_cases.list_event_metrics import (
     ListEventMetricsUseCase,
 )
@@ -152,3 +154,15 @@ def ingest_events_use_case(session: AsyncSession = Depends(get_db)) -> IngestEve
 
 
 IngestEventsUseCaseDep = Annotated[IngestEventsUseCase, Depends(ingest_events_use_case)]
+
+
+def get_funnel_use_case(session: AsyncSession = Depends(get_db)) -> GetFunnelUseCase:
+    return GetFunnelUseCase(SqlAlchemyDailyCounterRepository(session))
+
+
+def list_counters_use_case(session: AsyncSession = Depends(get_db)) -> ListCountersUseCase:
+    return ListCountersUseCase(SqlAlchemyDailyCounterRepository(session))
+
+
+GetFunnelUseCaseDep = Annotated[GetFunnelUseCase, Depends(get_funnel_use_case)]
+ListCountersUseCaseDep = Annotated[ListCountersUseCase, Depends(list_counters_use_case)]
