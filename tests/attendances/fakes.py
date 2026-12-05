@@ -4,14 +4,22 @@ They implement the full Protocols; they are test code, never adapters in `app/`.
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Literal, NoReturn
 from uuid import UUID, uuid4
 
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
+from app.common.contracts.event_membership import (
+    EventParticipationCounts,
+    JoinAvailability,
+    ParticipantFact,
+    UserActiveParticipationCounts,
+    UserEventRelation,
+    ViewerRelation,
+)
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
-from app.modules.attendances.domain.entities import AttendanceEventState
+from app.modules.attendances.domain.entities import AttendanceEventState, CorrectionLogEntry
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
 
@@ -92,13 +100,24 @@ class FakeEventReader:
 
 
 class RecordingOutbox:
-    """`EventOutbox` double that keeps the job requests; the lifecycle intake emits no event."""
+    """`EventOutbox` double that keeps the job requests and the emitted events."""
 
     def __init__(self) -> None:
         self.requests: list[JobRequest] = []
+        self.events: list[DomainEvent] = []
 
     async def emit(self, event: DomainEvent) -> EventEnvelope:
-        raise AssertionError(f"unexpected event {event.name}")
+        self.events.append(event)
+        return EventEnvelope(
+            outbox_id=uuid4(),
+            name=event.name,
+            version=event.version,
+            occurred_at=datetime.now(UTC),
+            aggregate_type=event.aggregate_type,
+            aggregate_id=event.aggregate_id,
+            aggregate_seq=len(self.events),
+            payload=dict(event.payload),
+        )
 
     async def request_job(self, request: JobRequest) -> UUID:
         self.requests.append(request)
@@ -154,3 +173,135 @@ class InMemoryEventStateRepository:
         row = self.rows[event_id]
         if row.cancelled_at is None:
             self.rows[event_id] = replace(row, cancelled_at=cancelled_at, updated_at=now)
+
+    async def mark_author_record_created(self, event_id: UUID, *, now: datetime) -> None:
+        row = self.rows[event_id]
+        if row.author_record_created_at is None:
+            self.rows[event_id] = replace(row, author_record_created_at=now, updated_at=now)
+
+    async def mark_evaluated(
+        self,
+        event_id: UUID,
+        *,
+        recording_status: RecordingStatus,
+        confirmations_count: int,
+        now: datetime,
+    ) -> None:
+        row = self.rows[event_id]
+        if row.evaluated_at is None:
+            self.rows[event_id] = replace(
+                row,
+                recording_status=recording_status,
+                confirmations_count=confirmations_count,
+                evaluated_at=now,
+                updated_at=now,
+            )
+
+    async def list_author_record_due(
+        self, *, start_from: datetime, start_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.cancelled_at is None
+            and row.author_record_created_at is None
+            and start_from <= row.start_at <= start_to
+        ]
+        return [row.event_id for row in sorted(due, key=lambda r: r.start_at)][:limit]
+
+    async def list_evaluation_due(
+        self, *, end_from: datetime, end_to: datetime, limit: int
+    ) -> Sequence[UUID]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.cancelled_at is None
+            and row.evaluated_at is None
+            and end_from <= row.end_at <= end_to
+        ]
+        return [row.event_id for row in sorted(due, key=lambda r: r.end_at)][:limit]
+
+
+class InMemoryAttendanceRecordRepository:
+    """`AttendanceRecordRepository` double: active records as (event_id, user_id) → is_author."""
+
+    def __init__(self) -> None:
+        self.active: dict[tuple[UUID, UUID], bool] = {}
+        self.record_ids: dict[tuple[UUID, UUID], UUID] = {}
+        self.logs: list[CorrectionLogEntry] = []
+
+    def add_participant(self, event_id: UUID, user_id: UUID) -> None:
+        self.active[(event_id, user_id)] = False
+        self.record_ids[(event_id, user_id)] = uuid4()
+
+    async def insert_author_record(
+        self, *, event_id: UUID, organizer_id: UUID, now: datetime
+    ) -> UUID | None:
+        if (event_id, organizer_id) in self.active:
+            return None
+        self.active[(event_id, organizer_id)] = True
+        record_id = self.record_ids[(event_id, organizer_id)] = uuid4()
+        return record_id
+
+    async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
+        self.logs.append(entry)
+
+    async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return sorted(
+            user_id
+            for (record_event_id, user_id), is_author in self.active.items()
+            if record_event_id == event_id and not is_author
+        )
+
+
+def _not_used(name: str) -> NoReturn:
+    raise AssertionError(f"EventMembershipReader.{name} is not used by the attendances jobs")
+
+
+class FakeEventMembershipReader:
+    """`EventMembershipReader` double; only `count_confirmations` answers, from `confirmations`."""
+
+    def __init__(self) -> None:
+        self.confirmations: dict[UUID, int] = {}
+
+    async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
+        _not_used("is_joined")
+
+    async def get_viewer_relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
+        _not_used("get_viewer_relation")
+
+    async def get_user_relations(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, UserEventRelation]:
+        _not_used("get_user_relations")
+
+    async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        _not_used("list_joined_user_ids")
+
+    async def list_waitlisted_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        _not_used("list_waitlisted_user_ids")
+
+    async def list_participants(self, event_id: UUID) -> Sequence[ParticipantFact]:
+        _not_used("list_participants")
+
+    async def count_joined(self, event_id: UUID) -> int:
+        _not_used("count_joined")
+
+    async def count_confirmations(self, event_id: UUID) -> int:
+        return self.confirmations.get(event_id, 0)
+
+    async def get_counts(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, EventParticipationCounts]:
+        _not_used("get_counts")
+
+    async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
+        _not_used("count_user_active")
+
+    async def get_going_counts_at_start(self, event_ids: Sequence[UUID]) -> Mapping[UUID, int]:
+        _not_used("get_going_counts_at_start")
+
+    async def get_join_availability(
+        self, event_ids: Sequence[UUID], viewer_id: UUID
+    ) -> Mapping[UUID, JoinAvailability]:
+        _not_used("get_join_availability")

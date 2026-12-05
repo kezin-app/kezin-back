@@ -103,9 +103,13 @@ from app.modules.app_configs.public.working_day_calendar_reader import (
 from app.modules.attendances.application.jobs import (
     create_author_record_job,
     evaluate_recording_job,
+    sweep_job,
 )
 from app.modules.attendances.application.subscribers import event_lifecycle_subscribers
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
+from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_record_repository import (  # noqa: E501
+    SqlAlchemyAttendanceRecordRepository,
+)
 from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
     SqlAlchemyAttendanceEventStateRepository,
 )
@@ -1514,8 +1518,26 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             decisions=get_automated_decision_service(),
         ),
         *build_notification_jobs(build_notification_deps(events)),
-        create_author_record_job(),
-        evaluate_recording_job(),
+        create_author_record_job(
+            states_for=SqlAlchemyAttendanceEventStateRepository,
+            records_for=SqlAlchemyAttendanceRecordRepository,
+            events_for=event_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        evaluate_recording_job(
+            states_for=SqlAlchemyAttendanceEventStateRepository,
+            records_for=SqlAlchemyAttendanceRecordRepository,
+            events_for=event_reader_for,
+            memberships_for=event_membership_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        sweep_job(
+            states_for=SqlAlchemyAttendanceEventStateRepository,
+            records_for=SqlAlchemyAttendanceRecordRepository,
+            events_for=event_reader_for,
+            memberships_for=event_membership_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
     )
 
 
