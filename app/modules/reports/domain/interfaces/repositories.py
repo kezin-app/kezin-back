@@ -50,6 +50,8 @@ from app.modules.reports.domain.enums import (
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 
+    async def rollback(self) -> None: ...
+
 
 class CaseNumberRepository(Protocol):
     async def allocate(self, created_at: datetime) -> str:

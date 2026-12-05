@@ -2,18 +2,24 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.common.admin.paging import build_admin_page
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
+from app.common.responses.event_ref import EventState
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.reports.application.dto import (
+    AdminActionDto,
+    AdminCaseDetailDto,
     AdminCaseListItemDto,
     AdminCasePageDto,
+    AdminCaseRegisteredDto,
     AdminDeadlinesDto,
+    AdminPartyHistoryDto,
+    AdminPoliceReportDto,
     AdminQueueItemDto,
     AdminQueuePageDto,
     AdminReplyTemplateDto,
@@ -29,6 +35,8 @@ from app.modules.reports.application.dto import (
     CreateReportCommand,
     DecisionRuleDto,
     GuestComplaintAckDto,
+    RecordPoliceReportCommand,
+    RegisterAdminCaseCommand,
     ReportCaseDto,
     ReportCategoryDto,
     ReportCategoryPageDto,
@@ -38,10 +46,12 @@ from app.modules.reports.application.dto import (
 from app.modules.reports.domain.enums import (
     AppealOutcome,
     AppealSubjectType,
+    CaseKind,
     CaseOutcome,
     Category,
     QueueItemKind,
     ReplyTemplatePurpose,
+    Severity,
     TargetType,
 )
 
@@ -901,3 +911,494 @@ def admin_report_reply_template_page_response(
         [AdminReportReplyTemplate.from_dto(item) for item in page.items], params, page.total_items
     )
     return AdminReportReplyTemplatePageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportAppealOutcome(StrEnum):
+    UPHELD = "upheld"
+    REJECTED = "rejected"
+    RESOLVED = "resolved"
+
+
+class AdminReportActionTargetType(StrEnum):
+    EVENT = "event"
+    USER = "user"
+    AVATAR = "avatar"
+    COVER_PHOTO = "cover_photo"
+    MESSAGE = "message"
+    PHOTO = "photo"
+    INVITATION = "invitation"
+
+
+class AdminReportActionType(StrEnum):
+    APPROVE_EVENT = "approve_event"
+    DECLINE_EVENT = "decline_event"
+    HIDE_CONTENT = "hide_content"
+    REMOVE_CONTENT = "remove_content"
+    HIDE_PROFILE_PHOTO = "hide_profile_photo"
+    UNPUBLISH_EVENT = "unpublish_event"
+    CANCEL_EVENT = "cancel_event"
+    WARN = "warn"
+    RESTRICT = "restrict"
+    SUSPEND = "suspend"
+    BAN = "ban"
+    RESTORE = "restore"
+    LIFT_AUTOMATED_DECISION = "lift_automated_decision"
+
+
+class AdminReportRestrictionKind(StrEnum):
+    NO_PUBLIC_EVENT_CREATION = "no_public_event_creation"
+    APPROVAL_ONLY_JOINING = "approval_only_joining"
+    INVITATION_COOLDOWN = "invitation_cooldown"
+
+
+class AdminReportActionStatus(StrEnum):
+    SCHEDULED = "scheduled"
+    ACTIVE = "active"
+    ENDED = "ended"
+    REVERTED = "reverted"
+
+
+AdminReportRuleCode = Annotated[str, Field(pattern=r"^(P([1-9]|1[0-9])|R([1-9]|1[0-7]))$")]
+
+
+class AdminReportActionResponse(BaseModel):
+    """Immutable action record (BRQ-13 4.7 moderationAction, R6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    moderation_action_id: UUID
+    case_id: UUID | None
+    group_id: UUID | None
+    actor_kind: Literal["staff", "system"]
+    actor: AdminReportStaffRef | None
+    action_type: AdminReportActionType
+    restriction_kind: AdminReportRestrictionKind | None
+    target_type: AdminReportActionTargetType
+    target_id: UUID
+    subject: PersonRef | None
+    rule_code: AdminReportRuleCode | None
+    reason: str | None = Field(..., max_length=2000)
+    severity: AdminReportSeverity | None
+    is_interim: bool
+    is_suspected_minor: bool
+    age_check_due_at: datetime | None
+    age_check_outcome: Literal["confirmed_minor", "refuted", "expired"] | None
+    starts_at: datetime
+    ends_at: datetime | None
+    appeal_until: datetime | None
+    reverts_action_id: UUID | None
+    reverted_by_action_id: UUID | None
+    automated_decision_id: UUID | None
+    evidence_ref: str | None = Field(..., max_length=500)
+    authority_order_ref: str | None = Field(..., max_length=200)
+    expected_target_state: EventState | None
+    review_round: int | None = Field(..., ge=1)
+    restore_reason: LiftReason | None
+    rejected_at: datetime | None
+    rejection_reason: Literal["state_changed", "review_round_changed", "already_applied"] | None
+    status: AdminReportActionStatus
+    created_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminActionDto) -> AdminReportActionResponse:
+        action = dto.action
+        return cls(
+            moderation_action_id=action.id,
+            case_id=action.case_id,
+            group_id=action.group_id,
+            actor_kind=action.actor_kind.value,
+            actor=None if dto.actor is None else AdminReportStaffRef.from_dto(dto.actor),
+            action_type=AdminReportActionType(action.action_type.value),
+            restriction_kind=(
+                None
+                if action.restriction_kind is None
+                else AdminReportRestrictionKind(action.restriction_kind.value)
+            ),
+            target_type=AdminReportActionTargetType(action.target_type.value),
+            target_id=action.target_id,
+            subject=None if dto.subject is None else PersonRef.from_value(dto.subject),
+            rule_code=action.rule_code,
+            reason=action.reason,
+            severity=None
+            if action.severity is None
+            else AdminReportSeverity(action.severity.value),
+            is_interim=action.is_interim,
+            is_suspected_minor=action.is_suspected_minor,
+            age_check_due_at=action.age_check_due_at,
+            age_check_outcome=action.age_check_outcome,  # type: ignore[arg-type]
+            starts_at=action.starts_at,
+            ends_at=action.ends_at,
+            appeal_until=action.appeal_until,
+            reverts_action_id=action.reverts_action_id,
+            reverted_by_action_id=action.reverted_by_action_id,
+            automated_decision_id=action.automated_decision_id,
+            evidence_ref=action.evidence_ref,
+            authority_order_ref=action.authority_order_ref,
+            expected_target_state=(
+                None
+                if action.expected_target_state is None
+                else EventState(action.expected_target_state)
+            ),
+            review_round=action.review_round,
+            restore_reason=(
+                None if action.restore_reason is None else LiftReason(action.restore_reason.value)
+            ),
+            rejected_at=action.rejected_at,
+            rejection_reason=action.rejection_reason,  # type: ignore[arg-type]
+            status=AdminReportActionStatus(dto.status),
+            created_at=action.created_at,
+        )
+
+
+class AdminReportCaseRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["guest_complaint", "staff_report"]
+    reporter_email: EmailStr | None = Field(
+        ..., max_length=254, description="Required for guest_complaint, null for staff_report."
+    )
+    received_at: datetime = Field(
+        ..., description="When the e-mail arrived; not in the future. For staff_report, now."
+    )
+    target_type: AdminReportTargetType
+    target_id: UUID | None
+    category: AdminReportCategoryCode
+    description: str = Field(..., min_length=20, max_length=1000)
+
+    def to_command(self) -> RegisterAdminCaseCommand:
+        return RegisterAdminCaseCommand(
+            kind=CaseKind(self.kind),
+            reporter_email=None if self.reporter_email is None else str(self.reporter_email),
+            received_at=self.received_at,
+            target_type=TargetType(self.target_type.value),
+            target_id=self.target_id,
+            category=Category(self.category),
+            description=self.description,
+        )
+
+
+class AdminReportCaseRegisteredResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+    case_number: str
+    due_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminCaseRegisteredDto) -> AdminReportCaseRegisteredResponse:
+        return cls(case_id=dto.case_id, case_number=dto.case_number, due_at=dto.due_at)
+
+
+class AdminReportCategory(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: AdminReportCategoryCode
+    name: str = Field(..., description="Localized for Accept-Language.")
+
+
+class AdminReportTargetSnapshot(BaseModel):
+    """The target as it was at submission (BRQ-11 S1 step 3, A7; BRQ-13 S1 step 3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., max_length=200)
+    payload: dict[str, Any]
+    images: list[MediaImage]
+    captured_at: datetime
+    is_removed: bool
+
+
+class AdminReportTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: AdminReportTargetType
+    target_id: UUID | None
+    owner: PersonRef | None
+    snapshot: AdminReportTargetSnapshot | None
+
+
+class AdminReportPartyHistory(BaseModel):
+    """Prior cases of one party (S1 step 3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    reports_filed: int = Field(..., ge=0)
+    reports_filed_bad_faith: int = Field(..., ge=0)
+    cases_against: int = Field(..., ge=0)
+    actions_last_12_months: int = Field(..., ge=0)
+    recent_cases: list[AdminReportCaseListItem] = Field(..., max_length=10)
+
+    @classmethod
+    def from_dto(cls, dto: AdminPartyHistoryDto) -> AdminReportPartyHistory:
+        history = dto.history
+        return cls(
+            user_id=history.user_id,
+            reports_filed=history.reports_filed,
+            reports_filed_bad_faith=history.reports_filed_bad_faith,
+            cases_against=history.cases_against,
+            actions_last_12_months=history.actions_last_12_months,
+            recent_cases=[AdminReportCaseListItem.from_dto(item) for item in dto.recent_cases],
+        )
+
+
+class AdminReportSeverityGuidance(BaseModel):
+    """R5 repetition rule: two actions of the same level within 12 months raise the next case
+    one level. Advisory; staff set the severity at triage. Trace BRQ-13 R5."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default_severity: AdminReportSeverity | None
+    same_level_actions_last_12_months: int = Field(..., ge=0)
+    suggested_severity: AdminReportSeverity | None
+
+
+class AdminReportTimelineEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: AdminReportCaseStatus
+    occurred_at: datetime
+    actor: AdminReportStaffRef | None
+
+
+class AdminReportReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reply_text: str = Field(..., min_length=1, max_length=4000)
+    replied_at: datetime
+    replied_by: AdminReportStaffRef
+    appeal_until: datetime | None
+
+
+class AdminReportGroupSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: UUID
+    kind: Literal["target", "invitation_sender"]
+    status: Literal["open", "decided", "replied", "closed"]
+    member_count: int = Field(..., ge=1)
+
+
+class AdminReportAppealSubject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject_type: Literal["case_reply", "moderation_decision", "automated_decision"]
+    case_id: UUID | None
+    moderation_action_id: UUID | None
+    automated_decision_id: UUID | None
+    decided_by: AdminReportStaffRef | None = Field(
+        ..., description="Who made the appealed decision (A4); null for automated decisions."
+    )
+
+
+class AdminReportPoliceReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    police_report_ref: str = Field(..., min_length=1, max_length=200)
+    reported_at: datetime
+    note: str | None = Field(..., max_length=1000)
+
+    def to_command(self) -> RecordPoliceReportCommand:
+        return RecordPoliceReportCommand(
+            police_report_ref=self.police_report_ref,
+            reported_at=self.reported_at,
+            note=self.note,
+        )
+
+
+class AdminReportPoliceReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    police_report_id: UUID
+    case_id: UUID
+    police_report_ref: str = Field(..., max_length=200)
+    reported_at: datetime
+    note: str | None = Field(..., max_length=1000)
+    recorded_by: AdminReportStaffRef
+    recorded_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminPoliceReportDto) -> AdminReportPoliceReport:
+        report = dto.report
+        return cls(
+            police_report_id=report.id,
+            case_id=report.case_id,
+            police_report_ref=report.police_report_ref,
+            reported_at=report.reported_at,
+            note=report.note,
+            recorded_by=AdminReportStaffRef.from_dto(dto.recorded_by),
+            recorded_at=report.recorded_at,
+        )
+
+
+class AdminReportCaseResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+    case_number: str
+    kind: AdminReportCaseKind
+    source: Literal["app", "web_form", "staff_registered", "system"]
+    status: AdminReportCaseStatus
+    outcome: AdminReportOutcome | None
+    appeal_outcome: AdminReportAppealOutcome | None
+    category: AdminReportCategory | None
+    severity: AdminReportSeverity | None
+    severity_guidance: AdminReportSeverityGuidance
+    description: str | None = Field(
+        ..., max_length=1000, description="Reporter text; null for one-tap invitation reports."
+    )
+    happened_offline: bool
+    offline_date: date | None
+    contact_allowed: bool
+    is_depicted_person: bool
+    is_bad_faith: bool
+    reporter: PersonRef | None
+    reporter_email: str | None = Field(..., description="Guest complaints only.")
+    target: AdminReportTarget
+    evidence: list[MediaImage] = Field(..., max_length=3)
+    deadlines: AdminReportDeadlines
+    review_due_at: datetime | None
+    assignee: AdminReportStaffRef | None
+    group: AdminReportGroupSummary | None
+    appeal_subject: AdminReportAppealSubject | None
+    reply: AdminReportReply | None
+    timeline: list[AdminReportTimelineEntry]
+    actions: list[AdminReportActionResponse]
+    police_reports: list[AdminReportPoliceReport]
+    reporter_history: AdminReportPartyHistory | None
+    target_owner_history: AdminReportPartyHistory | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminCaseDetailDto) -> AdminReportCaseResponse:
+        case = dto.case
+        guidance = dto.severity_guidance
+        return cls(
+            case_id=case.id,
+            case_number=case.case_number,
+            kind=AdminReportCaseKind(case.kind.value),
+            source=case.source.value,
+            status=AdminReportCaseStatus(case.status.value),
+            outcome=None if case.outcome is None else AdminReportOutcome(case.outcome.value),
+            appeal_outcome=(
+                None
+                if case.appeal_outcome is None
+                else AdminReportAppealOutcome(case.appeal_outcome.value)
+            ),
+            category=AdminReportCategory(code=case.category.value, name=dto.category_name),
+            severity=None if case.severity is None else AdminReportSeverity(case.severity.value),
+            severity_guidance=AdminReportSeverityGuidance(
+                default_severity=_admin_severity(guidance.default_severity),
+                same_level_actions_last_12_months=guidance.same_level_actions_last_12_months,
+                suggested_severity=_admin_severity(guidance.suggested_severity),
+            ),
+            description=case.description,
+            happened_offline=case.happened_offline,
+            offline_date=case.offline_date,
+            contact_allowed=case.contact_allowed,
+            is_depicted_person=case.is_depicted_person,
+            is_bad_faith=case.is_bad_faith,
+            reporter=None if dto.reporter is None else PersonRef.from_value(dto.reporter),
+            reporter_email=case.reporter_email,
+            target=AdminReportTarget(
+                target_type=AdminReportTargetType(case.target_type.value),
+                target_id=case.target_id,
+                owner=None if dto.target_owner is None else PersonRef.from_value(dto.target_owner),
+                snapshot=(
+                    None
+                    if case.snapshot is None
+                    else AdminReportTargetSnapshot(
+                        title=case.snapshot.title,
+                        payload=dict(case.snapshot.payload),
+                        images=[MediaImage.from_value(image) for image in dto.snapshot_images],
+                        captured_at=case.snapshot.captured_at,
+                        is_removed=dto.is_target_removed,
+                    )
+                ),
+            ),
+            evidence=[MediaImage.from_value(image) for image in dto.evidence],
+            deadlines=AdminReportDeadlines.from_dto(dto.deadlines),
+            review_due_at=case.review_due_at,
+            assignee=None if dto.assignee is None else AdminReportStaffRef.from_dto(dto.assignee),
+            group=(
+                None
+                if case.group is None
+                else AdminReportGroupSummary(
+                    group_id=case.group.id,
+                    kind=case.group.kind.value,
+                    status=case.group.status.value,
+                    member_count=case.group.member_count,
+                )
+            ),
+            appeal_subject=(
+                None
+                if case.appeal_subject is None
+                else AdminReportAppealSubject(
+                    subject_type=case.appeal_subject.subject_type.value,
+                    case_id=case.appeal_subject.case_id,
+                    moderation_action_id=case.appeal_subject.moderation_action_id,
+                    automated_decision_id=case.appeal_subject.automated_decision_id,
+                    decided_by=(
+                        None
+                        if dto.appeal_decided_by is None
+                        else AdminReportStaffRef.from_dto(dto.appeal_decided_by)
+                    ),
+                )
+            ),
+            reply=_admin_reply(dto),
+            timeline=[
+                AdminReportTimelineEntry(
+                    status=AdminReportCaseStatus(entry.status),
+                    occurred_at=entry.occurred_at,
+                    actor=None
+                    if entry.actor is None
+                    else AdminReportStaffRef.from_dto(entry.actor),
+                )
+                for entry in dto.timeline
+            ],
+            actions=[AdminReportActionResponse.from_dto(action) for action in dto.actions],
+            police_reports=[
+                AdminReportPoliceReport.from_dto(report) for report in dto.police_reports
+            ],
+            reporter_history=(
+                None
+                if dto.reporter_history is None
+                else AdminReportPartyHistory.from_dto(dto.reporter_history)
+            ),
+            target_owner_history=(
+                None
+                if dto.target_owner_history is None
+                else AdminReportPartyHistory.from_dto(dto.target_owner_history)
+            ),
+        )
+
+
+def _admin_severity(severity: Severity | None) -> AdminReportSeverity | None:
+    return None if severity is None else AdminReportSeverity(severity.value)
+
+
+def _admin_reply(dto: AdminCaseDetailDto) -> AdminReportReply | None:
+    case = dto.case
+    if case.reply_text is None or case.replied_at is None or dto.replied_by is None:
+        return None
+    return AdminReportReply(
+        reply_text=case.reply_text,
+        replied_at=case.replied_at,
+        replied_by=AdminReportStaffRef.from_dto(dto.replied_by),
+        appeal_until=case.appeal_until,
+    )
+
+
+class AdminReportTriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    severity: AdminReportSeverity
+    note: str | None = Field(..., max_length=1000)
+
+
+class AdminReportAssignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assignee_staff_id: UUID | None = Field(
+        ...,
+        description="A staff member with role moderator, admin or super_admin; null unassigns.",
+    )

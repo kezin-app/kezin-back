@@ -1,7 +1,9 @@
 from app.modules.reports.api.errors import ERROR_STATUS
 
-# Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) and `reports_get_automated_decision` (10-8) emit.
+# Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) `reports_get_automated_decision` (10-8) and the admin case operations (10-16) emit.
 EXPECTED = {
+    "ADMIN_REPORT_ASSIGNEE_INVALID": 422,
+    "ADMIN_REPORT_CASE_CLOSED": 409,
     "CANNOT_REPORT_OWN_CONTENT": 403,
     "REPORT_APPEAL_ALREADY_FILED": 409,
     "REPORT_APPEAL_NOT_ALLOWED": 409,

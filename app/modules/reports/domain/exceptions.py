@@ -1,4 +1,5 @@
 from app.common.exceptions.base import ApplicationError
+from app.common.responses.error_response import ErrorPresentation
 
 
 class ModerationTargetReaderRegistryError(RuntimeError):
@@ -148,3 +149,30 @@ class ReportAppealNotAllowedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("REPORT_APPEAL_NOT_ALLOWED")
+
+
+class AdminReportCaseClosedError(ApplicationError):
+    """Triage or assignment of a closed case (ADMIN_REPORT_CASE_CLOSED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_CASE_CLOSED")
+
+
+class AdminReportAssigneeInvalidError(ApplicationError):
+    """The assignee is not an active moderator, admin or super_admin (ADMIN_REPORT_ASSIGNEE_INVALID)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ASSIGNEE_INVALID")
+
+
+class AdminReportFieldInvalidError(ApplicationError):
+    """A request field breaks a rule the schema cannot express (VALIDATION_FAILED), e.g. a
+    `received_at` in the future or a guest complaint without its e-mail."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, field_name: str) -> None:
+        super().__init__(
+            "VALIDATION_FAILED",
+            {"field_errors": [{"field_name": field_name, "message": "invalid_value"}]},
+        )

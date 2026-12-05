@@ -78,6 +78,8 @@ class OpenCaseCommand:
     review_round: int | None = None
     due_at_override: datetime | None = None
     target_due_at_override: datetime | None = None
+    # A guest e-mail complaint registered by staff: the legal deadline counts from its arrival.
+    received_at: datetime | None = None
 
 
 async def open_case(
@@ -131,7 +133,7 @@ async def open_case(
         contact_allowed=command.contact_allowed,
         is_depicted_person=command.is_depicted_person,
         status=CaseStatus.RECEIVED,
-        due_at=command.due_at_override or due_at(now),
+        due_at=command.due_at_override or due_at(command.received_at or now),
         triage_due_at=triage_due_at(now, severity),
         target_due_at=command.target_due_at_override
         or (
@@ -142,6 +144,7 @@ async def open_case(
         review_due_at=command.review_due_at,
         created_at=now,
         review_round=command.review_round,
+        received_at=command.received_at,
         appeal_subject_type=None if command.appeal is None else command.appeal.subject_type,
         appeal_of_case_id=None if command.appeal is None else command.appeal.case_id,
         appeal_of_action_id=None if command.appeal is None else command.appeal.action_id,

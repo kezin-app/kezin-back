@@ -72,6 +72,8 @@ class NewCase:
     appeal_of_action_id: UUID | None = None
     appeal_of_automated_decision_id: UUID | None = None
     review_round: int | None = None
+    # When the complaint arrived; a staff-registered e-mail complaint predates `created_at`.
+    received_at: datetime | None = None
 
 
 @dataclass(frozen=True)

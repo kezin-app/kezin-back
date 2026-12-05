@@ -334,3 +334,30 @@ class AdminCaseDetailDto:
     police_reports: tuple[AdminPoliceReportDto, ...]
     reporter_history: AdminPartyHistoryDto | None
     target_owner_history: AdminPartyHistoryDto | None
+
+
+@dataclass(frozen=True)
+class RegisterAdminCaseCommand:
+    """`admin_reports_register_case`: a guest e-mail complaint or a staff-initiated case."""
+
+    kind: CaseKind
+    reporter_email: str | None
+    received_at: datetime
+    target_type: TargetType
+    target_id: UUID | None
+    category: Category
+    description: str
+
+
+@dataclass(frozen=True)
+class AdminCaseRegisteredDto:
+    case_id: UUID
+    case_number: str
+    due_at: datetime
+
+
+@dataclass(frozen=True)
+class RecordPoliceReportCommand:
+    police_report_ref: str
+    reported_at: datetime
+    note: str | None

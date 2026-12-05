@@ -1,5 +1,7 @@
 # Each story adds the codes it emits, with the statuses of `_errors.md`.
 ERROR_STATUS: dict[str, int] = {
+    "ADMIN_REPORT_ASSIGNEE_INVALID": 422,
+    "ADMIN_REPORT_CASE_CLOSED": 409,
     "CANNOT_REPORT_OWN_CONTENT": 403,
     "REPORT_CASE_NOT_FOUND": 404,
     "REPORT_APPEAL_ALREADY_FILED": 409,

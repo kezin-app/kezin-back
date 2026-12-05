@@ -18,7 +18,7 @@ from app.modules.reports.application.dto import (
 )
 from app.modules.reports.application.mappers.admin_case_list_mapper import admin_case_list_item
 from app.modules.reports.application.mappers.admin_deadlines_mapper import admin_deadlines
-from app.modules.reports.application.operations.load_staff_refs_operation import load_staff_refs
+from app.modules.reports.application.mappers.staff_ref_mapper import staff_refs
 from app.modules.reports.domain.entities import (
     AdminActionRecord,
     AdminCaseDetailRecord,
@@ -86,9 +86,9 @@ async def build_admin_case_detail(
     staff_ids.update(report.recorded_by for report in case.police_reports)
     if case.appeal_subject is not None:
         staff_ids.add(case.appeal_subject.decided_by)
-    staff = await load_staff_refs(people, accounts, staff_ids)
+    known_staff = {staff_id for staff_id in staff_ids if staff_id is not None}
 
-    person_ids = {case.reporter_user_id, case.target_owner_user_id}
+    person_ids = {case.reporter_user_id, case.target_owner_user_id, *known_staff}
     person_ids.update(record.subject_user_id for record in action_records)
     for history in (reporter_history, owner_history):
         if history is not None:
@@ -96,6 +96,8 @@ async def build_admin_case_detail(
                 person_ids.update((entry.reporter_user_id, entry.target_owner_user_id))
     known = {user_id for user_id in person_ids if user_id is not None}
     refs = await people.get_person_refs(known) if known else {}
+    summaries = await accounts.get_account_summaries(known_staff) if known_staff else {}
+    staff = staff_refs(known_staff, refs, summaries)
 
     snapshot_media = () if case.snapshot is None else case.snapshot.media_ids
     image_ids = (*snapshot_media, *case.evidence_media_ids)
