@@ -1,0 +1,58 @@
+from dataclasses import dataclass
+from datetime import date, datetime
+from uuid import UUID
+
+from app.modules.analytics.domain.enums import CounterName, EventType, MetricRecordingStatus
+
+
+@dataclass(frozen=True)
+class EventMetric:
+    """One row of `analytics_event_metrics` (analytics.md §2.2): the event id and numbers only."""
+
+    event_id: UUID
+    type: EventType
+    category_id: UUID
+    start_at: datetime
+    week_start: date
+    recording_status: MetricRecordingStatus
+    participant_records: int
+    author_record: bool
+    confirmations: int | None
+    attendance_rate_percent: int | None
+    participants_at_start: int | None
+    capacity: int
+    fill_rate_percent: int | None
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class WeekEventCounts:
+    """The counts of one event that Weekly Attended Participations sums (BRQ-06 R7)."""
+
+    recording_status: MetricRecordingStatus
+    participant_records: int
+    author_record: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DailyCounterKey:
+    """The dimensions of one `analytics_daily_counters` row (analytics.md §2.1). Nothing in it
+    identifies a person: a day, a counter name and the event's category and type."""
+
+    day: date
+    name: CounterName
+    platform: str | None = None
+    app_version: str | None = None
+    screen: str | None = None
+    category_id: UUID | None = None
+    event_type: str | None = None
+
+
+@dataclass(frozen=True)
+class KzDailyCount:
+    """One row of `analytics_kz_daily_counts`: a day and numbers, no identifier."""
+
+    day: date
+    count: int
+    guest_estimate: int | None
+    method_version: str

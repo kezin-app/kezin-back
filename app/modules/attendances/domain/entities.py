@@ -58,3 +58,11 @@ class AttendanceRecord:
     created_by: UUID
     removed_at: datetime | None
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class LoggedCorrection:
+    """A stored log row with its id, as the staff Attendance tab lists it."""
+
+    id: UUID
+    entry: CorrectionLogEntry

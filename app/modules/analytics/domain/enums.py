@@ -28,3 +28,11 @@ class EventType(StrEnum):
 
 class AlertKind(StrEnum):
     DAILY_USERS_80000 = "daily_users_80000"
+
+
+class MetricRecordingStatus(StrEnum):
+    """`analytics_event_metrics.recording_status`, copied from attendances (BRQ-06 4.6)."""
+
+    PENDING = "pending"
+    RECORDED = "recorded"
+    NOT_RECORDED = "not_recorded"
