@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
+from app.common.contracts.event_join_rights import JoinRight
 from app.common.contracts.event_membership import (
     EventParticipationCounts,
     JoinAvailability,
@@ -305,3 +306,15 @@ class InMemoryRecordRepository:
             and r.removed_at is None
             and (include_author or not r.is_author)
         )
+
+
+class FakeJoinRightReader:
+    """`EventJoinRightReader` double: `granted` holds (event_id, user_id) with a private link."""
+
+    def __init__(self) -> None:
+        self.granted: set[tuple[UUID, UUID]] = set()
+
+    async def get_join_right(self, event_id: UUID, user_id: UUID) -> JoinRight:
+        if (event_id, user_id) in self.granted:
+            return JoinRight(granted=True, via="private_link")
+        return JoinRight(granted=False, via=None)

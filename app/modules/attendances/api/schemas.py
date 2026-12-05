@@ -19,9 +19,6 @@ from app.modules.attendances.domain.rules.windows import CheckOffPhase, QrState
 # Contract schemas of attendances.yaml; class names match the component names. The API spells
 # the methods as stored (`checkoff`); only the event payload says `check_off` (D-ATT-3).
 
-AttendanceQrState = QrState
-AttendanceCheckOffPhase = CheckOffPhase
-
 # Stable order of the methods in a response (a set in the contract).
 _METHOD_ORDER = tuple(AttendanceMethod)
 

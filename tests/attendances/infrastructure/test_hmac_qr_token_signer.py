@@ -68,6 +68,25 @@ def test_a_malformed_token_is_not_read(token: str) -> None:
     assert HmacQrTokenSigner(KEY).read(token) is None
 
 
+def test_a_token_has_exactly_one_spelling() -> None:
+    signer = HmacQrTokenSigner(KEY)
+    token = signer.sign(EVENT_ID, 1)
+    swapped = token.translate(str.maketrans("-_", "+/"))
+    variants = [
+        token[:10] + "!" + token[10:],
+        token + "\n",
+        " " + token,
+        token + "==",
+        token[:-1] + chr(ord(token[-1]) ^ 1),
+    ]
+    if swapped != token:
+        variants.append(swapped)
+
+    for variant in variants:
+        assert signer.read(variant) is None, variant
+    assert signer.read(token) is not None
+
+
 def test_version_zero_is_not_a_token() -> None:
     raw = EVENT_ID.bytes + bytes(4) + bytes(16)
     token = base64.urlsafe_b64encode(raw).rstrip(b"=").decode()

@@ -26,6 +26,7 @@ from app.modules.attendances.infrastructure.integrations.hmac_qr_token_signer im
 from tests.attendances.fakes import (
     FakeBlockReader,
     FakeEventReader,
+    FakeJoinRightReader,
     FakeMembershipReader,
     InMemoryEventStateRepository,
     InMemoryRecordRepository,
@@ -48,6 +49,7 @@ class World:
         self.records = InMemoryRecordRepository()
         self.memberships = FakeMembershipReader()
         self.blocks = FakeBlockReader()
+        self.join_rights = FakeJoinRightReader()
         self.signer = HmacQrTokenSigner(KEY)
         asyncio.run(
             self.states.insert_if_absent(
@@ -85,7 +87,9 @@ class World:
         return asyncio.run(use_case.execute(user_id or self.organizer, self.event_id))
 
     def me(self, user_id: UUID) -> Any:
-        use_case = GetMyAttendanceUseCase(self.records, self.events, self.memberships, self.blocks)
+        use_case = GetMyAttendanceUseCase(
+            self.records, self.events, self.memberships, self.blocks, self.join_rights
+        )
         return asyncio.run(use_case.execute(user_id, self.event_id))
 
 
@@ -305,7 +309,7 @@ def test_my_attendance_hides_events_the_caller_may_not_see() -> None:
     assert _code(lambda: world.me(stranger)) == "EVENT_NOT_FOUND"
     world.blocks.pairs.clear()
 
-    for state in ("draft", "under_review"):
+    for state in ("draft", "under_review", "hidden"):
         world.replace_event(state=state)
         assert _code(lambda: world.me(stranger)) == "EVENT_NOT_FOUND"
         assert world.me(world.organizer).record is None
@@ -314,11 +318,13 @@ def test_my_attendance_hides_events_the_caller_may_not_see() -> None:
 def test_a_private_event_answers_only_with_a_relation_or_a_record() -> None:
     world = World()
     world.replace_event(type="private")
-    stranger, waitlisted, recorded = uuid4(), uuid4(), uuid4()
+    stranger, waitlisted, recorded, link = uuid4(), uuid4(), uuid4(), uuid4()
     world.memberships.relations[(world.event_id, waitlisted)] = ViewerRelation.WAITLISTED
     world.records.add(make_record(event_id=world.event_id, user_id=recorded))
+    world.join_rights.granted.add((world.event_id, link))
 
     assert _code(lambda: world.me(stranger)) == "EVENT_NOT_FOUND"
     assert world.me(waitlisted).record is None
+    assert world.me(link).record is None
     assert world.me(recorded).record is not None
     assert world.me(world.organizer).record is None

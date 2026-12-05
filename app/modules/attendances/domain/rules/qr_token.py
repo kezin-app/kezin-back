@@ -62,13 +62,19 @@ def encode_qr_token(payload: bytes, tag: bytes) -> str:
 
 
 def split_qr_token(token: str) -> QrTokenParts | None:
-    """The parts of a well-formed token, or None when it is not one (wrong alphabet, padding
-    or length, or version 0)."""
+    """The parts of a well-formed token, or None when it is not one: any character outside the
+    base64url alphabet (`+`, `/`, whitespace, padding), a length other than 36 bytes, a
+    non-canonical encoding, or version 0. One token has exactly one spelling."""
     try:
-        raw = base64.urlsafe_b64decode((token + "=" * (-len(token) % 4)).encode("ascii"))
+        raw = base64.b64decode(
+            (token + "=" * (-len(token) % 4)).encode("ascii"), altchars=b"-_", validate=True
+        )
     except binascii.Error, UnicodeEncodeError, ValueError:
         return None
-    if len(raw) != _TOKEN_BYTES:
+    if (
+        len(raw) != _TOKEN_BYTES
+        or encode_qr_token(raw[:_PAYLOAD_BYTES], raw[_PAYLOAD_BYTES:]) != token
+    ):
         return None
     payload, tag = raw[:_PAYLOAD_BYTES], raw[_PAYLOAD_BYTES:]
     key_version = int.from_bytes(payload[EVENT_ID_BYTES:], "big")

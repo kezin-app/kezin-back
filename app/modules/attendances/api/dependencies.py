@@ -5,11 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
+from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.dependencies import (
     get_block_reader,
+    get_event_join_right_reader,
     get_event_membership_reader,
     get_event_reader,
 )
@@ -63,8 +65,9 @@ def get_my_attendance_use_case(
     events: EventReader = Depends(get_event_reader),
     memberships: EventMembershipReader = Depends(get_event_membership_reader),
     blocks: BlockReader = Depends(get_block_reader),
+    join_rights: EventJoinRightReader = Depends(get_event_join_right_reader),
 ) -> GetMyAttendanceUseCase:
-    return GetMyAttendanceUseCase(records, events, memberships, blocks)
+    return GetMyAttendanceUseCase(records, events, memberships, blocks, join_rights)
 
 
 GetMyAttendanceUseCaseDep = Annotated[GetMyAttendanceUseCase, Depends(get_my_attendance_use_case)]
