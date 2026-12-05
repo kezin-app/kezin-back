@@ -145,7 +145,9 @@ class AdminCalendarDayRepository(Protocol):
 
     async def lock(self, day: date) -> AdminCalendarDayRecord | None:
         """The day's row, locked `FOR UPDATE` until the transaction ends; `None` when the day has
-        no row (nothing is locked then)."""
+        no row. The day itself is locked too (a transaction-scoped advisory lock taken first), so
+        two transactions writing the same day, its first insert included, run one after the
+        other."""
         ...
 
     async def upsert(

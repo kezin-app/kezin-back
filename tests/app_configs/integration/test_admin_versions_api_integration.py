@@ -324,3 +324,24 @@ def test_the_repository_locks_updates_and_pages_the_rows(client: TestClient) -> 
         assert total == 3
 
     _rolled_back(scenario)
+
+
+def test_the_list_pages_with_the_total_of_all_rows(client: TestClient) -> None:
+    _, headers = _staff(client, "support")
+
+    second = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 2})
+    past_end = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 9})
+
+    assert second.status_code == 200, second.text
+    assert [item["platform"] for item in second.json()["items"]] == ["ios"]
+    assert second.json()["pagination"] == {
+        "page": 2,
+        "limit": 1,
+        "total_items": 3,
+        "total_pages": 3,
+        "has_next": True,
+        "has_previous": True,
+    }
+    assert past_end.status_code == 200, past_end.text
+    assert past_end.json()["items"] == []
+    assert past_end.json()["pagination"]["total_items"] == 3

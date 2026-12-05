@@ -46,6 +46,8 @@ class _Maintenance:
 
     async def get(self) -> AdminMaintenanceWindowRecord:
         self.log.steps.append("get")
+        if self.missing:
+            raise LookupError("app_maintenance_window has no row")
         return self.stored
 
     async def lock(self) -> AdminMaintenanceWindowRecord:
@@ -241,4 +243,13 @@ def test_the_get_returns_the_stored_row_without_writing() -> None:
     result = asyncio.run(GetMaintenanceUseCase(_Maintenance(log)).execute())
 
     assert result == EMPTY
+    assert log.steps == ["get"]
+
+
+def test_the_get_of_a_missing_row_raises_lookup_error() -> None:
+    log = _Log()
+
+    with pytest.raises(LookupError):
+        asyncio.run(GetMaintenanceUseCase(_Maintenance(log, missing=True)).execute())
+
     assert log.steps == ["get"]

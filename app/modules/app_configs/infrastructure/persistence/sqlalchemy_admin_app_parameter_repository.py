@@ -1,13 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.admin.paging import sort_admin_query
-from app.common.pagination.schemas import PaginationParams, SortingMethod
+from app.common.pagination.schemas import SortingMethod
 from app.modules.app_configs.domain.entities import AdminAppParameterRecord
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import AppParameterModel
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
+    read_admin_page,
+)
 
 
 def _record(row: AppParameterModel) -> AdminAppParameterRecord:
@@ -28,15 +30,16 @@ class SqlAlchemyAdminAppParameterRepository:
     async def list_page(
         self, *, sort_key: str, sorting_method: SortingMethod, offset: int, limit: int
     ) -> tuple[list[AdminAppParameterRecord], int]:
-        params = PaginationParams(
-            page_number=1, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+        rows, total = await read_admin_page(
+            self._session,
+            select(AppParameterModel),
+            sort_columns={"key": AppParameterModel.key},
+            sort_key=sort_key,
+            sorting_method=sorting_method,
+            offset=offset,
+            limit=limit,
         )
-        statement = sort_admin_query(
-            select(AppParameterModel), params, {"key": AppParameterModel.key}
-        )
-        total = await self._session.scalar(select(func.count()).select_from(AppParameterModel))
-        rows = await self._session.scalars(statement.offset(offset).limit(limit))
-        return [_record(row) for row in rows], int(total or 0)
+        return [_record(row) for row in rows], total
 
     async def lock(self, key: str) -> AdminAppParameterRecord | None:
         row = await self._session.scalar(

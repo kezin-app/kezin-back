@@ -344,3 +344,50 @@ def test_the_repository_locks_updates_and_pages_the_rows(client: TestClient) -> 
         assert total == 3
 
     _rolled_back(scenario)
+
+
+def test_the_list_pages_with_the_total_of_all_rows(client: TestClient) -> None:
+    _, headers = _staff(client, "support")
+
+    second = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 2})
+    past_end = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 9})
+
+    assert second.status_code == 200, second.text
+    assert [item["key"] for item in second.json()["items"]] == [FLAG]
+    assert second.json()["pagination"] == {
+        "page": 2,
+        "limit": 1,
+        "total_items": 3,
+        "total_pages": 3,
+        "has_next": True,
+        "has_previous": True,
+    }
+    assert past_end.status_code == 200, past_end.text
+    assert past_end.json()["items"] == []
+    assert past_end.json()["pagination"]["total_items"] == 3
+
+
+def test_an_integral_number_and_a_padded_reason_are_stored_normalized(client: TestClient) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(
+        f"{LIST_URL}/{COUNT}",
+        headers=headers,
+        json=_body(bool_value=None, int_value=7.0, reason=f"  {REASON} "),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["int_value"] == 7
+    assert _row(COUNT).int_value == 7
+    [entry] = _audits()
+    assert entry.reason == REASON
+
+
+@pytest.mark.parametrize("reason", ["      ", "Pilot\x00over"])
+def test_a_blank_or_nul_reason_is_a_validation_failure(client: TestClient, reason: str) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(f"{LIST_URL}/{FLAG}", headers=headers, json=_body(reason=reason))
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _audits() == []

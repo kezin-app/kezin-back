@@ -1,9 +1,13 @@
 from collections.abc import Mapping
 from datetime import date
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import Select
 
+from app.common.pagination.schemas import SortingMethod
+from app.common.pagination.sqlalchemy import SortColumns, apply_sorting
 from app.modules.app_configs.domain.entities import (
     AppVersionRecord,
     MaintenanceWindowRecord,
@@ -90,3 +94,34 @@ class SqlAlchemyAppConfigRepository:
         if row is None:
             raise LookupError("app_maintenance_window has no row")
         return MaintenanceWindowRecord(starts_at=row.starts_at, ends_at=row.ends_at)
+
+
+async def read_admin_page(
+    session: AsyncSession,
+    statement: Select[Any],
+    *,
+    sort_columns: SortColumns,
+    sort_key: str,
+    sorting_method: SortingMethod,
+    offset: int,
+    limit: int,
+) -> tuple[list[Any], int]:
+    """One page of the single-entity `statement` and the total row count, read in one statement
+    (`count(*) OVER ()` as an extra column) so a concurrent write cannot make them disagree.
+
+    Only an empty page past the first row (`offset > 0`) runs a separate plain count, so the
+    total of a page past the end is still right. Raises `InvalidSortKeyError` for a key outside
+    `sort_columns`."""
+    ordered = apply_sorting(
+        statement.add_columns(func.count().over().label("total_items")),
+        sort_key=sort_key,
+        sorting_method=sorting_method,
+        sort_columns=sort_columns,
+    )
+    rows = (await session.execute(ordered.offset(offset).limit(limit))).all()
+    if rows:
+        return [row[0] for row in rows], int(rows[0][1])
+    if offset == 0:
+        return [], 0
+    total = await session.scalar(select(func.count()).select_from(statement.subquery()))
+    return [], int(total or 0)

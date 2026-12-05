@@ -446,3 +446,57 @@ def test_a_day_made_non_working_moves_later_deletion_due_dates_only(
         )
 
     assert run_db_operation(stored_due_on) == date(2031, 3, 24)
+
+
+def test_the_list_pages_with_the_total_of_all_rows(client: TestClient) -> None:
+    _, headers = _staff(client, "support")
+
+    second = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 2})
+    past_end = client.get(LIST_URL, headers=headers, params={"limit": 1, "page_number": 9})
+
+    assert second.status_code == 200, second.text
+    assert [item["day"] for item in second.json()["items"]] == ["2026-03-09"]
+    assert second.json()["pagination"] == {
+        "page": 2,
+        "limit": 1,
+        "total_items": 4,
+        "total_pages": 4,
+        "has_next": True,
+        "has_previous": True,
+    }
+    assert past_end.status_code == 200, past_end.text
+    assert past_end.json()["items"] == []
+    assert past_end.json()["pagination"]["total_items"] == 4
+
+
+def test_a_padded_note_is_stripped_and_a_blank_note_is_stored_as_null(client: TestClient) -> None:
+    _, headers = _staff(client, "admin")
+
+    padded = client.put(
+        f"{LIST_URL}/2026-05-04", headers=headers, json={"is_working_day": False, "note": " May "}
+    )
+    blank = client.put(
+        f"{LIST_URL}/2026-05-05", headers=headers, json={"is_working_day": False, "note": "  "}
+    )
+
+    assert padded.status_code == 200, padded.text
+    assert blank.status_code == 200, blank.text
+    assert (padded.json()["note"], blank.json()["note"]) == ("May", None)
+    padded_row, blank_row = _row(date(2026, 5, 4)), _row(date(2026, 5, 5))
+    assert padded_row is not None and padded_row.note == "May"
+    assert blank_row is not None and blank_row.note is None
+    assert [entry.details["after"]["note"] for entry in _audits()] == ["May", None]
+
+
+def test_a_nul_in_the_note_is_a_validation_failure(client: TestClient) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.put(
+        f"{LIST_URL}/2026-05-04",
+        headers=headers,
+        json={"is_working_day": False, "note": "May\x00"},
+    )
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _row(date(2026, 5, 4)) is None
+    assert _audits() == []
