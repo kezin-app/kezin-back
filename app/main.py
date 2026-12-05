@@ -45,6 +45,9 @@ from app.modules.geo.api.router import router as geo_router
 from app.modules.incidents.api.admin_incident_authority_notice_router import (
     router as admin_incident_authority_notice_router,
 )
+from app.modules.incidents.api.admin_incident_close_router import (
+    router as admin_incident_close_router,
+)
 from app.modules.incidents.api.admin_incident_steps_router import (
     router as admin_incident_steps_router,
 )
@@ -188,6 +191,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_incident_steps_router)
     api_router.include_router(admin_incident_authority_notice_router)
     api_router.include_router(admin_incident_user_notices_router)
+    api_router.include_router(admin_incident_close_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

@@ -76,6 +76,20 @@ class IncidentRepository(Protocol):
         `INVALID_SORT_KEY`; ties are broken by the incident number."""
         ...
 
+    async def close_incident(
+        self,
+        incident_id: UUID,
+        *,
+        root_cause: str,
+        fix: str,
+        not_breach_justification: str | None,
+        closed_at: datetime,
+        closed_by: UUID,
+    ) -> None:
+        """Set the status `closed` with the root cause, the fix, the justification (None leaves
+        it empty) and `closed_at/by`. The database refuses any later change of the row."""
+        ...
+
 
 class IncidentDeadlineRepository(Protocol):
     """The countdown flags of `incidents.flag_deadlines` (incidents.md §7; story 23-7)."""
