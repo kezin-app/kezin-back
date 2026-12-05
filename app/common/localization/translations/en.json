@@ -162,6 +162,7 @@
   "not_event_organizer": "Only the organizer can do this",
   "not_participating": "You are not taking part in this event",
   "not_waitlisted": "You are not on the waitlist",
+  "notification_not_found": "This notification is no longer available",
   "notification_type_locked": "This notification type cannot be turned off",
   "push_token_invalid": "The device could not be registered for notifications",
   "push_token_removed": "This device no longer receives push notifications",

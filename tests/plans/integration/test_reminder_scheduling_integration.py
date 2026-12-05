@@ -3,14 +3,15 @@
 The payloads are built by the producers' own builders (participations, events and users domain
 events) and go through the outbox and a real worker into the plans reminder subscribers, over the
 real item and reminder repositories. `EventReader`, `EventMembershipReader` and `AccountReader` are
-doubles. `plans.send_reminder` is registered here as a no-op stand-in (its handler is story 18-6),
-so the dispatcher defers the requests into procrastinate with their `schedule_at` and
-`queueing_lock`; the jobs are scheduled in the future and never run. Every repository method of
-the story has one real-database test."""
+doubles. The real `plans.send_reminder` (story 18-6) is registered, so the dispatcher defers the
+requests into procrastinate with their `schedule_at` and `queueing_lock`; the jobs are scheduled
+days ahead and do not run during the test (their runs are in
+`test_reminder_jobs_integration.py`). Every repository method of the story has one real-database
+test."""
 
 import asyncio
 import functools
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.contracts.event_membership import ViewerRelation
 from app.common.events.envelope import DomainEvent
-from app.common.events.jobs import JobDefinition
 from app.core.dependencies import build_event_registry
 from app.core.outbox.store import OutboxStore
 from app.modules.events.domain.enums import EventState, PublishVia
@@ -35,6 +35,7 @@ from app.modules.participations.domain.events import (
     participation_joined_event,
 )
 from app.modules.plans.application.dto import PlansDeps
+from app.modules.plans.application.jobs import send_reminder_job
 from app.modules.plans.application.subscribers.reminders import build_reminders_subscribers
 from app.modules.plans.domain.entities import PlanReminder
 from app.modules.plans.domain.enums import ReminderKind, ReminderStatus
@@ -214,10 +215,6 @@ async def test_delete_by_user_removes_every_reminder_of_the_user_only(
 # --- producer payloads through the worker ---
 
 
-async def _no_op(_session: AsyncSession, _args: Mapping[str, Any]) -> None:
-    """Stand-in for the story 18-6 handler; the jobs are scheduled in the future and never run."""
-
-
 class _Scheduling:
     """A worker with the plans reminder subscribers over the real repositories."""
 
@@ -238,7 +235,7 @@ class _Scheduling:
         self.harness = OutboxHarness(
             settings,
             events=registry,
-            jobs=(JobDefinition(name=SEND_REMINDER_JOB_NAME, handler=_no_op),),
+            jobs=(send_reminder_job(deps),),
             subscribers=build_reminders_subscribers(deps),
         )
 

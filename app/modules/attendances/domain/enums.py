@@ -20,3 +20,10 @@ class CorrectionActorKind(StrEnum):
 class CorrectionAction(StrEnum):
     ADD = "add"
     REMOVE = "remove"
+
+
+class StaffReadOnlyReason(StrEnum):
+    """Why the staff Attendance tab is read-only (attendances.admin.yaml `read_only_reason`)."""
+
+    INSIDE_WINDOW = "inside_window"
+    ROLE_READ_ONLY = "role_read_only"

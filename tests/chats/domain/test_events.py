@@ -21,6 +21,7 @@ def test_chats_declares_its_events_with_the_registry_versions() -> None:
         (chats_events.MESSAGE_SENT, chats_events.MESSAGE_SENT_VERSION),
         (chats_events.READ_MARKER_MOVED, chats_events.READ_MARKER_MOVED_VERSION),
         ("chats.chat.read_only", 1),
+        ("chats.message.removed", 1),
     }
 
 
@@ -88,3 +89,57 @@ def test_chat_read_only_carries_the_chat_the_event_and_the_closing_time() -> Non
         "event_id": chat.event_id,
         "read_only_at": chat.read_only_at,
     }
+
+
+def test_message_removed_carries_the_registry_payload_keyed_by_the_message() -> None:
+    from app.modules.chats.domain.entities import ChatMessage
+    from app.modules.chats.domain.enums import MessageKind, MessageStatus
+    from app.modules.chats.domain.events import message_removed_event
+
+    chat = make_chat()
+    message = ChatMessage(
+        id=uuid4(),
+        chat_id=chat.id,
+        kind=MessageKind.USER,
+        author_id=uuid4(),
+        system_event=None,
+        text="Hello",
+        contains_link=False,
+        client_message_id=None,
+        status=MessageStatus.SENT,
+        created_at=NOW,
+    )
+    case_id = uuid4()
+
+    event = message_removed_event(
+        message, event_id=chat.event_id, case_id=case_id, visibility="hidden", at=NOW
+    )
+
+    assert (event.name, event.version, event.aggregate_id) == (
+        "chats.message.removed",
+        1,
+        message.id,
+    )
+    assert dict(event.payload) == {
+        "message_id": message.id,
+        "chat_id": chat.id,
+        "event_id": chat.event_id,
+        "author_id": message.author_id,
+        "case_id": case_id,
+        "visibility": "hidden",
+        "at": NOW,
+    }
+
+
+def test_the_consumed_moderation_events_match_what_reports_declares() -> None:
+    from app.common.contracts import reports_events
+    from app.modules.reports.domain import events as reports
+
+    declared = {event.name: event.version for event in reports.REPORTS_EVENTS}
+
+    assert declared[reports_events.MODERATION_ACTION_APPLIED] == (
+        reports_events.MODERATION_ACTION_APPLIED_VERSION
+    )
+    assert declared[reports_events.MODERATION_ACTION_REVERTED] == (
+        reports_events.MODERATION_ACTION_REVERTED_VERSION
+    )

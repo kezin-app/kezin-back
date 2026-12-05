@@ -9,6 +9,8 @@ from app.modules.attendances.domain.rules.windows import (
     check_off_closes_at,
     check_off_opens_at,
     check_off_phase,
+    correction_open,
+    correction_opens_at,
     qr_state,
     qr_valid_from,
     qr_valid_to,
@@ -58,3 +60,12 @@ def test_window_times_are_answered_in_utc() -> None:
 
     assert qr_valid_from(almaty).tzinfo is UTC
     assert check_off_opens_at(almaty) == START
+
+
+def test_staff_corrections_open_at_end_plus_24_hours_once_evaluated() -> None:
+    end = datetime(2027, 3, 1, 17, 0, tzinfo=UTC)
+    opens = correction_opens_at(end)
+    assert opens == end + timedelta(hours=24)
+    assert not correction_open(opens - timedelta(seconds=1), end_at=end, evaluated=True)
+    assert correction_open(opens, end_at=end, evaluated=True)
+    assert not correction_open(opens + timedelta(days=3), end_at=end, evaluated=False)

@@ -1,22 +1,12 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.common.clock import Clock, utc_now
 from app.modules.media.application.dto import CreateUploadCommand, UploadReservationDto
-from app.modules.media.domain.entities import NewMediaObject
-from app.modules.media.domain.exceptions import (
-    MediaPurposeNotAllowedError,
-    MediaTooLargeError,
-    MediaUnsupportedFormatError,
-)
+from app.modules.media.application.operations.reserve_upload_operation import reserve_upload
+from app.modules.media.domain.exceptions import MediaPurposeNotAllowedError
 from app.modules.media.domain.interfaces.integrations import UploadUrlSigner
 from app.modules.media.domain.interfaces.repositories import MediaObjectRepository, UnitOfWork
-from app.modules.media.domain.rules.storage_keys import staging_key
-from app.modules.media.domain.rules.upload_limits import (
-    PRESIGNED_PUT_SECONDS,
-    is_allowed_content_type,
-    is_app_upload_purpose,
-    is_within_size_limit,
-)
+from app.modules.media.domain.rules.upload_limits import is_app_upload_purpose
 
 
 class CreateUploadUseCase:
@@ -47,34 +37,13 @@ class CreateUploadUseCase:
     async def execute(self, user_id: UUID, command: CreateUploadCommand) -> UploadReservationDto:
         if not is_app_upload_purpose(command.purpose):
             raise MediaPurposeNotAllowedError
-        if not is_allowed_content_type(command.content_type):
-            raise MediaUnsupportedFormatError
-        if not is_within_size_limit(command.purpose, command.size_bytes):
-            raise MediaTooLargeError
-        media_id = uuid4()
-        key = staging_key(self._staging_prefix, media_id)
-        await self._repository.add(
-            NewMediaObject(
-                id=media_id,
-                owner_user_id=user_id,
-                purpose=command.purpose,
-                declared_content_type=command.content_type,
-                declared_size_bytes=command.size_bytes,
-                staging_key=key,
-                created_at=self._clock(),
-            )
-        )
-        target = await self._signer.sign_put(
-            key,
-            content_type=command.content_type,
-            content_length=command.size_bytes,
-            ttl_seconds=PRESIGNED_PUT_SECONDS,
+        reservation = await reserve_upload(
+            self._repository,
+            self._signer,
+            owner_id=user_id,
+            command=command,
+            staging_prefix=self._staging_prefix,
+            now=self._clock(),
         )
         await self._unit_of_work.commit()
-        return UploadReservationDto(
-            media_id=media_id,
-            upload_url=target.url,
-            upload_method=target.method,
-            upload_headers=target.headers,
-            upload_expires_at=target.expires_at,
-        )
+        return reservation

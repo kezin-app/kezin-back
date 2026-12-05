@@ -25,3 +25,13 @@ class PushTokenInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("PUSH_TOKEN_INVALID")
+
+
+class NotificationNotFoundError(ApplicationError):
+    """The id is not a live item of the caller: unknown, another user's, expired or dropped
+    (BRQ-10 S3, R6). The app opens the target anyway, so the client shows nothing."""
+
+    presentation = ErrorPresentation.SILENT
+
+    def __init__(self) -> None:
+        super().__init__("NOTIFICATION_NOT_FOUND")
