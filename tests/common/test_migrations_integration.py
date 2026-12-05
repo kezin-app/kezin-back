@@ -87,6 +87,15 @@ NOTIFICATIONS_TABLES = {
     "notification_staff_push_tokens",
     "notification_check_off_schedules",
 }
+ANALYTICS_TABLES = {
+    "analytics_daily_counters",
+    "analytics_event_metrics",
+    "analytics_weekly_metrics",
+    "analytics_metrics_state",
+    "analytics_kz_daily_counts",
+    "analytics_kz_monthly_counts",
+    "analytics_threshold_alerts",
+}
 INVITATIONS_TABLES = {
     "private_links",
     "private_link_redemptions",
@@ -128,6 +137,7 @@ MODEL_TABLES = (
     | PARTICIPATIONS_TABLES
     | ATTENDANCES_TABLES
     | NOTIFICATIONS_TABLES
+    | ANALYTICS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -170,7 +180,10 @@ _KEY_CONSTRAINT_NAMES = """
           'attendance_event_states', 'attendance_records', 'attendance_correction_logs',
           'notifications', 'notification_push_tokens', 'notification_deliveries',
           'notification_settings', 'notification_staff_alerts', 'notification_staff_alert_reads',
-          'notification_staff_push_tokens', 'notification_check_off_schedules'
+          'notification_staff_push_tokens', 'notification_check_off_schedules',
+          'analytics_daily_counters', 'analytics_event_metrics', 'analytics_weekly_metrics',
+          'analytics_metrics_state', 'analytics_kz_daily_counts', 'analytics_kz_monthly_counts',
+          'analytics_threshold_alerts'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -498,6 +511,23 @@ def test_notifications_downgrade_drops_the_eight_tables_and_allows_a_new_upgrade
     command.upgrade(config, "head")
 
     assert NOTIFICATIONS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_analytics_downgrade_drops_the_seven_tables_and_seeds_the_state_row_again(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0036_analytics_schema")
+    assert ANALYTICS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert _query(empty_database_url, "SELECT id FROM analytics_metrics_state") == [1]
+
+    command.downgrade(config, "0035_notifications_schema")
+
+    assert ANALYTICS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert _query(empty_database_url, "SELECT id FROM analytics_metrics_state") == [1]
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

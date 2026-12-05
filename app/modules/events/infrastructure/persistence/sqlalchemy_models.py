@@ -245,7 +245,6 @@ class EventPhotoModel(Base):
     __tablename__ = "event_photos"
     __table_args__ = (
         UniqueConstraint("event_id", "position"),
-        CheckConstraint("char_length(alt_text) >= 1", name="alt_text"),
         CheckConstraint("position BETWEEN 0 AND 4", name="position"),
     )
 

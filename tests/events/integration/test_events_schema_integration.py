@@ -326,7 +326,7 @@ async def test_search_text_is_generated_lowercase_and_matches_with_ilike(
 
 
 @_async_test
-async def test_photos_are_unique_by_position_limited_to_five_and_need_alt_text(
+async def test_photos_are_unique_by_position_limited_to_five_with_optional_alt_text(
     integration_session_maker: SessionMaker,
 ) -> None:
     async with integration_session_maker() as session:
@@ -335,9 +335,9 @@ async def test_photos_are_unique_by_position_limited_to_five_and_need_alt_text(
 
     await _refused(integration_session_maker, make_photo(event.id, 0), "uq_event_photos_event_id")
     await _refused(integration_session_maker, make_photo(event.id, 5), "ck_event_photos_position")
-    await _refused(
-        integration_session_maker, make_photo(event.id, 1, alt_text=""), "ck_event_photos_alt_text"
-    )
+    async with integration_session_maker() as session:
+        session.add(make_photo(event.id, 1, alt_text=""))
+        await session.commit()
 
 
 @_async_test

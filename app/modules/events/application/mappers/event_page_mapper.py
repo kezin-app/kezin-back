@@ -76,9 +76,10 @@ def to_viewer_state(
 def to_visible_photos(
     photos: Sequence[EventPhoto], images: Mapping[UUID, MediaImageValue]
 ) -> tuple[MediaImageValue, ...]:
-    """Photos in cover order that media still shows; the author's alt text wins."""
+    """Photos in cover order that media still shows; the author's alt text wins, and an empty
+    one means none."""
     return tuple(
-        replace(images[photo.media_id], alt_text=photo.alt_text)
+        replace(images[photo.media_id], alt_text=photo.alt_text.strip() or None)
         for photo in sorted(photos, key=lambda photo: photo.position)
         if photo.media_id in images
     )
