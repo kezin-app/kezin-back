@@ -6,8 +6,8 @@ person per event and the indexes. The only foreign key is inside the module (log
 event, user and reports id is a plain reference. No location column (BRQ-06 4.9). Additive only;
 the downgrade drops the tables.
 
-Revision ID: 0030_attendances_schema
-Revises: 0029_blocks_schema
+Revision ID: 0031_attendances_schema
+Revises: 0030_requests_schema
 Create Date: 2026-12-02 10:00:00.000000
 """
 
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0030_attendances_schema"
-down_revision: str | Sequence[str] | None = "0029_blocks_schema"
+revision: str = "0031_attendances_schema"
+down_revision: str | Sequence[str] | None = "0030_requests_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
