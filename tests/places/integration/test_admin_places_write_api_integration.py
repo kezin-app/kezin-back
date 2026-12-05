@@ -85,7 +85,9 @@ def _place_count() -> int:
 def _audits(object_id: UUID) -> list[AuditActionEntryModel]:
     async def read(session: AsyncSession) -> list[AuditActionEntryModel]:
         rows = await session.execute(
-            select(AuditActionEntryModel).where(AuditActionEntryModel.object_id == object_id)
+            select(AuditActionEntryModel)
+            .where(AuditActionEntryModel.object_id == object_id)
+            .order_by(AuditActionEntryModel.seq)
         )
         return list(rows.scalars())
 
@@ -212,5 +214,5 @@ def test_an_archived_place_cannot_be_edited(client: TestClient) -> None:
     archived = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=_body())
     unknown = client.put(f"/v1/admin/places/{uuid4()}", headers=headers, json=_body())
 
-    assert_error_response(archived, 409, "PLACE_ARCHIVED")
-    assert_error_response(unknown, 404, "PLACE_NOT_FOUND")
+    assert_error_response(archived, status=409, error_code="PLACE_ARCHIVED")
+    assert_error_response(unknown, status=404, error_code="PLACE_NOT_FOUND")
