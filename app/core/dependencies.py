@@ -311,6 +311,7 @@ from app.modules.participations.application.subscribers import (
     account_and_block_subscribers,
     event_terms_subscribers,
     reliability_subscribers,
+    restriction_projection_subscribers,
 )
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
 from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (  # noqa: E501
@@ -1192,6 +1193,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *event_terms_subscribers(SqlAlchemyParticipationRepository, outbox_for),
         *account_and_block_subscribers(SqlAlchemyParticipationRepository, outbox_for),
         *reliability_subscribers(SqlAlchemyReliabilityRepository, outbox_for),
+        *restriction_projection_subscribers(SqlAlchemyReliabilityRepository, outbox_for),
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),

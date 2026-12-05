@@ -10,6 +10,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts import reports_events
 from app.common.contracts.attendances_events import (
     EVENT_EVALUATED,
     EVENT_EVALUATED_VERSION,
@@ -35,6 +36,9 @@ from app.common.events.subscriber import Subscriber
 from app.modules.participations.application.use_cases.close_cancelled_event import (
     CloseCancelledEventUseCase,
 )
+from app.modules.participations.application.use_cases.project_restriction import (
+    ProjectRestrictionUseCase,
+)
 from app.modules.participations.application.use_cases.record_reliability_samples import (
     RecordReliabilitySamplesUseCase,
 )
@@ -42,7 +46,7 @@ from app.modules.participations.application.use_cases.reset_confirmations import
     ResetConfirmationsUseCase,
 )
 from app.modules.participations.application.use_cases.withdraw_user import WithdrawUserUseCase
-from app.modules.participations.domain.enums import EndReason
+from app.modules.participations.domain.enums import EndReason, LiftReason, RestrictionSource
 from app.modules.participations.domain.interfaces.repositories import (
     ParticipationRepository,
     ReliabilityRepository,
@@ -57,7 +61,24 @@ SAMPLES_ON_EVALUATED_SUBSCRIBER: Final = "participations.reliability_samples_on_
 SAMPLES_ON_CORRECTED_SUBSCRIBER: Final = "participations.reliability_samples_on_corrected"
 WITHDRAW_DELETED_SUBSCRIBER: Final = "participations.withdraw_deleted_user"
 WITHDRAW_BLOCKED_SUBSCRIBER: Final = "participations.withdraw_blocked_user"
+RESTRICTION_AUTOMATED_APPLIED_SUBSCRIBER: Final = (
+    "participations.restriction_on_automated_decision_applied"
+)
+RESTRICTION_AUTOMATED_LIFTED_SUBSCRIBER: Final = (
+    "participations.restriction_on_automated_decision_lifted"
+)
+RESTRICTION_ACTION_APPLIED_SUBSCRIBER: Final = (
+    "participations.restriction_on_moderation_action_applied"
+)
+RESTRICTION_ACTION_REVERTED_SUBSCRIBER: Final = (
+    "participations.restriction_on_moderation_action_reverted"
+)
+RESTRICTION_ACTION_ENDED_SUBSCRIBER: Final = "participations.restriction_on_moderation_action_ended"
 _BANNED: Final = "banned"
+_APPROVAL_ONLY_JOINING: Final = "approval_only_joining"
+# Reason of an automated row: reports records it only for the reliability metric (BRQ-02 S3).
+_AUTOMATED_REASON: Final = "reliability_below_threshold"
+_MODERATOR_REASON: Final = "moderator_restriction"
 
 
 class _ResetConfirmationsSubscriber(Subscriber):
@@ -264,4 +285,153 @@ def reliability_subscribers(
     return (
         _SamplesOnEvaluatedSubscriber(reliability_for, outbox_for),
         _SamplesOnCorrectedSubscriber(reliability_for, outbox_for),
+    )
+
+
+ReliabilityFor = Callable[[AsyncSession], ReliabilityRepository]
+OutboxFor = Callable[[AsyncSession], EventOutbox]
+
+
+def _time(value: object) -> datetime:
+    return datetime.fromisoformat(str(value))
+
+
+def _optional_time(value: object) -> datetime | None:
+    return None if value is None else _time(value)
+
+
+def _uuid(value: object) -> UUID:
+    return UUID(str(value))
+
+
+class _RestrictionSubscriber(Subscriber):
+    """Base of the five reports reactions of the approval-only projection (AD-17)."""
+
+    def __init__(self, reliability_for: ReliabilityFor, outbox_for: OutboxFor) -> None:
+        self._reliability_for = reliability_for
+        self._outbox_for = outbox_for
+
+    def _projection(self, session: AsyncSession) -> ProjectRestrictionUseCase:
+        return ProjectRestrictionUseCase(self._reliability_for(session), self._outbox_for(session))
+
+
+class _AutomatedDecisionAppliedSubscriber(_RestrictionSubscriber):
+    """`reports.automated_decision.applied` approval_only_joining → automated row keyed by the
+    decision (BRQ-02 S3 step 2)."""
+
+    name = RESTRICTION_AUTOMATED_APPLIED_SUBSCRIBER
+    event_name = reports_events.AUTOMATED_DECISION_APPLIED
+    event_version = reports_events.AUTOMATED_DECISION_APPLIED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if p.get("decision_type") != _APPROVAL_ONLY_JOINING:
+            return
+        metric = p.get("metric_value")
+        await self._projection(session).apply(
+            user_id=_uuid(p["user_id"]),
+            source=RestrictionSource.AUTOMATED,
+            decision_id=_uuid(p["automated_decision_id"]),
+            reason_code=_AUTOMATED_REASON,
+            metric_percent=int(metric)
+            if p.get("unit") == "percent" and metric is not None
+            else None,
+            applied_at=_time(p["applied_at"]),
+            ends_at=_optional_time(p.get("ends_at")),
+            case_id=None,
+        )
+
+
+class _AutomatedDecisionLiftedSubscriber(_RestrictionSubscriber):
+    """`reports.automated_decision.lifted` → end the row at once, whatever the reason (BRQ-11
+    AC9, A10; BRQ-02 S3 step 5)."""
+
+    name = RESTRICTION_AUTOMATED_LIFTED_SUBSCRIBER
+    event_name = reports_events.AUTOMATED_DECISION_LIFTED
+    event_version = reports_events.AUTOMATED_DECISION_LIFTED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if p.get("decision_type") != _APPROVAL_ONLY_JOINING:
+            return
+        await self._projection(session).lift(
+            decision_id=_uuid(p["automated_decision_id"]),
+            lift_reason=LiftReason(str(p["lift_reason"])),
+            lifted_at=_time(p["lifted_at"]),
+        )
+
+
+class _ModerationActionAppliedSubscriber(_RestrictionSubscriber):
+    """`reports.moderation_action.applied` restrict with restriction_kind approval_only_joining
+    → moderator row keyed by the action id (BRQ-13 S2)."""
+
+    name = RESTRICTION_ACTION_APPLIED_SUBSCRIBER
+    event_name = reports_events.MODERATION_ACTION_APPLIED
+    event_version = reports_events.MODERATION_ACTION_APPLIED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if (
+            p.get("action_type") != "restrict"
+            or p.get("restriction_kind") != _APPROVAL_ONLY_JOINING
+            or p.get("subject_user_id") is None
+        ):
+            return
+        await self._projection(session).apply(
+            user_id=_uuid(p["subject_user_id"]),
+            source=RestrictionSource.MODERATOR,
+            decision_id=_uuid(p["action_id"]),
+            reason_code=str(p.get("rule_code") or _MODERATOR_REASON),
+            metric_percent=None,
+            applied_at=_time(p.get("starts_at") or p["occurred_at"]),
+            ends_at=_optional_time(p.get("ends_at")),
+            case_id=None if p.get("case_id") is None else _uuid(p["case_id"]),
+        )
+
+
+class _ModerationActionRevertedSubscriber(_RestrictionSubscriber):
+    """`reports.moderation_action.reverted` → end the row of `reverted_action_id`."""
+
+    name = RESTRICTION_ACTION_REVERTED_SUBSCRIBER
+    event_name = reports_events.MODERATION_ACTION_REVERTED
+    event_version = reports_events.MODERATION_ACTION_REVERTED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if p.get("restriction_kind") != _APPROVAL_ONLY_JOINING:
+            return
+        await self._projection(session).lift(
+            decision_id=_uuid(p["reverted_action_id"]),
+            lift_reason=LiftReason(str(p["lift_reason"])),
+            lifted_at=_time(p["occurred_at"]),
+        )
+
+
+class _ModerationActionEndedSubscriber(_RestrictionSubscriber):
+    """`reports.moderation_action.ended` → end the row of `action_id` (lift_reason expired)."""
+
+    name = RESTRICTION_ACTION_ENDED_SUBSCRIBER
+    event_name = reports_events.MODERATION_ACTION_ENDED
+    event_version = reports_events.MODERATION_ACTION_ENDED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        if p.get("restriction_kind") != _APPROVAL_ONLY_JOINING:
+            return
+        await self._projection(session).lift(
+            decision_id=_uuid(p["action_id"]),
+            lift_reason=LiftReason(str(p.get("lift_reason") or LiftReason.EXPIRED.value)),
+            lifted_at=_time(p["ended_at"]),
+        )
+
+
+def restriction_projection_subscribers(
+    reliability_for: ReliabilityFor, outbox_for: OutboxFor
+) -> tuple[Subscriber, ...]:
+    return (
+        _AutomatedDecisionAppliedSubscriber(reliability_for, outbox_for),
+        _AutomatedDecisionLiftedSubscriber(reliability_for, outbox_for),
+        _ModerationActionAppliedSubscriber(reliability_for, outbox_for),
+        _ModerationActionRevertedSubscriber(reliability_for, outbox_for),
+        _ModerationActionEndedSubscriber(reliability_for, outbox_for),
     )
