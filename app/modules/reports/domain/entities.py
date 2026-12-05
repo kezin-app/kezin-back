@@ -541,6 +541,18 @@ class AdminActionRecord:
 
 
 @dataclass(frozen=True)
+class AdminActionFilter:
+    """Filters of `admin_reports_list_actions`; `status` is the derived action status."""
+
+    subject_user_id: UUID | None = None
+    case_id: UUID | None = None
+    target_type: TargetType | None = None
+    target_id: UUID | None = None
+    action_type: ActionType | None = None
+    status: str | None = None
+
+
+@dataclass(frozen=True)
 class AdminTimelineRecord:
     status: CaseStatus
     occurred_at: datetime
@@ -649,3 +661,7 @@ class AdminCaseState:
     due_at: datetime
     appeal_until: datetime | None
     reply_text: str | None
+    target_type: TargetType
+    target_id: UUID | None
+    target_owner_user_id: UUID | None
+    review_round: int | None

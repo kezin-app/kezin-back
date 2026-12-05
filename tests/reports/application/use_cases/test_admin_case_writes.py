@@ -17,7 +17,7 @@ from app.modules.reports.application.use_cases import assign_admin_case, triage_
 from app.modules.reports.application.use_cases.assign_admin_case import AssignAdminCaseUseCase
 from app.modules.reports.application.use_cases.triage_admin_case import TriageAdminCaseUseCase
 from app.modules.reports.domain.entities import AdminCaseState
-from app.modules.reports.domain.enums import CaseKind, CaseStatus, Severity
+from app.modules.reports.domain.enums import CaseKind, CaseStatus, Severity, TargetType
 from app.modules.reports.domain.exceptions import (
     AdminReportAssigneeInvalidError,
     AdminReportCaseClosedError,
@@ -42,6 +42,10 @@ def _state(**overrides: Any) -> AdminCaseState:
         "due_at": CREATED + timedelta(days=20),
         "appeal_until": None,
         "reply_text": None,
+        "target_type": TargetType.USER,
+        "target_id": uuid4(),
+        "target_owner_user_id": None,
+        "review_round": None,
     }
     values.update(overrides)
     return AdminCaseState(**values)

@@ -336,5 +336,13 @@
   "analytics_batch_invalid": "Есептегіштер пакеті жарамсыз",
   "analytics_range_invalid": "Аяқталу күні басталу күнінен ерте емес, 400 күнге дейінгі кезеңді таңдаңыз",
   "admin_report_assignee_invalid": "Тек белсенді модераторды немесе әкімшіні тағайындауға болады",
-  "admin_report_case_closed": "Бұл өтініш жабылған"
+  "admin_report_case_closed": "Бұл өтініш жабылған",
+  "admin_report_action_already_reverted": "Бұл әрекет бұрын жойылған",
+  "admin_report_action_not_revertible": "Бұл әрекетті жою мүмкін емес",
+  "admin_report_case_required": "Өтінішті немесе мемлекеттік орган нұсқамасының деректемелерін көрсетіңіз",
+  "admin_report_duration_invalid": "Мерзім бұл әрекетке сәйкес келмейді",
+  "admin_report_rule_required": "Ережені және шешімге негіз болған фактілерді көрсетіңіз",
+  "admin_report_target_not_found": "Әрекет нысаны табылмады",
+  "admin_report_target_state_conflict": "Нысан ашылғаннан кейін өзгерді. Бетті жаңартып, қайталаңыз",
+  "admin_report_target_type_mismatch": "Бұл әрекетті осы нысанға қолдануға болмайды"
 }

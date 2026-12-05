@@ -1,12 +1,15 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.modules.reports.domain.entities import AdminActionRecord
+from app.common.admin.paging import sort_admin_query
+from app.common.pagination.schemas import PaginationParams, SortingMethod
+from app.modules.reports.domain.entities import AdminActionFilter, AdminActionRecord
 from app.modules.reports.domain.enums import (
     ActionType,
     ActorKind,
@@ -22,10 +25,31 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
 
 def admin_action_select() -> Any:
     """The action columns with the id of the `restore` row that reverts each one."""
-    reverter = aliased(ModerationActionModel)
+    return _select_with(aliased(ModerationActionModel))
+
+
+def _select_with(reverter: Any) -> Any:
     return select(ModerationActionModel, reverter.id.label("reverted_by_action_id")).outerjoin(
-        reverter, reverter.reverts_action_id == ModerationActionModel.id
+        reverter,
+        and_(
+            reverter.reverts_action_id == ModerationActionModel.id,
+            reverter.action_type == ActionType.RESTORE.value,
+        ),
     )
+
+
+def _status_condition(status: str, reverter: Any, now: datetime) -> ColumnElement[bool]:
+    """SQL of the derived status (`admin_action_status.action_status`)."""
+    model = ModerationActionModel
+    if status == "reverted":
+        return reverter.id.is_not(None)
+    live = reverter.id.is_(None)
+    if status == "scheduled":
+        return and_(live, model.starts_at > now)
+    started = and_(live, model.starts_at <= now)
+    if status == "ended":
+        return and_(started, model.ends_at.is_not(None), model.ends_at <= now)
+    return and_(started, or_(model.ends_at.is_(None), model.ends_at > now))
 
 
 def admin_action_record(
@@ -82,3 +106,54 @@ class SqlAlchemyAdminActionRepository:
             .order_by(model.created_at, model.id)
         )
         return [admin_action_record(row[0], row[1]) for row in rows.all()]
+
+    async def get(self, action_id: UUID) -> AdminActionRecord | None:
+        row = (
+            await self._session.execute(
+                admin_action_select().where(ModerationActionModel.id == action_id)
+            )
+        ).first()
+        return None if row is None else admin_action_record(row[0], row[1])
+
+    async def list_actions(
+        self,
+        filters: AdminActionFilter,
+        *,
+        now: datetime,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminActionRecord], int]:
+        model = ModerationActionModel
+        reverter = aliased(ModerationActionModel)
+        conditions: list[Any] = []
+        if filters.subject_user_id is not None:
+            conditions.append(model.subject_user_id == filters.subject_user_id)
+        if filters.case_id is not None:
+            conditions.append(model.case_id == filters.case_id)
+        if filters.target_type is not None:
+            conditions.append(model.target_type == filters.target_type.value)
+        if filters.target_id is not None:
+            conditions.append(model.target_id == filters.target_id)
+        if filters.action_type is not None:
+            conditions.append(model.action_type == filters.action_type.value)
+        if filters.status is not None:
+            conditions.append(_status_condition(filters.status, reverter, now))
+        base = _select_with(reverter).where(*conditions)
+        ordered = sort_admin_query(
+            base,
+            PaginationParams(
+                page_number=offset // limit + 1,
+                limit=limit,
+                sorting_method=sorting_method,
+                sort_key=sort_key,
+            ),
+            {"created_at": model.created_at},
+            tie_breakers=(model.id,),
+        )
+        total = (
+            await self._session.execute(select(func.count()).select_from(base.subquery()))
+        ).scalar_one()
+        rows = (await self._session.execute(ordered.offset(offset).limit(limit))).all()
+        return [admin_action_record(row[0], row[1]) for row in rows], total

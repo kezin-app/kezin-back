@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, WithJsonSchema, field_validator
 
 from app.common.admin.paging import build_admin_page
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
@@ -13,6 +13,7 @@ from app.common.responses.event_ref import EventState
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.reports.application.dto import (
     AdminActionDto,
+    AdminActionPageDto,
     AdminCaseDetailDto,
     AdminCaseListItemDto,
     AdminCasePageDto,
@@ -30,6 +31,7 @@ from app.modules.reports.application.dto import (
     CaseReplyDto,
     CaseTargetDto,
     CaseTimelineEntryDto,
+    CreateAdminActionCommand,
     CreateAppealCommand,
     CreateGuestComplaintCommand,
     CreateReportCommand,
@@ -44,6 +46,7 @@ from app.modules.reports.application.dto import (
     StaffRefDto,
 )
 from app.modules.reports.domain.enums import (
+    ActionType,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
@@ -51,9 +54,11 @@ from app.modules.reports.domain.enums import (
     Category,
     QueueItemKind,
     ReplyTemplatePurpose,
+    RestrictionKind,
     Severity,
     TargetType,
 )
+from app.modules.reports.domain.enums import LiftReason as DomainLiftReason
 
 # Contract schemas of reports.yaml; class names match the component names.
 
@@ -958,7 +963,8 @@ class AdminReportActionStatus(StrEnum):
     REVERTED = "reverted"
 
 
-AdminReportRuleCode = Annotated[str, Field(pattern=r"^(P([1-9]|1[0-9])|R([1-9]|1[0-7]))$")]
+RULE_CODE_PATTERN = r"^(P([1-9]|1[0-9])|R([1-9]|1[0-7]))$"
+AdminReportRuleCode = Annotated[str, Field(pattern=RULE_CODE_PATTERN)]
 
 
 class AdminReportActionResponse(BaseModel):
@@ -1048,6 +1054,130 @@ class AdminReportActionResponse(BaseModel):
             status=AdminReportActionStatus(dto.status),
             created_at=action.created_at,
         )
+
+
+class AdminReportActionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID | None = Field(
+        ..., description="Required unless authority_order_ref is set (A8)."
+    )
+    action_type: AdminReportActionType
+    target_type: AdminReportActionTargetType
+    target_id: UUID = Field(..., description="Media id for avatar, cover_photo and photo targets.")
+    # oneOf [AdminReportRuleCode, null] as in the contract (a plain union renders a type list).
+    rule_code: Annotated[
+        AdminReportRuleCode | None,
+        WithJsonSchema(
+            {
+                "oneOf": [
+                    {"type": "string", "pattern": RULE_CODE_PATTERN},
+                    {"type": "null"},
+                ]
+            }
+        ),
+    ] = Field(
+        ...,
+        description=(
+            "Required for every type except `approve_event` and `restore`, where it may be null "
+            "(Decision D-34, DECISIONS.md); missing where required → ADMIN_REPORT_RULE_REQUIRED. "
+            "Trace BRQ-13 S2 step 2, AC6."
+        ),
+    )
+    reason: str | None = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description=(
+            "The facts relied on, shown to the subject in N11 (BRQ-11 R3). Required for every "
+            "type except `approve_event` and `restore`, where it may be null (Decision D-34); "
+            "missing where required → ADMIN_REPORT_RULE_REQUIRED."
+        ),
+    )
+    severity: AdminReportSeverity | None
+    restriction_kind: AdminReportRestrictionKind | None = Field(
+        ..., description="Required for restrict."
+    )
+    duration_days: int | None = Field(
+        ...,
+        ge=7,
+        le=90,
+        description="restrict 7–30, suspend 7–90; null for other types (S2 step 1).",
+    )
+    is_interim: bool
+    is_suspected_minor: bool = Field(
+        ..., description="Only with suspend (A7); starts the 7-day age check."
+    )
+    reverts_action_id: UUID | None
+    automated_decision_id: UUID | None
+    evidence_ref: str | None = Field(..., max_length=500)
+    authority_order_ref: str | None = Field(..., max_length=200)
+    expected_target_state: EventState | None = Field(
+        ...,
+        description=(
+            "Required when target_type = event; the event state the moderator saw (adversary F8)."
+        ),
+    )
+    review_round: int | None = Field(
+        ...,
+        ge=1,
+        description=(
+            "Required for approve_event / decline_event; the review round of the event_review case."
+        ),
+    )
+    restore_reason: LiftReason | None = Field(
+        default=None,
+        description=(
+            "restore / lift_automated_decision only: `appeal_upheld` when it answers an upheld "
+            "appeal, otherwise `moderator_lifted`; other values are refused (AD-17)."
+        ),
+    )
+
+    def to_command(self) -> CreateAdminActionCommand:
+        return CreateAdminActionCommand(
+            case_id=self.case_id,
+            action_type=ActionType(self.action_type.value),
+            target_type=TargetType(self.target_type.value),
+            target_id=self.target_id,
+            rule_code=self.rule_code,
+            reason=self.reason,
+            severity=None if self.severity is None else Severity(self.severity.value),
+            restriction_kind=(
+                None
+                if self.restriction_kind is None
+                else RestrictionKind(self.restriction_kind.value)
+            ),
+            duration_days=self.duration_days,
+            is_interim=self.is_interim,
+            is_suspected_minor=self.is_suspected_minor,
+            reverts_action_id=self.reverts_action_id,
+            automated_decision_id=self.automated_decision_id,
+            evidence_ref=self.evidence_ref,
+            authority_order_ref=self.authority_order_ref,
+            expected_target_state=(
+                None if self.expected_target_state is None else self.expected_target_state.value
+            ),
+            review_round=self.review_round,
+            restore_reason=(
+                None if self.restore_reason is None else DomainLiftReason(self.restore_reason.value)
+            ),
+        )
+
+
+class AdminReportActionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportActionResponse]
+    pagination: PaginationMeta
+
+
+def admin_report_action_page_response(
+    page: AdminActionPageDto, params: PaginationParams
+) -> AdminReportActionPageResponse:
+    built = build_admin_page(
+        [AdminReportActionResponse.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportActionPageResponse(items=built.items, pagination=built.pagination)
 
 
 class AdminReportCaseRegisterRequest(BaseModel):

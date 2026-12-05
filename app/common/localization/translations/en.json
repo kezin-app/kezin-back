@@ -336,5 +336,13 @@
   "analytics_batch_invalid": "The counter batch is not valid",
   "analytics_range_invalid": "Choose a period of up to 400 days with the end date not before the start date",
   "admin_report_assignee_invalid": "Only an active moderator or administrator can be assigned",
-  "admin_report_case_closed": "This case is closed"
+  "admin_report_case_closed": "This case is closed",
+  "admin_report_action_already_reverted": "This action has already been reverted",
+  "admin_report_action_not_revertible": "This action cannot be reverted",
+  "admin_report_case_required": "Choose a case or give the authority order reference",
+  "admin_report_duration_invalid": "The duration does not fit this action",
+  "admin_report_rule_required": "Give the rule and the facts relied on",
+  "admin_report_target_not_found": "The target of the action was not found",
+  "admin_report_target_state_conflict": "The target has changed since you opened it. Reload and try again",
+  "admin_report_target_type_mismatch": "This action does not apply to this target"
 }

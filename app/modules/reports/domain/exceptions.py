@@ -151,6 +151,22 @@ class ReportAppealNotAllowedError(ApplicationError):
         super().__init__("REPORT_APPEAL_NOT_ALLOWED")
 
 
+class AdminReportTargetNotFoundError(ApplicationError):
+    """The action target does not exist or is not the target of its case or decision
+    (ADMIN_REPORT_TARGET_NOT_FOUND)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TARGET_NOT_FOUND")
+
+
+class AdminReportTargetStateConflictError(ApplicationError):
+    """The event changed since the moderator saw it, e.g. a later review round
+    (ADMIN_REPORT_TARGET_STATE_CONFLICT)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TARGET_STATE_CONFLICT")
+
+
 class AdminReportCaseClosedError(ApplicationError):
     """Triage or assignment of a closed case (ADMIN_REPORT_CASE_CLOSED)."""
 

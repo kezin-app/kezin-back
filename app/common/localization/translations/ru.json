@@ -336,5 +336,13 @@
   "analytics_batch_invalid": "Пакет счётчиков некорректен",
   "analytics_range_invalid": "Выберите период до 400 дней, где дата окончания не раньше даты начала",
   "admin_report_assignee_invalid": "Назначить можно только действующего модератора или администратора",
-  "admin_report_case_closed": "Это обращение закрыто"
+  "admin_report_case_closed": "Это обращение закрыто",
+  "admin_report_action_already_reverted": "Это действие уже отменено",
+  "admin_report_action_not_revertible": "Это действие нельзя отменить",
+  "admin_report_case_required": "Укажите обращение или реквизиты предписания госоргана",
+  "admin_report_duration_invalid": "Срок не подходит для этого действия",
+  "admin_report_rule_required": "Укажите правило и факты, на которых основано решение",
+  "admin_report_target_not_found": "Объект действия не найден",
+  "admin_report_target_state_conflict": "Объект изменился после открытия. Обновите страницу и повторите",
+  "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту"
 }

@@ -277,6 +277,10 @@ class SqlAlchemyAdminCaseRepository:
             due_at=model.due_at,
             appeal_until=model.appeal_until,
             reply_text=model.reply_text,
+            target_type=TargetType(model.target_type),
+            target_id=model.target_id,
+            target_owner_user_id=model.target_owner_user_id,
+            review_round=model.review_round,
         )
 
     async def apply_triage(
