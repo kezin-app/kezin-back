@@ -952,6 +952,7 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         "notifications.release_quiet_hours": "* * * * *",
         "notifications.purge_expired": "0 22 * * *",
         "chats.close_chats": "* * * * *",
+        "analytics.recalculate_metrics": "30 22 * * *",
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

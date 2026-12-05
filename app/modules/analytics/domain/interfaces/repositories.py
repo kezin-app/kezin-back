@@ -46,3 +46,15 @@ class WeeklyMetricRepository(Protocol):
     ) -> None:
         """Insert the week or overwrite its value and `updated_at`."""
         ...
+
+
+class MetricsStateRepository(Protocol):
+    """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
+
+    async def set_last_recalculated_at(self, at: datetime) -> None: ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
