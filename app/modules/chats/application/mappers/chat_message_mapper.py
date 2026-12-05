@@ -154,3 +154,14 @@ def to_message_dto(
         contains_link=message.contains_link,
         created_at=message.created_at,
     )
+
+
+def message_removed_frame(chat_id: UUID, message_id: UUID, visibility: str) -> dict[str, Any]:
+    """`ChatSocketMessageRemovedFrame`: render as removed, or drop a message hidden at triage
+    (BRQ-09 S2 step 3, A11, AC10)."""
+    return {
+        "type": "message_removed",
+        "chat_id": str(chat_id),
+        "message_id": str(message_id),
+        "visibility": visibility,
+    }

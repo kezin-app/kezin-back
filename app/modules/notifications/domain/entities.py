@@ -7,9 +7,11 @@ from typing import Literal
 from uuid import UUID
 
 from app.modules.notifications.domain.enums import (
+    DeliveryStatus,
     NotificationPushAction,
     NotificationTargetType,
     NotificationType,
+    NotificationVariant,
     PushPermission,
     PushPlatform,
 )
@@ -108,3 +110,89 @@ class StoredPushToken:
     permission: PushPermission
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NewNotification:
+    """A center item to insert (`notifications`; story 20-5 creation pipeline)."""
+
+    id: UUID
+    user_id: UUID
+    type: NotificationType
+    variant: NotificationVariant | None
+    params: dict[str, str | dict[str, str]]
+    event_id: UUID | None
+    event_title: str | None
+    target: NotificationTarget
+    source_outbox_id: UUID
+    merge_key: str | None
+    merge_window_ends_at: datetime | None
+    counts_in_badge: bool
+    delivery_status: DeliveryStatus
+    held_until: datetime | None
+    created_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MergeCandidate:
+    """An N4 row whose 10-minute merge window is still open (BRQ-10 A3)."""
+
+    id: UUID
+    params: dict[str, str | dict[str, str]]
+
+
+@dataclass(frozen=True, slots=True)
+class NotificationRecord:
+    """What the dispatcher re-reads of one notification."""
+
+    id: UUID
+    user_id: UUID
+    type: NotificationType
+    variant: NotificationVariant | None
+    params: dict[str, str | dict[str, str]]
+    event_id: UUID | None
+    target: NotificationTarget
+    delivery_status: DeliveryStatus
+    held_until: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceToken:
+    """A stored device token with its ciphertext, for delivery only; never logged."""
+
+    id: UUID
+    token_ciphertext: bytes
+    language: DeviceLanguage
+    permission: PushPermission
+
+    def __repr__(self) -> str:
+        return f"DeviceToken(id={self.id}, language={self.language}, permission={self.permission})"
+
+
+@dataclass(frozen=True, slots=True)
+class DueDelivery:
+    """A failed delivery whose retry is due, with its device and notification."""
+
+    id: UUID
+    attempt_count: int
+    first_try_at: datetime
+    device: DeviceToken
+    notification: NotificationRecord
+
+
+@dataclass(frozen=True, slots=True)
+class CenterItem:
+    """One live item of the notification center as stored (story 20-3): texts are rendered at
+    read time from `type`, `variant` and `params` (`notifications.md` §2)."""
+
+    id: UUID
+    type: NotificationType
+    variant: NotificationVariant | None
+    params: dict[str, str | dict[str, str]]
+    event_id: UUID | None
+    event_title: str | None
+    target: NotificationTarget
+    created_at: datetime
+    is_read: bool
+    counts_in_badge: bool

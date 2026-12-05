@@ -46,6 +46,7 @@ from tests.plans.fakes import (
     FakeAccountReader,
     FakeEventReader,
     FakeMembershipReader,
+    InMemoryPlanReminderRepository,
     make_event_facts,
     make_plan_item,
 )
@@ -97,6 +98,7 @@ class _Projection:
             memberships_for=lambda _session: FakeMembershipReader(),
             outbox_for=lambda session: OutboxStore(session, registry),
             clock=utc_now,
+            reminders_for=lambda _session: InMemoryPlanReminderRepository(),
         )
         self.harness = OutboxHarness(
             settings, events=registry, jobs=(), subscribers=build_events_subscribers(deps)

@@ -6,6 +6,7 @@ import them; this module declares every chats event.
 """
 
 from collections.abc import Collection
+from datetime import datetime
 from typing import Final
 from uuid import UUID
 
@@ -22,12 +23,15 @@ CHAT_CREATED: Final = "chats.chat.created"
 CHAT_CREATED_VERSION: Final = 1
 CHAT_READ_ONLY: Final = "chats.chat.read_only"
 CHAT_READ_ONLY_VERSION: Final = 1
+MESSAGE_REMOVED: Final = "chats.message.removed"
+MESSAGE_REMOVED_VERSION: Final = 1
 
 CHATS_EVENTS: Final = (
     EventDefinition(CHAT_CREATED, CHAT_CREATED_VERSION),
     EventDefinition(MESSAGE_SENT, MESSAGE_SENT_VERSION),
     EventDefinition(READ_MARKER_MOVED, READ_MARKER_MOVED_VERSION),
     EventDefinition(CHAT_READ_ONLY, CHAT_READ_ONLY_VERSION),
+    EventDefinition(MESSAGE_REMOVED, MESSAGE_REMOVED_VERSION),
 )
 
 
@@ -99,5 +103,31 @@ def chat_read_only_event(chat: Chat) -> DomainEvent:
             "chat_id": chat.id,
             "event_id": chat.event_id,
             "read_only_at": chat.read_only_at,
+        },
+    )
+
+
+def message_removed_event(
+    message: ChatMessage,
+    *,
+    event_id: UUID,
+    case_id: UUID | None,
+    visibility: str,
+    at: datetime,
+) -> DomainEvent:
+    """`chats.message.removed` v1 (informational; audit entries come from reports): a message was
+    hidden at triage or removed by a moderator. One per applied action, keyed by the message."""
+    return DomainEvent(
+        name=MESSAGE_REMOVED,
+        version=MESSAGE_REMOVED_VERSION,
+        aggregate_id=message.id,
+        payload={
+            "message_id": message.id,
+            "chat_id": message.chat_id,
+            "event_id": event_id,
+            "author_id": message.author_id,
+            "case_id": case_id,
+            "visibility": visibility,
+            "at": at,
         },
     )

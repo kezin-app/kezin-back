@@ -238,6 +238,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
+            # Emitted by legal_documents on announce; informational (no subscriber).
+            EventDefinition("legal_documents.document.published"),
             EventDefinition("reports.case.created"),
             EventDefinition("reports.case.status_changed"),
             EventDefinition("reports.moderation_action.applied", 3),
@@ -301,8 +303,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.message.sent"),
             EventDefinition("chats.read_marker.moved"),
             EventDefinition("chats.chat.read_only"),
-            EventDefinition("plans.reminder.due"),
+            EventDefinition("chats.message.removed"),
             EventDefinition("incidents.incident.registered"),
+            # Emitted by plans (story 18-6).
+            EventDefinition("plans.reminder.due"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
@@ -318,11 +322,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.record_staff_lockout",
         "audits.record_staff_sign_in",
         "audits.record_system_moderation_action",
+        "chats.apply_message_moderation",
         "chats.cancel_on_event_cancelled",
         "chats.create_on_event_published",
         "chats.delete_on_event_data_purged",
         "chats.freeze_on_event_hidden",
         "chats.freeze_on_event_unpublished",
+        "chats.revert_message_moderation",
         "chats.update_end_on_event_changed",
         "invitations.accept_on_join",
         "invitations.cooldown_on_automated_decision_applied",
@@ -337,6 +343,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.withhold_on_block_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
+        "analytics.apply_start_snapshot",
+        "analytics.drop_metrics_on_cancelled",
+        "analytics.upsert_metrics_on_corrected",
+        "analytics.upsert_metrics_on_evaluated",
         "participations.close_on_cancelled",
         "participations.reliability_samples_on_corrected",
         "participations.reliability_samples_on_evaluated",
@@ -416,6 +426,14 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.participant_item_on_waitlist_joined",
         "plans.participant_item_on_waitlist_left",
         "plans.participant_item_on_waitlist_closed",
+        "plans.schedule_reminders_on_participation_joined",
+        "plans.cancel_reminders_on_participation_ended",
+        "plans.reschedule_reminders_on_event_changed",
+        "plans.reschedule_reminders_on_event_resumed",
+        "plans.cancel_reminders_on_event_cancelled",
+        "plans.erase_reminders_on_user_deleted",
+        "analytics.count_attend_on_record_created",
+        "analytics.count_attend_on_record_removed",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -424,11 +442,13 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
         "plans.erase_items_on_user_deleted",
+        "plans.erase_reminders_on_user_deleted",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "analytics.count_kz_users",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
@@ -447,10 +467,16 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "media.purge_orphans",
         "media.purge_removed",
         "media.restrict_file",
+        "notifications.dispatch",
+        "notifications.purge_expired",
+        "notifications.release_quiet_hours",
+        "notifications.retry_deliveries",
         "participations.process_event_start",
         "participations.promote_waitlist",
         "participations.recalculate_reliability",
         "participations.sweep_event_starts",
+        "plans.send_reminder",
+        "plans.sweep_reminders",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
@@ -497,10 +523,17 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.process_event_start",
         "participations.sweep_event_starts",
         "participations.recalculate_reliability",
+        "notifications.dispatch",
+        "notifications.retry_deliveries",
+        "notifications.release_quiet_hours",
+        "notifications.purge_expired",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
         "chats.close_chats",
+        "plans.send_reminder",
+        "plans.sweep_reminders",
+        "analytics.count_kz_users",
     ]
 
 

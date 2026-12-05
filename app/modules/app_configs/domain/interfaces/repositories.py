@@ -6,7 +6,10 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.app_configs.domain.entities import (
+    AdminAppParameterRecord,
     AdminAppVersionRecord,
+    AdminCalendarDayRecord,
+    AdminMaintenanceWindowRecord,
     AdminMapConfigRecord,
     AppVersionRecord,
     MaintenanceWindowRecord,
@@ -91,6 +94,93 @@ class AdminMapConfigRepository(Protocol):
     ) -> AdminMapConfigRecord:
         """Write the row (`updated_by` = `staff_id`, `updated_at` = `now`) and return it as
         stored (the centre rounded to 6 decimals)."""
+        ...
+
+
+class AdminAppParameterRepository(Protocol):
+    """The tunable parameter rows for staff, on the request session; never commits. Keys,
+    `value_type` and `description` come from module migrations and are never written here."""
+
+    async def list_page(
+        self, *, sort_key: str, sorting_method: SortingMethod, offset: int, limit: int
+    ) -> tuple[list[AdminAppParameterRecord], int]:
+        """One page of parameter rows and the total count. Raises `InvalidSortKeyError` for a
+        sort key other than `key`."""
+        ...
+
+    async def lock(self, key: str) -> AdminAppParameterRecord | None:
+        """The parameter's row, locked `FOR UPDATE` until the transaction ends; `None` for an
+        unknown key."""
+        ...
+
+    async def update(
+        self,
+        key: str,
+        *,
+        bool_value: bool | None,
+        int_value: int | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminAppParameterRecord:
+        """Write the value (`updated_by` = `staff_id`, `updated_at` = `now`) and return the row."""
+        ...
+
+
+class AdminCalendarDayRepository(Protocol):
+    """The working-calendar override rows for staff, on the request session; never commits."""
+
+    async def list_page(
+        self,
+        *,
+        first: date | None,
+        last: date | None,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[AdminCalendarDayRecord], int]:
+        """One page of the rows with `first <= day <= last` (a `None` bound is open) and their
+        total count. Raises `InvalidSortKeyError` for a sort key other than `day`."""
+        ...
+
+    async def lock(self, day: date) -> AdminCalendarDayRecord | None:
+        """The day's row, locked `FOR UPDATE` until the transaction ends; `None` when the day has
+        no row (nothing is locked then)."""
+        ...
+
+    async def upsert(
+        self,
+        day: date,
+        *,
+        is_working_day: bool,
+        note: str | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminCalendarDayRecord:
+        """Insert the day's row or replace the existing one (`ON CONFLICT (day) DO UPDATE`),
+        with `updated_by` = `staff_id` and `updated_at` = `now`, and return it as stored."""
+        ...
+
+
+class AdminMaintenanceWindowRepository(Protocol):
+    """The single maintenance row for staff, on the request session; never commits. A missing
+    row is a defect (the seed guarantees it) and raises `LookupError`."""
+
+    async def get(self) -> AdminMaintenanceWindowRecord: ...
+
+    async def lock(self) -> AdminMaintenanceWindowRecord:
+        """The row, locked `FOR UPDATE` until the transaction ends."""
+        ...
+
+    async def update(
+        self,
+        *,
+        starts_at: datetime | None,
+        ends_at: datetime | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminMaintenanceWindowRecord:
+        """Write the window (`updated_by` = `staff_id`, `updated_at` = `now`) and return it."""
         ...
 
 

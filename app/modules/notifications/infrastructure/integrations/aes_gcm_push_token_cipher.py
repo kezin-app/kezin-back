@@ -1,7 +1,10 @@
 import os
 from collections.abc import Sequence
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from app.modules.notifications.domain.exceptions import PushTokenKeyUnknownError
 
 _NONCE_BYTES = 12
 _SEPARATOR = b":"
@@ -30,7 +33,12 @@ class AesGcmPushTokenCipher:
     def decrypt(self, ciphertext: bytes) -> str:
         kid, separator, body = ciphertext.partition(_SEPARATOR)
         key = self._keys.get(kid.decode("ascii", errors="replace"))
-        if not separator or key is None:
-            raise ValueError("push token ciphertext names an unknown key")
+        if not separator:
+            raise ValueError("push token ciphertext has no key id")
+        if key is None:
+            raise PushTokenKeyUnknownError("push token ciphertext names an unknown key")
         nonce, sealed = body[:_NONCE_BYTES], body[_NONCE_BYTES:]
-        return key.decrypt(nonce, sealed, kid).decode("utf-8")
+        try:
+            return key.decrypt(nonce, sealed, kid).decode("utf-8")
+        except InvalidTag as error:
+            raise ValueError("push token ciphertext does not authenticate") from error
