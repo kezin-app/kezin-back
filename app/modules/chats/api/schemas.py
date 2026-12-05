@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.responses.event_ref import EventRef
 from app.modules.chats.application.dto import ChatViewDto
@@ -35,7 +35,9 @@ class ChatResponse(BaseModel):
     my_role: ChatMemberRole
     composer: ChatComposer
     organizer_blocked: bool
-    unread_count: int
+    unread_count: int = Field(
+        ..., ge=0, description="Unread messages of this chat for the caller (R8)."
+    )
     last_read_message_id: UUID | None
 
     @classmethod
