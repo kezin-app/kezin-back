@@ -7,7 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.event_ref import EventRef
 from app.common.responses.person_ref import MediaImage
-from app.modules.plans.application.dto import PlanChatEntryDto, PlanItemDto, PlanItemPageDto
+from app.modules.plans.application.dto import (
+    PlanBadgeDto,
+    PlanChatEntryDto,
+    PlanItemDto,
+    PlanItemPageDto,
+)
 from app.modules.plans.domain.enums import (
     PlanItemRole,
     PlanNextAction,
@@ -70,3 +75,13 @@ class PlanItemPageResponse(BaseModel):
             items=[PlanItem.from_dto(item) for item in dto.items],
             pagination=dto.pagination,
         )
+
+
+class PlanBadgeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unread_chat_messages: int = Field(..., ge=0)
+
+    @classmethod
+    def from_dto(cls, dto: PlanBadgeDto) -> PlanBadgeResponse:
+        return cls(unread_chat_messages=dto.unread_chat_messages)
