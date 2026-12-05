@@ -44,12 +44,15 @@ from app.core.dependencies import (
 )
 from app.core.security import guest_rate_limit
 from app.modules.events.api.schemas import EventFeedMode, SpokenLanguage
-from app.modules.events.application.dto import EventViewReaders, FeedQueryDto
+from app.modules.events.application.dto import EventViewReaders, FeedQueryDto, SavedListQueryDto
 from app.modules.events.application.use_cases.count_feed import CountFeedUseCase
 from app.modules.events.application.use_cases.create_event import CreateEventUseCase
 from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.application.use_cases.list_feed import ListFeedUseCase
+from app.modules.events.application.use_cases.list_saved_events import ListSavedEventsUseCase
+from app.modules.events.application.use_cases.save_event import SaveEventUseCase
 from app.modules.events.application.use_cases.search_events import SearchEventsUseCase
+from app.modules.events.application.use_cases.unsave_event import UnsaveEventUseCase
 from app.modules.events.domain.enums import EventLanguage, FeedMode
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
@@ -151,6 +154,51 @@ def get_search_events_use_case(
     )
 
 
+def get_save_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    join_rights: EventJoinRightReader = Depends(get_event_join_right_reader),
+) -> SaveEventUseCase:
+    return SaveEventUseCase(
+        events=SqlAlchemyEventRepository(session),
+        membership=membership,
+        blocks=blocks,
+        join_rights=join_rights,
+        unit_of_work=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_unsave_event_use_case(session: AsyncSession = Depends(get_db)) -> UnsaveEventUseCase:
+    return UnsaveEventUseCase(
+        events=SqlAlchemyEventRepository(session), unit_of_work=SqlAlchemyUnitOfWork(session)
+    )
+
+
+def get_list_saved_events_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    persons: PersonReader = Depends(get_person_reader),
+    event_stats: OrganizerEventStatsReader = Depends(get_organizer_event_stats_reader),
+    attendance_stats: AttendanceStatsReader = Depends(get_attendance_stats_reader),
+) -> ListSavedEventsUseCase:
+    return ListSavedEventsUseCase(
+        events=SqlAlchemyEventRepository(session),
+        membership=membership,
+        blocks=blocks,
+        catalogs=catalogs,
+        places=places,
+        media=media,
+        persons=persons,
+        event_stats=event_stats,
+        attendance_stats=attendance_stats,
+    )
+
+
 def get_count_feed_use_case(
     session: AsyncSession = Depends(get_db),
     membership: EventMembershipReader = Depends(get_event_membership_reader),
@@ -169,6 +217,11 @@ def get_count_feed_use_case(
 
 ListFeedUseCaseDep = Annotated[ListFeedUseCase, Depends(get_list_feed_use_case)]
 CountFeedUseCaseDep = Annotated[CountFeedUseCase, Depends(get_count_feed_use_case)]
+SaveEventUseCaseDep = Annotated[SaveEventUseCase, Depends(get_save_event_use_case)]
+UnsaveEventUseCaseDep = Annotated[UnsaveEventUseCase, Depends(get_unsave_event_use_case)]
+ListSavedEventsUseCaseDep = Annotated[
+    ListSavedEventsUseCase, Depends(get_list_saved_events_use_case)
+]
 SearchEventsUseCaseDep = Annotated[SearchEventsUseCase, Depends(get_search_events_use_case)]
 
 APP_PAGE_SIZE_MAX = 20
@@ -333,6 +386,30 @@ def get_search_query(
     )
 
 
+def get_saved_list_query(
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    sorting_method: Annotated[SortingMethod, Query()] = SortingMethod.DESC,
+    sort_key: Annotated[
+        str,
+        Query(
+            min_length=1,
+            description=(
+                "Column to sort by: `start_at` (default) or `created_at` (save time). "
+                "Invalid → INVALID_SORT_KEY (422)."
+            ),
+        ),
+    ] = "start_at",
+) -> SavedListQueryDto:
+    """The query of `events_list_saved_events`."""
+    return SavedListQueryDto(
+        page_number=page_number,
+        limit=limit,
+        sort_key=sort_key,
+        descending=sorting_method is SortingMethod.DESC,
+    )
+
+
 def get_feed_count_query(
     city_id: CityIdQuery = None,
     district_id: DistrictIdQuery = None,
@@ -367,6 +444,7 @@ def get_feed_count_query(
 
 
 FeedQueryDep = Annotated[FeedQueryDto, Depends(get_feed_query)]
+SavedListQueryDep = Annotated[SavedListQueryDto, Depends(get_saved_list_query)]
 SearchQueryDep = Annotated[FeedQueryDto, Depends(get_search_query)]
 FeedCountQueryDep = Annotated[FeedQueryDto, Depends(get_feed_count_query)]
 

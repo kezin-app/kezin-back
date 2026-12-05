@@ -13,11 +13,13 @@ from sqlalchemy import (
     bindparam,
     case,
     cast,
+    delete,
     func,
     literal_column,
     or_,
     select,
 )
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement, Select
 
@@ -35,6 +37,7 @@ from app.modules.events.domain.entities import (
     GeoPoint,
     MeetingPoint,
     OrganizerStatsRecord,
+    SavedEventRef,
 )
 from app.modules.events.domain.enums import (
     ActorKind,
@@ -46,6 +49,7 @@ from app.modules.events.domain.enums import (
     RestrictionGender,
     RestrictionJustification,
     ReviewReason,
+    SavedSortKey,
     SkillLevel,
 )
 from app.modules.events.domain.rules.time_groups import end_of_week
@@ -408,6 +412,50 @@ class SqlAlchemyEventRepository:
             )
         )
         return frozenset(saved)
+
+    async def add_save(self, user_id: UUID, event_id: UUID, saved_at: datetime) -> None:
+        await self._session.execute(
+            postgres_insert(EventSaveModel)
+            .values(user_id=user_id, event_id=event_id, created_at=saved_at)
+            .on_conflict_do_nothing(index_elements=["user_id", "event_id"])
+        )
+
+    async def remove_save(self, user_id: UUID, event_id: UUID) -> None:
+        await self._session.execute(
+            delete(EventSaveModel).where(
+                EventSaveModel.user_id == user_id, EventSaveModel.event_id == event_id
+            )
+        )
+
+    async def list_saved_event_refs(
+        self, user_id: UUID, *, sort_key: SavedSortKey, descending: bool
+    ) -> Sequence[SavedEventRef]:
+        column = (
+            EventSaveModel.created_at
+            if sort_key is SavedSortKey.CREATED_AT
+            else EventModel.start_at
+        )
+        direction = column.desc() if descending else column.asc()
+        rows = await self._session.execute(
+            select(EventModel.id, EventModel.organizer_id, EventModel.type)
+            .join(EventSaveModel, EventSaveModel.event_id == EventModel.id)
+            .where(
+                EventSaveModel.user_id == user_id,
+                EventModel.deleted_at.is_(None),
+                EventModel.state.in_(
+                    (
+                        EventState.PUBLISHED.value,
+                        EventState.COMPLETED.value,
+                        EventState.CANCELLED.value,
+                    )
+                ),
+            )
+            .order_by(direction, EventModel.id)
+        )
+        return [
+            SavedEventRef(event_id=row.id, organizer_id=row.organizer_id, type=EventType(row.type))
+            for row in rows
+        ]
 
     async def get_read_records(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventReadRecord]:
         if not event_ids:

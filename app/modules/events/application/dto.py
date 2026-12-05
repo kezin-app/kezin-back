@@ -293,3 +293,11 @@ class EventViewReaders:
     organizer_stats: OrganizerEventStatsReader
     attendance_stats: AttendanceStatsReader
     membership: EventMembershipReader
+
+
+@dataclass(frozen=True, slots=True)
+class SavedListQueryDto:
+    page_number: int
+    limit: int
+    sort_key: str
+    descending: bool

@@ -13,8 +13,12 @@ from app.modules.events.api.dependencies import (
     GetEventUseCaseDep,
     GuestRateLimitDep,
     ListFeedUseCaseDep,
+    ListSavedEventsUseCaseDep,
+    SavedListQueryDep,
+    SaveEventUseCaseDep,
     SearchEventsUseCaseDep,
     SearchQueryDep,
+    UnsaveEventUseCaseDep,
 )
 from app.modules.events.api.schemas import (
     EventCreateRequest,
@@ -22,8 +26,11 @@ from app.modules.events.api.schemas import (
     EventFeedCountResponse,
     EventFeedResponse,
     EventPublishResponse,
+    EventSaveResponse,
+    EventViewerCardPageResponse,
     build_event_detail,
     build_event_feed,
+    build_viewer_card_page,
 )
 from app.modules.events.domain.enums import EventAudience
 
@@ -209,3 +216,66 @@ async def events_create_event(
     A19, A21, A23, A24, AC1-AC4, AC9-AC11, AC15-AC17; BRQ-14 S3.2, A5, AC9."""
     result = await use_case.execute(user_id, body.to_command(), get_locale())
     return EventPublishResponse.from_dto(result)
+
+
+@router.put(
+    "/events/{event_id}/saved",
+    operation_id="events_save_event",
+    response_model=EventSaveResponse,
+    summary="Save an event",
+)
+async def events_save_event(
+    event_id: Annotated[
+        UUID, Path(description="Event id (also the public link id, `/{lang}/e/{eventId}`).")
+    ],
+    use_case: SaveEventUseCaseDep,
+    user_id: CurrentUserIdDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+) -> EventSaveResponse:
+    """Idempotent; only an event the user may open."""
+    await use_case.execute(event_id, user_id)
+    return EventSaveResponse(event_id=event_id, is_saved=True)
+
+
+@router.delete(
+    "/events/{event_id}/saved",
+    operation_id="events_unsave_event",
+    response_model=EventSaveResponse,
+    summary="Remove an event from saved",
+)
+async def events_unsave_event(
+    event_id: Annotated[
+        UUID, Path(description="Event id (also the public link id, `/{lang}/e/{eventId}`).")
+    ],
+    use_case: UnsaveEventUseCaseDep,
+    user_id: CurrentUserIdDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+) -> EventSaveResponse:
+    """Idempotent; works for cancelled or no longer visible events too."""
+    await use_case.execute(event_id, user_id)
+    return EventSaveResponse(event_id=event_id, is_saved=False)
+
+
+@router.get(
+    "/feed/saved",
+    operation_id="events_list_saved_events",
+    response_model=EventViewerCardPageResponse,
+    summary="List saved events",
+)
+async def events_list_saved_events(
+    use_case: ListSavedEventsUseCaseDep,
+    query: SavedListQueryDep,
+    user_id: CurrentUserIdDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+) -> EventViewerCardPageResponse:
+    """The user's saved events that are still visible to them."""
+    page = await use_case.execute(query, user_id)
+    response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
+    return build_viewer_card_page(page)
