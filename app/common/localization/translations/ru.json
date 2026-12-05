@@ -340,6 +340,9 @@
   "admin_report_reply_not_allowed": "Сейчас ответить на это обращение нельзя",
   "admin_report_action_required": "Перед ответом «меры приняты» примените меру",
   "admin_report_template_not_found": "Выберите шаблон ответа для этого обращения и итога",
+  "admin_report_stop_word_not_found": "Стоп-слово не найдено",
+  "admin_report_stop_word_duplicate": "Это стоп-слово уже есть в списке для этого языка",
+  "admin_report_stop_word_archived": "Это стоп-слово удалено из списка",
   "admin_report_not_an_appeal": "Это обращение не является обжалованием",
   "admin_report_appeal_pause_active": "Обжалование касается вашего решения; рассмотреть его можно позже",
   "admin_report_action_already_reverted": "Это действие уже отменено",
@@ -350,6 +353,9 @@
   "admin_report_target_not_found": "Объект действия не найден",
   "admin_report_target_state_conflict": "Объект изменился после открытия. Обновите страницу и повторите",
   "admin_report_target_type_mismatch": "Это действие нельзя применить к этому объекту",
+  "admin_report_age_check_not_pending": "Подтверждение возраста по этой блокировке уже завершено",
+  "admin_report_file_not_found": "Дело о жалобах на приглашения не найдено",
+  "admin_report_file_already_decided": "По этому делу о жалобах на приглашения решение уже принято",
   "chat_not_found": "Этот чат недоступен",
   "chat_members_only": "Чат доступен только участникам"
 }

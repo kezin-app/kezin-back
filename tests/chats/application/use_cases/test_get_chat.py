@@ -17,17 +17,17 @@ from app.modules.chats.domain.exceptions import ChatMembersOnlyError, ChatNotFou
 from tests.chats.fakes import (
     NOW,
     FakeBlocks,
-    FakeChatRepository,
     FakeEventReader,
     FakeMembership,
+    InMemoryChatRepository,
     make_chat,
-    make_event_facts,
+    make_facts,
 )
 
 
 @dataclass
 class _World:
-    chats: FakeChatRepository
+    chats: InMemoryChatRepository
     events: FakeEventReader
     memberships: FakeMembership
     blocks: FakeBlocks
@@ -40,11 +40,17 @@ class _World:
 
 
 def _world(chat: Chat, *, going: tuple[UUID, ...] = ()) -> _World:
-    chats = FakeChatRepository()
+    chats = InMemoryChatRepository()
     chats.add(chat)
     return _World(
         chats=chats,
-        events=FakeEventReader({chat.event_id: make_event_facts(chat.event_id, chat.organizer_id)}),
+        events=FakeEventReader(
+            {
+                chat.event_id: make_facts(
+                    chat.event_id, organizer_id=chat.organizer_id, title="Board games night"
+                )
+            }
+        ),
         memberships=FakeMembership(going={(chat.event_id, user) for user in going}),
         blocks=FakeBlocks(),
     )

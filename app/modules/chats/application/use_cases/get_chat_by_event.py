@@ -34,7 +34,7 @@ class GetChatByEventUseCase:
         self._blocks = blocks
 
     async def execute(self, user_id: UUID, event_id: UUID) -> ChatViewDto:
-        chat = require_served_chat(await self._chats.get_chat_by_event(event_id))
+        chat = require_served_chat(await self._chats.get_by_event(event_id))
         role = await resolve_chat_role(chat, user_id, self._memberships)
         return await build_chat_view(
             chat, user_id, role, chats=self._chats, events=self._events, blocks=self._blocks

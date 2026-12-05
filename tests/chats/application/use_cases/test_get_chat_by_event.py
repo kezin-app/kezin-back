@@ -9,26 +9,32 @@ from app.modules.chats.domain.exceptions import ChatMembersOnlyError, ChatNotFou
 from tests.chats.fakes import (
     NOW,
     FakeBlocks,
-    FakeChatRepository,
     FakeEventReader,
     FakeMembership,
+    InMemoryChatRepository,
     make_chat,
-    make_event_facts,
+    make_facts,
 )
 
 
 def _use_case(
-    chats: FakeChatRepository, events: FakeEventReader, memberships: FakeMembership
+    chats: InMemoryChatRepository, events: FakeEventReader, memberships: FakeMembership
 ) -> GetChatByEventUseCase:
     return GetChatByEventUseCase(chats, events, memberships, FakeBlocks())
 
 
 def test_the_chat_of_the_event_is_served_to_a_going_participant() -> None:
     chat, me = make_chat(), uuid4()
-    chats = FakeChatRepository()
+    chats = InMemoryChatRepository()
     chats.add(make_chat())  # another event's chat
     chats.add(chat)
-    events = FakeEventReader({chat.event_id: make_event_facts(chat.event_id, chat.organizer_id)})
+    events = FakeEventReader(
+        {
+            chat.event_id: make_facts(
+                chat.event_id, organizer_id=chat.organizer_id, title="Board games night"
+            )
+        }
+    )
     memberships = FakeMembership(going={(chat.event_id, me)})
 
     view = asyncio.run(_use_case(chats, events, memberships).execute(me, chat.event_id))
@@ -39,7 +45,7 @@ def test_the_chat_of_the_event_is_served_to_a_going_participant() -> None:
 
 
 def test_an_event_without_a_chat_is_not_found() -> None:
-    use_case = _use_case(FakeChatRepository(), FakeEventReader(), FakeMembership())
+    use_case = _use_case(InMemoryChatRepository(), FakeEventReader(), FakeMembership())
 
     with pytest.raises(ChatNotFoundError):
         asyncio.run(use_case.execute(uuid4(), uuid4()))
@@ -47,7 +53,7 @@ def test_an_event_without_a_chat_is_not_found() -> None:
 
 def test_the_deleted_chat_of_an_event_is_not_found() -> None:
     chat = make_chat(state=ChatState.DELETED, deleted_at=NOW)
-    chats = FakeChatRepository()
+    chats = InMemoryChatRepository()
     chats.add(chat)
 
     with pytest.raises(ChatNotFoundError):
@@ -60,7 +66,7 @@ def test_the_deleted_chat_of_an_event_is_not_found() -> None:
 
 def test_a_waitlisted_or_pending_user_gets_members_only() -> None:
     chat = make_chat()
-    chats = FakeChatRepository()
+    chats = InMemoryChatRepository()
     chats.add(chat)
 
     with pytest.raises(ChatMembersOnlyError):

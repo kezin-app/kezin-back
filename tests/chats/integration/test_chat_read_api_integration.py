@@ -305,9 +305,9 @@ def test_the_repository_reads_chats_markers_and_unread_counts() -> None:
         by_id = await repository.get_chat(chat.id)
         assert by_id is not None and by_id.event_id == chat.event_id
         assert by_id.state == "open"
-        assert await repository.get_chat_by_event(chat.event_id) == by_id
+        assert await repository.get_by_event(chat.event_id) == by_id
         assert await repository.get_chat(uuid4()) is None
-        assert await repository.get_chat_by_event(uuid4()) is None
+        assert await repository.get_by_event(uuid4()) is None
 
         marker = await repository.get_read_marker(chat.id, me)
         assert marker is not None and marker.last_read_message_id == first.id

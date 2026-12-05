@@ -5,15 +5,25 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, WithJsonSchema, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from app.common.admin.paging import build_admin_page
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
-from app.common.responses.event_ref import EventState
+from app.common.responses.event_ref import EventRef, EventState
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.reports.application.dto import (
     AdminActionDto,
     AdminActionPageDto,
+    AdminAutomatedDecisionPageDto,
     AdminCaseDetailDto,
     AdminCaseListItemDto,
     AdminCasePageDto,
@@ -25,6 +35,8 @@ from app.modules.reports.application.dto import (
     AdminQueuePageDto,
     AdminReplyTemplateDto,
     AdminReplyTemplatePageDto,
+    AdminStopWordDto,
+    AdminStopWordPageDto,
     AppealSubjectDto,
     AutomatedDecisionDto,
     AutomatedDecisionMetricDto,
@@ -35,9 +47,11 @@ from app.modules.reports.application.dto import (
     CreateAppealCommand,
     CreateGuestComplaintCommand,
     CreateReportCommand,
+    CreateStopWordCommand,
     DecideAppealCommand,
     DecisionRuleDto,
     GuestComplaintAckDto,
+    InvitationFileDto,
     RecordPoliceReportCommand,
     RegisterAdminCaseCommand,
     ReplyToCaseCommand,
@@ -45,19 +59,27 @@ from app.modules.reports.application.dto import (
     ReportCategoryDto,
     ReportCategoryPageDto,
     ReportDecisionDto,
+    ResolveAgeCheckCommand,
+    ResolveInvitationFileCommand,
     StaffRefDto,
+    UpdateStopWordCommand,
 )
+from app.modules.reports.domain.entities import AdminAutomatedDecisionRecord
 from app.modules.reports.domain.enums import (
     ActionType,
+    AgeCheckOutcome,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
     CaseOutcome,
     Category,
+    GroupDecision,
     QueueItemKind,
     ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 from app.modules.reports.domain.enums import LiftReason as DomainLiftReason
@@ -1582,3 +1604,340 @@ class AdminReportAssignRequest(BaseModel):
         ...,
         description="A staff member with role moderator, admin or super_admin; null unassigns.",
     )
+
+
+class AdminReportAgeCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["confirmed_minor", "refuted"]
+    rule_code: AdminReportRuleCode
+    reason: str = Field(..., min_length=1, max_length=2000)
+    evidence_ref: str | None = Field(..., max_length=500)
+
+    def to_command(self) -> ResolveAgeCheckCommand:
+        return ResolveAgeCheckCommand(
+            outcome=AgeCheckOutcome(self.outcome),
+            rule_code=self.rule_code,
+            reason=self.reason,
+            evidence_ref=self.evidence_ref,
+        )
+
+
+class AdminReportAutomatedDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    automated_decision_id: UUID
+    user_id: UUID
+    decision_type: Literal["approval_only_joining", "invitation_cooldown", "event_auto_hide"]
+    subject_id: UUID | None
+    metric_name: str = Field(..., max_length=40)
+    metric_value: int
+    threshold: int
+    unit: Literal["percent", "count"]
+    status: Literal["applied", "lifted"]
+    applied_at: datetime
+    ends_at: datetime | None
+    lifted_at: datetime | None
+    lift_reason: LiftReason | None
+
+    @classmethod
+    def from_record(cls, record: AdminAutomatedDecisionRecord) -> AdminReportAutomatedDecision:
+        return cls(
+            automated_decision_id=record.id,
+            user_id=record.user_id,
+            decision_type=record.decision_type.value,
+            subject_id=record.subject_id,
+            metric_name=record.metric_name,
+            metric_value=record.metric_value,
+            threshold=record.threshold,
+            unit=record.unit,  # type: ignore[arg-type]
+            status=record.status.value,
+            applied_at=record.applied_at,
+            ends_at=record.ends_at,
+            lifted_at=record.lifted_at,
+            lift_reason=None
+            if record.lift_reason is None
+            else LiftReason(record.lift_reason.value),
+        )
+
+
+class AdminReportAutomatedDecisionPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportAutomatedDecision]
+    pagination: PaginationMeta
+
+
+def admin_report_automated_decision_page_response(
+    page: AdminAutomatedDecisionPageDto, params: PaginationParams
+) -> AdminReportAutomatedDecisionPageResponse:
+    built = build_admin_page(
+        [AdminReportAutomatedDecision.from_record(item) for item in page.items],
+        params,
+        page.total_items,
+    )
+    return AdminReportAutomatedDecisionPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportInvitationFileReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+    case_number: str
+    reporter: PersonRef | None = Field(
+        ..., description="Visible to staff only; never to the sender (R15)."
+    )
+    invitation_id: UUID
+    event: EventRef | None
+    created_at: datetime
+    due_at: datetime = Field(
+        ..., description="20 calendar days from this reporter's own report (R15, A24)."
+    )
+    status: AdminReportCaseStatus
+
+
+class AdminReportCooldown(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cooldown_id: UUID
+    source: Literal["automated", "moderator"]
+    active: bool
+    applied_at: datetime
+    until: datetime
+
+
+class AdminReportSenderHistory(BaseModel):
+    """From invitations `InvitationAdminReader.get_sender_history`. Trace BRQ-13 S9 step 2."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sent_total: int = Field(..., ge=0)
+    sent_last_30_days: int = Field(..., ge=0)
+    reported_last_30_days: int = Field(..., ge=0)
+    cooldowns: list[AdminReportCooldown]
+
+
+class AdminReportInvitationFileResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: UUID
+    status: Literal["open", "decided", "replied", "closed"]
+    decision: Literal["no_violation", "warning", "invitation_cooldown"] | None
+    sender: PersonRef
+    opened_at: datetime
+    decided_at: datetime | None
+    closed_at: datetime | None
+    nearest_due_at: datetime
+    is_overdue: bool
+    reports: list[AdminReportInvitationFileReport]
+    sender_history: AdminReportSenderHistory
+    earlier_restrictions: list[AdminReportActionResponse]
+
+    @classmethod
+    def from_dto(cls, dto: InvitationFileDto) -> AdminReportInvitationFileResponse:
+        file = dto.file
+        history = dto.sender_history
+        return cls(
+            group_id=file.id,
+            status=file.status.value,
+            decision=_file_decision(file.decision),
+            sender=PersonRef.from_value(dto.sender),
+            opened_at=file.opened_at,
+            decided_at=file.decided_at,
+            closed_at=file.closed_at,
+            nearest_due_at=file.nearest_due_at,
+            is_overdue=dto.is_overdue,
+            reports=[
+                AdminReportInvitationFileReport(
+                    case_id=item.report.case_id,
+                    case_number=item.report.case_number,
+                    reporter=None if item.reporter is None else PersonRef.from_value(item.reporter),
+                    invitation_id=item.report.invitation_id,
+                    event=None if item.event is None else EventRef.from_value(item.event),
+                    created_at=item.report.created_at,
+                    due_at=item.report.due_at,
+                    status=AdminReportCaseStatus(item.report.status.value),
+                )
+                for item in dto.reports
+            ],
+            sender_history=AdminReportSenderHistory(
+                sent_total=history.sent_total,
+                sent_last_30_days=history.sent_last_30_days,
+                reported_last_30_days=history.reported_last_30_days,
+                cooldowns=[
+                    AdminReportCooldown(
+                        cooldown_id=cooldown.cooldown_id,
+                        source=cooldown.source,  # type: ignore[arg-type]
+                        active=cooldown.is_active,
+                        applied_at=cooldown.applied_at,
+                        until=cooldown.until,
+                    )
+                    for cooldown in history.cooldowns
+                ],
+            ),
+            earlier_restrictions=[
+                AdminReportActionResponse.from_dto(action) for action in dto.earlier_restrictions
+            ],
+        )
+
+
+def _file_decision(
+    decision: GroupDecision | None,
+) -> Literal["no_violation", "warning", "invitation_cooldown"] | None:
+    if decision is GroupDecision.NO_VIOLATION:
+        return "no_violation"
+    if decision is GroupDecision.WARNING:
+        return "warning"
+    if decision is GroupDecision.INVITATION_COOLDOWN:
+        return "invitation_cooldown"
+    return None
+
+
+class AdminReportInvitationFileResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["no_violation", "warning", "invitation_cooldown"]
+    # oneOf [AdminReportRuleCode, null] as in the contract (a plain union renders a type list).
+    rule_code: Annotated[
+        AdminReportRuleCode | None,
+        WithJsonSchema(
+            {
+                "oneOf": [
+                    {"type": "string", "pattern": RULE_CODE_PATTERN},
+                    {"type": "null"},
+                ]
+            }
+        ),
+    ] = Field(..., description="Required for warning and invitation_cooldown.")
+    reason: str | None = Field(
+        ...,
+        max_length=2000,
+        description="Facts for N11 to the sender; required with a measure. Names no reporter.",
+    )
+    cooldown_days: int | None = Field(..., ge=7, le=30)
+    template_id: UUID = Field(
+        ...,
+        description="Reply template (purpose invitation_file_reply) sent to every reporter.",
+    )
+
+    def to_command(self) -> ResolveInvitationFileCommand:
+        return ResolveInvitationFileCommand(
+            decision=GroupDecision(self.decision),
+            rule_code=self.rule_code,
+            reason=self.reason,
+            cooldown_days=self.cooldown_days,
+            template_id=self.template_id,
+        )
+
+
+class AdminReportStopWordLanguage(StrEnum):
+    RU = "ru"
+    KK = "kk"
+    EN = "en"
+
+
+class AdminReportStopWordSeverity(StrEnum):
+    """Trace BRQ-04 S5 steps 2–3."""
+
+    CLEAR = "clear"
+    AMBIGUOUS = "ambiguous"
+
+
+class AdminReportStopWord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stop_word_id: UUID
+    term: str = Field(..., min_length=1, max_length=100)
+    language: AdminReportStopWordLanguage
+    severity: AdminReportStopWordSeverity
+    state: Literal["active", "archived"]
+    added_by: AdminReportStaffRef
+    added_at: datetime
+    updated_by: AdminReportStaffRef | None
+    updated_at: datetime | None
+    archived_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminStopWordDto) -> AdminReportStopWord:
+        word = dto.word
+        return cls(
+            stop_word_id=word.id,
+            term=word.term,
+            language=AdminReportStopWordLanguage(word.language.value),
+            severity=AdminReportStopWordSeverity(word.severity.value),
+            state="archived" if word.is_archived else "active",
+            added_by=AdminReportStaffRef.from_dto(dto.added_by),
+            added_at=word.added_at,
+            updated_by=None
+            if dto.updated_by is None
+            else AdminReportStaffRef.from_dto(dto.updated_by),
+            updated_at=word.updated_at,
+            archived_at=word.archived_at,
+        )
+
+
+class AdminReportStopWordPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportStopWord]
+    pagination: PaginationMeta
+
+
+def admin_report_stop_word_page_response(
+    page: AdminStopWordPageDto, params: PaginationParams
+) -> AdminReportStopWordPageResponse:
+    built = build_admin_page(
+        [AdminReportStopWord.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportStopWordPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportStopWordCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    term: str = Field(..., min_length=1, max_length=100)
+    language: AdminReportStopWordLanguage
+    severity: AdminReportStopWordSeverity
+
+    def to_command(self) -> CreateStopWordCommand:
+        return CreateStopWordCommand(
+            term=self.term,
+            language=StopWordLanguage(self.language.value),
+            severity=StopWordSeverity(self.severity.value),
+        )
+
+
+class AdminReportStopWordUpdateRequest(BaseModel):
+    """At least one property; a property is never null (`minProperties: 1`)."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    term: str | SkipJsonSchema[None] = Field(None, min_length=1, max_length=100)
+    severity: AdminReportStopWordSeverity | SkipJsonSchema[None] = None
+    reason: str | SkipJsonSchema[None] = Field(None, min_length=5, max_length=1000)
+
+    @field_validator("term", "severity", "reason", mode="before")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("value must not be null")
+        return value
+
+    @model_validator(mode="after")
+    def _any_field(self) -> AdminReportStopWordUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("at_least_one_field_required")
+        return self
+
+    def to_command(self) -> UpdateStopWordCommand:
+        return UpdateStopWordCommand(
+            term=self.term,
+            severity=None if self.severity is None else StopWordSeverity(self.severity.value),
+            reason=self.reason,
+        )
+
+
+class AdminReportReasonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=5, max_length=1000)

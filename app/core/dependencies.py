@@ -30,7 +30,6 @@ from app.common.contracts.automated_decisions import (
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
-from app.common.contracts.chats_events import CHATS_EVENTS
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -100,7 +99,15 @@ from app.modules.app_configs.public.app_config_reader import AppConfigsAppConfig
 from app.modules.app_configs.public.working_day_calendar_reader import (
     AppConfigsWorkingDayCalendarReader,
 )
+from app.modules.attendances.application.jobs import (
+    create_author_record_job,
+    evaluate_recording_job,
+)
+from app.modules.attendances.application.subscribers import event_lifecycle_subscribers
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
+from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
+    SqlAlchemyAttendanceEventStateRepository,
+)
 from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
     record_staff_lockout_subscriber,
@@ -193,6 +200,11 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
+from app.modules.chats.domain.events import CHATS_EVENTS
+from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyChatRepository,
+)
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -533,6 +545,11 @@ def get_legal_document_version_reader(
 # One list of active stop words per process (reports.md §2.9): the API process re-checks the table
 # every 30 seconds, the worker reloads it on `reports.stop_word.changed`.
 _STOP_WORD_CACHE = MemoryStopWordCache()
+
+
+# Owner: reports. The admin stop-word edits drop the list of the process that made them.
+def get_stop_word_cache() -> MemoryStopWordCache:
+    return _STOP_WORD_CACHE
 
 
 # Owner: reports. Consumers: users (display names), events (titles, descriptions, captions).
@@ -1220,6 +1237,10 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
         *build_notification_subscribers(build_notification_deps(events)),
+        *chat_lifecycle_subscribers(SqlAlchemyChatRepository, event_reader_for, outbox_for),
+        *event_lifecycle_subscribers(
+            SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
+        ),
     )
 
 
@@ -1503,6 +1524,8 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             decisions=get_automated_decision_service(),
         ),
         *build_notification_jobs(build_notification_deps(events)),
+        create_author_record_job(),
+        evaluate_recording_job(),
     )
 
 
