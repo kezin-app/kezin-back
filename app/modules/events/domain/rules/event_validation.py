@@ -9,7 +9,6 @@ from app.modules.events.domain.exceptions import (
     EventCostDetailsRequiredError,
     EventEndBeforeStartError,
     EventLocationInvalidError,
-    EventPhotoAltTextRequiredError,
     EventPhotoInvalidError,
     EventRestrictionInvalidError,
     EventRestrictionJustificationRequiredError,
@@ -67,12 +66,10 @@ def validate_cost(cost: EventCost | None) -> None:
 
 
 def validate_photo_inputs(alt_texts: Sequence[str], media_ids: Sequence[UUID]) -> None:
-    """BRQ-04 R7, A17: up to five distinct photos, each with an alt text."""
+    """BRQ-04 R7: up to five distinct photos. The alt text is optional (founder decision
+    2026-12-05, replaces A17)."""
     if len(alt_texts) > MAX_PHOTOS or len(set(media_ids)) != len(media_ids):
         raise EventPhotoInvalidError
-    for index, alt_text in enumerate(alt_texts):
-        if not alt_text.strip():
-            raise EventPhotoAltTextRequiredError(index=index)
 
 
 def adjust_join_policy(

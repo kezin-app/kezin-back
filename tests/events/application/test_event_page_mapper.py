@@ -9,10 +9,13 @@ from app.common.contracts.event_membership import (
     UserEventRelation,
     ViewerRelation,
 )
+from app.common.contracts.media import MediaImageValue
 from app.modules.events.application.mappers.event_page_mapper import (
     to_review_info,
     to_viewer_state,
+    to_visible_photos,
 )
+from app.modules.events.domain.entities import EventPhoto
 from app.modules.events.domain.enums import EventState, ReviewReason
 from tests.events.application.entity_support import event_entity
 
@@ -60,3 +63,23 @@ def test_the_review_info_needs_a_review_state_and_all_three_facts() -> None:
     assert info.due_at == requested.replace(day=2)
     assert to_review_info(event_entity(state=EventState.PUBLISHED)) is None
     assert to_review_info(event_entity(state=EventState.UNDER_REVIEW)) is None
+
+
+def test_an_empty_photo_description_is_shown_as_no_alt_text() -> None:
+    event_id = uuid4()
+    described, plain = uuid4(), uuid4()
+    photos = [
+        EventPhoto(uuid4(), event_id, plain, " ", 1),
+        EventPhoto(uuid4(), event_id, described, "A table", 0),
+    ]
+    images = {
+        media_id: MediaImageValue(media_id, "https://cdn/x.jpg", "Stored", 10, 10)
+        for media_id in (described, plain)
+    }
+
+    visible = to_visible_photos(photos, images)
+
+    assert [(image.media_id, image.alt_text) for image in visible] == [
+        (described, "A table"),
+        (plain, None),
+    ]

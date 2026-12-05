@@ -28,7 +28,7 @@ def test_every_code_the_contract_assigns_to_events_is_mapped_to_its_status() -> 
     }
 
     assert ERROR_STATUS == owned
-    assert len(ERROR_STATUS) == 26
+    assert len(ERROR_STATUS) == 25
 
 
 def test_the_codes_of_other_owners_are_reachable_through_the_registry() -> None:

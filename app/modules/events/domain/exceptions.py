@@ -142,16 +142,6 @@ class EventCostDetailsRequiredError(ApplicationError):
         )
 
 
-class EventPhotoAltTextRequiredError(ApplicationError):
-    presentation = ErrorPresentation.INLINE
-
-    def __init__(self, *, index: int) -> None:
-        super().__init__(
-            "EVENT_PHOTO_ALT_TEXT_REQUIRED",
-            _field_error(f"photos[{index}].alt_text", "EVENT_PHOTO_ALT_TEXT_REQUIRED"),
-        )
-
-
 class EventPhotoInvalidError(ApplicationError):
     presentation = ErrorPresentation.INLINE
 
