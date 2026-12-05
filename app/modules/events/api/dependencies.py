@@ -45,6 +45,7 @@ from app.core.dependencies import (
 from app.core.security import guest_rate_limit
 from app.modules.events.api.schemas import EventFeedMode, SpokenLanguage
 from app.modules.events.application.dto import EventViewReaders, FeedQueryDto, SavedListQueryDto
+from app.modules.events.application.use_cases.cancel_event import CancelEventUseCase
 from app.modules.events.application.use_cases.count_feed import CountFeedUseCase
 from app.modules.events.application.use_cases.create_event import CreateEventUseCase
 from app.modules.events.application.use_cases.delete_event import DeleteEventUseCase
@@ -573,3 +574,24 @@ def update_event_use_case(
 
 
 UpdateEventUseCaseDep = Annotated[UpdateEventUseCase, Depends(update_event_use_case)]
+
+
+def cancel_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    readers: EventViewReaders = Depends(event_view_readers),
+    get_event: GetEventUseCase = Depends(get_event_use_case),
+    terms: ParticipationTermsService = Depends(get_participation_terms_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> CancelEventUseCase:
+    return CancelEventUseCase(
+        SqlAlchemyEventLifecycleRepository(session),
+        readers,
+        get_event,
+        terms,
+        outbox,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CancelEventUseCaseDep = Annotated[CancelEventUseCase, Depends(cancel_event_use_case)]
