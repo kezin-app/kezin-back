@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.contracts.event_membership import JoinAvailability
@@ -18,10 +18,16 @@ from app.common.responses.catalog_item import CatalogItem
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
     CardViewerStateDto,
+    CreateEventCommand,
+    EventAttributesChoice,
     EventCardDto,
     EventCardPageDto,
+    EventLocationChoice,
     EventLocationDto,
     EventPageDto,
+    EventPhotoChoice,
+    EventPublishResult,
+    EventWarningDto,
     OrganizerBlockDto,
     ParticipationCountsDto,
     PlaceCardDto,
@@ -44,6 +50,7 @@ from app.modules.events.domain.enums import (
     RestrictionGender,
     RestrictionJustification,
     ReviewReason,
+    SkillLevel,
 )
 
 # Contract schemas of events.yaml; class names match the component names.
@@ -797,6 +804,175 @@ class EventFeedCountResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     count: int = Field(..., ge=0)
+
+
+# Write operations: the requests of `events_create_event` and the shared inputs.
+
+SpokenLanguageValue = Literal["ru", "kk", "en", "other"]
+
+
+class EventLocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    place_id: UUID | None = Field(...)
+    address: Address | None = Field(...)
+
+    def to_choice(self) -> EventLocationChoice:
+        return EventLocationChoice(
+            place_id=self.place_id,
+            address=None if self.address is None else self.address.text,
+            point=None
+            if self.address is None
+            else EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+        )
+
+
+class EventMeetingPointInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address: Address
+    note: str | None = Field(..., min_length=1, max_length=200)
+
+    def to_entity(self) -> MeetingPoint:
+        return MeetingPoint(
+            address=self.address.text,
+            point=EventGeoPoint(latitude=self.address.point.lat, longitude=self.address.point.lng),
+            note=self.note,
+        )
+
+
+class EventRestrictionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    age_min: int | None = Field(..., ge=18, le=120)
+    age_max: int | None = Field(..., ge=18, le=120)
+    gender: EventGender | None = Field(...)
+    justification: RestrictionJustification
+
+    def to_entity(self) -> EventRestrictionEntity:
+        return EventRestrictionEntity(
+            age_min=self.age_min,
+            age_max=self.age_max,
+            gender=None if self.gender is None else RestrictionGender(self.gender.value),
+            justification=self.justification,
+        )
+
+
+class EventPhotoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    alt_text: str = Field(..., min_length=1, max_length=120)
+
+    def to_choice(self) -> EventPhotoChoice:
+        return EventPhotoChoice(media_id=self.media_id, alt_text=self.alt_text)
+
+
+class EventAttributesInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    skill_level: EventSkillLevel | None = None
+    equipment: str | None = Field(default=None, min_length=1, max_length=300)
+    cost_outside: EventCostOutside | None = None
+
+    def to_choice(self) -> EventAttributesChoice:
+        return EventAttributesChoice(
+            skill_level=None if self.skill_level is None else SkillLevel(self.skill_level.value),
+            equipment=self.equipment,
+            cost=None
+            if self.cost_outside is None
+            else EventCost(
+                amount_kzt=self.cost_outside.amount_kzt,
+                covers=self.cost_outside.covers,
+                how_paid=self.cost_outside.how_paid,
+            ),
+        )
+
+
+class EventCreateRequest(BaseModel):
+    """The device Draft submitted on Publish (BRQ-04 S1.2, 4.7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    client_draft_id: UUID = Field(
+        ..., description="A repeated create with the same id returns the existing event."
+    )
+    type: EventType
+    title: str = Field(..., min_length=5, max_length=80)
+    description: str = Field(..., min_length=20, max_length=2000)
+    category_id: UUID
+    languages: Annotated[
+        list[SpokenLanguageValue],
+        Field(min_length=1, json_schema_extra={"uniqueItems": True}),
+    ]
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    city_id: UUID
+    location: EventLocationInput
+    meeting_point: EventMeetingPointInput | None = None
+    capacity: int = Field(
+        ...,
+        ge=2,
+        description="Total people including the Organizer; participant seats = capacity - 1.",
+    )
+    join_policy: JoinPolicy
+    restriction: EventRestrictionInput | None = None
+    attributes: EventAttributesInput | None = None
+    photos: list[EventPhotoInput] = Field(default_factory=list, max_length=5)
+
+    @field_validator("languages")
+    @classmethod
+    def _languages_are_unique(cls, value: list[SpokenLanguageValue]) -> list[SpokenLanguageValue]:
+        if len(set(value)) != len(value):
+            raise ValueError("duplicate values")
+        return value
+
+    def to_command(self) -> CreateEventCommand:
+        return CreateEventCommand(
+            client_draft_id=self.client_draft_id,
+            type=self.type,
+            title=self.title,
+            description=self.description,
+            category_id=self.category_id,
+            languages=tuple(EventLanguage(language) for language in self.languages),
+            start_at=self.start_at,
+            end_at=self.end_at,
+            city_id=self.city_id,
+            location=self.location.to_choice(),
+            meeting_point=None if self.meeting_point is None else self.meeting_point.to_entity(),
+            capacity=self.capacity,
+            join_policy=self.join_policy,
+            restriction=None if self.restriction is None else self.restriction.to_entity(),
+            attributes=None if self.attributes is None else self.attributes.to_choice(),
+            photos=tuple(photo.to_choice() for photo in self.photos),
+        )
+
+
+def _warning(dto: EventWarningDto) -> EventWarning:
+    return EventWarning(
+        code=dto.code.value,
+        message=translate(f"event_warning_{dto.code.value}"),
+        place_hours=None if dto.place_hours is None else EventPlaceHours.from_dto(dto.place_hours),
+    )
+
+
+class EventPublishResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event: EventOrganizerView
+    outcome: Literal["published", "under_review"]
+    join_policy_adjusted: bool = Field(..., description="Open was switched to Approval (A5).")
+    warnings: list[EventWarning]
+
+    @classmethod
+    def from_dto(cls, dto: EventPublishResult) -> EventPublishResponse:
+        warnings = [_warning(warning) for warning in dto.warnings]
+        return cls(
+            event=EventOrganizerView.from_dto(dto.page).model_copy(update={"warnings": warnings}),
+            outcome="published" if dto.outcome is EventState.PUBLISHED else "under_review",
+            join_policy_adjusted=dto.join_policy_adjusted,
+            warnings=warnings,
+        )
 
 
 class EventSaveResponse(BaseModel):

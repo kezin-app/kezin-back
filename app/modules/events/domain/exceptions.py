@@ -1,3 +1,6 @@
+from datetime import datetime
+from uuid import UUID
+
 from app.common.exceptions.base import ApplicationError
 from app.common.responses.error_response import ErrorPresentation
 
@@ -32,3 +35,141 @@ class SearchQueryTooShortError(ApplicationError):
             "SEARCH_QUERY_TOO_SHORT",
             {"field_errors": [{"field_name": "q", "message": "search_query_too_short"}]},
         )
+
+
+def _field_error(field_name: str, code: str) -> dict[str, list[dict[str, str]]]:
+    return {"field_errors": [{"field_name": field_name, "message": code.lower()}]}
+
+
+class PhoneVerificationRequiredError(ApplicationError):
+    """The organizer has no verified phone (PHONE_VERIFICATION_REQUIRED; BRQ-04 R1)."""
+
+    def __init__(self) -> None:
+        super().__init__("PHONE_VERIFICATION_REQUIRED")
+
+
+class OrganizerAcknowledgmentRequiredError(ApplicationError):
+    """The Organizer Terms of the current version are not accepted (BRQ-04 4.3)."""
+
+    def __init__(self) -> None:
+        super().__init__("ORGANIZER_ACKNOWLEDGMENT_REQUIRED")
+
+
+class OrganizingRestrictedError(ApplicationError):
+    """A moderation restriction blocks public event creation (BRQ-04 R1, A24)."""
+
+    def __init__(self, *, blocked_until: datetime | None, appeal_case_id: UUID) -> None:
+        details: dict[str, object] = {"appeal_case_id": appeal_case_id}
+        if blocked_until is not None:
+            details["blocked_until"] = blocked_until
+        super().__init__("ORGANIZING_RESTRICTED", details)
+
+
+class EventEndBeforeStartError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_END_BEFORE_START", _field_error("end_at", "EVENT_END_BEFORE_START"))
+
+
+class EventStartInPastError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_START_IN_PAST", _field_error("start_at", "EVENT_START_IN_PAST"))
+
+
+class EventLocationInvalidError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_LOCATION_INVALID", _field_error("location", "EVENT_LOCATION_INVALID")
+        )
+
+
+class EventPlaceNotFoundError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_PLACE_NOT_FOUND", _field_error("location.place_id", "EVENT_PLACE_NOT_FOUND")
+        )
+
+
+class EventCategoryInvalidError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_CATEGORY_INVALID", _field_error("category_id", "EVENT_CATEGORY_INVALID")
+        )
+
+
+class EventCityInvalidError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_CITY_INVALID", _field_error("city_id", "EVENT_CITY_INVALID"))
+
+
+class EventRestrictionInvalidError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_RESTRICTION_INVALID", _field_error("restriction", "EVENT_RESTRICTION_INVALID")
+        )
+
+
+class EventRestrictionJustificationRequiredError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_RESTRICTION_JUSTIFICATION_REQUIRED",
+            _field_error("restriction.justification", "EVENT_RESTRICTION_JUSTIFICATION_REQUIRED"),
+        )
+
+
+class EventCostDetailsRequiredError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "EVENT_COST_DETAILS_REQUIRED",
+            _field_error("attributes.cost_outside.covers", "EVENT_COST_DETAILS_REQUIRED"),
+        )
+
+
+class EventPhotoAltTextRequiredError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, *, index: int) -> None:
+        super().__init__(
+            "EVENT_PHOTO_ALT_TEXT_REQUIRED",
+            _field_error(f"photos[{index}].alt_text", "EVENT_PHOTO_ALT_TEXT_REQUIRED"),
+        )
+
+
+class EventPhotoInvalidError(ApplicationError):
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_PHOTO_INVALID", _field_error("photos", "EVENT_PHOTO_INVALID"))
+
+
+class EventContentProhibitedError(ApplicationError):
+    """A clear stop-word match (EVENT_CONTENT_PROHIBITED; BRQ-04 S5.2, AC11)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self, *, rule_reference: str) -> None:
+        super().__init__("EVENT_CONTENT_PROHIBITED", {"rule_reference": rule_reference})
+
+
+class EventTransitionNotAllowedError(RuntimeError):
+    """A state change `_lifecycle.md` does not allow: a programming error, never an API error."""
+
+    def __init__(self, from_state: str, to_state: str) -> None:
+        super().__init__(f"event transition {from_state} -> {to_state} is not allowed")
