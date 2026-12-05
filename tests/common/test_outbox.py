@@ -238,6 +238,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
+            # Emitted by legal_documents on announce; informational (no subscriber).
+            EventDefinition("legal_documents.document.published"),
             EventDefinition("reports.case.created"),
             EventDefinition("reports.case.status_changed"),
             EventDefinition("reports.moderation_action.applied", 3),
@@ -444,6 +446,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "analytics.count_kz_users",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
@@ -528,6 +531,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "chats.close_chats",
         "plans.send_reminder",
         "plans.sweep_reminders",
+        "analytics.count_kz_users",
     ]
 
 
