@@ -269,6 +269,18 @@ def test_an_alert_not_addressed_to_the_member_is_not_found(client: TestClient, c
     assert _audit_actions(alert_id) == []
 
 
+def test_an_alert_named_to_the_member_is_theirs_whatever_its_roles(client: TestClient) -> None:
+    member = Staff("support")
+    alert_id = _seed_alert(roles=("super_admin",), recipient=member.user_id)
+    headers = _sign_in(client, member)
+
+    listed = client.get(ALERTS, headers=headers)
+    marked = client.post(f"{ALERTS}/{alert_id}/read", headers=headers)
+
+    assert _ids(listed) == [str(alert_id)]
+    assert marked.status_code == 200, marked.text
+
+
 @pytest.mark.parametrize("role", ["super_admin", "admin", "moderator", "support"])
 def test_every_staff_role_may_list_and_mark(client: TestClient, role: str) -> None:
     member = Staff(role)

@@ -28,7 +28,8 @@ class MarkStaffAlertReadUseCase:
     read keeps its first `read_at` and writes nothing. The first read writes the member's read
     row and the audit entry (`AuditService.record_action`, last) in one transaction; a
     concurrent first read that lost the race records nothing. Returns the
-    alert rendered for `language`."""
+    alert rendered for `language`; an alert whose text cannot be rendered fails before
+    anything is written."""
 
     def __init__(
         self,
@@ -54,6 +55,8 @@ class MarkStaffAlertReadUseCase:
             )
             if item is None:
                 raise StaffAlertNotFoundError()
+            # Rendered before any write: an alert that cannot be shown is not marked either.
+            dto = to_staff_alert_dto(item, language)
             if item.read_at is None:
                 read_at, first = await self._inbox.mark_read(
                     alert_id, principal.user_id, now=self._clock()
@@ -70,8 +73,8 @@ class MarkStaffAlertReadUseCase:
                         details={"alert_type": item.alert_type.value},
                     )
                 await self._unit_of_work.commit()
-                item = replace(item, read_at=read_at)
+                dto = replace(dto, item=replace(dto.item, read_at=read_at))
         except BaseException:
             await self._unit_of_work.rollback()
             raise
-        return to_staff_alert_dto(item, language)
+        return dto

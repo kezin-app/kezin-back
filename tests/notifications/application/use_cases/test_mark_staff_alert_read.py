@@ -4,6 +4,9 @@ from uuid import uuid4
 import pytest
 
 from app.common.authorization.enums import StaffRole
+from app.modules.notifications.application.texts.notification_message_text import (
+    NotificationTextError,
+)
 from app.modules.notifications.application.use_cases.mark_staff_alert_read import (
     MarkStaffAlertReadUseCase,
 )
@@ -84,3 +87,16 @@ def test_an_alert_not_addressed_to_the_caller_is_not_found_and_rolled_back() -> 
     assert unit_of_work.rollbacks == 1
     assert unit_of_work.commits == 0
     assert spy.actions == []
+
+
+def test_an_alert_that_cannot_be_rendered_fails_before_anything_is_written() -> None:
+    item = inbox_item(StaffAlertType.CASE_OVERDUE, params={})
+    inbox, spy, unit_of_work = Inbox([item]), AuditSpy(), UnitOfWork()
+
+    with pytest.raises(NotificationTextError):
+        asyncio.run(_use_case(inbox, spy, unit_of_work).execute(staff(), item.id, "en"))
+
+    assert not [call for call in inbox.calls if call[0] == "mark_read"]
+    assert spy.actions == []
+    assert unit_of_work.commits == 0
+    assert unit_of_work.rollbacks == 1
