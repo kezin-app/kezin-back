@@ -27,6 +27,7 @@ from app.modules.notifications.domain.rules.params import (
     OLD,
     PLACE_NAME,
     PLATFORM,
+    PREVIEW,
     RULE_CODE,
     START_AT,
     NotificationParams,
@@ -53,6 +54,7 @@ EVENT_CHANGED_FIELD_KEYS: Final = {
 }
 REMINDER_2H_SEE_EVENT_KEY: Final = "notifications_reminder_2h_message_see_event"
 NEW_SIGN_IN_PLATFORM_KEY: Final = "notifications_account_security_new_sign_in_message_platform"
+CHAT_MESSAGE_NO_PREVIEW_KEY: Final = "notifications_chat_message_message_no_preview"
 
 
 class NotificationTextError(ValueError):
@@ -88,6 +90,7 @@ def notification_text_keys() -> frozenset[str]:
         EVENT_CHANGED_GENERIC_KEY,
         REMINDER_2H_SEE_EVENT_KEY,
         NEW_SIGN_IN_PLATFORM_KEY,
+        CHAT_MESSAGE_NO_PREVIEW_KEY,
         *EVENT_CHANGED_FIELD_KEYS.values(),
     }
     for notification_type, variants in ALLOWED_VARIANTS.items():
@@ -175,6 +178,14 @@ def _account_security_message(
     )
 
 
+def _chat_message(
+    base: str, params: NotificationParams, locale: str, member_location: str | None
+) -> str:
+    if _text_or_none(params, PREVIEW) is None:
+        return translate_in(locale, CHAT_MESSAGE_NO_PREVIEW_KEY)
+    return _plain_message(base, params, locale, None)
+
+
 def _incident_message(
     base: str, params: NotificationParams, locale: str, member_location: str | None
 ) -> str:
@@ -199,6 +210,7 @@ _MESSAGES: Final[Mapping[NotificationType, _MessageBuilder]] = {
     T.EVENT_REVIEW_STATUS: _review_status_message,
     T.DECISION_APPLIED: _decision_message,
     T.ACCOUNT_SECURITY: _account_security_message,
+    T.CHAT_MESSAGE: _chat_message,
     T.INCIDENT_NOTICE: _incident_message,
 }
 
@@ -223,7 +235,7 @@ def _display_values(params: Mapping[str, ParamValue], locale: str) -> dict[str, 
 
 
 def _display_value(key: str, value: str | None, locale: str) -> str:
-    if value is None:
+    if not value:
         return MISSING_VALUE
     if key in DATETIME_KEYS:
         return format_date_time(value, locale)

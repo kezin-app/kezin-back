@@ -102,10 +102,11 @@ def build_notification_params(
     notification_type: NotificationType,
     raw: Mapping[str, RawParamValue | None],
     *,
-    is_private_event: bool = False,
+    is_private_event: bool,
 ) -> NotificationParams:
-    """The params to store for one notification. `None` values are left out; location texts are
-    left out for a private event (BRQ-10 R4, BRQ-04 R8; Decision Q-NOTIFICATIONS-11)."""
+    """The params to store for one notification. `None` and blank values are left out; location
+    texts are left out for a private event (BRQ-10 R4, BRQ-04 R8; Decision Q-NOTIFICATIONS-11).
+    `is_private_event` has no default, so no caller can forget it."""
     allowed = ALLOWED_PARAMS[notification_type]
     params: NotificationParams = {}
     for key, value in raw.items():
@@ -113,7 +114,9 @@ def build_notification_params(
             raise ParamNotAllowedError(f"{notification_type}: param {key!r} is not allowed")
         if value is None or (is_private_event and key in LOCATION_KEYS):
             continue
-        params[key] = _clean_value(key, value, is_private_event=is_private_event)
+        cleaned = _clean_value(key, value, is_private_event=is_private_event)
+        if cleaned != "":
+            params[key] = cleaned
     return params
 
 
@@ -164,9 +167,9 @@ def _change_values(key: str, value: RawParamValue, *, is_private_event: bool) ->
     for field, field_value in value.items():
         if field not in CHANGE_KEYS:
             raise ParamNotAllowedError(f"{key}.{field} is not allowed")
-        if field_value is None or (is_private_event and field in LOCATION_KEYS):
+        if is_private_event and field in LOCATION_KEYS:
             continue
-        values[field] = _scalar(field, field_value)
+        values[field] = "" if field_value is None else _scalar(field, field_value)
     return values
 
 

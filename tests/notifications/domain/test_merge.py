@@ -41,3 +41,29 @@ def test_a_merge_without_old_values_keeps_the_existing_ones() -> None:
     merged = merge_event_change_params({"old": {"end_at": "e0"}, "new": {"end_at": "e1"}}, {})
 
     assert merged == {"old": {"end_at": "e0"}, "new": {"end_at": "e1"}}
+
+
+def test_a_field_set_for_the_first_time_keeps_an_empty_old_value_through_merges() -> None:
+    from datetime import UTC, datetime
+
+    from app.modules.notifications.domain.enums import NotificationType
+    from app.modules.notifications.domain.rules.params import build_notification_params
+
+    first = build_notification_params(
+        NotificationType.EVENT_CHANGED,
+        {"old": {"meeting_point": None}, "new": {"meeting_point": "Gate A"}},
+        is_private_event=False,
+    )
+    second = build_notification_params(
+        NotificationType.EVENT_CHANGED,
+        {
+            "old": {"meeting_point": "Gate A"},
+            "new": {"meeting_point": "Gate B", "start_at": datetime(2026, 12, 5, tzinfo=UTC)},
+        },
+        is_private_event=False,
+    )
+
+    merged = merge_event_change_params(first, second)
+
+    assert merged["old"] == {"meeting_point": ""}
+    assert merged["new"] == {"meeting_point": "Gate B", "start_at": "2026-12-05T00:00:00+00:00"}

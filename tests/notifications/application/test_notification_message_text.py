@@ -42,23 +42,30 @@ SAMPLE_PARAMS: dict[NotificationType, NotificationParams] = {
     T.EVENT_CHANGED: build_notification_params(
         T.EVENT_CHANGED,
         {"event_title": "Hike", "old": {"start_at": START}, "new": {"start_at": END}},
+        is_private_event=False,
     ),
     T.EVENT_CANCELLED: {"event_title": "Hike"},
     T.REMINDER_24H: build_notification_params(
-        T.REMINDER_24H, {"event_title": "Hike", "start_at": START}
+        T.REMINDER_24H, {"event_title": "Hike", "start_at": START}, is_private_event=False
     ),
     T.REMINDER_2H: build_notification_params(
-        T.REMINDER_2H, {"event_title": "Hike", "start_at": START, "place_name": "Park"}
+        T.REMINDER_2H,
+        {"event_title": "Hike", "start_at": START, "place_name": "Park"},
+        is_private_event=False,
     ),
     T.EVENT_REVIEW_STATUS: {"event_title": "Hike", "rule_code": "C-4"},
     T.CHAT_MESSAGE: {"event_title": "Hike", "preview": "See you at the gate"},
     T.CASE_UPDATE: {"case_number": "R-000123"},
     T.DECISION_APPLIED: build_notification_params(
-        T.DECISION_APPLIED, {"rule_code": "C-4", "ends_at": END, "appeal_until": END}
+        T.DECISION_APPLIED,
+        {"rule_code": "C-4", "ends_at": END, "appeal_until": END},
+        is_private_event=False,
     ),
     T.EVENT_INVITATION: {"event_title": "Hike"},
     T.ACCOUNT_SECURITY: {"platform": "android"},
-    T.DATA_EXPORT: build_notification_params(T.DATA_EXPORT, {"link_expires_at": END}),
+    T.DATA_EXPORT: build_notification_params(
+        T.DATA_EXPORT, {"link_expires_at": END}, is_private_event=False
+    ),
     T.CHECK_OFF_REMINDER: {"event_title": "Hike"},
     T.MARKETING_RECOMMENDATION: {"event_title": "Hike"},
     T.MARKETING_NEWS: {},
@@ -140,6 +147,7 @@ def test_n4_shows_old_and_new_values() -> None:
             "old": {"start_at": START, "place_name": "Park"},
             "new": {"start_at": END, "place_name": "Lake", "end_at": END},
         },
+        is_private_event=False,
     )
 
     text = notification_message_text(T.EVENT_CHANGED, None, params, "en")
@@ -183,6 +191,7 @@ def test_n7_of_a_public_event_prefers_the_meeting_point() -> None:
     params = build_notification_params(
         T.REMINDER_2H,
         {"event_title": "Hike", "start_at": START, "place_name": "Park", "meeting_point": "Gate"},
+        is_private_event=False,
     )
 
     text = notification_message_text(T.REMINDER_2H, None, params, "ru")
@@ -192,7 +201,7 @@ def test_n7_of_a_public_event_prefers_the_meeting_point() -> None:
 
 def test_n9_message_is_the_preview_and_carries_no_author() -> None:
     params = build_notification_params(
-        T.CHAT_MESSAGE, {"event_title": "Hike", "preview": "a" * 100}
+        T.CHAT_MESSAGE, {"event_title": "Hike", "preview": "a" * 100}, is_private_event=False
     )
 
     text = notification_message_text(T.CHAT_MESSAGE, None, params, "kk")
@@ -260,3 +269,38 @@ def test_a_wrong_variant_or_a_missing_param_is_a_programming_error() -> None:
         notification_message_text(T.CASE_UPDATE, V.RECEIVED, {}, "ru")
     with pytest.raises(NotificationTextError):
         notification_message_text(T.REMINDER_2H, None, {"event_title": "Hike"}, "ru")
+
+
+def test_n4_shows_a_dash_for_a_field_that_had_no_value() -> None:
+    params = build_notification_params(
+        T.EVENT_CHANGED,
+        {"event_title": "Hike", "old": {"meeting_point": None}, "new": {"meeting_point": "Gate"}},
+        is_private_event=False,
+    )
+
+    text = notification_message_text(T.EVENT_CHANGED, None, params, "en")
+
+    assert text.message == "“Hike”: meeting point — → Gate"
+
+
+def test_every_n8_variant_keeps_sentences_apart_from_the_rule() -> None:
+    for variant in sorted(ALLOWED_VARIANTS[T.EVENT_REVIEW_STATUS], key=str):
+        for language in sorted(SUPPORTED_LOCALES):
+            text = notification_message_text(
+                T.EVENT_REVIEW_STATUS,
+                variant,
+                {"event_title": "Hike", "rule_code": "C-4"},
+                language,
+            )
+            assert ". " in text.message, (variant, language)
+
+
+def test_a_blank_chat_preview_gives_the_open_the_chat_text() -> None:
+    params = build_notification_params(
+        T.CHAT_MESSAGE, {"event_title": "Hike", "preview": "   "}, is_private_event=False
+    )
+
+    text = notification_message_text(T.CHAT_MESSAGE, None, params, "en")
+
+    assert params == {"event_title": "Hike"}
+    assert text.message == "Open the chat to read it"

@@ -19,7 +19,9 @@ START = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
 
 
 def test_n6_payload_carries_confirm_attendance_and_the_collapse_key() -> None:
-    params = build_notification_params(T.REMINDER_24H, {"event_title": "Hike", "start_at": START})
+    params = build_notification_params(
+        T.REMINDER_24H, {"event_title": "Hike", "start_at": START}, is_private_event=False
+    )
 
     payload = to_push_payload(NOTIFICATION_ID, T.REMINDER_24H, None, params, EVENT_TARGET, "en")
 
@@ -58,7 +60,7 @@ def test_private_n7_payload_never_holds_the_address() -> None:
 
 def test_n9_body_is_at_most_60_characters() -> None:
     params = build_notification_params(
-        T.CHAT_MESSAGE, {"event_title": "Hike", "preview": "z" * 500}
+        T.CHAT_MESSAGE, {"event_title": "Hike", "preview": "z" * 500}, is_private_event=False
     )
     chat_target = NotificationTarget(type=NotificationTargetType.CHAT, event_id=EVENT_ID)
 
@@ -70,7 +72,9 @@ def test_n9_body_is_at_most_60_characters() -> None:
 
 def test_title_and_body_fit_the_payload_limits() -> None:
     params = build_notification_params(
-        T.INCIDENT_NOTICE, {"incident_texts": {"ru": "очень длинный текст " * 30}}
+        T.INCIDENT_NOTICE,
+        {"incident_texts": {"ru": "очень длинный текст " * 30}},
+        is_private_event=False,
     )
     target = NotificationTarget(type=NotificationTargetType.NONE)
 
@@ -83,7 +87,7 @@ def test_title_and_body_fit_the_payload_limits() -> None:
 
 def test_n4_merge_reuses_the_notification_id_as_collapse_key() -> None:
     params = build_notification_params(
-        T.EVENT_CHANGED, {"event_title": "Hike", "new": {"start_at": START}}
+        T.EVENT_CHANGED, {"event_title": "Hike", "new": {"start_at": START}}, is_private_event=False
     )
 
     payload = to_push_payload(NOTIFICATION_ID, T.EVENT_CHANGED, None, params, EVENT_TARGET, "en")
