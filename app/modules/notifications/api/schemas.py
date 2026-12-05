@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.notifications.application.dto import CenterItemDto, CenterPageDto, SettingsDto
+from app.modules.notifications.application.dto import (
+    CenterItemDto,
+    CenterPageDto,
+    SettingsDto,
+    StaffAlertDto,
+    StaffAlertPageDto,
+)
 from app.modules.notifications.domain.entities import SettingRow, StoredPushToken
 from app.modules.notifications.domain.enums import (
     NotificationTargetType,
@@ -206,3 +212,74 @@ class NotificationUnreadCountResponse(BaseModel):
     unread_count: int = Field(
         ..., ge=0, description='Badge value without N9 items; displayed as "99+" above 99.'
     )
+
+
+# Contract schemas of notifications.admin.yaml (story 20-13); class names match the components.
+
+# `AdminStaffAlertType` (Decision D-A3).
+AdminStaffAlertType = Literal[
+    "case_deadline_80",
+    "case_overdue",
+    "emergency_admin_activity",
+    "daily_users_threshold",
+    "incident_registered",
+    "incident_deadline_75",
+    "incident_overdue",
+    "deletion_due_soon",
+    "staff_account_locked",
+    "age_review_queued",
+    "audit_chain_mismatch",
+]
+AdminStaffAlertObjectType = Literal[
+    "case",
+    "case_group",
+    "incident",
+    "user",
+    "deletion",
+    "staff_account",
+    "audit_entry",
+    "kz_user_count",
+]
+
+
+class AdminStaffAlert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    alert_id: UUID
+    alert_type: AdminStaffAlertType
+    title: str = Field(..., max_length=200, description="Localized for Accept-Language.")
+    body: str = Field(..., max_length=2000, description="Localized; never contains a phone number.")
+    object_type: AdminStaffAlertObjectType | None
+    object_id: UUID | None
+    created_at: datetime
+    read_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: StaffAlertDto) -> AdminStaffAlert:
+        item = dto.item
+        return cls(
+            alert_id=item.id,
+            alert_type=item.alert_type.value,
+            title=dto.text.title,
+            body=dto.text.message,
+            object_type=cast(AdminStaffAlertObjectType | None, item.object_type),
+            object_id=item.object_id,
+            created_at=item.created_at,
+            read_at=item.read_at,
+        )
+
+
+class AdminStaffAlertPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminStaffAlert]
+    unread_count: int = Field(..., ge=0)
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: StaffAlertPageDto) -> AdminStaffAlertPageResponse:
+        return cls(
+            items=[AdminStaffAlert.from_dto(item) for item in dto.items],
+            unread_count=dto.unread_count,
+            pagination=dto.pagination,
+        )

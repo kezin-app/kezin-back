@@ -4,4 +4,5 @@ ERROR_STATUS: dict[str, int] = {
     "NOTIFICATION_NOT_FOUND": 404,  # 20-3
     "NOTIFICATION_TYPE_LOCKED": 422,  # 20-4
     "PUSH_TOKEN_INVALID": 422,  # 20-4 (reused by 20-14)
+    "ADMIN_STAFF_ALERT_NOT_FOUND": 404,  # 20-13
 }

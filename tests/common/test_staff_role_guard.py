@@ -227,3 +227,39 @@ def test_the_enumeration_sees_a_guardless_route_added_to_the_served_application(
     )
 
     assert mismatches == ["GET /v1/admin/forgotten has no role list (require_staff_roles)"]
+
+
+# --- incidents (story 23-8; BRQ-13 R6, S5; Q-INCIDENTS-3) ----------------------------------------
+
+INCIDENTS_READS = frozenset(
+    {
+        ("get", "/v1/admin/incidents"),
+        ("get", "/v1/admin/incidents/{incident_id}"),
+        ("get", "/v1/admin/incidents/{incident_id}/authority-notice"),
+    }
+)
+# Every incidents write and the audit action it records in its own transaction. Each action is
+# asserted on the stored audit row by the module's API integration tests
+# (tests/incidents/integration/test_admin_incident*_api_integration.py).
+INCIDENTS_AUDITED_WRITES = {
+    ("post", "/v1/admin/incidents"): "incidents.incident.create",
+    ("post", "/v1/admin/incidents/{incident_id}/steps"): "incidents.incident.record_step",
+    ("post", "/v1/admin/incidents/{incident_id}/user-notices"): "incidents.incident.notify_users",
+    ("post", "/v1/admin/incidents/{incident_id}/close"): "incidents.incident.close",
+}
+
+
+def test_the_incidents_routes_are_for_super_admin_and_admin_and_every_write_is_audited() -> None:
+    declarations = {
+        (item.method, item.path): item
+        for item in staff_route_declarations(create_app().routes)
+        if item.path.startswith("/v1/admin/incidents")
+    }
+
+    assert set(declarations) == INCIDENTS_READS | set(INCIDENTS_AUDITED_WRITES)
+    for declaration in declarations.values():
+        assert declaration.effective_roles == {StaffRole.SUPER_ADMIN, StaffRole.ADMIN}, (
+            declaration.describe()
+        )
+    writes = {operation for operation in declarations if operation[0] != "get"}
+    assert writes == set(INCIDENTS_AUDITED_WRITES)

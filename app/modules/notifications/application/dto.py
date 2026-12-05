@@ -25,6 +25,7 @@ from app.modules.notifications.domain.entities import (
     NotificationTarget,
     NotificationText,
     SettingRow,
+    StaffAlertInboxItem,
 )
 from app.modules.notifications.domain.enums import NotificationType, NotificationVariant
 from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
@@ -141,3 +142,22 @@ class ErasedUserData:
     settings: int
     notifications: int
     check_off_schedules: int
+
+
+@dataclass(frozen=True, slots=True)
+class StaffAlertDto:
+    """`AdminStaffAlert` (story 20-13): the alert with its texts rendered for the request
+    language."""
+
+    item: StaffAlertInboxItem
+    text: NotificationText
+
+
+@dataclass(frozen=True, slots=True)
+class StaffAlertPageDto:
+    """`AdminStaffAlertPageResponse`: `unread_count` is the sidebar badge, independent of the
+    page filters."""
+
+    items: tuple[StaffAlertDto, ...]
+    unread_count: int
+    pagination: PaginationMeta

@@ -296,3 +296,18 @@ def test_moderator_and_support_cannot_record_a_step(client: TestClient, role: st
 
 def test_a_request_without_a_staff_token_is_unauthorized(client: TestClient) -> None:
     assert client.post(f"{INCIDENTS}/{uuid4()}/steps", json=_step("note")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"note": "Called\u0000 the provider"}, {"evidence_ref": "ticket\u0000-42"}]
+)
+def test_a_nul_character_in_the_note_or_evidence_is_a_validation_error(
+    client: TestClient, overrides: dict[str, Any]
+) -> None:
+    _, headers = _staff(client, "admin")
+    incident_id = _register(client, headers)
+
+    response = _post(client, headers, incident_id, _step("contain", **overrides))
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _step_count(incident_id) == 0

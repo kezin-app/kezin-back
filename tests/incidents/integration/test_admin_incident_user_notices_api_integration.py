@@ -1,7 +1,9 @@
 """`admin_incidents_notify_users` through the real app and the migrated tables (story 23-5;
-BRQ-13 S5 step 3, R10, AC11, 4.6; Q-INCIDENTS-2, Q-INCIDENTS-3): the notice through the interim
-`IncidentNoticeService`, the notice row, the `notify_users` step, `users_notified_at`, the status,
-the audit entry, the refusals, a failing port that leaves nothing behind, and the role guard."""
+BRQ-13 S5 step 3, R10, AC11, 4.6; Q-INCIDENTS-2, Q-INCIDENTS-3): the notice through the real
+notifications `IncidentNoticeService` (story 20-12), the notice row, the `notify_users` step,
+`users_notified_at`, the status, the audit entry, the refusals, a failing port that leaves nothing
+behind, and the role guard. The real service counts only existing accounts, so a test that checks
+the recipient count notifies seeded active users (story 23-8)."""
 
 import logging
 from collections.abc import Collection, Generator, Mapping, Sequence
@@ -25,7 +27,7 @@ from app.modules.incidents.infrastructure.persistence.sqlalchemy_models import (
 from tests.auth.staff_harness import Staff
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
 from tests.sms_sign_in import discard_sms, restore_sms
 
 pytestmark = pytest.mark.integration
@@ -184,13 +186,12 @@ class _FailingNoticeService:
 
 
 def test_a_notice_is_recorded_with_its_step_and_moves_the_status(
-    client: TestClient, caplog: pytest.LogCaptureFixture
+    client: TestClient, integration_settings: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     staff, headers = _staff(client, "admin")
     incident_id = _contained(client, headers)
-    body = _notice(channels=["in_app", "push", "sms", "sms"])
-    user_ids = list(body["user_ids"])
-    body["user_ids"] = [*user_ids, user_ids[0]]
+    user_ids = [str(create_authenticated_user(client, integration_settings).id) for _ in range(2)]
+    body = _notice(channels=["in_app", "push", "sms", "sms"], user_ids=[*user_ids, user_ids[0]])
     caplog.set_level(logging.DEBUG)
 
     response = _post(client, headers, incident_id, body)
@@ -215,7 +216,7 @@ def test_a_notice_is_recorded_with_its_step_and_moves_the_status(
     [details] = _audit_details(incident_id, "incidents.incident.notify_users")
     assert details["recipients_count"] == 2
     assert details["channels"] == ["in_app", "push", "sms"]
-    assert "interim_incident_notice_not_delivered" in caplog.text
+    assert f"incident_notice_sent incident_id={incident_id}" in caplog.text
     for secret in (TEXT_RU, TEXT_KK, TEXT_EN, *user_ids):
         assert secret not in caplog.text
         assert secret not in repr(details)
@@ -342,3 +343,18 @@ def test_moderator_and_support_cannot_notify_users(client: TestClient, role: str
 
 def test_a_request_without_a_staff_token_is_unauthorized(client: TestClient) -> None:
     assert client.post(f"{INCIDENTS}/{uuid4()}/user-notices", json=_notice()).status_code == 401
+
+
+@pytest.mark.parametrize("language", ["ru", "kk", "en"])
+def test_a_nul_character_in_a_notice_text_is_a_validation_error(
+    client: TestClient, language: str
+) -> None:
+    _, headers = _staff(client, "admin")
+    incident_id = _contained(client, headers)
+    texts = {"ru": TEXT_RU, "kk": TEXT_KK, "en": TEXT_EN}
+    texts[language] = f"{texts[language]}\u0000"
+
+    response = _post(client, headers, incident_id, _notice(texts=texts))
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _counts(incident_id) == (0, 0)
