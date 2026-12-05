@@ -6,6 +6,11 @@ from app.modules.chats.domain.entities import Chat, ChatMessage
 
 
 class ChatRepository(Protocol):
+    async def lock_event(self, event_id: UUID) -> None:
+        """Transaction-scoped lock on the event id, taken first by every lifecycle reaction, so a
+        reaction that runs while the chat is being created waits and then sees it."""
+        ...
+
     async def get_by_event(self, event_id: UUID, *, for_update: bool = False) -> Chat | None:
         """The chat of an event; `for_update` takes the per-chat row lock."""
         ...

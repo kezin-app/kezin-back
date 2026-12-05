@@ -32,7 +32,7 @@ class CreateOrResumeChatUseCase:
     applied in the creating transaction (Decision D-CHT-7). The payload is the fallback when the
     reader has no event.
 
-    Writes: the chat row (inserted, or locked first), its `event_cancelled` system message, the
+    Writes, under the event lock: the chat row (inserted, or locked), its `event_cancelled` system message, the
     `chats.chat.created` outbox row.
     """
 
@@ -50,6 +50,7 @@ class CreateOrResumeChatUseCase:
         self._clock = clock
 
     async def execute(self, published: PublishedEvent) -> ChatPublishOutcome:
+        await self._chats.lock_event(published.event_id)
         now = self._clock()
         chat = await self._chats.get_by_event(published.event_id, for_update=True)
         if chat is None:
@@ -57,7 +58,7 @@ class CreateOrResumeChatUseCase:
         if not published.is_resume:
             return ChatPublishOutcome.UNCHANGED
         facts = await self._events.get_event(published.event_id)
-        if facts is not None and facts.state != "published":
+        if facts is not None and facts.state in FROZEN_EVENT_STATES:
             logger.info("chat_resume_skipped reason=event_%s chat_id=%s", facts.state, chat.id)
             return ChatPublishOutcome.UNCHANGED
         resumed = resume(chat, now)

@@ -33,6 +33,15 @@ def test_freeze_skips_a_missing_chat_and_a_stale_delivery() -> None:
     assert chats.chats[chat.event_id].state == ChatState.READ_ONLY
 
 
+def test_a_late_freeze_of_a_cancelled_or_completed_event_is_skipped() -> None:
+    for state in ("cancelled", "completed"):
+        chats, chat = _repository_with_chat()
+        events = FakeEventReader({chat.event_id: make_facts(chat.event_id, state=state)})
+
+        assert asyncio.run(FreezeChatUseCase(chats, events).execute(chat.event_id, NOW)) is False
+        assert chats.chats[chat.event_id].state == ChatState.OPEN
+
+
 def test_an_end_change_moves_read_only_at() -> None:
     chats, chat = _repository_with_chat()
     new_end = chat.event_end_at + timedelta(hours=2)

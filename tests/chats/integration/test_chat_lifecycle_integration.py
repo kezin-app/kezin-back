@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.clock import utc_now
@@ -22,7 +22,12 @@ from app.core.dependencies import build_event_registry
 from app.core.outbox.inbox import SqlAlchemyEventInbox
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
+from app.modules.chats.application.dto import PublishedEvent
 from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
+from app.modules.chats.application.use_cases.cancel_chat import CancelChatUseCase
+from app.modules.chats.application.use_cases.create_or_resume_chat import (
+    CreateOrResumeChatUseCase,
+)
 from app.modules.chats.infrastructure.persistence.sqlalchemy_models import (
     ChatMessageModel,
     ChatModel,
@@ -328,7 +333,7 @@ async def test_freeze_and_resume_including_a_resume_after_the_read_only_time(
         # The read-only time passes while the chat is frozen; the resume keeps it read-only.
         await _execute(
             integration_session_maker,
-            ChatModel.__table__.update()
+            update(ChatModel)
             .where(ChatModel.event_id == event_id)
             .values(read_only_at=utc_now() - timedelta(minutes=1)),
         )
@@ -458,3 +463,62 @@ async def test_data_purge_deletes_the_content_and_a_later_publication_never_recr
         )
         assert list(markers) == []
     assert len(await _created_events(integration_session_maker, event_id)) == 1
+
+
+async def _waiting_on_advisory_lock(maker: SessionMaker) -> bool:
+    async with maker() as session:
+        waiting = await session.scalar(
+            text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+        )
+    return bool(waiting)
+
+
+@_async_test
+async def test_a_cancellation_that_runs_while_the_chat_is_created_waits_and_applies(
+    integration_session_maker: SessionMaker,
+) -> None:
+    """The event lock serializes the reactions: a cancel delivered while the creating
+    transaction is still open waits for it, then finds the chat (Decision D-CHT-7)."""
+    event_id, organizer_id = uuid4(), uuid4()
+    cancelled_at = utc_now()
+    registry = build_event_registry()
+    creator = AsyncSession(bind=integration_session_maker.kw["bind"])
+    try:
+        await CreateOrResumeChatUseCase(
+            SqlAlchemyChatRepository(creator), FakeEventReader(), OutboxStore(creator, registry)
+        ).execute(
+            PublishedEvent(
+                event_id=event_id,
+                organizer_id=organizer_id,
+                end_at=utc_now() + timedelta(days=1),
+                published_at=utc_now(),
+                is_resume=False,
+            )
+        )
+
+        async def cancel() -> bool:
+            async with integration_session_maker() as session:
+                done = await CancelChatUseCase(SqlAlchemyChatRepository(session)).execute(
+                    event_id, cancelled_at
+                )
+                await session.commit()
+                return done
+
+        cancelling = asyncio.create_task(cancel())
+        for _ in range(500):  # until the cancel waits on the event lock (at most 10 s)
+            if await _waiting_on_advisory_lock(integration_session_maker):
+                break
+            await asyncio.sleep(0.02)
+        else:
+            raise AssertionError("the cancellation never waited on the event lock")
+        assert not cancelling.done()
+        await creator.commit()
+        assert await cancelling is True
+    finally:
+        await creator.close()
+
+    chat = await _chat(integration_session_maker, event_id)
+    assert chat.cancelled_at == cancelled_at
+    assert [m.system_event for m in await _messages(integration_session_maker, chat.id)] == [
+        "event_cancelled"
+    ]

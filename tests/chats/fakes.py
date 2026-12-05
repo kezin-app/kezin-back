@@ -96,6 +96,9 @@ class InMemoryChatRepository:
     messages: list[ChatMessage] = field(default_factory=list)
     content_deleted: list[UUID] = field(default_factory=list)
 
+    async def lock_event(self, event_id: UUID) -> None:
+        return None
+
     async def get_by_event(self, event_id: UUID, *, for_update: bool = False) -> Chat | None:
         return self.chats.get(event_id)
 

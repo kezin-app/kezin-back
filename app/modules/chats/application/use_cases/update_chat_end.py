@@ -16,6 +16,7 @@ class UpdateChatEndUseCase:
         self._clock = clock
 
     async def execute(self, event_id: UUID, event_end_at: datetime) -> bool:
+        await self._chats.lock_event(event_id)
         now = self._clock()
         chat = await self._chats.get_by_event(event_id, for_update=True)
         if chat is None:

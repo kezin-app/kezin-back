@@ -113,6 +113,21 @@ def test_a_resume_unfreezes_and_a_stale_resume_is_skipped() -> None:
     assert [e.name for e in outbox.events] == ["chats.chat.created"]
 
 
+def test_a_late_resume_of_a_cancelled_or_completed_event_still_unfreezes() -> None:
+    for state in ("cancelled", "completed"):
+        chats, outbox = InMemoryChatRepository(), FakeOutbox()
+        published = _published()
+        _run(chats, FakeEventReader(), outbox, published)
+        frozen = freeze(chats.chats[published.event_id], NOW)
+        assert frozen is not None
+        chats.chats[published.event_id] = frozen
+        events = FakeEventReader({published.event_id: make_facts(published.event_id, state=state)})
+
+        resume = _published(published.event_id, is_resume=True)
+        assert _run(chats, events, outbox, resume) == ChatPublishOutcome.RESUMED
+        assert chats.chats[published.event_id].frozen_at is None
+
+
 def test_a_publication_without_resume_never_unfreezes() -> None:
     chats, outbox = InMemoryChatRepository(), FakeOutbox()
     published = _published()

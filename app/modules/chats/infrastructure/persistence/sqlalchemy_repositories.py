@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,9 +30,18 @@ def chat_from_model(model: ChatModel) -> Chat:
     )
 
 
+_EVENT_LOCK_PREFIX = "chats.event:"
+
+
 class SqlAlchemyChatRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def lock_event(self, event_id: UUID) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{_EVENT_LOCK_PREFIX}{event_id}"},
+        )
 
     async def get_by_event(self, event_id: UUID, *, for_update: bool = False) -> Chat | None:
         statement = select(ChatModel).where(ChatModel.event_id == event_id)
