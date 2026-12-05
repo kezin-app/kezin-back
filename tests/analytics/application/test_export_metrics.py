@@ -163,7 +163,7 @@ def test_the_weekly_export_logs_the_access_then_reads_every_week_and_commits() -
         )
     )
 
-    assert text == "week_start,weekly_attended_participations\r\n2026-11-30,5\r\n"
+    assert text == "week_start,weekly_attended_participations\n2026-11-30,5\n"
     assert journal == ["audit", "read", "commit"]
     assert weeks.calls == [
         (MetricsPeriod(FIRST, LAST), MetricsOrder("week_start", descending=True), MetricsWindow())

@@ -43,12 +43,12 @@ def test_the_weekly_csv_has_the_header_and_one_line_per_week() -> None:
     )
 
     assert text == (
-        "week_start,weekly_attended_participations\r\n2026-11-30,12\r\n2026-11-02,0\r\n"
+        "week_start,weekly_attended_participations\n2026-11-30,12\n2026-11-02,0\n"
     )
 
 
 def test_an_empty_block_is_the_header_only() -> None:
-    assert weekly_metrics_csv([]) == "week_start,weekly_attended_participations\r\n"
+    assert weekly_metrics_csv([]) == "week_start,weekly_attended_participations\n"
     assert _rows(event_metrics_csv([])) == [
         [
             "event_id",
