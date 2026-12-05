@@ -119,6 +119,17 @@ class SqlAlchemyAttendanceEventStateRepository:
             )
         )
 
+    async def set_recording_status(
+        self, event_id: UUID, *, recording_status: RecordingStatus, now: datetime
+    ) -> None:
+        await self._session.execute(
+            update(AttendanceEventStateModel)
+            .where(AttendanceEventStateModel.event_id == event_id)
+            .values(recording_status=recording_status.value, updated_at=now)
+            # The row sits in the identity map from the locked read; refresh it on a later read.
+            .execution_options(synchronize_session=False)
+        )
+
     async def list_author_record_due(
         self, *, start_from: datetime, start_to: datetime, limit: int
     ) -> Sequence[UUID]:

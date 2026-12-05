@@ -109,3 +109,45 @@ class SqlAlchemyPlanReminderRepository:
             .execution_options(synchronize_session=False)
         )
         return len(result.scalars().all())
+
+    # Story 18-6: the send job and the sweep.
+
+    async def get(self, reminder_id: UUID, *, for_update: bool = False) -> PlanReminder | None:
+        statement = select(PlanReminderModel).where(PlanReminderModel.id == reminder_id)
+        if for_update:
+            statement = statement.with_for_update()
+        model = (
+            await self._session.execute(statement.execution_options(populate_existing=True))
+        ).scalar_one_or_none()
+        return None if model is None else reminder_from_model(model)
+
+    async def mark_sent(self, reminder_id: UUID, sent_at: datetime) -> bool:
+        result = await self._session.execute(
+            update(PlanReminderModel)
+            .where(PlanReminderModel.id == reminder_id, PlanReminderModel.status == _SCHEDULED)
+            .values(status=ReminderStatus.SENT.value, sent_at=sent_at)
+            .returning(PlanReminderModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def cancel_overdue(self, fire_before: datetime, cancelled_at: datetime) -> int:
+        result = await self._session.execute(
+            update(PlanReminderModel)
+            .where(PlanReminderModel.status == _SCHEDULED, PlanReminderModel.fire_at < fire_before)
+            .values(status=ReminderStatus.CANCELLED.value, cancelled_at=cancelled_at)
+            .returning(PlanReminderModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
+
+    async def list_due(self, now: datetime, limit: int) -> Sequence[PlanReminder]:
+        models = (
+            await self._session.execute(
+                select(PlanReminderModel)
+                .where(PlanReminderModel.status == _SCHEDULED, PlanReminderModel.fire_at <= now)
+                .order_by(PlanReminderModel.fire_at, PlanReminderModel.id)
+                .limit(limit)
+            )
+        ).scalars()
+        return [reminder_from_model(model) for model in models]

@@ -383,6 +383,11 @@ class InMemoryPlanItemRepository:
         )
         return matching[offset : offset + limit], len(matching)
 
+    # Story 18-7: the My events tab badge.
+
+    async def list_all_for_user(self, user_id: UUID) -> Sequence[PlanItem]:
+        return [item for item in self.rows.values() if item.user_id == user_id]
+
 
 class FakeAttendanceRecordReader:
     """`AttendanceRecordReader` double: `statuses` per event (missing = pending) and `records`,
@@ -519,3 +524,31 @@ class InMemoryPlanReminderRepository:
         for reminder_id in ids:
             del self.rows[reminder_id]
         return len(ids)
+
+    # Story 18-6: the send job and the sweep.
+
+    async def get(self, reminder_id: UUID, *, for_update: bool = False) -> PlanReminder | None:
+        row = self.rows.get(reminder_id)
+        if for_update and row is not None:
+            self.locked.append((row.user_id, row.event_id))
+        return row
+
+    async def mark_sent(self, reminder_id: UUID, sent_at: datetime) -> bool:
+        row = self.rows.get(reminder_id)
+        if row is None or row.status is not ReminderStatus.SCHEDULED:
+            return False
+        self.rows[reminder_id] = replace(row, status=ReminderStatus.SENT, sent_at=sent_at)
+        return True
+
+    async def cancel_overdue(self, fire_before: datetime, cancelled_at: datetime) -> int:
+        return await self.cancel(
+            [row.id for row in self.rows.values() if row.fire_at < fire_before], cancelled_at
+        )
+
+    async def list_due(self, now: datetime, limit: int) -> Sequence[PlanReminder]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.status is ReminderStatus.SCHEDULED and row.fire_at <= now
+        ]
+        return sorted(due, key=lambda row: (row.fire_at, str(row.id)))[:limit]

@@ -3,7 +3,12 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
+from app.modules.chats.domain.entities import (
+    Chat,
+    ChatMessage,
+    ChatReadMarker,
+    MessageModeration,
+)
 
 
 class ChatRepository(Protocol):
@@ -128,4 +133,31 @@ class ChatMessageRepository(Protocol):
     ) -> ChatMessage | None:
         """The message with this id when it is in the chat and visible by the rule above (what the
         history shows the caller); None otherwise."""
+        ...
+
+
+class MessageModerationRepository(Protocol):
+    """Moderation of single messages and the staff thread snapshot (chats.md §2, §5.1; BRQ-09
+    S2, A11; BRQ-13 A10). Messages come back with the served text: `None` for a removed one, so
+    the stored text never leaves the database."""
+
+    async def get_message(
+        self, message_id: UUID, *, for_update: bool = False
+    ) -> ChatMessage | None:
+        """The message in any status; `for_update` takes its row lock."""
+        ...
+
+    async def get_moderation(self, message_id: UUID) -> MessageModeration | None:
+        """The moderation columns of the message; None when it does not exist."""
+        ...
+
+    async def write_moderation(self, message_id: UUID, moderation: MessageModeration) -> None:
+        """Write the status and the moderation columns; the text is left untouched."""
+        ...
+
+    async def list_thread(
+        self, chat_id: UUID, around: ChatMessage, *, before: int, after: int
+    ) -> Sequence[ChatMessage]:
+        """Up to `before` messages of the chat created before `around` and up to `after` created
+        after it, in any status, oldest first; `around` itself is not included."""
         ...

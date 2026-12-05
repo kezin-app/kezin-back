@@ -54,3 +54,14 @@ def check_off_phase(now: datetime, *, start_at: datetime, end_at: datetime) -> C
     if now < check_off_closes_at(end_at):
         return CheckOffPhase.MARKING
     return CheckOffPhase.CLOSED
+
+
+def correction_opens_at(end_at: datetime) -> datetime:
+    """Staff corrections start where the Organizer's check-off ends: end + 24 h (BRQ-13 A20)."""
+    return check_off_closes_at(end_at)
+
+
+def correction_open(now: datetime, *, end_at: datetime, evaluated: bool) -> bool:
+    """Open from end + 24 h once the evaluation has stored the status and the confirmations
+    snapshot (D-ATT-31); until then the event is still inside its window."""
+    return evaluated and now >= correction_opens_at(end_at)

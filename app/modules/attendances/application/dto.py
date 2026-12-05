@@ -6,7 +6,12 @@ from uuid import UUID
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
-from app.modules.attendances.domain.enums import AttendanceMethod
+from app.modules.attendances.domain.enums import (
+    AttendanceMethod,
+    CorrectionAction,
+    CorrectionActorKind,
+    StaffReadOnlyReason,
+)
 from app.modules.attendances.domain.rules.windows import CheckOffPhase, QrState
 
 
@@ -90,3 +95,61 @@ class CheckOffCommand:
     mark_user_ids: tuple[UUID, ...]
     unmark_user_ids: tuple[UUID, ...]
     confirm_qr_removal: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StaffRecordDto:
+    """A record on the staff Attendance tab: methods, who created it and when (BRQ-13 S7)."""
+
+    record_id: UUID
+    methods: frozenset[AttendanceMethod]
+    created_by: PersonRefValue
+    created_by_kind: CorrectionActorKind
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffCorrectionDto:
+    """One immutable log row (BRQ-06 4.7 correction_log; BRQ-13 4.7 attendanceCorrection)."""
+
+    correction_id: UUID
+    action: CorrectionAction
+    method: AttendanceMethod
+    actor: PersonRefValue
+    actor_kind: CorrectionActorKind
+    reason: str | None
+    case_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffParticipantRowDto:
+    person: PersonRefValue
+    record: StaffRecordDto | None
+    corrections: tuple[StaffCorrectionDto, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StaffAttendanceDto:
+    """The staff Attendance tab of an event (attendances.admin.yaml `AdminAttendanceResponse`)."""
+
+    event_id: UUID
+    recording_status: RecordingStatus
+    window_closes_at: datetime
+    editable: bool
+    read_only_reason: StaffReadOnlyReason | None
+    confirmations_count: int | None
+    participant_records_count: int
+    author: PersonRefValue
+    author_record: StaffRecordDto | None
+    participants: tuple[StaffParticipantRowDto, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectionCommand:
+    """A staff correction after the window; the reason is checked by the use case."""
+
+    action: CorrectionAction
+    user_id: UUID
+    reason: str | None
+    case_id: UUID | None

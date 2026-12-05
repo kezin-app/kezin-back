@@ -2,12 +2,20 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.notifications.application.dto import SettingsDto
+from app.common.pagination.schemas import PaginationMeta
+from app.modules.notifications.application.dto import CenterItemDto, CenterPageDto, SettingsDto
 from app.modules.notifications.domain.entities import SettingRow, StoredPushToken
-from app.modules.notifications.domain.enums import NotificationType, PushPermission, PushPlatform
+from app.modules.notifications.domain.enums import (
+    NotificationTargetType,
+    NotificationType,
+    PushPermission,
+    PushPlatform,
+)
+from app.modules.notifications.domain.rules.params import EVENT_TITLE_MAX_LENGTH
 from app.modules.notifications.domain.rules.push_tokens import MAX_TOKEN_LENGTH, MIN_TOKEN_LENGTH
 
 # Contract schemas of notifications.yaml; class names match the component names.
@@ -126,3 +134,75 @@ class NotificationPushTokenResponse(BaseModel):
             permission=token.permission,
             updated_at=token.updated_at,
         )
+
+
+class NotificationTarget(BaseModel):
+    """Deep-link target: only the ids the target type needs are set, the others are null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: NotificationTargetType
+    event_id: UUID | None
+    chat_id: UUID | None
+    request_id: UUID | None
+    decision_id: UUID | None
+
+
+class NotificationItem(BaseModel):
+    """One item of the Notifications tab (BRQ-10 S3, R4, R6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notification_id: UUID
+    type: NotificationType
+    title: str
+    message: str
+    event_title: str | None = Field(..., max_length=EVENT_TITLE_MAX_LENGTH)
+    target: NotificationTarget
+    created_at: datetime
+    is_read: bool
+    counts_in_badge: bool = Field(..., description="False for chat_message items (R6, AC17).")
+
+    @classmethod
+    def from_dto(cls, dto: CenterItemDto) -> NotificationItem:
+        item = dto.item
+        target = item.target
+        return cls(
+            notification_id=item.id,
+            type=item.type,
+            title=dto.text.title,
+            message=dto.text.message,
+            event_title=item.event_title,
+            target=NotificationTarget(
+                type=target.type,
+                event_id=target.event_id,
+                chat_id=target.chat_id,
+                request_id=target.request_id,
+                decision_id=target.decision_id,
+            ),
+            created_at=item.created_at,
+            is_read=item.is_read,
+            counts_in_badge=item.counts_in_badge,
+        )
+
+
+class NotificationItemPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[NotificationItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: CenterPageDto) -> NotificationItemPageResponse:
+        return cls(
+            items=[NotificationItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class NotificationUnreadCountResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unread_count: int = Field(
+        ..., ge=0, description='Badge value without N9 items; displayed as "99+" above 99.'
+    )

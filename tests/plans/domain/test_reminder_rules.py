@@ -1,4 +1,5 @@
-"""Reminder scheduling rules (story 18-5; BRQ-08 R3, A5, A6, AC7; D-PLN-41, D-PLN-42)."""
+"""Reminder scheduling and fire-time rules (stories 18-5, 18-6; BRQ-08 R3, A5, A6, AC7;
+D-PLN-41, D-PLN-42; AD-16)."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -7,8 +8,10 @@ from zoneinfo import ZoneInfo
 from app.modules.plans.domain.enums import ReminderKind, ReminderStatus
 from app.modules.plans.domain.events import SEND_REMINDER_JOB_NAME, send_reminder_request
 from app.modules.plans.domain.rules.reminders import (
+    FireCheck,
     ReminderChange,
     ReminderPlan,
+    check_event_fire,
     fire_at_for,
     is_schedulable,
     plan_reminders,
@@ -114,4 +117,39 @@ def test_one_instant_in_another_zone_gives_the_same_lock() -> None:
     assert (
         send_reminder_request(reminder_id, almaty).queueing_lock
         == send_reminder_request(reminder_id, fire_at).queueing_lock
+    )
+
+
+# Story 18-6: the fire-time re-check (`plans.md` §7; AD-16).
+
+
+def test_the_event_check_needs_a_published_event_at_the_same_start() -> None:
+    fire_at = START - timedelta(hours=2)
+
+    assert check_event_fire(ReminderKind.R2, fire_at, state="published", start_at=START) is (
+        FireCheck.DUE
+    )
+    assert (
+        check_event_fire(
+            ReminderKind.R24, START - timedelta(hours=24), state="published", start_at=START
+        )
+        is FireCheck.DUE
+    )
+    assert (
+        check_event_fire(
+            ReminderKind.R2, fire_at, state="published", start_at=START + timedelta(minutes=1)
+        )
+        is FireCheck.START_CHANGED
+    )
+    for state in ("hidden", "under_review", "draft", "cancelled", "completed"):
+        assert check_event_fire(ReminderKind.R2, fire_at, state=state, start_at=START) is (
+            FireCheck.NOT_PUBLISHED
+        )
+
+
+def test_the_event_check_compares_instants_not_time_zones() -> None:
+    almaty = (START - timedelta(hours=2)).astimezone(ZoneInfo("Asia/Almaty"))
+
+    assert check_event_fire(ReminderKind.R2, almaty, state="published", start_at=START) is (
+        FireCheck.DUE
     )

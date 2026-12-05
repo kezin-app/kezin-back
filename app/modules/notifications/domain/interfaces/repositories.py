@@ -4,6 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.notifications.domain.entities import (
+    CenterItem,
     DeviceToken,
     DueDelivery,
     MergeCandidate,
@@ -127,6 +128,30 @@ class NotificationRepository(Protocol):
 
     async def delete_expired(self, now: datetime) -> int:
         """Delete rows with `expires_at < now` (deliveries cascade); returns the count."""
+        ...
+
+    # The center (story 20-3). A live item is the user's row with `expires_at > now` that is
+    # not `dropped`; the purge job may not have deleted an expired row yet.
+
+    async def list_center_page(
+        self, user_id: UUID, *, now: datetime, newest_first: bool, offset: int, limit: int
+    ) -> list[CenterItem]:
+        """Live items ordered by `created_at` (then `id`) in the given direction."""
+        ...
+
+    async def count_center_items(self, user_id: UUID, *, now: datetime) -> int: ...
+
+    async def count_unread_in_badge(self, user_id: UUID, *, now: datetime) -> int:
+        """Unread live items that count in the badge (no N9; R6, AC17)."""
+        ...
+
+    async def mark_read(self, user_id: UUID, notification_id: UUID, *, now: datetime) -> bool:
+        """Set `read_at` of a live item of the user that is still unread; an item already read
+        keeps its first `read_at`. False when the id is not a live item of the user."""
+        ...
+
+    async def mark_all_read(self, user_id: UUID, *, now: datetime) -> None:
+        """Set `read_at` of every unread live item of the user, N9 included (D-20)."""
         ...
 
 
