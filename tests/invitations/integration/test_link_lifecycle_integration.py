@@ -48,7 +48,9 @@ def _state(link_id: UUID) -> tuple[str, str | None]:
 
 
 def _run_job(events: FakeEventReader, event_id: UUID, start_at: datetime) -> None:
-    job = expire_links_at_start_job(links_for=SqlAlchemyPrivateLinkRepository, events=events)
+    job = expire_links_at_start_job(
+        links_for=SqlAlchemyPrivateLinkRepository, events_for=lambda _s: events
+    )
 
     async def run(session: Any) -> None:
         await job.handler(session, {"event_id": str(event_id), "start_at": start_at.isoformat()})
