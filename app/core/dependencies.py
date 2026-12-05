@@ -58,7 +58,6 @@ from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.place_catalog import PlaceCatalogReader
-from app.common.contracts.plans_events import PLANS_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.scanner_join import ScannerJoinService
 from app.common.contracts.sessions import SessionService
@@ -393,7 +392,9 @@ from app.modules.participations.public.scanner_join_service import (
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.plans.application.dto import PlansDeps
+from app.modules.plans.application.jobs import build_plans_jobs
 from app.modules.plans.application.subscribers import build_plans_subscribers
+from app.modules.plans.domain.events import PLANS_EVENTS
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
 )
@@ -1656,6 +1657,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             outbox_for=lambda session: OutboxStore(session, events),
             realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
         ),
+        *build_plans_jobs(build_plans_deps(events)),
     )
 
 

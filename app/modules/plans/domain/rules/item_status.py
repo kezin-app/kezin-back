@@ -12,9 +12,11 @@ from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_membership import ConfirmationState, ViewerRelation
 from app.modules.plans.domain.enums import (
     PlanItemRelation,
+    PlanItemRole,
     PlanNextAction,
     PlanOrganizerCheckOff,
     PlanParticipationStatus,
+    PlanSection,
 )
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
@@ -116,6 +118,25 @@ def participant_next_action(
     ):
         return PlanNextAction.CONFIRM_ATTENDANCE
     return PlanNextAction.NONE
+
+
+def is_going(
+    *,
+    role: PlanItemRole,
+    section: PlanSection,
+    stored: PlanItemRelation,
+    live: ViewerRelation | None,
+) -> bool:
+    """Whether a participant item counts as going for its chat entry and actions. Past: the
+    stored relation (past lists going participations only, D-PLN-61). Upcoming: participations
+    is the source; a live `none` (left, removed) is not going whatever the projection still
+    holds, and only a relation missing from the reader's answer falls back to the stored one
+    (D-PLN-62). An organizer item is never going."""
+    if role is not PlanItemRole.PARTICIPANT:
+        return False
+    if section is PlanSection.PAST or live is None:
+        return stored is PlanItemRelation.GOING
+    return live is ViewerRelation.GOING
 
 
 def may_open_chat(*, is_organizer: bool, is_going: bool, state: EventState) -> bool:
