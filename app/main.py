@@ -19,10 +19,14 @@ from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
+from app.modules.analytics.api.admin_metrics_router import router as admin_metrics_router
 from app.modules.app_configs.api.admin_app_config_router import (
     router as admin_app_config_router,
 )
 from app.modules.app_configs.api.router import router as app_configs_router
+from app.modules.attendances.api.admin_attendance_router import (
+    router as admin_attendance_router,
+)
 from app.modules.attendances.api.router import router as attendances_router
 from app.modules.audits.api.router import router as audits_router
 from app.modules.auth.api.router import router as auth_router
@@ -36,7 +40,11 @@ from app.modules.events.api.admin_events_router import router as admin_events_ro
 from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.invitations.api.router import router as invitations_router
+from app.modules.legal_documents.api.admin_legal_documents_router import (
+    router as admin_legal_documents_router,
+)
 from app.modules.legal_documents.api.router import router as legal_documents_router
+from app.modules.media.api.admin_media_router import router as admin_media_router
 from app.modules.media.api.router import router as media_router
 from app.modules.notifications.api.router import router as notifications_router
 from app.modules.participations.api.admin_participations_router import (
@@ -130,8 +138,10 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_deletions_router)
     api_router.include_router(admin_events_router)
     api_router.include_router(legal_documents_router)
+    api_router.include_router(admin_legal_documents_router)
     api_router.include_router(geo_router)
     api_router.include_router(media_router)
+    api_router.include_router(admin_media_router)
     api_router.include_router(app_configs_router)
     api_router.include_router(admin_app_config_router)
     api_router.include_router(catalogs_router)
@@ -139,6 +149,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_blocks_router)
     api_router.include_router(places_router)
     api_router.include_router(admin_places_router)
+    api_router.include_router(admin_attendance_router)
     api_router.include_router(audits_router)
     api_router.include_router(reports_router)
     api_router.include_router(requests_router)
@@ -156,6 +167,7 @@ def create_app() -> FastAPI:
     api_router.include_router(notifications_router)
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
+    api_router.include_router(admin_metrics_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

@@ -1,0 +1,11 @@
+# Codes `incidents.md` §8 assigns to `incidents`. INVALID_SORT_KEY and FORBIDDEN (common) are
+# raised, not registered.
+ERROR_STATUS: dict[str, int] = {
+    "INCIDENT_NOT_FOUND": 404,
+    "INCIDENT_DISCOVERED_IN_FUTURE": 422,
+    "INCIDENT_CLOSED": 409,
+    "INCIDENT_STEP_ORDER_INVALID": 409,
+    "INCIDENT_CLASSIFICATION_REQUIRED": 422,
+    "INCIDENT_NOTICE_TEXT_MISSING": 422,
+    "INCIDENT_STEPS_INCOMPLETE": 409,
+}

@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.contracts.access_tokens import AccessTokenService
+from app.common.contracts.accounts import AccountReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
@@ -148,6 +149,7 @@ def update_read_marker_use_case(
     blocks: BlockReader = Depends(get_block_reader),
     realtime: ChatRealtimeStore = Depends(get_chat_realtime_store),
     outbox: EventOutbox = Depends(get_event_outbox),
+    accounts: AccountReader = Depends(get_account_reader),
 ) -> UpdateReadMarkerUseCase:
     return UpdateReadMarkerUseCase(
         SqlAlchemyChatRepository(session),
@@ -157,6 +159,7 @@ def update_read_marker_use_case(
         realtime,
         outbox,
         SqlAlchemyUnitOfWork(session),
+        accounts,
     )
 
 

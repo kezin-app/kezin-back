@@ -10,6 +10,7 @@ from app.modules.attendances.domain.enums import (
     CorrectionActorKind,
 )
 from app.modules.attendances.domain.events import record_removed_event
+from app.modules.attendances.domain.exceptions import AttendanceRecordNotFoundError
 from app.modules.attendances.domain.interfaces.repositories import AttendanceRecordRepository
 from app.modules.attendances.domain.rules.removal_actor import removal_event_actor_kind
 
@@ -36,8 +37,11 @@ async def remove_attendance_record(
     one immutable log row (action remove) is written per method the record held, and
     `attendances.record.removed` is emitted once. The caller holds the event's
     `attendance_event_states` row lock and has already applied its own rules (the author record
-    lock, the QR confirmation, the window). Never commits."""
+    lock, the QR confirmation, the window). A record removed meanwhile (a repeated staff
+    removal) is ATTENDANCE_RECORD_NOT_FOUND, and nothing is written. Never commits."""
     removed = await records.remove_record(command.record.id, now=now)
+    if removed is None:
+        raise AttendanceRecordNotFoundError
     for method in _METHOD_ORDER:
         if method in command.record.methods:
             await records.add_correction_log(

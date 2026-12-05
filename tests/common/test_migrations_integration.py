@@ -109,6 +109,7 @@ ATTENDANCES_TABLES = {
 }
 CHATS_TABLES = {"chats", "chat_messages", "chat_read_markers"}
 PLANS_TABLES = {"plan_items", "plan_reminders"}
+INCIDENTS_TABLES = {"incidents", "incident_steps", "incident_user_notices", "incident_counter"}
 PARTICIPATIONS_TABLES = {
     "participations",
     "participation_event_counters",
@@ -140,6 +141,7 @@ MODEL_TABLES = (
     | NOTIFICATIONS_TABLES
     | ANALYTICS_TABLES
     | PLANS_TABLES
+    | INCIDENTS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -186,7 +188,8 @@ _KEY_CONSTRAINT_NAMES = """
           'analytics_daily_counters', 'analytics_event_metrics', 'analytics_weekly_metrics',
           'analytics_metrics_state', 'analytics_kz_daily_counts', 'analytics_kz_monthly_counts',
           'analytics_threshold_alerts',
-          'plan_items', 'plan_reminders'
+          'plan_items', 'plan_reminders',
+          'incidents', 'incident_steps', 'incident_user_notices', 'incident_counter'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -580,3 +583,26 @@ def test_plans_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert PLANS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_incidents_downgrade_drops_the_tables_and_triggers_and_allows_a_new_upgrade(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0039_incidents_schema")
+    assert INCIDENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.downgrade(config, "0038_plans_schema")
+
+    assert INCIDENTS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+    assert (
+        _query(
+            empty_database_url,
+            "SELECT proname FROM pg_proc WHERE proname LIKE 'incident%'",
+        )
+        == []
+    )
+
+    command.upgrade(config, "head")
+
+    assert INCIDENTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))

@@ -274,3 +274,11 @@ class SqlAlchemyChatRepository:
             .execution_options(synchronize_session=False)
         )
         return sorted((chat_from_model(row) for row in rows), key=lambda c: (c.read_only_at, c.id))
+
+    async def delete_read_markers_of_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(ChatReadMarkerModel)
+            .where(ChatReadMarkerModel.user_id == user_id)
+            .returning(ChatReadMarkerModel.chat_id)
+        )
+        return len(result.scalars().all())

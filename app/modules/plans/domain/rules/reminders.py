@@ -3,7 +3,7 @@ plans-design.md "Reminders").
 
 `fire_at` is always the event start read from `EventReader` minus the kind's offset, never a
 payload copy. A reminder is scheduled only while its `fire_at` is in the future (A5). Pure: the
-caller passes `now`, read once per use case. Story 18-6 adds the fire-time match here.
+caller passes `now`, read once per use case. Story 18-6 adds the fire-time match at the end.
 """
 
 from collections.abc import Mapping, Sequence
@@ -78,3 +78,36 @@ def plan_reminders(
             change = ReminderChange.NONE
         plans.append(ReminderPlan(kind=kind, change=change, fire_at=fire_at, reminder=scheduled))
     return tuple(plans)
+
+
+# Story 18-6: the fire-time re-check (`plans.md` §7; AD-16) and the sweep window (D-18).
+
+SWEEP_MAX_LATENESS: Final = timedelta(minutes=15)
+
+# The event states in which a reminder may fire; a frozen event (hidden, under review, draft)
+# keeps its reminders scheduled for a resume (`_lifecycle.md` T5, T6).
+_FIRING_STATE: Final = "published"
+
+
+class FireCheck(StrEnum):
+    """The outcome of the fire-time re-check of one reminder; anything but `due` is a no-op."""
+
+    DUE = "due"
+    NOT_SCHEDULED = "not_scheduled"  # gone, sent or cancelled
+    MOVED = "moved"  # the row fires at another time than the run (a newer run exists)
+    NO_EVENT = "no_event"  # unknown to `EventReader`
+    NOT_PUBLISHED = "not_published"  # frozen, cancelled or completed
+    START_CHANGED = "start_changed"  # start minus the offset no longer equals the time
+    NOT_GOING = "not_going"  # the user left, was removed or is not going
+
+
+def check_event_fire(
+    kind: ReminderKind, fire_at: datetime, *, state: str, start_at: datetime
+) -> FireCheck:
+    """The event half of the re-check: the event is published and its current start minus the
+    kind's offset is exactly the reminder's time (BRQ-08 A6, AC7)."""
+    if state != _FIRING_STATE:
+        return FireCheck.NOT_PUBLISHED
+    if fire_at_for(kind, start_at) != fire_at:
+        return FireCheck.START_CHANGED
+    return FireCheck.DUE

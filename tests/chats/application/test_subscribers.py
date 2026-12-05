@@ -123,3 +123,108 @@ def test_hidden_cancelled_and_data_purged_read_their_times() -> None:
 
     _deliver(subscribers["events.event.data_purged"], {"event_id": chat.event_id, "purged_at": NOW})
     assert chats.chats[chat.event_id].state == ChatState.DELETED
+
+
+def _moderation_subscribers(
+    world_chats: InMemoryChatRepository,
+    messages: Any,
+    realtime: Any,
+) -> dict[str, Subscriber]:
+    from app.modules.chats.application.subscribers import (
+        ModerationDeps,
+        message_moderation_subscribers,
+    )
+    from tests.chats.fakes import FakeBlocks, FakeMembership
+
+    built = message_moderation_subscribers(
+        ModerationDeps(
+            chats_for=lambda _s: world_chats,
+            messages_for=lambda _s: messages,
+            memberships_for=lambda _s: FakeMembership(),
+            blocks_for=lambda _s: FakeBlocks(),
+            outbox_for=lambda _s: FakeOutbox(),
+            realtime_for=lambda: realtime,
+        )
+    )
+    return {item.name: item for item in built}
+
+
+def test_the_moderation_subscribers_apply_a_hide_after_the_commit_and_ignore_other_targets() -> (
+    None
+):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.common.after_commit import run_after_commit
+    from app.modules.chats.domain.entities import ChatMessage
+    from app.modules.chats.domain.enums import MessageKind, MessageStatus
+    from tests.chats.fakes import FakeRealtimeStore, InMemoryMessageModerationRepository
+
+    chats, messages, realtime = (
+        InMemoryChatRepository(),
+        InMemoryMessageModerationRepository(),
+        FakeRealtimeStore(),
+    )
+    chat = chats.add(make_chat())
+    message = messages.add(
+        ChatMessage(
+            id=uuid4(),
+            chat_id=chat.id,
+            kind=MessageKind.USER,
+            author_id=uuid4(),
+            system_event=None,
+            text="Hello",
+            contains_link=False,
+            client_message_id=None,
+            status=MessageStatus.SENT,
+            created_at=NOW,
+        )
+    )
+    subscribers = _moderation_subscribers(chats, messages, realtime)
+    assert set(subscribers) == {
+        "chats.apply_message_moderation",
+        "chats.revert_message_moderation",
+    }
+    applied = subscribers["chats.apply_message_moderation"]
+    assert (applied.event_name, applied.event_version) == ("reports.moderation_action.applied", 3)
+    reverted = subscribers["chats.revert_message_moderation"]
+    assert (reverted.event_name, reverted.event_version) == (
+        "reports.moderation_action.reverted",
+        2,
+    )
+    session = AsyncSession()
+
+    def deliver(subscriber: Subscriber, payload: dict[str, Any]) -> None:
+        envelope = EventEnvelope(
+            outbox_id=uuid4(),
+            name=subscriber.event_name,
+            version=subscriber.event_version,
+            occurred_at=datetime.now(UTC),
+            aggregate_type="moderation_action",
+            aggregate_id=uuid4(),
+            aggregate_seq=1,
+            payload=to_json_safe(payload, "payload"),
+        )
+        asyncio.run(subscriber.handle(envelope, session))
+
+    base = {"action_id": uuid4(), "target_id": message.id, "occurred_at": NOW}
+    deliver(applied, {**base, "target_type": "event", "action_type": "hide_content"})
+    deliver(applied, {**base, "target_type": "message", "action_type": "warn"})
+    assert messages.messages[message.id].status == MessageStatus.SENT
+
+    deliver(
+        applied,
+        {**base, "target_type": "message", "action_type": "hide_content", "case_id": uuid4()},
+    )
+    assert messages.messages[message.id].status == MessageStatus.HIDDEN_PENDING_REVIEW
+    assert realtime.published == []
+    asyncio.run(run_after_commit(session))
+    assert {frame.frame["type"] for frame in realtime.published} == {
+        "message_removed",
+        "unread_changed",
+    }
+
+    deliver(
+        reverted,
+        {**base, "target_type": "message", "reverted_action_type": "hide_content"},
+    )
+    assert messages.messages[message.id].status == MessageStatus.SENT
