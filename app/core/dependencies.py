@@ -292,6 +292,7 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.participations.application.jobs import promote_waitlist_job
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
@@ -1360,6 +1361,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         complete_finished_job(
             events_for=SqlAlchemyEventLifecycleRepository,
             terms=get_participation_terms_service(),
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        promote_waitlist_job(
+            participations_for=SqlAlchemyParticipationRepository,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
     )

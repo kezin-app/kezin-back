@@ -26,7 +26,7 @@ from app.common.contracts.participations_events import (
     WAITLIST_PROMOTED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.participations.domain.entities import Participation
+from app.modules.participations.domain.entities import Participation, WaitingEntry
 from app.modules.participations.domain.enums import JoinPath
 
 WAITLIST_JOINED: Final = "participations.waitlist.joined"
@@ -36,6 +36,9 @@ CONFIRMATION_RESET: Final = "participations.confirmation.reset"
 RESTRICTION_APPLIED: Final = "participations.restriction.applied"
 RESTRICTION_LIFTED: Final = "participations.restriction.lifted"
 EVENT_START_SNAPSHOTTED: Final = "participations.event.start_snapshotted"
+
+# Job requested through the outbox by every use case that frees a seat (`participations.md` §7).
+PROMOTE_WAITLIST_JOB_NAME: Final = "participations.promote_waitlist"
 
 RESTRICTION_APPLIED_VERSION: Final = 2
 RESTRICTION_LIFTED_VERSION: Final = 2
@@ -114,5 +117,78 @@ def join_request_cancelled_event(request: Participation, *, cancelled_at: dateti
             "event_id": request.event_id,
             "requester_id": request.user_id,
             "cancelled_at": cancelled_at,
+        },
+    )
+
+
+def participation_ended_event(
+    participation: Participation,
+    *,
+    was_confirmed: bool,
+    after_organizer_change: bool,
+    ended_at: datetime,
+) -> DomainEvent:
+    return DomainEvent(
+        name=PARTICIPATION_ENDED,
+        version=PARTICIPATION_ENDED_VERSION,
+        aggregate_id=participation.id,
+        payload={
+            "participation_id": participation.id,
+            "event_id": participation.event_id,
+            "user_id": participation.user_id,
+            "end_reason": participation.end_reason,
+            "was_confirmed": was_confirmed,
+            "after_organizer_change": after_organizer_change,
+            "ended_at": ended_at,
+        },
+    )
+
+
+def waitlist_joined_event(entry: WaitingEntry) -> DomainEvent:
+    return DomainEvent(
+        name=WAITLIST_JOINED,
+        aggregate_id=entry.id,
+        payload={
+            "waitlist_entry_id": entry.id,
+            "event_id": entry.event_id,
+            "user_id": entry.user_id,
+            "created_at": entry.created_at,
+        },
+    )
+
+
+def waitlist_left_event(entry: WaitingEntry, *, left_at: datetime) -> DomainEvent:
+    return DomainEvent(
+        name=WAITLIST_LEFT,
+        aggregate_id=entry.id,
+        payload={
+            "waitlist_entry_id": entry.id,
+            "event_id": entry.event_id,
+            "user_id": entry.user_id,
+            "left_at": left_at,
+        },
+    )
+
+
+def waitlist_promoted_event(
+    entry: WaitingEntry,
+    participation: Participation,
+    *,
+    promoted_at: datetime,
+    confirm_by: datetime,
+) -> DomainEvent:
+    return DomainEvent(
+        name=WAITLIST_PROMOTED,
+        version=WAITLIST_PROMOTED_VERSION,
+        aggregate_id=entry.id,
+        payload={
+            "participation_id": participation.id,
+            "waitlist_entry_id": entry.id,
+            # Set for a request approved while full (Q-PARTICIPATIONS-4); requests maps it.
+            "request_id": entry.participation_id,
+            "event_id": entry.event_id,
+            "user_id": entry.user_id,
+            "promoted_at": promoted_at,
+            "confirm_by": confirm_by,
         },
     )
