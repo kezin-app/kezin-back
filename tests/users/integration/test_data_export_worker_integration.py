@@ -96,7 +96,8 @@ def test_the_worker_builds_an_export_into_the_store(
     )
     assert content_type == "application/json"
     # The users section plus one section per module with a bound export provider.
-    assert set(document) == {"users", "events", "reports", "participations"}
+    assert set(document) == {"users", "events", "reports", "participations", "attendances"}
+    assert document["attendances"] == {"attendance_records": [], "attendance_record_changes": []}
     assert set(document) == {
         dependencies.USERS_EXPORT_SECTION,
         *dependencies.EXPECTED_EXPORT_MODULES,
