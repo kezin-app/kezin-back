@@ -6,3 +6,17 @@ class LegalDocumentNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("LEGAL_DOCUMENT_NOT_FOUND")
+
+
+class LegalDocumentVersionExistsError(ApplicationError):
+    """The type already has a version with this number."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_VERSION_EXISTS")
+
+
+class LegalDocumentVersionNotIncreasingError(ApplicationError):
+    """The number is not greater than every existing version of the type, drafts included."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_VERSION_NOT_INCREASING")

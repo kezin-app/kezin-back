@@ -74,3 +74,36 @@ class VersionRow:
     status: str
     requires_reconsent: bool
     effective_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AdminVersionRecord:
+    """A version as staff see it, drafts included, with the languages it has a text in."""
+
+    id: UUID
+    document_type: str
+    version: str
+    status: str
+    requires_reconsent: bool
+    languages: tuple[str, ...]
+    announced_at: datetime | None
+    effective_at: datetime | None
+    superseded_at: datetime | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminTextRecord:
+    document_id: UUID
+    language: str
+    title: str
+    summary: str
+    body: str
+    is_authoritative: bool
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminVersionDetailRecord:
+    version: AdminVersionRecord
+    texts: tuple[AdminTextRecord, ...]

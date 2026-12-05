@@ -145,6 +145,8 @@
   "language_other": "Другой",
   "language_ru": "Русский",
   "legal_document_not_found": "Юридический документ не найден",
+  "legal_document_version_exists": "Такая версия документа уже существует",
+  "legal_document_version_not_increasing": "Версия должна быть выше всех существующих версий документа",
   "link_token_invalid": "Время подтверждения истекло. Подтвердите номер телефона ещё раз",
   "map_provider_unavailable": "Карта временно недоступна. Введите адрес вручную",
   "media_already_claimed": "Это изображение уже прикреплено к жалобе",

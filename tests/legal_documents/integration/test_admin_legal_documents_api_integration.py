@@ -1,0 +1,247 @@
+"""`/v1/admin/legal-documents` through the real app, staff sign-in, audits and the migrated
+tables (stories 6-6 to 6-9; BRQ-14 4.6, 4.7, A3, R4, R6; BRQ-13 R6). The seeded first versions
+stay as they are: every version a test creates is deleted again."""
+
+from collections.abc import Generator
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
+from app.modules.legal_documents.domain.rules.versions import parse_version
+from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models import (
+    LegalDocumentTextModel,
+    LegalDocumentVersionModel,
+)
+from tests.auth.staff_harness import Staff
+from tests.contract_bodies import assert_matches_contract_schema
+from tests.error_contract import assert_error_response
+from tests.integration_helpers import auth_headers, run_db_operation
+from tests.sms_sign_in import discard_sms, restore_sms
+
+pytestmark = pytest.mark.integration
+
+VERSIONS = "/v1/admin/legal-documents/versions"
+
+
+@pytest.fixture()
+def client(integration_client: TestClient) -> Generator[TestClient]:
+    discard_sms(integration_client.app)
+    yield integration_client
+    restore_sms(integration_client.app)
+
+
+@pytest.fixture()
+def created() -> Generator[list[UUID]]:
+    """Ids of the versions a test created; deleted with their texts afterwards."""
+    ids: list[UUID] = []
+    yield ids
+    if ids:
+        remove_versions(*ids)
+
+
+def remove_versions(*version_ids: UUID) -> None:
+    async def run(session: AsyncSession) -> None:
+        await session.execute(
+            delete(LegalDocumentTextModel).where(LegalDocumentTextModel.version_id.in_(version_ids))
+        )
+        await session.execute(
+            delete(LegalDocumentVersionModel).where(LegalDocumentVersionModel.id.in_(version_ids))
+        )
+        await session.commit()
+
+    run_db_operation(run)
+
+
+def staff_headers(client: TestClient, role: str = "admin") -> tuple[Staff, dict[str, str]]:
+    staff = Staff(role)
+    response = staff.sign_in(client)
+    assert response.status_code == 200, response.text
+    return staff, auth_headers(response.json()["access_token"])
+
+
+def next_version(document_type: str) -> str:
+    """A major version above every stored version of the type."""
+
+    async def run(session: AsyncSession) -> str:
+        rows = await session.scalars(
+            select(LegalDocumentVersionModel.version).where(
+                LegalDocumentVersionModel.document_type == document_type
+            )
+        )
+        major = max((parse_version(value)[0] for value in rows), default=0)
+        return f"{major + 1}.0"
+
+    return run_db_operation(run)
+
+
+def audit_actions(object_id: UUID) -> list[AuditActionEntryModel]:
+    async def run(session: AsyncSession) -> list[AuditActionEntryModel]:
+        rows = await session.scalars(
+            select(AuditActionEntryModel)
+            .where(AuditActionEntryModel.object_id == object_id)
+            .order_by(AuditActionEntryModel.seq)
+        )
+        return list(rows)
+
+    return run_db_operation(run)
+
+
+def version_count() -> int:
+    async def run(session: AsyncSession) -> int:
+        return int(
+            await session.scalar(select(func.count()).select_from(LegalDocumentVersionModel)) or 0
+        )
+
+    return run_db_operation(run)
+
+
+def create(
+    client: TestClient,
+    headers: dict[str, str],
+    created: list[UUID],
+    *,
+    document_type: str = "privacy_policy",
+    version: str | None = None,
+    requires_reconsent: bool = False,
+) -> httpx.Response:
+    response = client.post(
+        VERSIONS,
+        headers=headers,
+        json={
+            "document_type": document_type,
+            "version": version or next_version(document_type),
+            "requires_reconsent": requires_reconsent,
+        },
+    )
+    if response.status_code == 201:
+        created.append(UUID(response.json()["version"]["version_id"]))
+    return response
+
+
+# Story 6-6: list, read and create.
+
+
+def test_an_admin_creates_a_draft_audited_with_the_staff_id(
+    client: TestClient, created: list[UUID]
+) -> None:
+    staff, headers = staff_headers(client)
+    version = next_version("privacy_policy")
+
+    response = create(client, headers, created, version=version, requires_reconsent=True)
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert_matches_contract_schema(body, "AdminLegalDocumentVersionResponse")
+    summary = body["version"]
+    assert summary["status"] == "draft"
+    assert summary["version"] == version
+    assert summary["requires_reconsent"] is True
+    assert summary["languages"] == []
+    assert summary["effective_at"] is None
+    assert body["texts"] == []
+    [entry] = audit_actions(created[0])
+    assert entry.action == "legal_documents.version.created"
+    assert entry.actor_id == staff.user_id
+    assert entry.details["version"] == version
+
+
+def test_an_existing_or_lower_number_is_refused_and_nothing_is_written(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+    before = version_count()
+
+    exists = create(client, headers, created, version="1.0")
+    lower = create(client, headers, created, version="0.9")
+
+    assert_error_response(exists, status=409, error_code="LEGAL_DOCUMENT_VERSION_EXISTS")
+    assert_error_response(lower, status=422, error_code="LEGAL_DOCUMENT_VERSION_NOT_INCREASING")
+    assert version_count() == before
+
+
+def test_a_draft_counts_for_the_increase_rule(client: TestClient, created: list[UUID]) -> None:
+    _, headers = staff_headers(client)
+    first = next_version("community_rules")
+    major = parse_version(first)[0]
+    assert (
+        create(
+            client, headers, created, document_type="community_rules", version=f"{major}.5"
+        ).status_code
+        == 201
+    )
+
+    response = create(
+        client, headers, created, document_type="community_rules", version=f"{major}.4"
+    )
+
+    assert_error_response(response, status=422, error_code="LEGAL_DOCUMENT_VERSION_NOT_INCREASING")
+
+
+def test_staff_list_drafts_by_type_and_status_and_read_one(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, admin = staff_headers(client)
+    assert create(client, admin, created, document_type="organizer_terms").status_code == 201
+    _, support = staff_headers(client, "support")
+
+    drafts = client.get(f"{VERSIONS}?document_type=organizer_terms&status=draft", headers=support)
+    effective = client.get(
+        f"{VERSIONS}?document_type=organizer_terms&sort_key=effective_at&sorting_method=asc",
+        headers=support,
+    )
+    one = client.get(f"{VERSIONS}/{created[0]}", headers=support)
+
+    assert drafts.status_code == 200, drafts.text
+    assert_matches_contract_schema(drafts.json(), "AdminLegalDocumentVersionPageResponse")
+    assert [item["version_id"] for item in drafts.json()["items"]] == [str(created[0])]
+    # The seeded 1.0 is effective; the draft has no effective_at and sorts last.
+    statuses = [item["status"] for item in effective.json()["items"]]
+    assert statuses[0] == "effective" and statuses[-1] == "draft"
+    assert one.status_code == 200
+    assert one.json()["version"]["status"] == "draft"
+
+
+def test_the_seeded_version_is_read_with_its_texts_in_kk_ru_en(client: TestClient) -> None:
+    _, headers = staff_headers(client, "moderator")
+    listed = client.get(
+        f"{VERSIONS}?document_type=terms_of_service&status=effective", headers=headers
+    ).json()["items"]
+
+    response = client.get(f"{VERSIONS}/{listed[0]['version_id']}", headers=headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert_matches_contract_schema(body, "AdminLegalDocumentVersionResponse")
+    assert [text["language"] for text in body["texts"]] == ["kk", "ru", "en"]
+    assert body["version"]["languages"] == ["kk", "ru", "en"]
+    assert [text["is_authoritative"] for text in body["texts"]] == [True, True, False]
+
+
+def test_an_unknown_version_and_an_unknown_sort_key_are_refused(client: TestClient) -> None:
+    _, headers = staff_headers(client, "support")
+
+    missing = client.get(f"{VERSIONS}/00000000-0000-4000-8000-000000000001", headers=headers)
+    bad_sort = client.get(f"{VERSIONS}?sort_key=version", headers=headers)
+
+    assert_error_response(missing, status=404, error_code="LEGAL_DOCUMENT_NOT_FOUND")
+    assert_error_response(bad_sort, status=422, error_code="INVALID_SORT_KEY")
+
+
+@pytest.mark.parametrize("role", ["moderator", "support"])
+def test_read_only_roles_cannot_create(client: TestClient, created: list[UUID], role: str) -> None:
+    _, headers = staff_headers(client, role)
+
+    response = create(client, headers, created)
+
+    assert_error_response(response, status=403, error_code="FORBIDDEN")
+
+
+def test_without_a_staff_token_the_list_is_unauthorized(client: TestClient) -> None:
+    response = client.get(VERSIONS)
+
+    assert response.status_code == 401

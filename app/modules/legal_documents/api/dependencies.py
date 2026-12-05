@@ -3,14 +3,26 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SqlAlchemyUnitOfWork, get_db
+from app.core.dependencies import get_admin_audit_context
 from app.modules.legal_documents.application.dto import OperatorDto
+from app.modules.legal_documents.application.use_cases.create_version import CreateVersionUseCase
+from app.modules.legal_documents.application.use_cases.get_admin_version import (
+    GetAdminVersionUseCase,
+)
 from app.modules.legal_documents.application.use_cases.get_document import GetDocumentUseCase
+from app.modules.legal_documents.application.use_cases.list_admin_versions import (
+    ListAdminVersionsUseCase,
+)
 from app.modules.legal_documents.application.use_cases.list_current_documents import (
     ListCurrentDocumentsUseCase,
 )
 from app.modules.legal_documents.application.use_cases.list_versions import ListVersionsUseCase
+from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_admin_repository import (
+    SqlAlchemyLegalDocumentAdminRepository,
+)
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyLegalDocumentQueryRepository,
 )
@@ -39,3 +51,32 @@ ListCurrentDocumentsUseCaseDep = Annotated[
 ]
 GetDocumentUseCaseDep = Annotated[GetDocumentUseCase, Depends(get_document_use_case)]
 ListVersionsUseCaseDep = Annotated[ListVersionsUseCase, Depends(list_versions_use_case)]
+
+
+def list_admin_versions_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> ListAdminVersionsUseCase:
+    return ListAdminVersionsUseCase(SqlAlchemyLegalDocumentAdminRepository(session))
+
+
+def get_admin_version_use_case(session: AsyncSession = Depends(get_db)) -> GetAdminVersionUseCase:
+    return GetAdminVersionUseCase(SqlAlchemyLegalDocumentAdminRepository(session))
+
+
+def create_version_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateVersionUseCase:
+    return CreateVersionUseCase(
+        SqlAlchemyLegalDocumentAdminRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+ListAdminVersionsUseCaseDep = Annotated[
+    ListAdminVersionsUseCase, Depends(list_admin_versions_use_case)
+]
+GetAdminVersionUseCaseDep = Annotated[GetAdminVersionUseCase, Depends(get_admin_version_use_case)]
+CreateVersionUseCaseDep = Annotated[CreateVersionUseCase, Depends(create_version_use_case)]

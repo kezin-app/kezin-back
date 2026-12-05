@@ -3,8 +3,10 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.common.pagination.schemas import SortingMethod
+from app.common.pagination.schemas import PaginationParams, SortingMethod
 from app.modules.legal_documents.domain.entities import (
+    AdminVersionDetailRecord,
+    AdminVersionRecord,
     CurrentVersionRecord,
     DocumentDetailRecord,
     DocumentSummaryRecord,
@@ -80,3 +82,39 @@ class LegalDocumentActivationRepository(Protocol):
     async def supersede(self, version_id: UUID, at: datetime) -> None: ...
 
     async def make_effective(self, version_id: UUID) -> None: ...
+
+
+class LegalDocumentAdminRepository(Protocol):
+    """Staff reads and writes of versions and texts, drafts included. Writes flush and never
+    commit; the use case's unit of work commits."""
+
+    async def list_versions(
+        self, *, document_type: str | None, status: str | None, params: PaginationParams
+    ) -> tuple[list[AdminVersionRecord], int]:
+        """Every version, drafts included, sorted by `params.sort_key` (`created_at` or
+        `effective_at`, nulls last; the caller has checked the key) with `id` as tie-break; and
+        the total count."""
+        ...
+
+    async def get_version(self, version_id: UUID) -> AdminVersionDetailRecord | None:
+        """The version with its texts ordered kk, ru, en; `None` for an unknown id."""
+        ...
+
+    async def lock_document_type(self, document_type: str) -> None:
+        """Serialize the staff writes of one type until the transaction ends (advisory lock),
+        so a version number or an announced slot is never claimed twice."""
+        ...
+
+    async def list_version_numbers(self, document_type: str) -> list[str]:
+        """Every version number of the type, drafts included."""
+        ...
+
+    async def insert_draft(
+        self,
+        *,
+        document_type: str,
+        version: str,
+        requires_reconsent: bool,
+        created_by: UUID,
+        created_at: datetime,
+    ) -> UUID: ...
