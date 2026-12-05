@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.incidents.domain.entities import (
+    DeadlineCandidate,
     Incident,
     IncidentListFilter,
     IncidentStep,
@@ -66,6 +67,39 @@ class IncidentRepository(Protocol):
     ) -> tuple[Sequence[IncidentSummary], int]:
         """One page and the total. `sort_key` is `discovered_at` or `authority_due_at`, else
         `INVALID_SORT_KEY`; ties are broken by the incident number."""
+        ...
+
+
+class IncidentDeadlineRepository(Protocol):
+    """The countdown flags of `incidents.flag_deadlines` (incidents.md §7; story 23-7)."""
+
+    async def list_deadline_candidates(
+        self, now: datetime, limit: int
+    ) -> Sequence[DeadlineCandidate]:
+        """Incidents not closed, without `authority_notified_at`, not classified
+        `not_personal_data_breach`, whose 75 % point or deadline is reached at `now` with the
+        matching flag unset; oldest deadline first."""
+        ...
+
+    async def mark_deadline(
+        self,
+        incident_id: UUID,
+        *,
+        alerted_75_at: datetime | None,
+        overdue_alerted_at: datetime | None,
+    ) -> bool:
+        """Set the given flags in one UPDATE whose WHERE repeats the candidate conditions and
+        requires each flag it sets to be unset. False when the incident no longer qualifies
+        (closed, authority notified or flagged since): the caller sends no alert."""
+        ...
+
+
+class NoticeRecipientRepository(Protocol):
+    """The D-27 erasure of notice recipients (incidents.md §2.3; SPEC DEC-I1; story 23-7)."""
+
+    async def erase_recipients(self, closed_before: datetime, limit: int) -> int:
+        """Empty `user_ids` of up to `limit` notices that still hold ids and whose incident was
+        closed before `closed_before`; `recipients_count` stays. Returns the number erased."""
         ...
 
 

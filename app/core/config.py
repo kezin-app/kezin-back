@@ -14,15 +14,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # AWS SigV4 caps a presigned URL at 7 days.
 _MAX_PRESIGN_EXPIRE_SECONDS = 7 * 24 * 60 * 60
 
-# Vendor implementations each `*_PROVIDER` setting may name (CAP-13). SMS and push have only the
-# logging fakes; geocoding also has MapTiler. `app/core/integrations/providers.py` resolves a name
+# Vendor implementations each `*_PROVIDER` setting may name (CAP-13). SMS and e-mail have only the
+# logging fakes; push also has FCM (notifications CAP-6); geocoding also has MapTiler. `app/core/integrations/providers.py` resolves a name
 # to its implementation.
 FAKE_PROVIDER = "fake"
 MAPTILER_PROVIDER = "maptiler"
+FCM_PROVIDER = "fcm"
 DEFAULT_MAPTILER_BASE_URL = "https://api.maptiler.com"
 AVAILABLE_PROVIDERS: dict[str, frozenset[str]] = {
     "SMS_PROVIDER": frozenset({FAKE_PROVIDER}),
-    "PUSH_PROVIDER": frozenset({FAKE_PROVIDER}),
+    "PUSH_PROVIDER": frozenset({FAKE_PROVIDER, FCM_PROVIDER}),
     "EMAIL_PROVIDER": frozenset({FAKE_PROVIDER}),
     "GEOCODING_PROVIDER": frozenset({FAKE_PROVIDER, MAPTILER_PROVIDER}),
 }
@@ -51,6 +52,14 @@ def check_maptiler_api_key(geocoding_provider: str, maptiler_api_key: str) -> No
     if geocoding_provider == MAPTILER_PROVIDER and not maptiler_api_key:
         raise IntegrationSettingsError(
             f"MAPTILER_API_KEY must be set when GEOCODING_PROVIDER={MAPTILER_PROVIDER!r}"
+        )
+
+
+def check_fcm_credentials(push_provider: str, fcm_credentials_file: str) -> None:
+    """`PUSH_PROVIDER=fcm` needs the service-account key file; its path is never in the message."""
+    if push_provider == FCM_PROVIDER and not fcm_credentials_file:
+        raise IntegrationSettingsError(
+            f"FCM_CREDENTIALS_FILE must be set when PUSH_PROVIDER={FCM_PROVIDER!r}"
         )
 
 
@@ -166,6 +175,7 @@ def check_integration_settings(
     dev_otp_code: str | None,
     maptiler_api_key: str = "",
     email_provider: str = FAKE_PROVIDER,
+    fcm_credentials_file: str = "",
 ) -> None:
     check_dev_otp_code(dev_otp_code, environment)
     check_provider_setting("SMS_PROVIDER", sms_provider, environment)
@@ -173,6 +183,7 @@ def check_integration_settings(
     check_provider_setting("EMAIL_PROVIDER", email_provider, environment)
     check_provider_setting("GEOCODING_PROVIDER", geocoding_provider, environment)
     check_maptiler_api_key(geocoding_provider, maptiler_api_key)
+    check_fcm_credentials(push_provider, fcm_credentials_file)
 
 
 # Push token keys (notifications 20-4; Decision Q-NOTIFICATIONS-6, D-6): comma-separated
@@ -281,6 +292,12 @@ class Settings(BaseSettings):
     # and the API base URL (a setting so tests point at a mocked transport). Never logged.
     maptiler_api_key: str = ""
     maptiler_base_url: str = DEFAULT_MAPTILER_BASE_URL
+    # FCM HTTP v1 (notifications CAP-6): the service-account JSON key file of the Firebase project,
+    # required when PUSH_PROVIDER=fcm; the project id defaults to the key file's. Read only by
+    # workers; the key and its contents are never logged.
+    fcm_credentials_file: str = ""
+    fcm_project_id: str = ""
+    fcm_http_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
     database_connect_timeout: float
     max_request_body_bytes: int = Field(default=6 * 1024 * 1024, gt=0)
@@ -366,6 +383,8 @@ class Settings(BaseSettings):
         "sms_autofill_domain",
         "sms_android_app_hash",
         "maptiler_api_key",
+        "fcm_credentials_file",
+        "fcm_project_id",
         "apple_bundle_id",
         "google_ios_client_id",
         "google_android_client_id",
@@ -400,6 +419,7 @@ class Settings(BaseSettings):
             dev_otp_code=self.dev_otp_code,
             maptiler_api_key=self.maptiler_api_key,
             email_provider=self.email_provider,
+            fcm_credentials_file=self.fcm_credentials_file,
         )
         check_hmac_keys(
             otp_key=self.auth_otp_hmac_key,

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import run_db_operation
+from tests.integration_helpers import prefill_guest_limit, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -195,16 +195,16 @@ def test_languages_are_localized_in_the_decided_order(integration_client: TestCl
 
 
 def test_the_sixty_first_guest_request_is_rate_limited(integration_client: TestClient) -> None:
+    prefill_guest_limit()
     statuses = [
         integration_client.get(LANGUAGES, headers={"X-Client-Instance": INSTANCE}).status_code
-        for _ in range(60)
     ]
 
     rejected = integration_client.get(
         CITIES, headers={"X-Client-Instance": INSTANCE, "Accept-Language": "en"}
     )
 
-    assert statuses == [200] * 60
+    assert statuses == [200]
     body = assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
     assert "retry_at" in body["details"]
 
@@ -373,13 +373,12 @@ def test_a_bearer_token_is_accepted_on_the_district_list(integration_client: Tes
 
 def test_the_district_list_is_guest_rate_limited(integration_client: TestClient) -> None:
     headers = {"X-Client-Instance": "synthetic-instance-0002"}
-    statuses = [
-        integration_client.get(_districts(), headers=headers).status_code for _ in range(60)
-    ]
+    prefill_guest_limit()
+    statuses = [integration_client.get(_districts(), headers=headers).status_code]
 
     rejected = integration_client.get(_districts(), headers=headers)
 
-    assert statuses == [200] * 60
+    assert statuses == [200]
     assert_error_response(rejected, status=429, error_code="RATE_LIMITED")
 
 
