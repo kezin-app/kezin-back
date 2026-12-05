@@ -405,6 +405,16 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.refresh_item_times_on_event_changed",
         "plans.mark_items_cancelled_on_event_cancelled",
         "plans.erase_items_on_user_deleted",
+        "plans.participant_item_on_join_request_created",
+        "plans.participant_item_on_join_request_approved",
+        "plans.participant_item_on_join_request_declined",
+        "plans.participant_item_on_join_request_cancelled",
+        "plans.participant_item_on_join_request_expired",
+        "plans.participant_item_on_participation_joined",
+        "plans.participant_item_on_participation_ended",
+        "plans.participant_item_on_waitlist_joined",
+        "plans.participant_item_on_waitlist_left",
+        "plans.participant_item_on_waitlist_closed",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
