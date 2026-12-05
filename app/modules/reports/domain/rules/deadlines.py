@@ -6,7 +6,7 @@ the working-day calendar and is computed by the use case that owns the appeal.
 
 from datetime import datetime, timedelta
 
-from app.modules.reports.domain.enums import Severity
+from app.modules.reports.domain.enums import CaseKind, Severity
 
 LEGAL_DEADLINE = timedelta(days=20)
 APPEAL_WINDOW = timedelta(days=14)
@@ -52,3 +52,13 @@ def appeal_until(replied_at: datetime) -> datetime:
 def deadline_alert_at(received_at: datetime) -> datetime:
     """When 80 % of the legal deadline has passed."""
     return received_at + LEGAL_DEADLINE * ALERT_SHARE_PERCENT // 100
+
+
+def triage_target_due_at(
+    kind: CaseKind, severity: Severity, created_at: datetime
+) -> datetime | None:
+    """The new target deadline after triage; None keeps the stored one (appeals have a fixed
+    10-day target and an event review copies the deadline events computed)."""
+    if kind in {CaseKind.APPEAL, CaseKind.EVENT_REVIEW}:
+        return None
+    return target_due_at(created_at, severity)

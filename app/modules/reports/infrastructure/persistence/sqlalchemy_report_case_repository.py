@@ -269,7 +269,7 @@ def _case_model(case: NewCase) -> ReportCaseModel:
         id=case.id,
         case_number=case.case_number,
         kind=case.kind.value,
-        received_at=case.created_at,
+        received_at=case.received_at or case.created_at,
         source=case.source.value,
         reporter_user_id=case.reporter_user_id,
         reporter_email=case.reporter_email,
