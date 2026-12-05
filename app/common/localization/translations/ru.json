@@ -465,6 +465,7 @@
   "chat_read_only": "Чат доступен только для чтения",
   "chat_rate_limited": "Вы отправляете сообщения слишком часто",
   "chat_message_invalid_length": "Сообщение должно содержать от 1 до 2000 символов",
+  "chat_message_not_found": "Это сообщение недоступно",
   "app_config_version_order_invalid": "Минимальная версия не может быть выше последней версии",
   "app_config_tile_url_invalid": "Адрес тайлов должен начинаться с https://, содержать {z}, {x} и {y} и не содержать идентификаторов пользователя",
   "app_config_attribution_required": "Атрибуция должна содержать «© OpenStreetMap contributors»",
