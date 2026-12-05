@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID, uuid4
 
-import anyio
 from fastapi import (
     APIRouter,
     Depends,
@@ -353,6 +352,7 @@ class _ChatSocket:
         self._awaiting: set[UUID] = set()
         self._outbox: asyncio.Queue[dict[str, Any] | _Close] = asyncio.Queue()
         self._closing = False
+        self._cleanup: asyncio.Task[None] | None = None
 
     # ---- ChatSocketListener ----
 
@@ -401,10 +401,14 @@ class _ChatSocket:
             await self._close_now(CLOSE_SERVER_ERROR)
         finally:
             self._deps.hub.detach(opened.user_id, self)
-            with anyio.CancelScope(shield=True):
-                await self._deps.close_socket().execute(
+            # The cleanup runs as its own task: a cancelled connection (client gone, shutdown)
+            # still frees its registry place, and the cancellation itself is not swallowed.
+            self._cleanup = asyncio.create_task(
+                self._deps.close_socket().execute(
                     opened.user_id, self.connection_id, tuple(self._subscribed)
                 )
+            )
+            await asyncio.shield(self._cleanup)
 
     async def _close_now(self, code: int) -> None:
         with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError):
