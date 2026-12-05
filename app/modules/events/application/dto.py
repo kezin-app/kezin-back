@@ -172,3 +172,11 @@ class EventIdPageDto:
 
     ids: tuple[UUID, ...]
     total_items: int
+
+
+@dataclass(frozen=True, slots=True)
+class SavedListQueryDto:
+    page_number: int
+    limit: int
+    sort_key: str
+    descending: bool

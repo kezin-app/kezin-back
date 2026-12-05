@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.attendance_stats import ProfileAttendanceStats
 from app.common.contracts.automated_decisions import AutomatedDecisionInfo
 from app.common.contracts.catalogs import CatalogItemValue
+from app.common.contracts.event_facts import EventFacts, EventViewerSummary
 from app.common.contracts.event_membership import (
     EventParticipationCounts,
     JoinAvailability,
@@ -398,6 +399,33 @@ class MediaReaderFake:
         self, media_ids: Collection[UUID], ttl_seconds: int = 300
     ) -> dict[UUID, MediaImageValue]:
         raise AssertionError("not used by users profiles")
+
+
+class EmptyEventReaderFake:
+    """An `EventReader` with no upcoming events; the methods users never calls raise."""
+
+    async def get_event(self, event_id: UUID) -> EventFacts | None:
+        raise NotImplementedError
+
+    async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventFacts]:
+        raise NotImplementedError
+
+    async def list_upcoming_event_ids_by_organizer(self, organizer_id: UUID) -> Sequence[UUID]:
+        return ()
+
+    async def get_viewer_summaries(
+        self, event_ids: Sequence[UUID], viewer_id: UUID, language: str
+    ) -> Mapping[UUID, EventViewerSummary]:
+        raise NotImplementedError
+
+    async def list_recommended_event_ids(
+        self,
+        city_id: UUID,
+        category_ids: Sequence[UUID],
+        starting_after: datetime,
+        limit: int,
+    ) -> Sequence[UUID]:
+        raise NotImplementedError
 
 
 class EmptyMembershipsFake:
