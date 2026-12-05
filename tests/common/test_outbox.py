@@ -301,8 +301,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.message.sent"),
             EventDefinition("chats.read_marker.moved"),
             EventDefinition("chats.chat.read_only"),
-            EventDefinition("plans.reminder.due"),
             EventDefinition("incidents.incident.registered"),
+            # Emitted by plans (story 18-6).
+            EventDefinition("plans.reminder.due"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
@@ -462,6 +463,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.promote_waitlist",
         "participations.recalculate_reliability",
         "participations.sweep_event_starts",
+        "plans.send_reminder",
+        "plans.sweep_reminders",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
@@ -516,6 +519,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "attendances.evaluate_recording",
         "attendances.sweep",
         "chats.close_chats",
+        "plans.send_reminder",
+        "plans.sweep_reminders",
     ]
 
 
