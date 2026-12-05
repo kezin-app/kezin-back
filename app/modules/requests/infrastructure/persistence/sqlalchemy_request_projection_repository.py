@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.requests.domain.entities import Request
-from app.modules.requests.domain.enums import RequestStatus, StatusDetail
+from app.modules.requests.domain.enums import RequestStatus, RequestType, StatusDetail
 from app.modules.requests.infrastructure.persistence.sqlalchemy_models import (
     RequestModel,
     RequestTimelineEntryModel,
@@ -24,6 +24,21 @@ class SqlAlchemyRequestProjectionRepository:
         model = (
             await self._session.execute(
                 select(RequestModel).where(RequestModel.id == request_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+        return None if model is None else request_from_model(model)
+
+    async def find_appeal_by_decision(self, decision_id: UUID) -> Request | None:
+        model = (
+            await self._session.execute(
+                select(RequestModel)
+                .where(
+                    RequestModel.type == RequestType.APPEAL.value,
+                    RequestModel.decision_id == decision_id,
+                )
+                .order_by(RequestModel.created_at.desc())
+                .limit(1)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         return None if model is None else request_from_model(model)

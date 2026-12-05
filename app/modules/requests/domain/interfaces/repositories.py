@@ -41,6 +41,10 @@ class RequestProjectionRepository(Protocol):
 
     async def get_for_update(self, request_id: UUID) -> Request | None: ...
 
+    async def find_appeal_by_decision(self, decision_id: UUID) -> Request | None:
+        """The appeal row whose `decision_id` is the decision (the newest when several)."""
+        ...
+
     async def insert(self, request: Request) -> None: ...
 
     async def update(

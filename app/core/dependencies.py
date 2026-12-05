@@ -345,6 +345,7 @@ from app.modules.reports.public.text_screening_service import ReportsTextScreeni
 from app.modules.requests.application.subscribers import (
     export_subscribers,
     join_request_subscribers,
+    reports_subscribers,
 )
 from app.modules.requests.infrastructure.persistence.sqlalchemy_request_projection_repository import (
     SqlAlchemyRequestProjectionRepository,
@@ -1060,6 +1061,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
         ),
         *export_subscribers(SqlAlchemyRequestProjectionRepository, UsersAccountReader),
+        *reports_subscribers(
+            SqlAlchemyRequestProjectionRepository, UsersAccountReader, event_reader_for
+        ),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
