@@ -1,15 +1,29 @@
+from datetime import date, datetime, time
 from uuid import UUID
 
+from geoalchemy2 import WKTElement
 from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.admin.paging import sort_admin_query
 from app.common.pagination.schemas import PaginationParams, SortingMethod
-from app.modules.places.domain.entities import AdminPlaceFilter, AdminPlaceListRow, PlaceStamps
+from app.modules.places.domain.entities import (
+    AdminPlaceFilter,
+    AdminPlaceListRow,
+    PlaceDraft,
+    PlaceStamps,
+)
 from app.modules.places.infrastructure.persistence.sqlalchemy_models import (
     PlaceCategoryModel,
+    PlaceHoursExceptionModel,
     PlaceModel,
+    PlacePhotoModel,
 )
+
+
+def format_stored(value: time) -> str:
+    return f"{value.hour:02d}:{value.minute:02d}"
+
 
 _LIKE_ESCAPE = "\\"
 _NAME_COLUMNS = {"ru": PlaceModel.name_ru, "kk": PlaceModel.name_kk, "en": PlaceModel.name_en}
@@ -134,3 +148,72 @@ class SqlAlchemyAdminPlaceRepository:
         return PlaceStamps(
             row.archived_at, row.created_by, row.updated_by, row.created_at, row.updated_at
         )
+
+    async def insert_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        self._session.add(
+            PlaceModel(
+                id=place_id,
+                city_id=draft.city_id,
+                district_id=draft.district_id,
+                kind=draft.kind,
+                subtype=draft.subtype,
+                name_ru=draft.name_ru,
+                name_kk=draft.name_kk,
+                name_en=draft.name_en,
+                short_description=draft.short_description,
+                description=draft.description,
+                address=draft.address,
+                point=WKTElement(f"POINT({draft.lng} {draft.lat})", srid=4326),
+                opening_hours=draft.opening_hours,
+                access_season_text=draft.access_season_text,
+                access_season_start=draft.access_season_start,
+                access_season_end=draft.access_season_end,
+                access_entry_text=draft.access_entry_text,
+                access_pass_required=draft.access_pass_required,
+                how_to_get=draft.how_to_get,
+                tips=draft.tips,
+                checked_at=checked_at,
+                state="active",
+                created_by=staff_id,
+                updated_by=staff_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await self._session.flush()
+        self._add_children(place_id, draft)
+        await self._session.flush()
+
+    def _add_children(self, place_id: UUID, draft: PlaceDraft) -> None:
+        for exception in draft.hours_exceptions:
+            self._session.add(
+                PlaceHoursExceptionModel(
+                    place_id=place_id,
+                    date=exception.on_date,
+                    is_closed=exception.is_closed,
+                    intervals=[
+                        {"opens": format_stored(item.opens), "closes": format_stored(item.closes)}
+                        for item in exception.intervals
+                    ],
+                    note=exception.note,
+                )
+            )
+        for photo in draft.photos:
+            self._session.add(
+                PlacePhotoModel(
+                    place_id=place_id,
+                    media_id=photo.media_id,
+                    alt_text=photo.alt_text,
+                    position=photo.position,
+                )
+            )
+        for category_id in draft.category_ids:
+            self._session.add(PlaceCategoryModel(place_id=place_id, category_id=category_id))

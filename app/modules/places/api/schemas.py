@@ -16,6 +16,7 @@ from app.modules.places.application.dto import (
     AccessRuleDto,
     AdminAccessDto,
     AdminHoursExceptionDto,
+    AdminPhotoInputDto,
     AdminPlaceDto,
     AdminPlaceListItemDto,
     AdminPlaceListPageDto,
@@ -27,6 +28,7 @@ from app.modules.places.application.dto import (
     PlaceCardPageDto,
     PlaceDetailDto,
     TimeIntervalDto,
+    UpsertPlaceCommand,
     WeeklyHoursDto,
 )
 
@@ -517,3 +519,110 @@ class AdminPlacePageResponse(BaseModel):
             items=[AdminPlaceListItem.from_dto(item) for item in dto.items],
             pagination=dto.pagination,
         )
+
+
+class AdminPlacePhotoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    alt_text: AdminPlaceAltText
+
+
+class AdminPlaceUpsertRequest(BaseModel):
+    """The curated fields of a place; an update replaces every one of them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    city_id: UUID
+    district_id: UUID | None = Field(..., description="Null: derived from the point.")
+    kind: AdminPlaceKind
+    subtype: AdminPlaceSubtype
+    names: AdminPlaceNames
+    short_description: AdminPlaceText | None
+    description: AdminPlaceText | None
+    address: str = Field(..., min_length=3, max_length=300)
+    point: GeoPoint
+    opening_hours: AdminPlaceWeeklyHours | None = Field(
+        ..., description="Required for venues, null for nature places."
+    )
+    hours_exceptions: list[AdminPlaceHoursException]
+    access: AdminPlaceAccess | None = Field(
+        ..., description="Required for nature places, null for venues."
+    )
+    how_to_get: AdminPlaceText | None
+    tips: AdminPlaceText | None
+    photos: list[AdminPlacePhotoInput] = Field(
+        ...,
+        max_length=10,
+        description="Order = position; the first is the cover; at most 10 (Decision D-13).",
+    )
+    category_ids: list[UUID]
+    confirm_checked: bool = Field(
+        ..., description="Set checked_at to today although nothing in hours or access changed."
+    )
+
+    def to_command(self) -> UpsertPlaceCommand:
+        hours = self.opening_hours
+        access = self.access
+        return UpsertPlaceCommand(
+            city_id=self.city_id,
+            district_id=self.district_id,
+            kind=self.kind,
+            subtype=self.subtype,
+            names=self.names.model_dump(),
+            short_description=_text_map(self.short_description),
+            description=_text_map(self.description),
+            address=self.address,
+            lat=self.point.lat,
+            lng=self.point.lng,
+            opening_hours=(
+                None
+                if hours is None
+                else WeeklyHoursDto(
+                    days=tuple(
+                        tuple(TimeIntervalDto(i.opens, i.closes) for i in day)
+                        for day in (
+                            hours.monday,
+                            hours.tuesday,
+                            hours.wednesday,
+                            hours.thursday,
+                            hours.friday,
+                            hours.saturday,
+                            hours.sunday,
+                        )
+                    )
+                )
+            ),
+            hours_exceptions=tuple(
+                AdminHoursExceptionDto(
+                    on_date=item.date,
+                    is_closed=item.is_closed,
+                    intervals=tuple(TimeIntervalDto(i.opens, i.closes) for i in item.intervals),
+                    note=_text_map(item.note),
+                )
+                for item in self.hours_exceptions
+            ),
+            access=(
+                None
+                if access is None
+                else AdminAccessDto(
+                    season_text=_text_map(access.season_text),
+                    season_start=access.season_start,
+                    season_end=access.season_end,
+                    entry_text=_text_map(access.entry_text),
+                    pass_required=access.pass_required,
+                )
+            ),
+            how_to_get=_text_map(self.how_to_get),
+            tips=_text_map(self.tips),
+            photos=tuple(
+                AdminPhotoInputDto(item.media_id, item.alt_text.model_dump())
+                for item in self.photos
+            ),
+            category_ids=tuple(self.category_ids),
+            confirm_checked=self.confirm_checked,
+        )
+
+
+def _text_map(value: AdminPlaceText | None) -> dict[str, str | None] | None:
+    return value.model_dump() if value is not None else None

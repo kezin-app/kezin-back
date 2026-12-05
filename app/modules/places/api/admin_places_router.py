@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Query
+from fastapi import APIRouter, Depends, Header, Path, Query, status
 
 from app.common.admin.paging import admin_paging
 from app.common.authorization.entities import StaffPrincipal
@@ -9,6 +9,7 @@ from app.common.authorization.enums import StaffRole
 from app.common.pagination.schemas import PaginationParams
 from app.core.authentication import require_staff_roles
 from app.modules.places.api.dependencies import (
+    CreatePlaceUseCaseDep,
     GetAdminPlaceUseCaseDep,
     ListAdminPlacesUseCaseDep,
 )
@@ -17,6 +18,7 @@ from app.modules.places.api.schemas import (
     AdminPlacePageResponse,
     AdminPlaceResponse,
     AdminPlaceState,
+    AdminPlaceUpsertRequest,
 )
 from app.modules.places.application.dto import ListAdminPlacesQuery
 
@@ -36,6 +38,10 @@ PlaceReaderDep = Annotated[
             StaffRole.SUPER_ADMIN, StaffRole.ADMIN, StaffRole.MODERATOR, StaffRole.SUPPORT
         )
     ),
+]
+PlaceWriterDep = Annotated[
+    StaffPrincipal,
+    Depends(require_staff_roles(StaffRole.SUPER_ADMIN, StaffRole.ADMIN, StaffRole.MODERATOR)),
 ]
 PlaceListParams = Annotated[PaginationParams, Depends(admin_paging("name"))]
 
@@ -91,3 +97,23 @@ async def admin_places_get_place(
 ) -> AdminPlaceResponse:
     """Roles: super_admin, admin, moderator, support (read-only)."""
     return AdminPlaceResponse.from_dto(await use_case.execute(place_id))
+
+
+@router.post(
+    "",
+    operation_id="admin_places_create_place",
+    response_model=AdminPlaceResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a place to the catalog.",
+)
+async def admin_places_create_place(
+    body: AdminPlaceUpsertRequest,
+    staff: PlaceWriterDep,
+    use_case: CreatePlaceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminPlaceResponse:
+    """Photos must be `place_photo` media uploaded through `admin_media_create_upload`.
+    `checked_at` = today (Asia/Almaty). Venues need opening hours; nature places need access
+    rules. The district is derived from the point when left empty (Decision Q-DISTRICT).
+    Roles: super_admin, admin, moderator."""
+    return AdminPlaceResponse.from_dto(await use_case.execute(staff, body.to_command()))

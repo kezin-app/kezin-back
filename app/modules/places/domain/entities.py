@@ -130,3 +130,35 @@ class AdminPlaceListRow:
     state: str
     checked_at: date | None
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceDraft:
+    """The curated fields of a place as the staff sent them, normalized for storage: texts hold
+    `ru` and the other languages only when given; hours are the stored `opening_hours` object."""
+
+    city_id: UUID
+    district_id: UUID | None
+    kind: str
+    subtype: str
+    name_ru: str
+    name_kk: str
+    name_en: str
+    short_description: Mapping[str, str] | None
+    description: Mapping[str, str] | None
+    address: str
+    lat: float
+    lng: float
+    opening_hours: Mapping[str, Any] | None
+    hours_exceptions: tuple[HoursException, ...]
+    has_access: bool
+    access_season_text: Mapping[str, str] | None
+    access_season_start: str | None
+    access_season_end: str | None
+    access_entry_text: Mapping[str, str] | None
+    access_pass_required: bool
+    how_to_get: Mapping[str, str] | None
+    tips: Mapping[str, str] | None
+    photos: tuple[PlacePhoto, ...]
+    category_ids: tuple[UUID, ...]
+    confirm_checked: bool

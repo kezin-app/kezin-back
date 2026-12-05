@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -8,6 +8,7 @@ from app.modules.places.domain.entities import (
     AdminPlaceFilter,
     AdminPlaceListRow,
     HoursException,
+    PlaceDraft,
     PlaceFilters,
     PlacePhoto,
     PlaceRecord,
@@ -86,3 +87,21 @@ class AdminPlaceRepository(Protocol):
         ...
 
     async def get_stamps(self, place_id: UUID) -> PlaceStamps | None: ...
+
+    async def insert_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Insert the place and its exceptions, photos and categories. The caller commits."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...
