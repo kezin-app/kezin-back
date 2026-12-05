@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import datetime
 from uuid import UUID
 
@@ -5,8 +6,8 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.chats.domain.entities import Chat, ChatMessage
-from app.modules.chats.domain.enums import ChatState
+from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
+from app.modules.chats.domain.enums import ChatState, MessageKind, MessageStatus
 from app.modules.chats.infrastructure.persistence.sqlalchemy_models import (
     ChatMessageModel,
     ChatModel,
@@ -27,6 +28,16 @@ def chat_from_model(model: ChatModel) -> Chat:
         read_only_since=model.read_only_since,
         deleted_at=model.deleted_at,
         created_at=model.created_at,
+    )
+
+
+def read_marker_from_model(model: ChatReadMarkerModel) -> ChatReadMarker:
+    return ChatReadMarker(
+        chat_id=model.chat_id,
+        user_id=model.user_id,
+        last_read_message_id=model.last_read_message_id,
+        last_read_created_at=model.last_read_created_at,
+        updated_at=model.updated_at,
     )
 
 
@@ -118,3 +129,35 @@ class SqlAlchemyChatRepository:
         await self._session.execute(
             delete(ChatMessageModel).where(ChatMessageModel.chat_id == chat_id)
         )
+
+    async def get_chat(self, chat_id: UUID) -> Chat | None:
+        model = await self._session.get(ChatModel, chat_id)
+        return None if model is None else chat_from_model(model)
+
+    async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None:
+        model = await self._session.get(ChatReadMarkerModel, (chat_id, user_id))
+        return None if model is None else read_marker_from_model(model)
+
+    async def count_unread_messages(
+        self,
+        chat_id: UUID,
+        user_id: UUID,
+        after: datetime | None,
+        excluded_author_ids: Collection[UUID],
+    ) -> int:
+        """Uses `ix_chat_messages_chat_created (chat_id, created_at DESC)`."""
+        statement = (
+            select(func.count())
+            .select_from(ChatMessageModel)
+            .where(
+                ChatMessageModel.chat_id == chat_id,
+                ChatMessageModel.kind == MessageKind.USER.value,
+                ChatMessageModel.status == MessageStatus.SENT.value,
+                ChatMessageModel.author_id != user_id,
+            )
+        )
+        if after is not None:
+            statement = statement.where(ChatMessageModel.created_at > after)
+        if excluded_author_ids:
+            statement = statement.where(ChatMessageModel.author_id.not_in(excluded_author_ids))
+        return int(await self._session.scalar(statement) or 0)

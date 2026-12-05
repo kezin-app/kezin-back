@@ -355,5 +355,7 @@
   "admin_report_target_type_mismatch": "Бұл әрекетті осы нысанға қолдануға болмайды",
   "admin_report_age_check_not_pending": "Бұл бұғаттау бойынша жасты анықтау аяқталған",
   "admin_report_file_not_found": "Шақыруларға шағымдар ісі табылмады",
-  "admin_report_file_already_decided": "Шақыруларға шағымдар ісі бойынша шешім қабылданған"
+  "admin_report_file_already_decided": "Шақыруларға шағымдар ісі бойынша шешім қабылданған",
+  "chat_not_found": "Бұл чат қолжетімсіз",
+  "chat_members_only": "Чат тек қатысушыларға қолжетімді"
 }

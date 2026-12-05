@@ -27,6 +27,7 @@ from app.modules.auth.api.router import staff_router as staff_auth_router
 from app.modules.blocks.api.admin_blocks_router import router as admin_blocks_router
 from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
+from app.modules.chats.api.router import router as chats_router
 from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
@@ -145,6 +146,7 @@ def create_app() -> FastAPI:
     api_router.include_router(participations_router)
     api_router.include_router(admin_participations_router)
     api_router.include_router(notifications_router)
+    api_router.include_router(chats_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()
