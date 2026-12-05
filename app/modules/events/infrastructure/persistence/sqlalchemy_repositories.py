@@ -305,9 +305,10 @@ class SqlAlchemyEventRepository:
     async def get_event(self, event_id: UUID) -> Event | None:
         row = (
             await self._session.execute(
-                select(EventModel, _LOCATION_LAT, _LOCATION_LNG, _MEETING_LAT, _MEETING_LNG).where(
-                    EventModel.id == event_id, EventModel.deleted_at.is_(None)
-                )
+                select(EventModel, _LOCATION_LAT, _LOCATION_LNG, _MEETING_LAT, _MEETING_LNG)
+                .where(EventModel.id == event_id, EventModel.deleted_at.is_(None))
+                # The write side updates this row by statement in the same transaction.
+                .execution_options(populate_existing=True)
             )
         ).one_or_none()
         if row is None:

@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app.common.contracts import participations_events as participations
 from app.common.events.envelope import EventEnvelope
+from app.core.dependencies import event_reader_for
 from app.modules.requests.application.subscribers import join_request_subscribers
 from app.modules.requests.infrastructure.persistence.sqlalchemy_models import (
     RequestModel,
@@ -35,11 +36,6 @@ class _Accounts:
         return [u for u in user_ids if u in self._erased]
 
 
-class _Events:
-    async def get_event(self, event_id: UUID) -> None:
-        return None
-
-
 def _deliver(
     name: str,
     version: int,
@@ -53,7 +49,7 @@ def _deliver(
     subscribers = join_request_subscribers(
         SqlAlchemyRequestProjectionRepository,
         lambda _s: accounts,  # type: ignore[arg-type, return-value]
-        _Events(),  # type: ignore[arg-type]
+        event_reader_for,
     )
     subscriber = next(s for s in subscribers if (s.event_name, s.event_version) == (name, version))
     envelope = EventEnvelope(
