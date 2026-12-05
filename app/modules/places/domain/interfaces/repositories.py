@@ -1,13 +1,18 @@
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.places.domain.entities import (
+    AdminPlaceFilter,
+    AdminPlaceListRow,
     HoursException,
+    PlaceDraft,
     PlaceFilters,
     PlacePhoto,
     PlaceRecord,
+    PlaceStamps,
 )
 
 
@@ -63,3 +68,70 @@ class PlaceListRepository(Protocol):
         ...
 
     async def count(self, filters: PlaceFilters) -> int: ...
+
+
+class AdminPlaceRepository(Protocol):
+    """Staff reads of places on one SQLAlchemy session; reads never commit."""
+
+    async def list_page(
+        self,
+        filters: AdminPlaceFilter,
+        *,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[AdminPlaceListRow], int]:
+        """One page of places of any state and the total count. Raises `InvalidSortKeyError`
+        for a sort key other than `name`, `checked_at` or `updated_at`."""
+        ...
+
+    async def get_stamps(self, place_id: UUID) -> PlaceStamps | None: ...
+
+    async def insert_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Insert the place and its exceptions, photos and categories. The caller commits."""
+        ...
+
+    async def lock_place(self, place_id: UUID) -> PlaceRecord | None:
+        """The place row locked `FOR UPDATE` until the transaction ends; None when unknown."""
+        ...
+
+    async def update_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Replace the curated columns and the exceptions, photos and categories (deleted and
+        inserted again: UNIQUE(place_id, position) holds at statement end). The caller locked
+        the row and commits."""
+        ...
+
+    async def set_state(
+        self,
+        place_id: UUID,
+        *,
+        state: str,
+        archived_at: datetime | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Change only `state`, `archived_at`, `updated_by` and `updated_at` of a locked row."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...

@@ -31,6 +31,8 @@ app/modules/<module>/
     dto.py                          # use case input and output
     jobs.py                         # background job factories
     subscribers.py                  # event subscriber factories
+    # jobs/ and subscribers/ may be packages of <topic>.py files instead of one file when a
+    # module has many reactions (notifications): __init__.py aggregates, one file per topic
 
   domain/                           # pure Python, no framework imports
     entities.py

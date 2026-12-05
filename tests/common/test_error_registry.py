@@ -124,8 +124,7 @@ def test_every_module_error_map_is_composed() -> None:
     discovered = sorted(path.parents[1].name for path in MODULES_DIR.glob("*/api/errors.py"))
 
     assert discovered
-    # `participations` is an INTERIM entry of invitations (NOT_EVENT_ORGANIZER) until epic 15.
-    assert sorted(set(MODULE_ERROR_STATUS) - {"participations"}) == discovered
+    assert sorted(MODULE_ERROR_STATUS) == discovered
     for module in discovered:
         declared = importlib.import_module(f"app.modules.{module}.api.errors").ERROR_STATUS
         assert MODULE_ERROR_STATUS[module] is declared
@@ -134,9 +133,10 @@ def test_every_module_error_map_is_composed() -> None:
 def test_every_module_with_a_router_declares_an_error_map() -> None:
     with_router = sorted(path.parents[1].name for path in MODULES_DIR.glob("*/api/router.py"))
 
-    # catalogs registers its codes with the scaffold (story 4-2), before its router (story 4-3).
+    # catalogs registers its codes with the scaffold (story 4-2), before its router (story 4-3);
+    # analytics with its schema (story 22-1), before its routers (stories 22-2, 22-7).
     assert set(with_router) <= set(MODULE_ERROR_STATUS)
-    assert set(MODULE_ERROR_STATUS) - set(with_router) <= {"catalogs", "participations"}
+    assert set(MODULE_ERROR_STATUS) - set(with_router) <= {"catalogs", "analytics"}
 
 
 def test_no_legacy_template_code_is_left() -> None:
