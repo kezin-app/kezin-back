@@ -19,6 +19,7 @@ from firebase_admin.exceptions import FirebaseError, InvalidArgumentError
 
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.integrations.push import PushDeliveryReport, PushNotification
+from app.core.integrations.fcm_settings import FcmSettings
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +37,6 @@ _app_lock = threading.Lock()
 warnings.filterwarnings(
     "ignore", message="Message.token is deprecated", category=DeprecationWarning
 )
-
-
-@dataclass(frozen=True, slots=True)
-class FcmSettings:
-    credentials_file: str
-    project_id: str
-    http_timeout_seconds: float
 
 
 @dataclass(frozen=True, slots=True)

@@ -20,8 +20,11 @@ from app.core.integrations.fakes import (
     LoggingPushProvider,
     LoggingSmsProvider,
 )
-from app.core.integrations.fcm_push_provider import FcmPushProvider
-from app.core.integrations.providers import build_geocoding_provider, build_push_provider
+from app.core.integrations.providers import (
+    DeferredPushProvider,
+    build_geocoding_provider,
+    build_push_provider,
+)
 from app.modules.geo.infrastructure.integrations.maptiler_geocoding_provider import (
     MapTilerGeocodingProvider,
 )
@@ -150,7 +153,7 @@ def test_fcm_with_a_key_file_is_selected_in_production_and_built_without_loading
         fcm_project_id=settings.fcm_project_id,
         fcm_http_timeout_seconds=settings.fcm_http_timeout_seconds,
     )
-    assert isinstance(provider, FcmPushProvider)
+    assert isinstance(provider, DeferredPushProvider)
 
 
 def test_the_fcm_timeout_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:

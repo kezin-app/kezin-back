@@ -17,10 +17,11 @@ from app.core.integrations import fcm_push_provider
 from app.core.integrations.fcm_push_provider import (
     FCM_MAX_MESSAGES_PER_CALL,
     FcmPushProvider,
-    FcmSettings,
     to_fcm_message,
     webpush_topic,
 )
+from app.core.integrations.fcm_settings import FcmSettings
+from app.core.integrations.providers import DeferredPushProvider, build_push_provider
 
 FCM_LOGGER = "app.core.integrations.fcm_push_provider"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -298,13 +299,42 @@ def test_the_web_push_topic_is_short_url_safe_and_stable() -> None:
     assert all(character.isalnum() or character in "-_" for character in topic)
 
 
-def test_the_api_process_never_imports_firebase_admin() -> None:
-    script = "import sys, main; assert 'firebase_admin' not in sys.modules, 'firebase_admin loaded'"
+def test_the_fcm_provider_is_built_on_the_first_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = _FirebaseStub(monkeypatch, lambda messages: [_accepted() for _ in messages])
+
+    provider = build_push_provider(
+        "fcm",
+        fcm_credentials_file=SETTINGS.credentials_file,
+        fcm_project_id=SETTINGS.project_id,
+        fcm_http_timeout_seconds=SETTINGS.http_timeout_seconds,
+    )
+
+    assert isinstance(provider, DeferredPushProvider)
+    assert stub.initialized == []
+    report = asyncio.run(provider.send(_notification("token-a")))
+    assert report.accepted_count == 1
+    assert len(stub.initialized) == 1
+
+
+def test_the_api_process_with_fcm_selected_never_imports_firebase_admin() -> None:
+    script = (
+        "import sys\n"
+        "from app.main import create_app\n"
+        "from app.core.dependencies import get_push_provider\n"
+        "create_app()\n"
+        "get_push_provider()\n"
+        "assert 'firebase_admin' not in sys.modules, 'firebase_admin loaded'\n"
+    )
+    environment = {
+        **os.environ,
+        "PUSH_PROVIDER": "fcm",
+        "FCM_CREDENTIALS_FILE": "/run/secrets/fcm.json",
+    }
 
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=PROJECT_ROOT,
-        env=os.environ.copy(),
+        env=environment,
         capture_output=True,
         text=True,
         check=False,
