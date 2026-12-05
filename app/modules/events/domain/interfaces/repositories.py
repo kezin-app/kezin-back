@@ -199,6 +199,17 @@ class EventLifecycleRepository(Protocol):
         """Published events that ended at or before `ended_before`, oldest end first."""
         ...
 
+    async def delete_photo(self, photo_id: UUID) -> None:
+        """Deletes one `event_photos` row; the others keep their positions (the cover is the
+        visible photo with the lowest position)."""
+        ...
+
+    async def list_upcoming_ids_at_place(
+        self, place_id: UUID, states: Sequence[EventState], now: datetime
+    ) -> Sequence[UUID]:
+        """Events at a catalog place in one of `states` that have not started, by start."""
+        ...
+
     async def mark_started(self, event_id: UUID, started_at: datetime) -> None:
         """Sets `started_emitted_at` (not a state change)."""
         ...

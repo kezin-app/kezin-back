@@ -7,11 +7,19 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.media_events import (
+    MEDIA_HIDDEN,
+    MEDIA_HIDDEN_VERSION,
+    MEDIA_REJECTED,
+    MEDIA_REJECTED_VERSION,
+)
 from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.contracts.participations_events import (
     PARTICIPATION_ENDED,
     PARTICIPATION_ENDED_VERSION,
 )
+from app.common.contracts.place_catalog import PlaceCatalogReader
+from app.common.contracts.places_events import PLACE_UPDATED, PLACE_UPDATED_VERSION
 from app.common.contracts.reports_events import (
     MODERATION_ACTION_APPLIED,
     MODERATION_ACTION_APPLIED_VERSION,
@@ -27,9 +35,12 @@ from app.common.contracts.users_events import (
 from app.common.events.envelope import EventEnvelope
 from app.common.events.outbox import EventOutbox
 from app.common.events.subscriber import Subscriber
-from app.modules.events.application.mappers.account_event_mapper import (
+from app.modules.events.application.mappers.consumed_event_mapper import (
     parse_deletion_requested,
+    parse_media_hidden,
+    parse_media_rejected,
     parse_participation_ended,
+    parse_place_updated,
     parse_status_changed,
 )
 from app.modules.events.application.mappers.moderation_event_mapper import (
@@ -46,6 +57,10 @@ from app.modules.events.application.use_cases.cancel_events_of_deleted_user impo
 from app.modules.events.application.use_cases.count_leave_after_change import (
     CountLeaveAfterChangeUseCase,
 )
+from app.modules.events.application.use_cases.recheck_place_hours import (
+    RecheckPlaceHoursUseCase,
+)
+from app.modules.events.application.use_cases.remove_event_photo import RemoveEventPhotoUseCase
 from app.modules.events.application.use_cases.revert_moderation_action import (
     RevertModerationActionUseCase,
 )
@@ -58,6 +73,9 @@ REVERT_MODERATION_ACTION_SUBSCRIBER: Final = "events.revert_moderation_action"
 APPLY_OWNER_STATUS_SUBSCRIBER: Final = "events.apply_owner_status"
 CANCEL_EVENTS_OF_DELETED_USER_SUBSCRIBER: Final = "events.cancel_events_of_deleted_user"
 COUNT_LEAVE_AFTER_CHANGE_SUBSCRIBER: Final = "events.count_leave_after_change"
+APPLY_MEDIA_REJECTED_SUBSCRIBER: Final = "events.apply_media_rejected"
+APPLY_MEDIA_HIDDEN_SUBSCRIBER: Final = "events.apply_media_hidden"
+RECHECK_PLACE_HOURS_SUBSCRIBER: Final = "events.recheck_place_hours"
 
 
 class _ApplyModerationActionSubscriber(Subscriber):
@@ -186,6 +204,78 @@ class _CountLeaveAfterChangeSubscriber(Subscriber):
         logger.info("events_leave_counted outbox_id=%s counted=%s", event.outbox_id, counted)
 
 
+class _ApplyMediaRejectedSubscriber(Subscriber):
+    """`media.media.rejected` of an event photo: drop the row and tell the organizer
+    (BRQ-04 A17)."""
+
+    name = APPLY_MEDIA_REJECTED_SUBSCRIBER
+    event_name = MEDIA_REJECTED
+    event_version = MEDIA_REJECTED_VERSION
+
+    def __init__(
+        self,
+        events_for: Callable[[AsyncSession], EventLifecycleRepository],
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._events_for = events_for
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        removed = await RemoveEventPhotoUseCase(
+            self._events_for(session), self._outbox_for(session)
+        ).execute(parse_media_rejected(event.payload), delete_row=True)
+        logger.info("events_photo_rejected outbox_id=%s removed=%s", event.outbox_id, removed)
+
+
+class _ApplyMediaHiddenSubscriber(Subscriber):
+    """`media.media.hidden` of an event photo: keep the row, tell the organizer (adversary
+    F11; BRQ-04 A17)."""
+
+    name = APPLY_MEDIA_HIDDEN_SUBSCRIBER
+    event_name = MEDIA_HIDDEN
+    event_version = MEDIA_HIDDEN_VERSION
+
+    def __init__(
+        self,
+        events_for: Callable[[AsyncSession], EventLifecycleRepository],
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._events_for = events_for
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        removed = await RemoveEventPhotoUseCase(
+            self._events_for(session), self._outbox_for(session)
+        ).execute(parse_media_hidden(event.payload), delete_row=False)
+        logger.info("events_photo_hidden outbox_id=%s removed=%s", event.outbox_id, removed)
+
+
+class _RecheckPlaceHoursSubscriber(Subscriber):
+    """`places.place.updated`: re-check upcoming events against new hours (BRQ-04 A20)."""
+
+    name = RECHECK_PLACE_HOURS_SUBSCRIBER
+    event_name = PLACE_UPDATED
+    event_version = PLACE_UPDATED_VERSION
+
+    def __init__(
+        self,
+        events_for: Callable[[AsyncSession], EventLifecycleRepository],
+        places_for: Callable[[AsyncSession], PlaceCatalogReader],
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._events_for = events_for
+        self._places_for = places_for
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        conflicts = await RecheckPlaceHoursUseCase(
+            self._events_for(session), self._places_for(session), self._outbox_for(session)
+        ).execute(parse_place_updated(event.payload))
+        logger.info(
+            "events_place_hours_rechecked outbox_id=%s conflicts=%s", event.outbox_id, conflicts
+        )
+
+
 def apply_moderation_action_subscriber(
     events_for: Callable[[AsyncSession], EventLifecycleRepository],
     terms: ParticipationTermsService,
@@ -222,3 +312,25 @@ def count_leave_after_change_subscriber(
     events_for: Callable[[AsyncSession], EventLifecycleRepository],
 ) -> Subscriber:
     return _CountLeaveAfterChangeSubscriber(events_for)
+
+
+def apply_media_rejected_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> Subscriber:
+    return _ApplyMediaRejectedSubscriber(events_for, outbox_for)
+
+
+def apply_media_hidden_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> Subscriber:
+    return _ApplyMediaHiddenSubscriber(events_for, outbox_for)
+
+
+def recheck_place_hours_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+    places_for: Callable[[AsyncSession], PlaceCatalogReader],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> Subscriber:
+    return _RecheckPlaceHoursSubscriber(events_for, places_for, outbox_for)
