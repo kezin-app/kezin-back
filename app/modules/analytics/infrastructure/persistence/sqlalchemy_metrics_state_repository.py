@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Final
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,3 +22,9 @@ class SqlAlchemyMetricsStateRepository:
                 index_elements=[MetricsStateModel.id], set_={"last_recalculated_at": at}
             )
         )
+
+    async def get_last_recalculated_at(self) -> datetime | None:
+        value: datetime | None = await self._session.scalar(
+            select(MetricsStateModel.last_recalculated_at).where(MetricsStateModel.id == _STATE_ID)
+        )
+        return value

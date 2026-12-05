@@ -49,6 +49,49 @@ class DailyCounterKey:
 
 
 @dataclass(frozen=True)
+class WeeklyMetric:
+    """One row of `analytics_weekly_metrics` (analytics.md §2.3)."""
+
+    week_start: date
+    weekly_attended_participations: int
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class MetricsPeriod:
+    """A validated Metrics screen period: Asia/Almaty days, both inclusive (BRQ-13 S8 step 2)."""
+
+    first_day: date
+    last_day: date
+
+
+@dataclass(frozen=True)
+class EventMetricFilter:
+    """The filters of the per-event metrics list and export (analytics.admin.yaml)."""
+
+    period: MetricsPeriod
+    event_type: EventType | None = None
+    category_id: UUID | None = None
+    recording_status: MetricRecordingStatus | None = None
+
+
+@dataclass(frozen=True)
+class MetricsOrder:
+    """A validated sort key and direction of a metrics list."""
+
+    sort_key: str
+    descending: bool
+
+
+@dataclass(frozen=True)
+class MetricsWindow:
+    """The rows of one page; `limit = None` reads every matching row (the CSV export)."""
+
+    offset: int = 0
+    limit: int | None = None
+
+
+@dataclass(frozen=True)
 class KzDailyCount:
     """One row of `analytics_kz_daily_counts`: a day and numbers, no identifier."""
 
