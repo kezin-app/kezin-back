@@ -20,6 +20,7 @@ from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
 from app.modules.analytics.api.admin_metrics_router import router as admin_metrics_router
+from app.modules.analytics.api.admin_regulator_router import router as admin_regulator_router
 from app.modules.app_configs.api.admin_app_config_router import (
     router as admin_app_config_router,
 )
@@ -34,6 +35,7 @@ from app.modules.auth.api.router import staff_router as staff_auth_router
 from app.modules.blocks.api.admin_blocks_router import router as admin_blocks_router
 from app.modules.blocks.api.router import router as blocks_router
 from app.modules.catalogs.api.router import router as catalogs_router
+from app.modules.chats.api.dependencies import build_chat_socket_hub
 from app.modules.chats.api.router import router as chats_router
 from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
@@ -94,6 +96,8 @@ async def lifespan(app: FastAPI):
         redis = Redis.from_url(settings.redis_url, decode_responses=False)
         resources.push_async_callback(redis.aclose)
         app.state.redis = redis
+        app.state.chat_socket_hub = build_chat_socket_hub(redis)
+        resources.push_async_callback(app.state.chat_socket_hub.aclose)
         app.state.object_storage = await resources.enter_async_context(
             open_object_storage(settings),
         )
@@ -166,6 +170,7 @@ def create_app() -> FastAPI:
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
     api_router.include_router(admin_metrics_router)
+    api_router.include_router(admin_regulator_router)
     api_router.include_router(admin_incidents_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)

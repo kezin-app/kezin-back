@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -137,6 +137,22 @@ class ClosedChatDto:
 
     chat: Chat
     member_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class SocketLimits:
+    """Socket settings (chats.md §2, §10; Decision D-19): sockets per user and the idle close."""
+
+    max_sockets_per_user: int
+    idle_close: timedelta
+
+
+@dataclass(frozen=True)
+class OpenedSocketDto:
+    """An accepted chat socket: its user and when its access token expires (4401 then)."""
+
+    user_id: UUID
+    expires_at: datetime
 
 
 @dataclass(frozen=True)
