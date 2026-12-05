@@ -278,17 +278,14 @@ def _failing_export(
     )
 
 
-def test_a_failed_export_rolls_its_access_entry_back(integration_settings: Any) -> None:
-    from app.main import create_app
+def test_a_failed_export_rolls_its_access_entry_back(client: TestClient) -> None:
+    _seed(NOVEMBER, {})
+    headers = _headers(client)
+    client.app.dependency_overrides[export_kz_user_counts_use_case] = _failing_export  # type: ignore[attr-defined]
 
-    application = create_app()
-    application.dependency_overrides[export_kz_user_counts_use_case] = _failing_export
-    with TestClient(application, raise_server_exceptions=False) as failing_client:
-        response = failing_client.get(
-            f"{BASE}/export",
-            headers=_headers(failing_client),
-            params={"from": "2026-11-01", "to": "2026-11-30"},
-        )
+    response = client.get(
+        f"{BASE}/export", headers=headers, params={"from": "2026-11-01", "to": "2026-11-30"}
+    )
 
     assert_error_response(response, status=500, error_code="INTERNAL_ERROR")
     assert _export_entries() == []
