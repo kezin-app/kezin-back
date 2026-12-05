@@ -342,7 +342,10 @@ from app.modules.reports.public.personal_data_export_reader import (
     ReportsPersonalDataExportReader,
 )
 from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
-from app.modules.requests.application.subscribers import join_request_subscribers
+from app.modules.requests.application.subscribers import (
+    export_subscribers,
+    join_request_subscribers,
+)
 from app.modules.requests.infrastructure.persistence.sqlalchemy_request_projection_repository import (
     SqlAlchemyRequestProjectionRepository,
 )
@@ -1056,6 +1059,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *erasure_and_block_subscribers(
             SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
         ),
+        *export_subscribers(SqlAlchemyRequestProjectionRepository, UsersAccountReader),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
