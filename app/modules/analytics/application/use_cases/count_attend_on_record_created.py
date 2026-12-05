@@ -12,7 +12,7 @@ class CountAttendOnRecordCreatedUseCase:
     AC14; Q-ANALYTICS-1). The Organizer's automatic record (`is_author`) is not counted. The
     person is never known here: the subscriber passes the event id and `is_author` only.
 
-    Order: clock once → stop for an author record → `EventReader.get_event` (raises
+    Order: stop for an author record → clock once → `EventReader.get_event` (raises
     `AnalyticsEventFactsMissingError` when the event is unknown) → one upsert. The worker commits
     with the inbox row.
     """
@@ -26,9 +26,9 @@ class CountAttendOnRecordCreatedUseCase:
 
     async def execute(self, event_id: UUID, *, is_author: bool) -> bool:
         """True when `attend` was incremented."""
-        now = self._clock()
         if is_author:
             return False
+        now = self._clock()
         facts = await self._events.get_event(event_id)
         if facts is None:
             raise AnalyticsEventFactsMissingError(event_id)

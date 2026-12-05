@@ -71,12 +71,10 @@ class _CountAttendOnRecordRemovedSubscriber(Subscriber):
 
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
         event_id, is_author = _facts(event)
-        outcome = await CountAttendOnRecordRemovedUseCase(
+        counted = await CountAttendOnRecordRemovedUseCase(
             self._counters_for(session), self._events_for(session)
         ).execute(event_id, is_author=is_author)
-        logger.info(
-            "analytics_attend_on_removed outbox_id=%s outcome=%s", event.outbox_id, outcome.value
-        )
+        logger.info("analytics_attend_on_removed outbox_id=%s counted=%s", event.outbox_id, counted)
 
 
 def attend_subscribers(counters_for: CountersFor, events_for: EventsFor) -> tuple[Subscriber, ...]:

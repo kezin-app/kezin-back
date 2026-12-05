@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.contracts.attendances_events import RECORD_CREATED, RECORD_REMOVED
@@ -23,7 +23,7 @@ from app.core.dependencies import (
     build_subscribers,
     event_reader_for,
 )
-from app.core.outbox.delivery import DeliveryOutcome, EventDelivery
+from app.core.outbox.delivery import MAX_ATTEMPTS, DeliveryOutcome, EventDelivery
 from app.core.outbox.models import OutboxEventModel
 from app.core.outbox.store import OutboxStore
 from app.modules.analytics.application.subscribers.attend import (
@@ -32,6 +32,7 @@ from app.modules.analytics.application.subscribers.attend import (
 )
 from app.modules.analytics.domain.entities import DailyCounterKey
 from app.modules.analytics.domain.enums import CounterName
+from app.modules.analytics.domain.exceptions import AttendCounterNotYetVisibleError
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (
     SqlAlchemyDailyCounterRepository,
 )
@@ -244,15 +245,68 @@ def test_a_repeated_delivery_of_one_outbox_row_counts_once(
     assert (first, second, count) == (DeliveryOutcome.DELIVERED, DeliveryOutcome.DUPLICATE, 1)
 
 
-def test_a_removal_of_an_uncounted_record_leaves_the_counter_at_zero(
+def test_a_removal_delivered_before_its_creation_is_retried_and_ends_at_zero(
     integration_session_maker: SessionMaker, integration_settings: Any
 ) -> None:
-    """A participant record created before the subscribers existed has no counter row: its
-    removal changes nothing and never stores a negative count."""
+    """The two events go to two subscribers, so the platform does not order them (D-ANL-3-2):
+    a removal applied first fails without a change, the creation adds 1, the retry subtracts it."""
     maker = integration_session_maker
     participant = uuid4()
 
-    async def scenario() -> tuple[DeliveryOutcome, list[DailyCounterModel]]:
+    async def scenario() -> tuple[list[Any], list[DailyCounterModel]]:
+        meetup = await _publish_meetup(maker)
+        await _check_off(maker, meetup, [participant])
+        await _untick(maker, meetup, participant)
+        [created_id] = await _outbox_ids(maker, RECORD_CREATED)
+        [removed_id] = await _outbox_ids(maker, RECORD_REMOVED)
+        delivery = EventDelivery(maker, _harness(integration_settings).subscribers)
+
+        async def removal(previous_attempts: int) -> DeliveryOutcome:
+            return await delivery.deliver(
+                subscriber=COUNT_ATTEND_ON_RECORD_REMOVED_SUBSCRIBER,
+                outbox_id=removed_id,
+                event_name=RECORD_REMOVED,
+                previous_attempts=previous_attempts,
+            )
+
+        outcomes: list[Any] = []
+        try:
+            await removal(0)
+        except AttendCounterNotYetVisibleError as error:
+            outcomes.append(type(error))
+        outcomes.append(await _attend_rows(maker))
+        outcomes.append(
+            await delivery.deliver(
+                subscriber=COUNT_ATTEND_ON_RECORD_CREATED_SUBSCRIBER,
+                outbox_id=created_id,
+                event_name=RECORD_CREATED,
+                previous_attempts=0,
+            )
+        )
+        outcomes.append(await removal(1))
+        return outcomes, await _attend_rows(maker)
+
+    outcomes, rows = asyncio.run(scenario())
+
+    assert outcomes == [
+        AttendCounterNotYetVisibleError,
+        [],
+        DeliveryOutcome.DELIVERED,
+        DeliveryOutcome.DELIVERED,
+    ]
+    [row] = rows
+    assert row.count == 0
+
+
+def test_a_removal_that_never_finds_its_count_is_dead_lettered_at_the_retry_limit(
+    integration_session_maker: SessionMaker, integration_settings: Any
+) -> None:
+    """A record counted by nothing (created before these subscribers existed) is not taken below
+    zero: its removal is dead-lettered visibly on the last attempt."""
+    maker = integration_session_maker
+    participant = uuid4()
+
+    async def scenario() -> tuple[DeliveryOutcome, list[DailyCounterModel], int]:
         meetup = await _publish_meetup(maker)
         await _check_off(maker, meetup, [participant])
         await _untick(maker, meetup, participant)
@@ -261,13 +315,18 @@ def test_a_removal_of_an_uncounted_record_leaves_the_counter_at_zero(
             subscriber=COUNT_ATTEND_ON_RECORD_REMOVED_SUBSCRIBER,
             outbox_id=removed_id,
             event_name=RECORD_REMOVED,
-            previous_attempts=0,
+            previous_attempts=MAX_ATTEMPTS - 1,
         )
-        return outcome, await _attend_rows(maker)
+        async with maker() as session:
+            dead = await session.scalar(
+                text("SELECT count(*) FROM outbox_dead_letters WHERE subscriber = :name"),
+                {"name": COUNT_ATTEND_ON_RECORD_REMOVED_SUBSCRIBER},
+            )
+        return outcome, await _attend_rows(maker), int(dead or 0)
 
-    outcome, rows = asyncio.run(scenario())
+    outcome, rows, dead = asyncio.run(scenario())
 
-    assert (outcome, rows) == (DeliveryOutcome.DELIVERED, [])
+    assert (outcome, rows, dead) == (DeliveryOutcome.DEAD_LETTERED, [], 1)
 
 
 def test_the_repository_upserts_on_the_dimension_index_and_subtracts_only_down_to_zero(

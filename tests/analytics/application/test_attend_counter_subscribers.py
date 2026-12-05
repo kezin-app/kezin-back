@@ -26,12 +26,14 @@ from app.modules.analytics.application.use_cases.count_attend_on_record_created 
     CountAttendOnRecordCreatedUseCase,
 )
 from app.modules.analytics.application.use_cases.count_attend_on_record_removed import (
-    AttendRemoval,
     CountAttendOnRecordRemovedUseCase,
 )
 from app.modules.analytics.domain.entities import DailyCounterKey
 from app.modules.analytics.domain.enums import CounterName
-from app.modules.analytics.domain.exceptions import AnalyticsEventFactsMissingError
+from app.modules.analytics.domain.exceptions import (
+    AnalyticsEventFactsMissingError,
+    AttendCounterNotYetVisibleError,
+)
 from tests.analytics.fakes import FakeDailyCounterRepository, FakeEventReader, make_event_facts
 
 NOW = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
@@ -57,7 +59,7 @@ class World:
         use_case = CountAttendOnRecordCreatedUseCase(self.counters, self.events, lambda: NOW)
         return asyncio.run(use_case.execute(event_id or self.event.event_id, is_author=is_author))
 
-    def removed(self, *, is_author: bool = False, event_id: UUID | None = None) -> AttendRemoval:
+    def removed(self, *, is_author: bool = False, event_id: UUID | None = None) -> bool:
         use_case = CountAttendOnRecordRemovedUseCase(self.counters, self.events, lambda: NOW)
         return asyncio.run(use_case.execute(event_id or self.event.event_id, is_author=is_author))
 
@@ -76,7 +78,7 @@ def test_the_organizer_automatic_record_is_not_counted_and_reads_nothing() -> No
     world = World()
 
     assert world.created(is_author=True) is False
-    assert world.removed(is_author=True) is AttendRemoval.AUTHOR_SKIPPED
+    assert world.removed(is_author=True) is False
 
     assert world.counters.counts == {}
     assert world.events.reads == 0
@@ -87,21 +89,27 @@ def test_a_removed_participant_record_subtracts_one() -> None:
     world.created()
     world.created()
 
-    assert world.removed() is AttendRemoval.SUBTRACTED
+    assert world.removed() is True
 
     assert world.counters.counts == {world.key: 1}
 
 
-def test_a_removal_never_takes_the_counter_below_zero_and_warns_without_a_person(
+def test_a_removal_with_nothing_to_subtract_fails_the_delivery_for_a_retry_and_warns_without_a_person(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The record's creation is delivered by another subscriber and may come later (D-ANL-3-2):
+    the counter never goes below zero, and the retried removal finds the count once it exists."""
     world = World()
     caplog.set_level(logging.WARNING)
 
-    assert world.removed() is AttendRemoval.CLAMPED
-
+    with pytest.raises(AttendCounterNotYetVisibleError):
+        world.removed()
     assert world.counters.counts == {}
-    [record] = [r for r in caplog.records if "analytics_attend_below_zero" in r.getMessage()]
+    world.created()
+    assert world.removed() is True
+
+    assert world.counters.counts == {world.key: 0}
+    [record] = [r for r in caplog.records if "analytics_attend_not_yet_counted" in r.getMessage()]
     assert record.levelno == logging.WARNING
     assert str(world.event.event_id) in record.getMessage()
     assert "2026-12-11" in record.getMessage()
