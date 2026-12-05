@@ -342,9 +342,11 @@ from app.modules.reports.public.personal_data_export_reader import (
     ReportsPersonalDataExportReader,
 )
 from app.modules.reports.public.text_screening_service import ReportsTextScreeningService
+from app.modules.requests.application.jobs import purge_completed_job
 from app.modules.requests.application.subscribers import (
     export_subscribers,
     join_request_subscribers,
+    lifecycle_subscribers,
     reports_subscribers,
 )
 from app.modules.requests.infrastructure.persistence.sqlalchemy_request_projection_repository import (
@@ -1064,6 +1066,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *reports_subscribers(
             SqlAlchemyRequestProjectionRepository, UsersAccountReader, event_reader_for
         ),
+        *lifecycle_subscribers(SqlAlchemyRequestProjectionRepository),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
@@ -1177,6 +1180,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             links_for=SqlAlchemyPrivateLinkRepository, events_for=event_reader_for
         ),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
+        purge_completed_job(SqlAlchemyRequestProjectionRepository),
         activate_due_versions_job(
             repository_for=SqlAlchemyLegalDocumentActivationRepository,
             outbox_for=lambda session: OutboxStore(session, events),

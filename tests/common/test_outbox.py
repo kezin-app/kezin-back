@@ -321,6 +321,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "blocks.move_merged_blocks",
         "blocks.remove_user_blocks",
         "reports.reload_stop_words",
+        "requests.erase_on_user_deleted",
+        "requests.erase_on_user_merged",
         "requests.note_automated_decision_lifted",
         "requests.project_case_created",
         "requests.project_case_status_changed",
@@ -353,6 +355,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.erase_deleted_user",
         "media.erase_user_media",
         "invitations.erase_on_user_deleted",
+        "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
     ]
     assert [
@@ -377,6 +380,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "reports.finalize_photo_decisions",
         "reports.flag_case_deadlines",
         "reports.purge_retained_cases",
+        "requests.purge_completed",
         "users.build_data_export",
         "users.expire_data_exports",
         "users.expire_identity_flags",
@@ -388,6 +392,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "invitations.expire_links_at_start",
         "auth.purge_expired_sessions",
+        "requests.purge_completed",
         "legal_documents.activate_due_versions",
         "auth.expire_staff_setup_tokens",
         "users.expire_identity_flags",

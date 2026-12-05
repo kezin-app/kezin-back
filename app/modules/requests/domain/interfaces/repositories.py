@@ -41,6 +41,14 @@ class RequestProjectionRepository(Protocol):
 
     async def get_for_update(self, request_id: UUID) -> Request | None: ...
 
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Deletes the user's rows (the timeline cascades); returns how many."""
+        ...
+
+    async def purge_completed(self, before: datetime, *, limit: int) -> int:
+        """Deletes up to `limit` rows completed before `before`; returns how many."""
+        ...
+
     async def find_appeal_by_decision(self, decision_id: UUID) -> Request | None:
         """The appeal row whose `decision_id` is the decision (the newest when several)."""
         ...

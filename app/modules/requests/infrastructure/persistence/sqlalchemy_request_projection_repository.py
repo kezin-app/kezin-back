@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,24 @@ class SqlAlchemyRequestProjectionRepository:
             )
         ).scalar_one_or_none()
         return None if model is None else request_from_model(model)
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(RequestModel).where(RequestModel.user_id == user_id)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
+
+    async def purge_completed(self, before: datetime, *, limit: int) -> int:
+        batch = (
+            select(RequestModel.id)
+            .where(RequestModel.completed_at < before)
+            .order_by(RequestModel.completed_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+            .scalar_subquery()
+        )
+        result = await self._session.execute(delete(RequestModel).where(RequestModel.id.in_(batch)))
+        return result.rowcount  # type: ignore[attr-defined]
 
     async def find_appeal_by_decision(self, decision_id: UUID) -> Request | None:
         model = (
