@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
+    AdminActionFilter,
     AdminActionRecord,
     AdminCaseDetailRecord,
     AdminCaseFilter,
@@ -395,3 +396,18 @@ class AdminCaseRepository(Protocol):
 
 class AdminActionRepository(Protocol):
     async def list_for_case(self, case_id: UUID) -> Sequence[AdminActionRecord]: ...
+
+    async def get(self, action_id: UUID) -> AdminActionRecord | None: ...
+
+    async def list_actions(
+        self,
+        filters: AdminActionFilter,
+        *,
+        now: datetime,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminActionRecord], int]:
+        """A page of actions and the total; the status filter is derived at `now`."""
+        ...

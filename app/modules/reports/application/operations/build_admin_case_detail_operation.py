@@ -1,4 +1,4 @@
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -7,20 +7,18 @@ from app.common.contracts.media import MediaImageValue, MediaReader
 from app.common.contracts.people import PersonReader, PersonRefValue
 from app.common.localization.service import translate
 from app.modules.reports.application.dto import (
-    AdminActionDto,
     AdminCaseDetailDto,
     AdminCaseListItemDto,
     AdminPartyHistoryDto,
     AdminPoliceReportDto,
     AdminSeverityGuidanceDto,
     AdminTimelineEntryDto,
-    StaffRefDto,
 )
+from app.modules.reports.application.mappers.admin_action_mapper import admin_action_dtos
 from app.modules.reports.application.mappers.admin_case_list_mapper import admin_case_list_item
 from app.modules.reports.application.mappers.admin_deadlines_mapper import admin_deadlines
 from app.modules.reports.application.mappers.staff_ref_mapper import staff_refs
 from app.modules.reports.domain.entities import (
-    AdminActionRecord,
     AdminCaseDetailRecord,
     AdminPartyHistoryRecord,
 )
@@ -29,33 +27,10 @@ from app.modules.reports.domain.interfaces.repositories import (
     AdminActionRepository,
     AdminCaseRepository,
 )
-from app.modules.reports.domain.rules.admin_action_status import action_status
 from app.modules.reports.domain.rules.severity import default_severity, suggested_severity
 
 HISTORY_WINDOW = timedelta(days=365)
 _NOT_PUNITIVE = ("approve_event", "restore", "lift_automated_decision")
-
-
-def admin_action_dtos(
-    records: Collection[AdminActionRecord],
-    staff: Mapping[UUID, StaffRefDto],
-    people: Mapping[UUID, PersonRefValue],
-    now: datetime,
-) -> tuple[AdminActionDto, ...]:
-    return tuple(
-        AdminActionDto(
-            action=record,
-            actor=None if record.actor_staff_id is None else staff.get(record.actor_staff_id),
-            subject=None if record.subject_user_id is None else people.get(record.subject_user_id),
-            status=action_status(
-                starts_at=record.starts_at,
-                ends_at=record.ends_at,
-                is_reverted=record.reverted_by_action_id is not None,
-                now=now,
-            ),
-        )
-        for record in records
-    )
 
 
 async def build_admin_case_detail(
