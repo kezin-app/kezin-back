@@ -9,7 +9,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.common.contracts import reports_events
+from app.common.contracts import blocks_events, reports_events, users_events
 from app.common.contracts.events_events import (
     EVENT_CANCELLED,
     EVENT_CANCELLED_VERSION,
@@ -28,6 +28,9 @@ from app.common.events.subscriber import Subscriber
 from app.modules.invitations.application.use_cases.accept_invitations_on_join import (
     AcceptInvitationsOnJoinUseCase,
 )
+from app.modules.invitations.application.use_cases.erase_user_invitations import (
+    EraseUserInvitationsUseCase,
+)
 from app.modules.invitations.application.use_cases.expire_link_on_cancel import (
     ExpireLinkOnCancelUseCase,
 )
@@ -39,6 +42,9 @@ from app.modules.invitations.application.use_cases.project_sender_cooldown impor
 )
 from app.modules.invitations.application.use_cases.request_link_expiry import (
     RequestLinkExpiryUseCase,
+)
+from app.modules.invitations.application.use_cases.withhold_blocked_invitations import (
+    WithholdBlockedInvitationsUseCase,
 )
 from app.modules.invitations.domain.interfaces.repositories import (
     InvitationCooldownRepository,
@@ -59,6 +65,9 @@ COOLDOWN_ACTION_REVERTED_SUBSCRIBER: Final = "invitations.cooldown_on_moderation
 COOLDOWN_ACTION_ENDED_SUBSCRIBER: Final = "invitations.cooldown_on_moderation_action_ended"
 INVITATION_COOLDOWN: Final = "invitation_cooldown"
 MARK_REPORTED_SUBSCRIBER: Final = "invitations.mark_reported_on_case_created"
+ERASE_ON_USER_DELETED_SUBSCRIBER: Final = "invitations.erase_on_user_deleted"
+ERASE_ON_HOLD_RELEASED_SUBSCRIBER: Final = "invitations.erase_on_legal_hold_released"
+WITHHOLD_ON_BLOCK_SUBSCRIBER: Final = "invitations.withhold_on_block_created"
 
 
 class _AcceptOnJoinSubscriber(Subscriber):
@@ -324,3 +333,64 @@ def mark_reported_subscriber(
     invitations_for: Callable[[AsyncSession], InvitationRepository],
 ) -> Subscriber:
     return _MarkReportedSubscriber(invitations_for)
+
+
+InvitationsFor = Callable[[AsyncSession], InvitationRepository]
+LinksFor = Callable[[AsyncSession], PrivateLinkRepository]
+
+
+class _EraseOnUserDeletedSubscriber(Subscriber):
+    name = ERASE_ON_USER_DELETED_SUBSCRIBER
+    event_name = users_events.USER_DELETED
+    event_version = users_events.USER_DELETED_VERSION
+
+    def __init__(self, invitations_for: InvitationsFor, links_for: LinksFor) -> None:
+        self._invitations_for = invitations_for
+        self._links_for = links_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        await EraseUserInvitationsUseCase(
+            self._invitations_for(session), self._links_for(session)
+        ).erase(_uuid(p["user_id"]), p.get("held_scopes", []))
+
+
+class _EraseOnHoldReleasedSubscriber(Subscriber):
+    name = ERASE_ON_HOLD_RELEASED_SUBSCRIBER
+    event_name = users_events.LEGAL_HOLD_RELEASED
+    event_version = users_events.LEGAL_HOLD_RELEASED_VERSION
+
+    def __init__(self, invitations_for: InvitationsFor, links_for: LinksFor) -> None:
+        self._invitations_for = invitations_for
+        self._links_for = links_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        await EraseUserInvitationsUseCase(
+            self._invitations_for(session), self._links_for(session)
+        ).release(str(p["module"]), [_uuid(i) for i in p.get("object_ids", [])])
+
+
+class _WithholdOnBlockSubscriber(Subscriber):
+    name = WITHHOLD_ON_BLOCK_SUBSCRIBER
+    event_name = blocks_events.BLOCK_CREATED
+    event_version = blocks_events.BLOCK_CREATED_VERSION
+
+    def __init__(self, invitations_for: InvitationsFor) -> None:
+        self._invitations_for = invitations_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        await WithholdBlockedInvitationsUseCase(self._invitations_for(session)).execute(
+            _uuid(p["blocker_id"]), _uuid(p["blocked_id"])
+        )
+
+
+def erasure_and_block_subscribers(
+    invitations_for: InvitationsFor, links_for: LinksFor
+) -> tuple[Subscriber, ...]:
+    return (
+        _EraseOnUserDeletedSubscriber(invitations_for, links_for),
+        _EraseOnHoldReleasedSubscriber(invitations_for, links_for),
+        _WithholdOnBlockSubscriber(invitations_for),
+    )
