@@ -53,3 +53,16 @@ def test_a_password_in_a_non_ascii_script_round_trips() -> None:
 def test_the_cost_is_checked() -> None:
     with pytest.raises(ValueError):
         BcryptStaffPasswordHasher(rounds=3)
+
+
+def test_the_application_hashes_at_the_production_cost() -> None:
+    from app.core.dependencies import get_staff_password_hasher
+    from app.modules.auth.infrastructure.integrations.bcrypt_staff_password_hasher import (
+        BCRYPT_ROUNDS,
+    )
+
+    stored = asyncio.run(get_staff_password_hasher().hash(PASSWORD))
+
+    # Integration tests swap in a cheap hasher; the wiring itself keeps the production cost.
+    assert BCRYPT_ROUNDS == 12
+    assert stored.startswith("$2b$12$")

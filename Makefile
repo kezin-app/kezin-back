@@ -298,13 +298,14 @@ else
 	for bucket in $(TEST_S3_BUCKET) $(TEST_WORKER_BUCKETS); do $(STACK_COMPOSE) run --rm -e S3_TEST_BUCKET=$$bucket s3-init || exit 1; done
 	$(STACK_COMPOSE) exec -T -e TEST_POSTGRES_DBS="$(TEST_POSTGRES_DB) $(TEST_WORKER_DATABASES)" postgres sh -c '$(CREATE_TEST_DATABASES)'
 endif
-	@# Migrate the test database to head, so a scoped run on a new database finds every table.
-	@# Each xdist worker rebuilds its own database from empty when its session starts.
-	ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -c 'from tests.mock_environment import apply_mock_environment; apply_mock_environment(); from alembic import command; from tests.migration_helpers import alembic_config; command.upgrade(alembic_config(), "head")'
+	@# No migration here: each pytest session (each xdist worker) clones <database>_template,
+	@# which it migrates first when a migration or seed file changed (tests/schema_template.py).
 
 test-drop: check-docker check-env
 ifeq ($(SHARED_TEST_STACK),1)
-	$(SHARED_COMPOSE) exec -T postgres sh -c 'for database in $(TEST_POSTGRES_DB) $(TEST_WORKER_DATABASES); do dropdb -U "$$POSTGRES_USER" --if-exists --force "$$database" || exit 1; done'
+	@# The worktree's database, its template, the xdist workers' databases and the databases tests
+	@# derive from them (tests/schema_template.py matches the names exactly).
+	ENVIRONMENT=test TEST_POSTGRES_PORT=$(TEST_POSTGRES_PORT) TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) $(PYTHON) -m tests.schema_template drop
 	@$(SHARED_REDIS_DB_TOOL) free "$(WORKTREE_SLUG)" $(addprefix $(WORKTREE_SLUG)/,$(TEST_WORKER_IDS))
 else
 	@echo "test-drop only removes a linked worktree's database from the shared test stack."

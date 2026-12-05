@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tests.xdist_worker import apply_xdist_worker_resources, worker_id
+from tests.xdist_worker import apply_xdist_worker_resources
 
 # An xdist worker points TEST_POSTGRES_DB, TEST_REDIS_DB and TEST_S3_BUCKET at its own stores
 # before the mock environment reads them.
@@ -36,36 +36,6 @@ def _database_reset_allowed(database_name: str) -> bool:
     if os.environ.get("ALLOW_INTEGRATION_DB_RESET") == "1":
         return True
     return "test" in database_name.lower()
-
-
-def _sync_database_url(database_url: str, *, database: str | None = None) -> str:
-    from urllib.parse import urlparse, urlunparse
-
-    parsed = urlparse(database_url)._replace(scheme="postgresql")
-    if database is not None:
-        parsed = parsed._replace(path=f"/{database}")
-    return urlunparse(parsed)
-
-
-def _create_worker_database(settings: Any) -> None:
-    """Create an xdist worker's database when `make test-up` has not created it yet."""
-    import psycopg
-    from psycopg import sql
-
-    if worker_id(os.environ) is None:
-        return
-    with psycopg.connect(
-        _sync_database_url(settings.database_url, database="postgres"),
-        autocommit=True,
-        connect_timeout=int(settings.database_connect_timeout),
-    ) as connection:
-        exists = connection.execute(
-            "SELECT 1 FROM pg_database WHERE datname = %s", (settings.database_name,)
-        ).fetchone()
-        if exists is None:
-            connection.execute(
-                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(settings.database_name))
-            )
 
 
 async def _assert_database_ready(database_url_async: str, connect_timeout: float) -> None:
@@ -99,6 +69,22 @@ async def _drop_schema(database_url_async: str, connect_timeout: float) -> None:
             await conn.execute(text("CREATE SCHEMA public"))
     finally:
         await engine.dispose()
+
+
+def _build_schema(settings: Any, connect_timeout: int) -> None:
+    """Clone the migrated template (tests/schema_template.py); without the right to create
+    databases, migrate the test database itself from an empty schema."""
+    import psycopg
+
+    from tests.schema_template import rebuild_from_template
+
+    try:
+        rebuild_from_template(
+            settings.database_url, settings.database_name, connect_timeout=connect_timeout
+        )
+    except psycopg.errors.InsufficientPrivilege:
+        asyncio.run(_drop_schema(settings.database_url_async, settings.database_connect_timeout))
+        _migrate_database_to_head()
 
 
 def _migrate_database_to_head() -> None:
@@ -174,9 +160,11 @@ class _StoreReset:
         import psycopg
         from redis import Redis
 
+        from tests.schema_template import sync_database_url
+
         self._statement = _reset_statement(_reset_table_names()).encode()
         self._connection = psycopg.connect(
-            _sync_database_url(settings.database_url),
+            sync_database_url(settings.database_url),
             autocommit=True,
             connect_timeout=int(settings.database_connect_timeout),
         )
@@ -208,8 +196,13 @@ def integration_settings() -> Any:
             "or set ALLOW_INTEGRATION_DB_RESET=1 explicitly."
         )
 
+    from tests.schema_template import ensure_database
+
+    connect_timeout = int(settings.database_connect_timeout)
     try:
-        _create_worker_database(settings)
+        ensure_database(
+            settings.database_url, settings.database_name, connect_timeout=connect_timeout
+        )
         asyncio.run(
             _assert_database_ready(
                 settings.database_url_async,
@@ -232,8 +225,7 @@ def integration_settings() -> Any:
         pytest.fail(redis_refusal)
 
     try:
-        asyncio.run(_drop_schema(settings.database_url_async, settings.database_connect_timeout))
-        _migrate_database_to_head()
+        _build_schema(settings, connect_timeout)
     except Exception as exc:
         pytest.fail(f"Alembic could not build the integration schema from empty: {exc}")
 
@@ -286,9 +278,15 @@ def integration_session_maker(
 @pytest.fixture(scope="session")
 def _integration_application(integration_settings: Any) -> Any:
     """Built once per session (per xdist worker); `integration_client` undoes test changes."""
+    from app.core.dependencies import get_staff_password_hasher
     from app.main import create_app
+    from tests.auth.staff_harness import cheap_password_hasher
 
-    return create_app()
+    application = create_app()
+    # Staff sign-ins hash with the cheapest bcrypt cost; production keeps BCRYPT_ROUNDS (a unit
+    # test checks the wiring). The override is part of the baseline every test starts from.
+    application.dependency_overrides[get_staff_password_hasher] = cheap_password_hasher
+    return application
 
 
 @pytest.fixture()

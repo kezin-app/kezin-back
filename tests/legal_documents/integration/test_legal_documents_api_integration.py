@@ -17,7 +17,7 @@ from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models im
     LegalDocumentVersionModel,
 )
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import run_db_operation
+from tests.integration_helpers import prefill_guest_limit, run_db_operation
 
 pytestmark = pytest.mark.integration
 
@@ -198,8 +198,8 @@ def test_an_unknown_document_is_not_found(client: TestClient) -> None:
 
 
 def test_the_guest_limit_applies(client: TestClient) -> None:
-    for _ in range(60):
-        assert _get(client, f"{LIST}?limit=1").status_code == 200
+    prefill_guest_limit()
+    assert _get(client, f"{LIST}?limit=1").status_code == 200
 
     assert_error_response(_get(client, f"{LIST}?limit=1"), status=429, error_code="RATE_LIMITED")
 
@@ -266,8 +266,8 @@ def test_the_history_sorts_by_effective_date_and_rejects_an_unknown_key(client: 
 
 
 def test_the_history_is_rate_limited(client: TestClient) -> None:
-    for _ in range(60):
-        assert _get(client, f"{VERSIONS}?limit=1").status_code == 200
+    prefill_guest_limit()
+    assert _get(client, f"{VERSIONS}?limit=1").status_code == 200
 
     assert_error_response(
         _get(client, f"{VERSIONS}?limit=1"), status=429, error_code="RATE_LIMITED"
