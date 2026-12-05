@@ -133,3 +133,64 @@ class StoredKzDailyCount:
     guest_estimate: int | None
     method_version: str
     computed_at: datetime
+
+
+@dataclass(frozen=True)
+class DailyCounter:
+    """A stored row of `analytics_daily_counters`: its dimensions and its count, nothing else."""
+
+    key: DailyCounterKey
+    count: int
+
+
+@dataclass(frozen=True)
+class DailyCounterSum:
+    """The sum of one counter name on one day over the rows that matched a filter."""
+
+    day: date
+    name: CounterName
+    total: int
+
+
+@dataclass(frozen=True)
+class FunnelFilter:
+    """The filters of `admin_analytics_get_funnel` (analytics.admin.yaml)."""
+
+    period: MetricsPeriod
+    platform: str | None = None
+    category_id: UUID | None = None
+    event_type: EventType | None = None
+
+
+@dataclass(frozen=True)
+class CounterFilter:
+    """The filters of `admin_analytics_list_counters` (analytics.admin.yaml)."""
+
+    period: MetricsPeriod
+    name: CounterName | None = None
+    platform: str | None = None
+
+
+@dataclass(frozen=True)
+class FunnelSteps:
+    """The four funnel steps: counts of actions, not of people (BRQ-14 4.1, §5)."""
+
+    view: int = 0
+    join: int = 0
+    confirm: int = 0
+    attend: int = 0
+
+
+@dataclass(frozen=True)
+class FunnelDay:
+    day: date
+    steps: FunnelSteps
+
+
+@dataclass(frozen=True)
+class Funnel:
+    """Per-day and total sums of the funnel counters of a period (BRQ-14 4.1, R13, AC14)."""
+
+    period: MetricsPeriod
+    totals: FunnelSteps
+    days: tuple[FunnelDay, ...]

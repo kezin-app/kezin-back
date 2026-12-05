@@ -19,6 +19,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
 from app.core.security import limiter
 from app.core.storage import open_object_storage
+from app.modules.analytics.api.admin_funnel_router import router as admin_funnel_router
 from app.modules.analytics.api.admin_metrics_router import router as admin_metrics_router
 from app.modules.analytics.api.admin_regulator_router import router as admin_regulator_router
 from app.modules.analytics.api.router import router as analytics_router
@@ -182,6 +183,7 @@ def create_app() -> FastAPI:
     api_router.include_router(analytics_router)
     api_router.include_router(admin_metrics_router)
     api_router.include_router(admin_regulator_router)
+    api_router.include_router(admin_funnel_router)
     api_router.include_router(admin_incidents_router)
     api_router.include_router(admin_incident_steps_router)
     api_router.include_router(admin_incident_authority_notice_router)
