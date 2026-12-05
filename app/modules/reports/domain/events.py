@@ -7,6 +7,7 @@ names and versions of the five events users consumes are also held by
 
 from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from app.common.events.envelope import DomainEvent, EventDefinition
 from app.modules.reports.domain.entities import (
@@ -224,6 +225,23 @@ def moderation_action_finalized_event(action: ModerationActionRecord) -> DomainE
             "target_type": action.target_type.value,
             "target_id": action.target_id,
             "subject_user_id": action.subject_user_id,
+        },
+    )
+
+
+def case_purged_event(
+    *, case_ids: tuple[UUID, ...], media_ids: tuple[UUID, ...], purged_at: datetime
+) -> DomainEvent:
+    """`reports.case.purged` v1: retention ended and the cases were deleted; media deletes the
+    listed images (reports.md §6.1; BRQ-11 R9)."""
+    return DomainEvent(
+        name=CASE_PURGED,
+        version=CASE_PURGED_VERSION,
+        aggregate_id=case_ids[0],
+        payload={
+            "case_ids": list(case_ids),
+            "media_ids": list(media_ids),
+            "purged_at": purged_at,
         },
     )
 

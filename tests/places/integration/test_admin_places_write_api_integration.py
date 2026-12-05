@@ -85,7 +85,9 @@ def _place_count() -> int:
 def _audits(object_id: UUID) -> list[AuditActionEntryModel]:
     async def read(session: AsyncSession) -> list[AuditActionEntryModel]:
         rows = await session.execute(
-            select(AuditActionEntryModel).where(AuditActionEntryModel.object_id == object_id)
+            select(AuditActionEntryModel)
+            .where(AuditActionEntryModel.object_id == object_id)
+            .order_by(AuditActionEntryModel.seq)
         )
         return list(rows.scalars())
 
@@ -152,9 +154,9 @@ def test_a_refused_place_leaves_no_row_and_support_cannot_write(client: TestClie
     )
     forbidden = client.post("/v1/admin/places", headers=support, json=_body())
 
-    assert_error_response(kind_fields, 422, "PLACE_KIND_FIELDS_INVALID")
-    assert_error_response(unknown_city, 422, "CATALOG_ITEM_INVALID")
-    assert_error_response(forbidden, 403, "FORBIDDEN")
+    assert_error_response(kind_fields, status=422, error_code="PLACE_KIND_FIELDS_INVALID")
+    assert_error_response(unknown_city, status=422, error_code="CATALOG_ITEM_INVALID")
+    assert_error_response(forbidden, status=403, error_code="FORBIDDEN")
     assert _place_count() == before
 
 
@@ -212,8 +214,8 @@ def test_an_archived_place_cannot_be_edited(client: TestClient) -> None:
     archived = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=_body())
     unknown = client.put(f"/v1/admin/places/{uuid4()}", headers=headers, json=_body())
 
-    assert_error_response(archived, 409, "PLACE_ARCHIVED")
-    assert_error_response(unknown, 404, "PLACE_NOT_FOUND")
+    assert_error_response(archived, status=409, error_code="PLACE_ARCHIVED")
+    assert_error_response(unknown, status=404, error_code="PLACE_NOT_FOUND")
 
 
 def test_an_archived_place_leaves_the_app_list_stays_readable_and_comes_back(
@@ -234,12 +236,12 @@ def test_an_archived_place_leaves_the_app_list_stays_readable_and_comes_back(
     assert archived.status_code == 200, archived.text
     assert archived.json()["state"] == "archived"
     assert archived.json()["archived_at"] is not None
-    assert_error_response(again, 409, "PLACE_ARCHIVED")
+    assert_error_response(again, status=409, error_code="PLACE_ARCHIVED")
     assert listed.json()["items"] == []
     assert detail.json()["state"] == "archived"
     assert restored.status_code == 200, restored.text
     assert (restored.json()["state"], restored.json()["archived_at"]) == ("active", None)
-    assert_error_response(not_archived, 409, "PLACE_NOT_ARCHIVED")
+    assert_error_response(not_archived, status=409, error_code="PLACE_NOT_ARCHIVED")
     events = _place_events(UUID(place_id))
     assert [event.name for event in events] == ["places.place.archived", "places.place.updated"]
     assert events[1].payload["changed_fields"] == ["state"]

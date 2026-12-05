@@ -10,10 +10,7 @@ from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
-from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
-from app.common.contracts.moderation_restrictions import ModerationRestrictionReader
-from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
 from app.common.contracts.reliability import ReliabilityReader
@@ -22,23 +19,13 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 EVENTS_INTERIM_ADAPTER_PACKAGE = "app.modules.events.infrastructure.integrations."
-# Ports events consumes (events story 14-2); `EventMembershipReader` also replaces the users
-# epic-3 adapter. The getter of the membership reader takes the request session.
+# Ports events consumes (events story 14-2) that are still interim. `EventMembershipReader` is
+# bound to participations (epic 15).
 EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (
-        lambda: dependencies.get_event_membership_reader(session=cast(Any, object())),
-        EventMembershipReader,
-        "participations",
-    ),
     (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
-    (dependencies.get_moderation_restriction_reader, ModerationRestrictionReader, "reports"),
-    (dependencies.get_event_join_right_reader, EventJoinRightReader, "invitations"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_open_matters_reader, OpenMattersReader, "reports"),
-    (dependencies.get_organizer_event_stats_reader, OrganizerEventStatsReader, "events"),
-    (dependencies.get_event_reader, EventReader, "events"),
     (dependencies.get_reliability_reader, ReliabilityReader, "participations"),
     (dependencies.get_attendance_stats_reader, AttendanceStatsReader, "attendances"),
 ]
@@ -127,6 +114,18 @@ def test_a_port_consumed_by_events_has_one_binding() -> None:
         assert annotations.count(port.__name__) == 1, port.__name__
 
 
+def test_the_membership_reader_is_bound_to_participations_with_every_port_method() -> None:
+    reader = dependencies.get_event_membership_reader(session=cast(Any, object()))
+
+    assert type(reader).__module__.startswith("app.modules.participations.public.")
+    for name, signature in _port_methods(EventMembershipReader).items():
+        implementation = getattr(type(reader), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
+
+
 def test_the_catalog_reader_is_the_catalogs_reader_over_the_request_session() -> None:
     reader = dependencies.get_catalog_reader(session=cast(Any, object()))
 
@@ -146,10 +145,10 @@ class _ExportProvider:
         return {}
 
 
-def test_no_export_provider_is_expected_or_bound_in_this_epic() -> None:
-    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset()
-    assert dependencies.get_export_providers() == ()
-    assert dict(dependencies.build_export_providers()) == {}
+def test_the_events_and_reports_export_providers_are_bound() -> None:
+    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset({"events", "reports"})
+    assert sorted(p.module for p in dependencies.get_export_providers()) == ["events", "reports"]
+    assert set(dependencies.build_export_providers()) == {"events", "reports"}
 
 
 def test_export_providers_are_bound_by_their_module() -> None:
@@ -186,7 +185,7 @@ def test_api_and_worker_refuse_to_start_without_an_expected_export_provider(
     from app.main import create_app
     from app.worker import build_runtime
 
-    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
+    monkeypatch.setattr(dependencies, "get_export_providers", lambda: ())
 
     with pytest.raises(dependencies.ExportProviderRegistryError, match="bound for: events"):
         create_app()
@@ -206,6 +205,7 @@ def test_the_worker_jobs_receive_the_bound_export_providers(
         return real_job(**kwargs)
 
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: (events,))
+    monkeypatch.setattr(dependencies, "EXPECTED_EXPORT_MODULES", frozenset({"events"}))
     monkeypatch.setattr(dependencies, "build_data_export_job", recording_job)
 
     jobs = dependencies.build_module_jobs()
@@ -224,16 +224,28 @@ def test_a_users_provider_stops_the_worker_jobs_from_being_built(
         dependencies.build_module_jobs()
 
 
-def test_event_activity_reader_resolves_to_the_interim_epic_4_adapter() -> None:
-    adapter_class = type(dependencies.get_event_activity_reader())
-    module = sys.modules[adapter_class.__module__]
-
-    assert adapter_class.__module__.startswith("app.modules.catalogs.infrastructure.integrations.")
-    assert (module.__doc__ or "").startswith(
-        "INTERIM (epic 4): stands in for events `EventActivityReader`"
+def test_events_provided_ports_resolve_to_the_events_readers() -> None:
+    session = cast(Any, object())
+    memberships = dependencies.get_event_membership_reader(session=session)
+    event_reader = dependencies.get_event_reader(
+        session=session,
+        memberships=memberships,
+        media=cast(Any, object()),
+        places=dependencies.get_place_catalog_reader(),
     )
-    assert (adapter_class.__doc__ or "").startswith("INTERIM (epic 4):")
-    for name, signature in _port_methods(EventActivityReader).items():
-        implementation = getattr(adapter_class, name)
-        assert inspect.iscoroutinefunction(implementation), name
-        assert list(inspect.signature(implementation).parameters) == list(signature.parameters)
+    bound = [
+        (event_reader, EventReader),
+        (dependencies.get_organizer_event_stats_reader(session=session), OrganizerEventStatsReader),
+        (dependencies.get_event_activity_reader(session=session), EventActivityReader),
+    ]
+
+    for adapter, port in bound:
+        adapter_class = type(adapter)
+        assert adapter_class.__module__.startswith("app.modules.events.public."), port
+        assert not (adapter_class.__doc__ or "").startswith("INTERIM"), port
+        for name, signature in _port_methods(port).items():
+            implementation = getattr(adapter_class, name)
+            assert inspect.iscoroutinefunction(implementation), name
+            assert list(inspect.signature(implementation).parameters) == list(
+                signature.parameters
+            ), name

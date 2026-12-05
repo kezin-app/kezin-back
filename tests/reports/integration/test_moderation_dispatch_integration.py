@@ -265,9 +265,10 @@ def test_a_suspected_minor_who_does_not_refute_in_seven_days_starts_the_under_ag
             ).scalar_one()
         assert len(deletions) == 1
         assert action.age_check_outcome == "expired" and action.age_check_decided_at is not None
-        assert await _event_names(integration_session_maker, action_id) == [
-            "reports.moderation_action.applied",
+        # Two aggregates share the action id, so only the set of events is fixed.
+        assert sorted(await _event_names(integration_session_maker, action_id)) == [
             "reports.age_check.expired",
+            "reports.moderation_action.applied",
         ]
 
     asyncio.run(scenario())

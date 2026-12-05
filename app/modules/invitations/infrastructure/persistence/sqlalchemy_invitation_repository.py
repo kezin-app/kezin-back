@@ -2,7 +2,7 @@ from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,86 @@ class SqlAlchemyInvitationRepository:
             )
         )
         return frozenset(rows.scalars())
+
+    async def has_active_invitation(self, event_id: UUID, user_id: UUID) -> bool:
+        found = await self._session.execute(
+            select(InvitationModel.id)
+            .where(
+                InvitationModel.event_id == event_id,
+                InvitationModel.recipient_id == user_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+            .limit(1)
+        )
+        return found.first() is not None
+
+    async def get(self, invitation_id: UUID) -> Invitation | None:
+        model = await self._session.get(InvitationModel, invitation_id)
+        return None if model is None else invitation_from_model(model)
+
+    async def mark_reported(
+        self, invitation_id: UUID, *, case_id: UUID, decided_at: datetime
+    ) -> bool:
+        result = await self._session.execute(
+            update(InvitationModel)
+            .where(
+                InvitationModel.id == invitation_id,
+                InvitationModel.status != InvitationStatus.REPORTED.value,
+            )
+            .values(
+                status=InvitationStatus.REPORTED.value,
+                report_case_id=case_id,
+                decided_at=decided_at,
+            )
+        )
+        return result.rowcount > 0  # type: ignore[attr-defined]
+
+    async def count_sent(self, sender_id: UUID, *, since: datetime | None) -> int:
+        statement = select(func.count()).where(InvitationModel.sender_id == sender_id)
+        if since is not None:
+            statement = statement.where(InvitationModel.created_at >= since)
+        return (await self._session.execute(statement)).scalar_one()
+
+    async def count_reported(self, sender_id: UUID, *, since: datetime) -> int:
+        return (
+            await self._session.execute(
+                select(func.count()).where(
+                    InvitationModel.sender_id == sender_id,
+                    InvitationModel.status == InvitationStatus.REPORTED.value,
+                    InvitationModel.decided_at >= since,
+                )
+            )
+        ).scalar_one()
+
+    async def delete_of_user(self, user_id: UUID, *, except_ids: Collection[UUID]) -> int:
+        statement = delete(InvitationModel).where(
+            or_(InvitationModel.sender_id == user_id, InvitationModel.recipient_id == user_id)
+        )
+        if except_ids:
+            statement = statement.where(InvitationModel.id.not_in(except_ids))
+        return (await self._session.execute(statement)).rowcount  # type: ignore[attr-defined]
+
+    async def delete_by_ids(self, invitation_ids: Collection[UUID]) -> int:
+        if not invitation_ids:
+            return 0
+        result = await self._session.execute(
+            delete(InvitationModel).where(InvitationModel.id.in_(invitation_ids))
+        )
+        return result.rowcount  # type: ignore[attr-defined]
+
+    async def mark_undelivered(self, *, sender_id: UUID, recipient_id: UUID) -> int:
+        result = await self._session.execute(
+            update(InvitationModel)
+            .where(
+                InvitationModel.sender_id == sender_id,
+                InvitationModel.recipient_id == recipient_id,
+                InvitationModel.status == InvitationStatus.SENT.value,
+                InvitationModel.delivered.is_(True),
+            )
+            .values(delivered=False)
+        )
+        return result.rowcount  # type: ignore[attr-defined]
 
     async def lock_sender_quota(self, sender_id: UUID) -> None:
         key = (sender_id.int >> 64) - (1 << 63)

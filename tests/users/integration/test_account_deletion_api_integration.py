@@ -48,7 +48,6 @@ from app.modules.users.application.use_cases.request_account_deletion import (
 )
 from app.modules.users.domain.enums import DeletionReason, UserStatus
 from app.modules.users.domain.exceptions import DeletionAlreadyRequestedError
-from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
 from app.modules.users.infrastructure.persistence.sqlalchemy_account_deletion_repository import (
     SqlAlchemyAccountDeletionRepository,
 )
@@ -80,6 +79,7 @@ from tests.integration_helpers import (
 )
 from tests.sms_sign_in import SIGN_IN_DEVICE, SmsSignIn, discard_sms, restore_sms
 from tests.users.fakes import (
+    EmptyEventReaderFake,
     EmptyMembershipsFake,
     MediaReaderFake,
     WeekdayWorkingDayCalendarReader,
@@ -249,7 +249,7 @@ def _banned_user(client: TestClient, settings: Any) -> AuthenticatedUser:
     return user
 
 
-class EventsWithUpcoming(EmptyEventReader):
+class EventsWithUpcoming(EmptyEventReaderFake):
     def __init__(self, *event_ids: UUID) -> None:
         self.event_ids = event_ids
 
@@ -257,7 +257,7 @@ class EventsWithUpcoming(EmptyEventReader):
         return self.event_ids
 
 
-class UnavailableEvents(EmptyEventReader):
+class UnavailableEvents(EmptyEventReaderFake):
     async def list_upcoming_event_ids_by_organizer(self, organizer_id: UUID) -> Sequence[UUID]:
         raise DependencyUnavailableError("events")
 
