@@ -30,6 +30,7 @@ from app.modules.geo.api.router import router as geo_router
 from app.modules.invitations.api.router import router as invitations_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
 from app.modules.media.api.router import router as media_router
+from app.modules.notifications.api.router import router as notifications_router
 from app.modules.places.api.router import router as places_router
 from app.modules.reports.api.router import appeals_router as appeals_router
 from app.modules.reports.api.router import router as reports_router
@@ -111,6 +112,7 @@ def create_app() -> FastAPI:
     api_router.include_router(appeals_router)
     api_router.include_router(events_router)
     api_router.include_router(invitations_router)
+    api_router.include_router(notifications_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

@@ -13,6 +13,7 @@ from app.common.authorization.redis_store import RedisAccessStateStore
 from app.common.authorization.repositories import (
     AccessStateStore,
 )
+from app.common.clock import utc_now
 from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
@@ -27,6 +28,7 @@ from app.common.contracts.automated_decisions import (
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
+from app.common.contracts.chats_events import CHATS_EVENTS
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -38,6 +40,7 @@ from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
+from app.common.contracts.incidents_events import INCIDENTS_EVENTS
 from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
     LEGAL_DOCUMENTS_EVENTS,
@@ -55,6 +58,7 @@ from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.place_catalog import PlaceCatalogReader
 from app.common.contracts.places_events import PLACES_EVENTS
+from app.common.contracts.plans_events import PLANS_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.sessions import SessionService
 from app.common.contracts.staff_alerts import StaffAlertService
@@ -67,12 +71,14 @@ from app.common.events.outbox import EventOutbox
 from app.common.events.registry import EventRegistry, SubscriberRegistry
 from app.common.events.subscriber import Subscriber
 from app.common.idempotency.store import delete_for_principal
+from app.common.integrations.email import EmailProvider
 from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.integrations.providers import (
+    build_email_provider,
     build_geocoding_provider,
     build_push_provider,
     build_sms_provider,
@@ -258,6 +264,9 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.notifications.application.dto import NotificationDeps
+from app.modules.notifications.application.jobs import build_notification_jobs
+from app.modules.notifications.application.subscribers import build_notification_subscribers
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
@@ -862,6 +871,9 @@ MODULE_EVENTS: Mapping[str, tuple[EventDefinition, ...]] = {
     "blocks": BLOCKS_EVENTS,
     "invitations": INVITATIONS_EVENTS,
     "places": PLACES_EVENTS,
+    "chats": CHATS_EVENTS,
+    "plans": PLANS_EVENTS,
+    "incidents": INCIDENTS_EVENTS,
 }
 
 
@@ -938,6 +950,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
+        *build_notification_subscribers(build_notification_deps(events)),
     )
 
 
@@ -1029,6 +1042,35 @@ def get_worker_media_attachment_service() -> MediaAttachmentService:
 
 def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
     return AuthIdentityReader(session, get_identifier_hasher())
+
+
+# Owner: notifications (epic 20). The readers and providers its subscribers and jobs use, built
+# once per process; each reader is a factory over the session of the delivery or the job run.
+# `EventReader`, `EventMembershipReader` and `AttendanceRecordReader` answer through the owners'
+# `INTERIM` adapters until events, participations and attendances rebind them (notifications
+# SPEC N-8); `StaffCredentialReader` is the real auth reader.
+def build_notification_deps(events: EventRegistry) -> NotificationDeps:
+    return NotificationDeps(
+        accounts_for=UsersAccountReader,
+        consents_for=lambda session: UsersConsentStatusReader(
+            session, get_legal_document_version_reader(session)
+        ),
+        events_for=lambda session: get_event_reader(),
+        memberships_for=lambda session: NoParticipationsMembershipReader(
+            SqlAlchemyEventRepository(session)
+        ),
+        attendance_for=lambda session: get_attendance_record_reader(),
+        blocks_for=BlocksBlockReader,
+        identities_for=get_worker_identity_reader,
+        staff_credentials_for=lambda session: AuthStaffCredentialReader(
+            SqlAlchemyAuthRepository(session)
+        ),
+        outbox_for=lambda session: OutboxStore(session, events),
+        push=get_push_provider(),
+        sms=get_sms_provider(),
+        email=get_email_provider(),
+        clock=utc_now,
+    )
 
 
 def build_module_jobs() -> tuple[JobDefinition, ...]:
@@ -1127,6 +1169,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         ),
         purge_access_log_job(SqlAlchemyAuditAccessRepository),
         verify_chain_job(SqlAlchemyAuditChainRepository, get_staff_alert_service()),
+        *build_notification_jobs(build_notification_deps(events)),
     )
 
 
@@ -1154,6 +1197,10 @@ def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) 
 # Protocols in `app/common/integrations` and receive the selected implementation here.
 def get_push_provider() -> PushProvider:
     return build_push_provider(get_settings().push_provider)
+
+
+def get_email_provider() -> EmailProvider:
+    return build_email_provider(get_settings().email_provider)
 
 
 def get_geocoding_provider() -> GeocodingProvider:

@@ -17,6 +17,11 @@ class PushNotification:
     device_tokens: tuple[str, ...]
     notification_type: str
     payload: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # Additive (notifications 20-1): the localized text shown by the OS and the key a later push
+    # with the same value replaces.
+    title: str = ""
+    body: str = ""
+    collapse_key: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "device_tokens", tuple(self.device_tokens))

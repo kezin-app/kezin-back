@@ -277,6 +277,16 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("participations.participation.joined"),
             EventDefinition("participations.participation.ended"),
+            # Consumed by notifications until the owner epics (epic 20, story 1).
+            EventDefinition("participations.join_request.created"),
+            EventDefinition("participations.join_request.approved", 2),
+            EventDefinition("participations.join_request.declined"),
+            EventDefinition("participations.waitlist.promoted", 2),
+            EventDefinition("participations.waitlist.closed", 2),
+            EventDefinition("chats.message.sent"),
+            EventDefinition("chats.read_marker.moved"),
+            EventDefinition("plans.reminder.due"),
+            EventDefinition("incidents.incident.registered"),
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),
             # Emitted by media.
