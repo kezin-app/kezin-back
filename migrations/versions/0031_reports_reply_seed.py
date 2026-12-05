@@ -4,8 +4,8 @@ Loads `seed/reports/reply_templates.json` into `report_reply_template` (D-E10-5)
 version-1 template per purpose and outcome. Ids are uuid5 of `kezin:reports:reply_template:<code>:<version>`;
 rows are inserted with `ON CONFLICT DO NOTHING`. The downgrade deletes the seeded rows that no case uses.
 
-Revision ID: 0030_reports_reply_seed
-Revises: 0029_blocks_schema
+Revision ID: 0031_reports_reply_seed
+Revises: 0030_requests_schema
 Create Date: 2026-12-02 10:00:00.000000
 """
 
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0030_reports_reply_seed"
-down_revision: str | Sequence[str] | None = "0029_blocks_schema"
+revision: str = "0031_reports_reply_seed"
+down_revision: str | Sequence[str] | None = "0030_requests_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
