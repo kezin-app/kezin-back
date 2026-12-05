@@ -140,7 +140,7 @@ _KEY_CONSTRAINT_NAMES = """
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
           'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
           'requests', 'request_timeline_entries',
-          'attendance_event_states', 'attendance_records', 'attendance_correction_logs',
+          'attendance_event_states', 'attendance_records', 'attendance_correction_logs'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """

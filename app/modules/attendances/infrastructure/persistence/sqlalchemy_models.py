@@ -45,8 +45,8 @@ class AttendanceEventStateModel(Base):
 
     event_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     organizer_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
-    start_at: Mapped[datetime] = _timestamp()
-    end_at: Mapped[datetime] = _timestamp()
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     qr_key_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
