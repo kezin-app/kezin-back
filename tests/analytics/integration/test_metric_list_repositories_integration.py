@@ -24,7 +24,6 @@ from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_re
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_metrics_state_repository import (
     SqlAlchemyMetricsStateRepository,
 )
-from app.modules.analytics.infrastructure.persistence.sqlalchemy_models import MetricsStateModel
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
     SqlAlchemyWeeklyMetricRepository,
 )
@@ -130,7 +129,7 @@ def test_list_weeks_reads_the_mondays_of_the_period_with_and_without_a_limit(
     asyncio.run(scenario())
 
 
-def test_last_recalculated_at_is_none_without_a_state_row_and_read_from_it(
+def test_last_recalculated_at_is_none_until_set_and_then_read_back(
     integration_session_maker: SessionMaker,
 ) -> None:
     async def scenario() -> None:
@@ -138,7 +137,7 @@ def test_last_recalculated_at_is_none_without_a_state_row_and_read_from_it(
             assert (
                 await SqlAlchemyMetricsStateRepository(session).get_last_recalculated_at() is None
             )
-            session.add(MetricsStateModel(id=1, last_recalculated_at=NOW))
+            await SqlAlchemyMetricsStateRepository(session).set_last_recalculated_at(NOW)
             await session.commit()
 
         async with integration_session_maker() as session:

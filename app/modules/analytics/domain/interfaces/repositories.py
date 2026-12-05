@@ -74,14 +74,6 @@ class WeeklyMetricRepository(Protocol):
         ...
 
 
-class MetricsStateRepository(Protocol):
-    """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
-
-    async def get_last_recalculated_at(self) -> datetime | None:
-        """`None` when the metrics were never reconciled (no row, or a null value)."""
-        ...
-
-
 class DailyCounterRepository(Protocol):
     """`analytics_daily_counters`: per-day sums only (analytics.md §2.1)."""
 
@@ -136,6 +128,16 @@ class KzCountRepository(Protocol):
     async def get_last_alerted_at(self, kind: str) -> datetime | None: ...
 
     async def add_alert(self, kind: str, measured_value: Decimal, alerted_at: datetime) -> None: ...
+
+
+class MetricsStateRepository(Protocol):
+    """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
+
+    async def set_last_recalculated_at(self, at: datetime) -> None: ...
+
+    async def get_last_recalculated_at(self) -> datetime | None:
+        """`None` when the metrics were never reconciled (no row, or a null value)."""
+        ...
 
 
 class UnitOfWork(Protocol):

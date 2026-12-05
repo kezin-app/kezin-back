@@ -18,7 +18,9 @@ from app.modules.analytics.domain.enums import EventType, MetricRecordingStatus
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_repository import (
     SqlAlchemyEventMetricRepository,
 )
-from app.modules.analytics.infrastructure.persistence.sqlalchemy_models import MetricsStateModel
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_metrics_state_repository import (
+    SqlAlchemyMetricsStateRepository,
+)
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
     SqlAlchemyWeeklyMetricRepository,
 )
@@ -93,7 +95,9 @@ def _seed(
         for week_start, value in (weeks or {}).items():
             await weekly.save(week_start, value, NOW)
         if recalculated_at is not None:
-            session.add(MetricsStateModel(id=1, last_recalculated_at=recalculated_at))
+            await SqlAlchemyMetricsStateRepository(session).set_last_recalculated_at(
+                recalculated_at
+            )
         await session.commit()
 
     run_db_operation(operation)
