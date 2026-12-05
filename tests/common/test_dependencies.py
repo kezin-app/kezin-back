@@ -13,6 +13,7 @@ from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
+from app.common.contracts.scanner_join import ScannerJoinService
 from app.core import dependencies
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
@@ -128,6 +129,19 @@ def test_the_terms_service_is_bound_to_participations_with_every_port_method() -
 
     assert type(service).__module__.startswith("app.modules.participations.public.")
     for name, signature in _port_methods(ParticipationTermsService).items():
+        implementation = getattr(type(service), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
+
+
+def test_the_scanner_join_service_is_bound_to_participations_with_every_port_method() -> None:
+    service = dependencies.get_scanner_join_service(session=cast(Any, object()))
+
+    assert type(service).__module__.startswith("app.modules.participations.public.")
+    assert not (type(service).__doc__ or "").startswith("INTERIM")
+    for name, signature in _port_methods(ScannerJoinService).items():
         implementation = getattr(type(service), name)
         assert inspect.iscoroutinefunction(implementation), name
         assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
