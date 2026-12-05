@@ -114,3 +114,38 @@ def test_the_window_invalid_text_names_the_maximum_window(locale: str) -> None:
 
     assert text != "app_config_maintenance_window_invalid"
     assert str(MAX_WINDOW.days) in text
+
+
+@pytest.mark.parametrize("version", ["0.1.0", "0.0.0", "10.20.30", "1.0.100"])
+def test_a_version_without_leading_zeros_is_accepted(version: str) -> None:
+    AdminAppVersionUpdateRequest.model_validate(
+        {**VERSION_BODY, "latest_version": version, "minimum_version": version}
+    )
+
+
+@pytest.mark.parametrize("version", ["01.0.0", "1.02.0", "1.0.00", "00.1.0"])
+@pytest.mark.parametrize("field", ["latest_version", "minimum_version"])
+def test_a_version_with_a_leading_zero_is_refused(field: str, version: str) -> None:
+    _refused(AdminAppVersionUpdateRequest, {**VERSION_BODY, field: version})
+
+
+@pytest.mark.parametrize("store_url", ["https://apps.apple.com/app/id1", None])
+def test_an_https_store_url_or_null_is_accepted(store_url: str | None) -> None:
+    request = AdminAppVersionUpdateRequest.model_validate({**VERSION_BODY, "store_url": store_url})
+
+    assert request.store_url == store_url
+
+
+@pytest.mark.parametrize(
+    "store_url", ["http://apps.apple.com/app/id1", "https:///app", "ftp://x.test/a", "apps.test"]
+)
+def test_a_store_url_that_is_not_absolute_https_is_refused(store_url: str) -> None:
+    _refused(AdminAppVersionUpdateRequest, {**VERSION_BODY, "store_url": store_url})
+
+
+def test_the_attribution_url_keeps_http_and_https() -> None:
+    for url in (
+        "http://www.openstreetmap.org/copyright",
+        "https://www.openstreetmap.org/copyright",
+    ):
+        AdminAppMapConfigUpdateRequest.model_validate({**MAP_BODY, "attribution_url": url})

@@ -213,8 +213,9 @@ AdminReason = Annotated[
 
 # The contract pattern, published as written. In a request body two more checks run as a
 # validator, so they do not change the published schema: ASCII digits only (the schema's `\d`
-# also matches other scripts, which `parse_version` refuses) and the `String(20)` column length.
-# Both fail as `VALIDATION_FAILED`, not 500.
+# also matches other scripts, which `parse_version` refuses), no leading zero in a part (`01.0.0`,
+# `1.02.0`; a part that is `0` stays valid) and the `String(20)` column length. Each fails as
+# `VALIDATION_FAILED`, not 500.
 AdminAppSemver = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
 _MAX_VERSION_LENGTH = 20
 
@@ -222,10 +223,19 @@ _MAX_VERSION_LENGTH = 20
 def _storable_version(value: str) -> str:
     if len(value) > _MAX_VERSION_LENGTH or not value.isascii():
         raise ValueError("version must be ASCII major.minor.patch of at most 20 characters")
+    if any(len(part) > 1 and part.startswith("0") for part in value.split(".")):
+        raise ValueError("version parts must not have a leading zero")
     return value
 
 
 AdminAppSemverInput = Annotated[AdminAppSemver, AfterValidator(_storable_version)]
+
+
+def _absolute_https_url(value: str | None) -> str | None:
+    """`store_url`: an absolute `https://` URL with a host; `http://` is refused."""
+    if value is not None and urlsplit(value).scheme != "https":
+        raise ValueError("value must be an absolute https URL")
+    return _absolute_http_url(value)
 
 
 def _absolute_http_url(value: str | None) -> str | None:
@@ -242,7 +252,7 @@ StoreUrl = Annotated[
     str | None,
     Field(max_length=500, json_schema_extra={"format": "uri"}),
     AfterValidator(_no_nul),
-    AfterValidator(_absolute_http_url),
+    AfterValidator(_absolute_https_url),
 ]
 
 

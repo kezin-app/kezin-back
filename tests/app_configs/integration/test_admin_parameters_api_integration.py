@@ -391,3 +391,13 @@ def test_a_blank_or_nul_reason_is_a_validation_failure(client: TestClient, reaso
 
     assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
     assert _audits() == []
+
+
+@pytest.mark.parametrize("role", ["super_admin", "admin", "moderator", "support"])
+def test_every_staff_role_reads_the_list(client: TestClient, role: str) -> None:
+    _, headers = _staff(client, role)
+
+    response = client.get(LIST_URL, headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["pagination"]["total_items"] == 3

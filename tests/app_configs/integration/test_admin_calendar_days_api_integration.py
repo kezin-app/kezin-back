@@ -500,3 +500,13 @@ def test_a_nul_in_the_note_is_a_validation_failure(client: TestClient) -> None:
     assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
     assert _row(date(2026, 5, 4)) is None
     assert _audits() == []
+
+
+@pytest.mark.parametrize("role", ["super_admin", "admin", "moderator", "support"])
+def test_every_staff_role_reads_the_list(client: TestClient, role: str) -> None:
+    _, headers = _staff(client, role)
+
+    response = client.get(LIST_URL, headers=headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["pagination"]["total_items"] == 4

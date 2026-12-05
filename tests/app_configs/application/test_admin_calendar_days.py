@@ -255,3 +255,20 @@ def test_a_bounded_list_returns_only_the_rows_within_the_bounds() -> None:
 
     assert [item.day for item in page.items] == [HOLIDAY, date(2026, 3, 14)]
     assert page.pagination.total_items == 2
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, NEW_DAY, UpdateCalendarDayCommand(False, None)))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_calendar_day_rollback_failed" in caplog.text

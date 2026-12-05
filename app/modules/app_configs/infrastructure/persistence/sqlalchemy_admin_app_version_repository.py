@@ -22,6 +22,10 @@ def _record(row: AppVersionModel) -> AdminAppVersionRecord:
     )
 
 
+def _missing(platform: str) -> LookupError:
+    return LookupError(f"app_versions has no row for {platform!r}")
+
+
 class SqlAlchemyAdminAppVersionRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -40,14 +44,16 @@ class SqlAlchemyAdminAppVersionRepository:
         )
         return [_record(row) for row in rows], total
 
-    async def lock_version(self, platform: str) -> AdminAppVersionRecord | None:
+    async def lock_version(self, platform: str) -> AdminAppVersionRecord:
         row = await self._session.scalar(
             select(AppVersionModel)
             .where(AppVersionModel.platform == platform)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        return None if row is None else _record(row)
+        if row is None:
+            raise _missing(platform)
+        return _record(row)
 
     async def update_version(
         self,
@@ -73,5 +79,5 @@ class SqlAlchemyAdminAppVersionRepository:
             .execution_options(populate_existing=True)
         )
         if row is None:
-            raise LookupError(f"app_versions has no row for {platform!r}")
+            raise _missing(platform)
         return _record(row)

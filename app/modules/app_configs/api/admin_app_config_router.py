@@ -131,7 +131,8 @@ async def admin_app_configs_update_map_config(
 ) -> AdminAppMapConfig:
     """The tile URL template must contain `{z}`, `{x}`, `{y}` and no user identifier
     placeholder; the attribution must contain «© OpenStreetMap contributors» (BRQ-14 S3.4, R7,
-    AC7, AC8). Roles: super_admin, admin."""
+    AC7, AC8). `max_zoom` must not be below `min_zoom` (VALIDATION_FAILED on `max_zoom`). Roles:
+    super_admin, admin."""
     record = await use_case.execute(staff, body.to_command())
     return AdminAppMapConfig.from_record(record)
 

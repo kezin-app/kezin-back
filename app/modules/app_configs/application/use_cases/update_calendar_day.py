@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Any
 
@@ -12,6 +13,8 @@ from app.modules.app_configs.domain.interfaces.repositories import (
     AdminCalendarDayRepository,
     UnitOfWork,
 )
+
+logger = logging.getLogger(__name__)
 
 AUDIT_ACTION = "app_configs.calendar_day.updated"
 AUDIT_MODULE = "app_configs"
@@ -81,6 +84,10 @@ class UpdateCalendarDayUseCase:
             )
             await self._unit_of_work.commit()
         except BaseException:
-            await self._unit_of_work.rollback()
+            try:
+                await self._unit_of_work.rollback()
+            except Exception:
+                # Logged, never raised: the caller sees the error that failed the write.
+                logger.exception("app_configs_calendar_day_rollback_failed")
             raise
         return after
