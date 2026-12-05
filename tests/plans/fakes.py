@@ -289,6 +289,7 @@ class InMemoryPlanItemRepository:
             (item.user_id, item.event_id, item.role): item for item in items
         }
         self.locked: list[tuple[UUID, UUID, PlanItemRole]] = []
+        self.event_locks: list[UUID] = []
 
     async def get(
         self, user_id: UUID, event_id: UUID, role: PlanItemRole, *, for_update: bool = False
@@ -312,7 +313,35 @@ class InMemoryPlanItemRepository:
             key=lambda item: (str(item.user_id), item.role.value),
         )
 
-    # Story 18-2: participant-side projection.
+    # Story 18-3: organizer-side projection and erasure cleanup.
 
-    async def lock_participant_key(self, user_id: UUID, event_id: UUID) -> None:
-        self.locked.append((user_id, event_id, PlanItemRole.PARTICIPANT))
+    async def lock_event_items(self, event_id: UUID) -> None:
+        self.event_locks.append(event_id)
+
+    async def refresh_times_by_event(
+        self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime
+    ) -> int:
+        changed = 0
+        for key, item in list(self.rows.items()):
+            if item.event_id == event_id and (item.start_at, item.end_at) != (start_at, end_at):
+                self.rows[key] = replace(
+                    item, start_at=start_at, end_at=end_at, updated_at=updated_at
+                )
+                changed += 1
+        return changed
+
+    async def mark_cancelled_by_event(
+        self, event_id: UUID, cancelled_at: datetime, updated_at: datetime
+    ) -> int:
+        changed = 0
+        for key, item in list(self.rows.items()):
+            if item.event_id == event_id and item.cancelled_at is None:
+                self.rows[key] = replace(item, cancelled_at=cancelled_at, updated_at=updated_at)
+                changed += 1
+        return changed
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        keys = [key for key, item in self.rows.items() if item.user_id == user_id]
+        for key in keys:
+            del self.rows[key]
+        return len(keys)

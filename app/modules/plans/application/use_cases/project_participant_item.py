@@ -45,8 +45,9 @@ class ProjectParticipantItemUseCase:
     """Keep a user's participant item in step with their join request, participation and
     waitlist entry (BRQ-08 S1 step 1, A4, A10, AC1, AC6, AC13; `plans.md` §2, §6.2).
 
-    Writes: the participant item, under a lock on its key taken first (it exists even before the
-    row does, D-PLN-24). Skips an erased user (AD-4 tombstone) and an
+    Writes: the participant item, under the event's item lock taken first (it exists even
+    before the row does, and orders the write after the time and cancellation writes of story
+    18-3: D-PLN-24). Skips an erased user (AD-4 tombstone) and an
     event of the item's own participation that is not newer than its last applied
     `aggregate_seq`. Otherwise the live relation from `EventMembershipReader` decides (events
     of different aggregates have no common order, D-PLN-20): a relation is written only while
@@ -74,7 +75,7 @@ class ProjectParticipantItemUseCase:
         if await self._accounts.filter_erased([source.user_id]):
             logger.info("plans_participant_item_skipped reason=erased event_id=%s", source.event_id)
             return False
-        await self._items.lock_participant_key(source.user_id, source.event_id)
+        await self._items.lock_event_items(source.event_id)
         existing = await self._items.get(
             source.user_id, source.event_id, PlanItemRole.PARTICIPANT, for_update=True
         )

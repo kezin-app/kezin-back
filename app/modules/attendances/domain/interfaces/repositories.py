@@ -9,6 +9,7 @@ from app.modules.attendances.domain.entities import (
     AttendanceRecord,
     CorrectionLogEntry,
 )
+from app.modules.attendances.domain.enums import AttendanceMethod
 
 
 class AttendanceEventStateRepository(Protocol):
@@ -67,6 +68,20 @@ class AttendanceEventStateRepository(Protocol):
 
 
 class AttendanceRecordRepository(Protocol):
+    async def insert_record(
+        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord | None:
+        """Inserts a participant's active record with one method, created by the person
+        (`created_by` = `user_id`). None, and nothing written, when the person already has an
+        active record for the event (the unique (event_id, user_id) guard)."""
+        ...
+
+    async def add_method(
+        self, record_id: UUID, *, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord:
+        """Adds `method` to the active record's set (no duplicate) and returns the record."""
+        ...
+
     async def insert_author_record(
         self, *, event_id: UUID, organizer_id: UUID, now: datetime
     ) -> UUID | None:
@@ -90,3 +105,9 @@ class AttendanceRecordRepository(Protocol):
         """Records of the event that are not removed; the Organizer's author record counts only
         with `include_author` (BRQ-06 R11)."""
         ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...

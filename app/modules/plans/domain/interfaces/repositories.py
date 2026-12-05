@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -22,10 +23,28 @@ class PlanItemRepository(Protocol):
 
     async def list_by_event(self, event_id: UUID) -> Sequence[PlanItem]: ...
 
-    # Story 18-2: participant-side projection.
+    # Story 18-3: organizer-side projection and erasure cleanup.
 
-    async def lock_participant_key(self, user_id: UUID, event_id: UUID) -> None:
-        """Hold a transaction-scoped lock on the user's participant item of the event, taken
-        even when no row exists yet, so deliveries for one key run one after another
-        (D-PLN-24)."""
+    async def lock_event_items(self, event_id: UUID) -> None:
+        """Take the transaction lock on the items of one event, so the organizer upsert and
+        the event-wide writes (times, cancellation) of the same event never interleave
+        (D-PLN-36)."""
+        ...
+
+    async def refresh_times_by_event(
+        self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime
+    ) -> int:
+        """Set `start_at` and `end_at` on every item of the event whose times differ; returns
+        the number of rows changed. `source_aggregate_seq` is left as is: it orders the item's
+        own source, not the event's (D-PLN-30)."""
+        ...
+
+    async def mark_cancelled_by_event(
+        self, event_id: UUID, cancelled_at: datetime, updated_at: datetime
+    ) -> int:
+        """Set `cancelled_at` on every item of the event that has none; returns the count."""
+        ...
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        """Delete every item of the user, any role; returns the count."""
         ...

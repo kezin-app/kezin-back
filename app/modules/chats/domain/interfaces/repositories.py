@@ -7,6 +7,9 @@ from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
 
 
 class ChatRepository(Protocol):
+    """Chats, read markers and the write side of messages (send, lifecycle, rate fallback).
+    History reads are in `ChatMessageRepository`."""
+
     async def lock_event(self, event_id: UUID) -> None:
         """Transaction-scoped lock on the event id, taken first by every lifecycle reaction, so a
         reaction that runs while the chat is being created waits and then sees it."""
@@ -62,3 +65,35 @@ class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 
     async def rollback(self) -> None: ...
+
+
+class ChatMessageRepository(Protocol):
+    """Read side of the chat history (chats_list_messages; BRQ-09 S1 step 4, A11, R4); messages
+    are written through `ChatRepository`.
+
+    A visible message is any message of the chat except one hidden at triage
+    (`hidden_pending_review`) and except user messages of `excluded_author_ids`; system messages
+    have no author and are always visible. `before` and `after` are strict bounds on
+    `created_at`. The text of a removed message is never read: it comes back as `None`.
+    """
+
+    async def list_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> Sequence[ChatMessage]: ...
+
+    async def count_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+    ) -> int: ...

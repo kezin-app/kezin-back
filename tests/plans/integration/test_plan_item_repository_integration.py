@@ -10,8 +10,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole
@@ -143,35 +141,3 @@ async def test_list_by_event_returns_every_item_of_the_event_only(
 async def _empty(session_maker: SessionMaker) -> bool:
     async with session_maker() as session:
         return list(await SqlAlchemyPlanItemRepository(session).list_by_event(uuid4())) == []
-
-
-# Story 18-2: participant-side projection.
-
-
-@_async_test
-async def test_lock_participant_key_holds_the_key_until_the_transaction_ends(
-    integration_session_maker: SessionMaker,
-) -> None:
-    """The lock exists before any row does: a second transaction on the same key waits, a
-    transaction on another key does not (D-PLN-24)."""
-    user_id, event_id = uuid4(), uuid4()
-    async with integration_session_maker() as holder:
-        await SqlAlchemyPlanItemRepository(holder).lock_participant_key(user_id, event_id)
-
-        async with integration_session_maker() as other:
-            await other.execute(text("SET LOCAL lock_timeout = '200ms'"))
-            await SqlAlchemyPlanItemRepository(other).lock_participant_key(user_id, uuid4())
-            await other.rollback()
-
-        async with integration_session_maker() as waiter:
-            await waiter.execute(text("SET LOCAL lock_timeout = '200ms'"))
-            with pytest.raises(DBAPIError):
-                await SqlAlchemyPlanItemRepository(waiter).lock_participant_key(user_id, event_id)
-            await waiter.rollback()
-
-        await holder.rollback()
-
-    async with integration_session_maker() as session:
-        await session.execute(text("SET LOCAL lock_timeout = '200ms'"))
-        await SqlAlchemyPlanItemRepository(session).lock_participant_key(user_id, event_id)
-        await session.rollback()

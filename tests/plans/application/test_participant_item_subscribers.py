@@ -428,11 +428,11 @@ def test_an_existing_cancellation_is_kept_when_the_relation_changes(world: _Worl
     assert (item.relation, item.cancelled_at) == (PlanItemRelation.GOING, cancelled_at)
 
 
-def test_the_item_key_is_locked_before_the_row_is_read(world: _World) -> None:
+def test_the_event_items_are_locked_before_the_row_is_read(world: _World) -> None:
     joined = world.participation()
     world.now(ViewerRelation.GOING, joined.id)
 
     world.deliver(events.joined(joined, seq=1))
 
-    key = (world.user_id, world.event_id, PlanItemRole.PARTICIPANT)
-    assert world.items.locked == [key, key]
+    assert world.items.event_locks == [world.event_id]
+    assert world.items.locked == [(world.user_id, world.event_id, PlanItemRole.PARTICIPANT)]
