@@ -12,15 +12,22 @@ from app.common.contracts.event_membership import EventMembershipReader
 from app.common.events.outbox import EventOutbox
 from app.core import dependencies
 from app.core.dependencies import build_event_registry, build_plans_deps
-from app.modules.plans.domain.interfaces.repositories import PlanItemRepository
+from app.modules.plans.domain.interfaces.repositories import (
+    PlanItemRepository,
+    PlanReminderRepository,
+)
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
+)
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_reminder_repository import (
+    SqlAlchemyPlanReminderRepository,
 )
 from tests.plans.fakes import (
     FakeAccountReader,
     FakeEventReader,
     FakeMembershipReader,
     InMemoryPlanItemRepository,
+    InMemoryPlanReminderRepository,
     RecordingOutbox,
 )
 
@@ -31,6 +38,8 @@ DOUBLES: list[tuple[type, type]] = [
     (RecordingOutbox, EventOutbox),
     (InMemoryPlanItemRepository, PlanItemRepository),
     (SqlAlchemyPlanItemRepository, PlanItemRepository),
+    (InMemoryPlanReminderRepository, PlanReminderRepository),
+    (SqlAlchemyPlanReminderRepository, PlanReminderRepository),
 ]
 
 
@@ -63,3 +72,4 @@ def test_plans_deps_bind_the_item_repository_and_the_worker_readers() -> None:
     assert deps.items_for is SqlAlchemyPlanItemRepository
     assert deps.events_for is dependencies.event_reader_for
     assert deps.memberships_for is dependencies.event_membership_reader_for
+    assert deps.reminders_for is SqlAlchemyPlanReminderRepository

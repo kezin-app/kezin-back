@@ -8,7 +8,10 @@ from app.common.contracts.accounts import AccountReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.events.outbox import EventOutbox
-from app.modules.plans.domain.interfaces.repositories import PlanItemRepository
+from app.modules.plans.domain.interfaces.repositories import (
+    PlanItemRepository,
+    PlanReminderRepository,
+)
 
 
 @dataclass(frozen=True)
@@ -24,3 +27,5 @@ class PlansDeps:
     memberships_for: Callable[[AsyncSession], EventMembershipReader]
     outbox_for: Callable[[AsyncSession], EventOutbox]
     clock: Clock
+    # Story 18-5: the reminder schedule.
+    reminders_for: Callable[[AsyncSession], PlanReminderRepository]

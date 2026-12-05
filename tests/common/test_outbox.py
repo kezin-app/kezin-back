@@ -416,6 +416,12 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.participant_item_on_waitlist_joined",
         "plans.participant_item_on_waitlist_left",
         "plans.participant_item_on_waitlist_closed",
+        "plans.schedule_reminders_on_participation_joined",
+        "plans.cancel_reminders_on_participation_ended",
+        "plans.reschedule_reminders_on_event_changed",
+        "plans.reschedule_reminders_on_event_resumed",
+        "plans.cancel_reminders_on_event_cancelled",
+        "plans.erase_reminders_on_user_deleted",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -424,6 +430,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
         "plans.erase_items_on_user_deleted",
+        "plans.erase_reminders_on_user_deleted",
     ]
     assert [
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)

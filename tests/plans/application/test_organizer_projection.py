@@ -20,6 +20,7 @@ from tests.plans.fakes import (
     FakeEventReader,
     FakeMembershipReader,
     InMemoryPlanItemRepository,
+    InMemoryPlanReminderRepository,
     RecordingOutbox,
     make_event_facts,
     make_plan_item,
@@ -40,6 +41,7 @@ class _World:
             memberships_for=lambda _session: FakeMembershipReader(),
             outbox_for=lambda _session: RecordingOutbox(),
             clock=lambda: LATER,
+            reminders_for=lambda _session: InMemoryPlanReminderRepository(),
         )
         self.subscribers = {s.event_name: s for s in build_events_subscribers(self.deps)}
 

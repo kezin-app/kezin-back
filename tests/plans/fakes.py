@@ -25,8 +25,13 @@ from app.common.contracts.event_membership import (
 )
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
-from app.modules.plans.domain.entities import PlanItem
-from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole
+from app.modules.plans.domain.entities import PlanItem, PlanReminder
+from app.modules.plans.domain.enums import (
+    PlanItemRelation,
+    PlanItemRole,
+    ReminderKind,
+    ReminderStatus,
+)
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
 NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
@@ -345,3 +350,93 @@ class InMemoryPlanItemRepository:
         for key in keys:
             del self.rows[key]
         return len(keys)
+
+
+# Story 18-5: reminder scheduling.
+
+
+def make_reminder(
+    *,
+    user_id: UUID | None = None,
+    event_id: UUID | None = None,
+    kind: ReminderKind = ReminderKind.R24,
+    fire_at: datetime | None = None,
+    status: ReminderStatus = ReminderStatus.SCHEDULED,
+    created_at: datetime = NOW,
+) -> PlanReminder:
+    return PlanReminder(
+        id=uuid4(),
+        user_id=user_id or uuid4(),
+        event_id=event_id or uuid4(),
+        kind=kind,
+        fire_at=fire_at or NOW + timedelta(days=1),
+        status=status,
+        job_id=None,
+        rescheduled_at=None,
+        sent_at=NOW if status is ReminderStatus.SENT else None,
+        cancelled_at=NOW if status is ReminderStatus.CANCELLED else None,
+        created_at=created_at,
+    )
+
+
+class InMemoryPlanReminderRepository:
+    """`PlanReminderRepository` double keyed by id; `locked` records the (user, event) pairs read
+    for update."""
+
+    def __init__(self, *reminders: PlanReminder) -> None:
+        self.rows: dict[UUID, PlanReminder] = {reminder.id: reminder for reminder in reminders}
+        self.locked: list[tuple[UUID, UUID]] = []
+
+    def of(self, user_id: UUID, event_id: UUID) -> list[PlanReminder]:
+        return [
+            row for row in self.rows.values() if (row.user_id, row.event_id) == (user_id, event_id)
+        ]
+
+    async def list_by_user_event(
+        self, user_id: UUID, event_id: UUID, *, for_update: bool = False
+    ) -> Sequence[PlanReminder]:
+        if for_update:
+            self.locked.append((user_id, event_id))
+        return sorted(self.of(user_id, event_id), key=lambda row: (row.created_at, str(row.id)))
+
+    async def add(self, reminder: PlanReminder) -> None:
+        if any(
+            row.status is ReminderStatus.SCHEDULED
+            and reminder.status is ReminderStatus.SCHEDULED
+            and (row.user_id, row.event_id, row.kind)
+            == (reminder.user_id, reminder.event_id, reminder.kind)
+            for row in self.rows.values()
+        ):
+            raise AssertionError("a second scheduled reminder of one user, event and kind")
+        self.rows[reminder.id] = reminder
+
+    async def reschedule(
+        self, reminder_id: UUID, fire_at: datetime, rescheduled_at: datetime
+    ) -> bool:
+        row = self.rows.get(reminder_id)
+        if row is None or row.status is not ReminderStatus.SCHEDULED:
+            return False
+        self.rows[reminder_id] = replace(row, fire_at=fire_at, rescheduled_at=rescheduled_at)
+        return True
+
+    async def cancel(self, reminder_ids: Sequence[UUID], cancelled_at: datetime) -> int:
+        changed = 0
+        for reminder_id in reminder_ids:
+            row = self.rows.get(reminder_id)
+            if row is not None and row.status is ReminderStatus.SCHEDULED:
+                self.rows[reminder_id] = replace(
+                    row, status=ReminderStatus.CANCELLED, cancelled_at=cancelled_at
+                )
+                changed += 1
+        return changed
+
+    async def cancel_by_event(self, event_id: UUID, cancelled_at: datetime) -> int:
+        return await self.cancel(
+            [row.id for row in self.rows.values() if row.event_id == event_id], cancelled_at
+        )
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        ids = [row.id for row in self.rows.values() if row.user_id == user_id]
+        for reminder_id in ids:
+            del self.rows[reminder_id]
+        return len(ids)
