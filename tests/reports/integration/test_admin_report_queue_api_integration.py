@@ -10,6 +10,7 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ReportCaseGroupModel,
 )
 from tests.auth.staff_harness import Staff
+from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, run_db_operation
 from tests.reports.integration.reports_support import seed_case
 
@@ -110,8 +111,7 @@ def test_queue_filters_and_rejects_an_unknown_sort_key(integration_client: TestC
     assert case_id is not None
     assert str(case_id) in {item["case_id"] for item in overdue.json()["items"]}
     assert all(item["deadlines"]["is_overdue"] for item in overdue.json()["items"])
-    assert unknown.status_code == 422
-    assert unknown.json()["error"]["code"] == "INVALID_SORT_KEY"
+    assert_error_response(unknown, status=422, error_code="INVALID_SORT_KEY")
 
 
 def test_reply_templates_are_localized_and_filtered_by_purpose(
