@@ -650,7 +650,8 @@ def test_an_export_is_built_by_the_worker_and_downloaded_through_its_presigned_u
 
     text = fetched.content.decode("utf-8")
     document = json.loads(text)
-    assert sorted(document) == ["events", "participations", "reports", "users"]
+    assert sorted(document) == ["attendances", "events", "participations", "reports", "users"]
+    assert document["attendances"] == {"attendance_records": [], "attendance_record_changes": []}
     assert document["events"] == {"organized_events": [], "saved_events": []}
     assert document["reports"] == {"cases": [], "decisions": [], "automated_decisions": []}
     users = document["users"]
