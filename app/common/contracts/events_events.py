@@ -19,6 +19,10 @@ EVENT_HIDDEN: Final = "events.event.hidden"
 EVENT_HIDDEN_VERSION: Final = 2
 EVENT_UNPUBLISHED: Final = "events.event.unpublished"
 EVENT_UNPUBLISHED_VERSION: Final = 2
+EVENT_REVIEW_DECLINED: Final = "events.event.review_declined"
+EVENT_REVIEW_DECLINED_VERSION: Final = 1
+EVENT_DELETED: Final = "events.event.deleted"
+EVENT_DELETED_VERSION: Final = 1
 MODERATION_ACTION_REJECTED: Final = "events.moderation_action.rejected"
 MODERATION_ACTION_REJECTED_VERSION: Final = 1
 # Reserved: declared by events, never emitted in the MVP (Decision Q-EVENTS-8).

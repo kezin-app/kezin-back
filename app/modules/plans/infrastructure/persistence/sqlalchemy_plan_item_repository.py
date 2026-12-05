@@ -1,7 +1,8 @@
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +25,9 @@ def item_from_model(model: PlanItemModel) -> PlanItem:
         source_aggregate_seq=model.source_aggregate_seq,
         updated_at=model.updated_at,
     )
+
+
+_EVENT_ITEMS_LOCK_PREFIX = "plans.event_items:"
 
 
 class SqlAlchemyPlanItemRepository:
@@ -89,3 +93,47 @@ class SqlAlchemyPlanItemRepository:
             )
         ).scalars()
         return [item_from_model(model) for model in models]
+
+    # Story 18-3: organizer-side projection and erasure cleanup.
+
+    async def lock_event_items(self, event_id: UUID) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{_EVENT_ITEMS_LOCK_PREFIX}{event_id}"},
+        )
+
+    async def refresh_times_by_event(
+        self, event_id: UUID, start_at: datetime, end_at: datetime, updated_at: datetime
+    ) -> int:
+        result = await self._session.execute(
+            update(PlanItemModel)
+            .where(
+                PlanItemModel.event_id == event_id,
+                or_(PlanItemModel.start_at != start_at, PlanItemModel.end_at != end_at),
+            )
+            .values(start_at=start_at, end_at=end_at, updated_at=updated_at)
+            .returning(PlanItemModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
+
+    async def mark_cancelled_by_event(
+        self, event_id: UUID, cancelled_at: datetime, updated_at: datetime
+    ) -> int:
+        result = await self._session.execute(
+            update(PlanItemModel)
+            .where(PlanItemModel.event_id == event_id, PlanItemModel.cancelled_at.is_(None))
+            .values(cancelled_at=cancelled_at, updated_at=updated_at)
+            .returning(PlanItemModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(PlanItemModel)
+            .where(PlanItemModel.user_id == user_id)
+            .returning(PlanItemModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
