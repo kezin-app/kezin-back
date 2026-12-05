@@ -405,6 +405,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
     assert build_job_registry().names == (
         "attendances.create_author_record",
         "attendances.evaluate_recording",
+        "attendances.sweep",
         "audits.purge_access_log",
         "audits.verify_chain",
         "auth.expire_staff_setup_tokens",
@@ -471,6 +472,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.recalculate_reliability",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
+        "attendances.sweep",
     ]
 
 

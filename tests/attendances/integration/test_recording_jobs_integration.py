@@ -372,10 +372,11 @@ def test_the_sweep_repairs_missed_runs_and_skips_frozen_and_recent_events() -> N
     missed = make_event_facts(start_at=FUTURE - timedelta(days=2))
     started = make_event_facts(start_at=FUTURE - timedelta(hours=1))
     hidden = make_event_facts(start_at=FUTURE - timedelta(days=2), state="hidden")
-    reader = FakeEventReader(missed, started, hidden)
+    completed = make_event_facts(start_at=FUTURE - timedelta(days=3), state="completed")
+    reader = FakeEventReader(missed, started, hidden, completed)
     memberships = FakeEventMembershipReader()
     memberships.confirmations[missed.event_id] = 2
-    for event in (missed, started, hidden):
+    for event in (missed, started, hidden, completed):
         _insert_state(event)
     sweep = _jobs(reader, memberships)[2]
 
@@ -403,3 +404,11 @@ def test_the_sweep_repairs_missed_runs_and_skips_frozen_and_recent_events() -> N
     assert state is not None
     assert (state.author_record_created_at, state.evaluated_at) == (None, None)
     assert _records(hidden.event_id) == []
+
+    # A completed event is evaluated, but a missed author record is not created after the
+    # fact: the contract requires the event to be published (attendances.md §7).
+    state = _state(completed.event_id)
+    assert state is not None
+    assert (state.author_record_created_at, state.evaluated_at) == (None, FUTURE)
+    assert state.recording_status == RecordingStatus.NOT_RECORDED
+    assert _records(completed.event_id) == []
