@@ -1,8 +1,9 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,6 +84,50 @@ class SqlAlchemyIncidentRepository:
     async def get_incident(self, incident_id: UUID) -> Incident | None:
         model = await self._session.get(IncidentModel, incident_id, populate_existing=True)
         return _incident(model) if model is not None else None
+
+    async def get_incident_for_update(self, incident_id: UUID) -> Incident | None:
+        model = await self._session.scalar(
+            select(IncidentModel)
+            .where(IncidentModel.id == incident_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return _incident(model) if model is not None else None
+
+    async def insert_step(self, step: IncidentStep) -> None:
+        self._session.add(
+            IncidentStepModel(
+                id=step.id,
+                incident_id=step.incident_id,
+                kind=step.kind.value,
+                done_at=step.done_at,
+                note=step.note,
+                evidence_ref=step.evidence_ref,
+                classification=(
+                    step.classification.value if step.classification is not None else None
+                ),
+                recorded_by=step.recorded_by,
+                recorded_at=step.recorded_at,
+            )
+        )
+        await self._session.flush()
+
+    async def update_lifecycle(
+        self,
+        incident_id: UUID,
+        *,
+        status: IncidentStatus,
+        classification: IncidentClassification | None,
+        authority_notified_at: datetime | None,
+    ) -> None:
+        values: dict[str, Any] = {"status": status.value}
+        if classification is not None:
+            values["classification"] = classification.value
+        if authority_notified_at is not None:
+            values["authority_notified_at"] = authority_notified_at
+        await self._session.execute(
+            update(IncidentModel).where(IncidentModel.id == incident_id).values(**values)
+        )
 
     async def list_steps(self, incident_id: UUID) -> Sequence[IncidentStep]:
         rows = await self._session.scalars(

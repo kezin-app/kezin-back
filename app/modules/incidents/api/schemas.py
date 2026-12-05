@@ -5,8 +5,9 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from app.common.clock import utc_now
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.incidents.application.dto import (
@@ -16,9 +17,14 @@ from app.modules.incidents.application.dto import (
     IncidentStepDto,
     IncidentSummaryDto,
     IncidentUserNoticeDto,
+    RecordStepCommand,
     StaffRefDto,
 )
-from app.modules.incidents.domain.enums import IncidentStatus
+from app.modules.incidents.domain.enums import (
+    IncidentClassification,
+    IncidentStatus,
+    IncidentStepKind,
+)
 from app.modules.incidents.domain.rules.checklist import ChecklistItem
 
 # Contract schemas of incidents.admin.yaml; class names match the component names. Incident
@@ -281,3 +287,46 @@ class AdminIncidentCreateRequest(BaseModel):
 
 def status_filter(value: AdminIncidentStatus | None) -> IncidentStatus | None:
     return IncidentStatus(value.value) if value is not None else None
+
+
+RecordableStepKind = Literal[
+    "contain", "assess", "notify_authority", "remediate", "document", "note"
+]
+
+
+class AdminIncidentStepCreateRequest(BaseModel):
+    """S5 step 3. `notify_users` is recorded by `admin_incidents_notify_users`; `classification` is
+    required with `assess` (`INCIDENT_CLASSIFICATION_REQUIRED`). `done_at` carries its offset and
+    is not later than the server clock (it cannot follow `recorded_at`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RecordableStepKind = Field(
+        ..., description="notify_users is recorded by admin_incidents_notify_users."
+    )
+    done_at: AwareDatetime
+    note: str | None = Field(..., max_length=4000)
+    evidence_ref: str | None = Field(..., max_length=500)
+    classification: AdminIncidentClassification | None = Field(
+        ..., description="Required with assess."
+    )
+
+    @field_validator("done_at")
+    @classmethod
+    def _not_in_future(cls, value: datetime) -> datetime:
+        if value > utc_now():
+            raise ValueError("done_at is later than the server clock")
+        return value
+
+    def to_command(self) -> RecordStepCommand:
+        return RecordStepCommand(
+            kind=IncidentStepKind(self.kind),
+            done_at=self.done_at,
+            note=self.note,
+            evidence_ref=self.evidence_ref,
+            classification=(
+                IncidentClassification(self.classification.value)
+                if self.classification is not None
+                else None
+            ),
+        )

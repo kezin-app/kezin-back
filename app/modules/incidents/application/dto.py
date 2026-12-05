@@ -26,6 +26,17 @@ class CreateIncidentCommand:
 
 
 @dataclass(frozen=True)
+class RecordStepCommand:
+    """`AdminIncidentStepCreateRequest`."""
+
+    kind: IncidentStepKind
+    done_at: datetime
+    note: str | None
+    evidence_ref: str | None
+    classification: IncidentClassification | None
+
+
+@dataclass(frozen=True)
 class ListIncidentsQuery:
     request: PaginationParams
     status: IncidentStatus | None
