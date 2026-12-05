@@ -349,6 +349,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.withdraw_blocked_user",
         "participations.withdraw_deleted_user",
         "auth.erase_deleted_user",
+        "attendances.upsert_state_on_published",
+        "attendances.refresh_state_on_changed",
+        "attendances.cancel_on_event_cancelled",
         "reports.apply_event_hidden",
         "reports.apply_event_moderation_rejected",
         "reports.apply_event_published",
@@ -407,6 +410,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "attendances.create_author_record",
+        "attendances.evaluate_recording",
         "audits.purge_access_log",
         "audits.verify_chain",
         "auth.expire_staff_setup_tokens",
@@ -471,6 +476,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "participations.process_event_start",
         "participations.sweep_event_starts",
         "participations.recalculate_reliability",
+        "attendances.create_author_record",
+        "attendances.evaluate_recording",
     ]
 
 
