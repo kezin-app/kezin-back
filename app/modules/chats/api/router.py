@@ -1,11 +1,17 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Path
+from fastapi import APIRouter, Header, Path, Query
 
+from app.common.pagination.schemas import PaginationDep
 from app.core.authentication import CurrentUserIdDep
-from app.modules.chats.api.dependencies import GetChatByEventUseCaseDep, GetChatUseCaseDep
-from app.modules.chats.api.schemas import ChatResponse
+from app.modules.chats.api.dependencies import (
+    GetChatByEventUseCaseDep,
+    GetChatUseCaseDep,
+    ListChatMessagesUseCaseDep,
+)
+from app.modules.chats.api.schemas import ChatMessagePageResponse, ChatResponse
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -76,3 +82,45 @@ async def chats_get_chat(
     is checked on every call. Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403). Trace:
     BRQ-09 S1, A1, A2, A7, A10, R1, R3, AC2, AC4, AC5; BRQ-10 R1 (N9 opens Chat)."""
     return ChatResponse.from_dto(await use_case.execute(user_id, chat_id))
+
+
+@router.get(
+    "/{chat_id}/messages",
+    operation_id="chats_list_messages",
+    response_model=ChatMessagePageResponse,
+    summary="List chat history",
+)
+async def chats_list_messages(
+    chat_id: Annotated[UUID, Path()],
+    user_id: CurrentUserIdDep,
+    use_case: ListChatMessagesUseCaseDep,
+    request: PaginationDep,
+    before_created_at: Annotated[
+        datetime | None,
+        Query(description="Only messages created strictly before this instant (older page)."),
+    ] = None,
+    after_created_at: Annotated[
+        datetime | None,
+        Query(
+            description="Only messages created strictly after this instant (catch-up after "
+            "reconnect)."
+        ),
+    ] = None,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ChatMessagePageResponse:
+    """History of the chat for a member. The client opens the chat with limit=50,
+    sorting_method=desc and loads older pages with before_created_at = created_at of the oldest
+    loaded message; after reconnecting it fetches missed messages with after_created_at and
+    sorting_method=asc. Messages of users the caller has blocked are omitted for the caller;
+    messages hidden at triage are omitted for every member, the author included (Q-CHATS-4);
+    messages removed by a moderator are returned as ChatRemovedMessage without text. Messages of
+    left or removed participants stay. Readable in states open and read_only. Sort keys:
+    created_at (only). Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403), INVALID_SORT_KEY
+    (422). Trace: BRQ-09 S1, S3, A2, A11, R3, R4, AC4, AC5, AC7, AC10; BRQ-11 R6."""
+    return ChatMessagePageResponse.from_dto(
+        await use_case.execute(
+            user_id, chat_id, request, before=before_created_at, after=after_created_at
+        )
+    )

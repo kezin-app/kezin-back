@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -48,3 +48,34 @@ class ChatRepository(Protocol):
         """Messages of the chat with `kind = user`, `status = sent`, another author not in
         `excluded_author_ids`, created strictly after `after` (all of them when `None`)."""
         ...
+
+
+class ChatMessageRepository(Protocol):
+    """Read side of the chat history (chats_list_messages; BRQ-09 S1 step 4, A11, R4).
+
+    A visible message is any message of the chat except one hidden at triage
+    (`hidden_pending_review`) and except user messages of `excluded_author_ids`; system messages
+    have no author and are always visible. `before` and `after` are strict bounds on
+    `created_at`. The text of a removed message is never read: it comes back as `None`.
+    """
+
+    async def list_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> Sequence[ChatMessage]: ...
+
+    async def count_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+    ) -> int: ...

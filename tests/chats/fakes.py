@@ -18,6 +18,7 @@ from app.common.contracts.event_membership import (
     UserEventRelation,
     ViewerRelation,
 )
+from app.common.contracts.people import PersonRefValue
 from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
 from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
@@ -253,3 +254,86 @@ def make_chat(**overrides: Any) -> Chat:
         created_at=NOW - timedelta(days=1),
     )
     return replace(chat, **overrides)
+
+
+@dataclass
+class HistoryQuery:
+    chat_id: UUID
+    excluded_author_ids: frozenset[UUID]
+    before: datetime | None
+    after: datetime | None
+    newest_first: bool
+    offset: int
+    limit: int
+
+
+@dataclass
+class InMemoryChatMessageRepository:
+    """`ChatMessageRepository` that answers `page` and `total` and records the query; the
+    filters and the order are tested on PostgreSQL."""
+
+    page: list[ChatMessage] = field(default_factory=list)
+    total: int = 0
+    queries: list[HistoryQuery] = field(default_factory=list)
+
+    async def list_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> Sequence[ChatMessage]:
+        self.queries.append(
+            HistoryQuery(
+                chat_id,
+                frozenset(excluded_author_ids),
+                before,
+                after,
+                newest_first,
+                offset,
+                limit,
+            )
+        )
+        return list(self.page)
+
+    async def count_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+    ) -> int:
+        return self.total
+
+
+@dataclass
+class FakePeople:
+    """`PersonReader` over a dict; records each `get_person_refs` call."""
+
+    people: dict[UUID, PersonRefValue] = field(default_factory=dict)
+    calls: list[frozenset[UUID]] = field(default_factory=list)
+
+    def add(self, user_id: UUID, name: str, *, is_deleted: bool = False) -> PersonRefValue:
+        person = PersonRefValue(
+            user_id=user_id,
+            display_name=name,
+            avatar=None,
+            is_deleted=is_deleted,
+            is_commercial=False,
+        )
+        self.people[user_id] = person
+        return person
+
+    async def get_person_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, PersonRefValue]:
+        self.calls.append(frozenset(user_ids))
+        return {i: self.people[i] for i in user_ids if i in self.people}
+
+    async def search_by_display_name(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[PersonRefValue], int]:
+        raise AssertionError("not read by chats")

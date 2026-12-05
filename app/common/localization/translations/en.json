@@ -357,5 +357,6 @@
   "admin_report_file_not_found": "The invitation report file was not found",
   "admin_report_file_already_decided": "This invitation report file has already been decided",
   "chat_not_found": "This chat is not available",
-  "chat_members_only": "Chat available to participants only"
+  "chat_members_only": "Chat available to participants only",
+  "chat_system_event_cancelled": "Event cancelled"
 }
