@@ -208,6 +208,7 @@ from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
+    erasure_and_block_subscribers,
     expire_on_cancelled_subscriber,
     mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
@@ -626,6 +627,22 @@ def get_event_reader(
     return EventsEventReader(SqlAlchemyEventRepository(session), memberships, media, places)
 
 
+def event_reader_for(session: AsyncSession) -> EventReader:
+    """`EventReader` over a given session, for subscribers, jobs and writing ports that run
+    outside a request (no request-scoped storage client): covers use the CDN URL and nothing is
+    signed."""
+    return EventsEventReader(
+        SqlAlchemyEventRepository(session),
+        get_event_membership_reader(session),
+        MediaImageReader(
+            SqlAlchemyMediaObjectRepository(session),
+            _WorkerImageUrlSigner(),
+            get_settings().media_cdn_base_url,
+        ),
+        get_place_catalog_reader(session),
+    )
+
+
 # Owner: reports. Consumer: events (organizing restriction).
 def get_moderation_restriction_reader(
     session: AsyncSession = Depends(get_db),
@@ -636,14 +653,16 @@ def get_moderation_restriction_reader(
 # Owner: invitations (epic 16), bound to the real reader over the request session; it replaces
 # the events `INTERIM (epic 14)` `NoJoinRightReader`. `PrivateLinkUseService` is a writing port
 # for participations: it takes the caller's session on each call.
-def get_event_join_right_reader(session: AsyncSession = Depends(get_db)) -> EventJoinRightReader:
+def get_event_join_right_reader(
+    session: AsyncSession = Depends(get_db), events: EventReader = Depends(get_event_reader)
+) -> EventJoinRightReader:
     return InvitationsEventJoinRightReader(
-        session, get_event_reader(), SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
+        session, events, SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
     )
 
 
 def get_private_link_use_service() -> PrivateLinkUseService:
-    return InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, get_event_reader())
+    return InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, event_reader_for)
 
 
 def get_attendance_record_reader() -> AttendanceRecordReader:
@@ -1035,7 +1054,10 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
         mark_reported_subscriber(SqlAlchemyInvitationRepository),
         *join_request_subscribers(
-            SqlAlchemyRequestProjectionRepository, UsersAccountReader, get_event_reader()
+            SqlAlchemyRequestProjectionRepository, UsersAccountReader, event_reader_for
+        ),
+        *erasure_and_block_subscribers(
+            SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
         ),
         *export_subscribers(SqlAlchemyRequestProjectionRepository, UsersAccountReader),
         request_expiry_on_published_subscriber(outbox_for),
@@ -1148,7 +1170,7 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
     return (
         purge_activity_days_job(SqlAlchemyAuthRepository),
         expire_links_at_start_job(
-            links_for=SqlAlchemyPrivateLinkRepository, events=get_event_reader()
+            links_for=SqlAlchemyPrivateLinkRepository, events_for=event_reader_for
         ),
         purge_expired_sessions_job(SqlAlchemyAuthRepository),
         activate_due_versions_job(

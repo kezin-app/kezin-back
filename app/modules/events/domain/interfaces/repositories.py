@@ -5,19 +5,18 @@ from uuid import UUID
 
 from app.modules.events.domain.entities import (
     Event,
+    EventChange,
     EventMembershipFacts,
     EventPhoto,
     EventReadRecord,
+    EventStateTransition,
     ExportedEvent,
     FeedCriteria,
     OrganizerStatsRecord,
     SavedEventRef,
+    StateColumns,
 )
-from app.modules.events.domain.enums import SavedSortKey
-
-
-class UnitOfWork(Protocol):
-    async def commit(self) -> None: ...
+from app.modules.events.domain.enums import EventState, SavedSortKey
 
 
 class EventRepository(Protocol):
@@ -119,3 +118,51 @@ class EventRepository(Protocol):
     async def list_saved_for_export(self, user_id: UUID) -> Sequence[tuple[UUID, datetime]]:
         """`(event_id, saved_at)` of the user's saves, newest first."""
         ...
+
+
+class EventLifecycleRepository(Protocol):
+    """The write side of the `events` aggregate. Nothing here commits; the use case owns the
+    transaction. `write_state` is the only method that writes `events.state` after the insert."""
+
+    async def insert_event(self, event: Event) -> bool:
+        """Insert the event as a never-published draft; False when the organizer already has an
+        event with the same `client_draft_id` (the unique constraint decides, nothing is raised)."""
+        ...
+
+    async def get_event(self, event_id: UUID, *, for_update: bool = False) -> Event | None:
+        """The event unless it is soft-deleted; `for_update` takes the row lock."""
+        ...
+
+    async def get_event_by_client_draft_id(
+        self, organizer_id: UUID, client_draft_id: UUID
+    ) -> Event | None: ...
+
+    async def insert_photos(self, photos: Sequence[EventPhoto]) -> None: ...
+
+    async def list_photos(self, event_id: UUID) -> Sequence[EventPhoto]:
+        """The photo rows of an event in cover order (position ascending)."""
+        ...
+
+    async def write_state(
+        self, event_id: UUID, state: EventState, columns: StateColumns, updated_at: datetime
+    ) -> None: ...
+
+    async def insert_transition(self, transition: EventStateTransition) -> None: ...
+
+    async def write_event_content(self, event: Event) -> None:
+        """Writes the fields an edit may change (never `state` or the review columns)."""
+        ...
+
+    async def replace_photos(self, event_id: UUID, photos: Sequence[EventPhoto]) -> None:
+        """Replaces the whole photo list, in the given order."""
+        ...
+
+    async def insert_change(self, change: EventChange) -> None: ...
+
+    async def soft_delete_event(self, event_id: UUID, deleted_at: datetime) -> None:
+        """Marks a never-published event deleted (events.md §2 `deleted_never_published`)."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
