@@ -35,7 +35,7 @@ from app.common.contracts.eligibility import (
 )
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.event_facts import EventReader
-from app.common.contracts.event_join_rights import EventJoinRightReader
+from app.common.contracts.event_join_rights import EventJoinRightReader, PrivateLinkUseService
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
@@ -182,15 +182,11 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
     SqlAlchemyBlockRepository,
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
-from app.modules.catalogs.infrastructure.integrations.empty_event_activity_reader import (
-    EmptyEventActivityReader,
-)
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
     NoAttendanceRecordReader,
 )
-from app.modules.events.infrastructure.integrations.no_join_right_reader import NoJoinRightReader
 from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
     NoParticipationTermsApplier,
 )
@@ -200,11 +196,20 @@ from app.modules.events.infrastructure.integrations.no_participations_membership
 from app.modules.events.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyEventRepository,
 )
+from app.modules.events.public.event_activity_reader import EventsEventActivityReader
+from app.modules.events.public.event_reader import EventsEventReader
+from app.modules.events.public.organizer_event_stats_reader import (
+    EventsOrganizerEventStatsReader,
+)
+from app.modules.events.public.personal_data_export_service import (
+    EventsPersonalDataExportService,
+)
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
     accept_on_join_subscriber,
     cooldown_projection_subscribers,
     expire_on_cancelled_subscriber,
+    mark_reported_subscriber,
     request_expiry_on_changed_subscriber,
     request_expiry_on_published_subscriber,
 )
@@ -215,6 +220,16 @@ from app.modules.invitations.infrastructure.persistence.sqlalchemy_invitation_re
 )
 from app.modules.invitations.infrastructure.persistence.sqlalchemy_private_link_repository import (
     SqlAlchemyPrivateLinkRepository,
+)
+from app.modules.invitations.public.event_join_right_reader import InvitationsEventJoinRightReader
+from app.modules.invitations.public.invitation_admin_reader import (
+    InvitationsInvitationAdminReader,
+)
+from app.modules.invitations.public.invitation_moderation_target_reader import (
+    InvitationsModerationTargetReader,
+)
+from app.modules.invitations.public.private_link_use_service import (
+    InvitationsPrivateLinkUseService,
 )
 from app.modules.legal_documents.application.jobs import activate_due_versions_job
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_repositories import (
@@ -280,12 +295,6 @@ from app.modules.reports.infrastructure.integrations.empty_chat_message_reader i
 from app.modules.reports.infrastructure.integrations.empty_event_target_reader import (
     EmptyEventTargetReader,
 )
-from app.modules.reports.infrastructure.integrations.empty_invitation_admin_reader import (
-    EmptyInvitationAdminReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_invitation_target_reader import (
-    EmptyInvitationTargetReader,
-)
 from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
     EmptyMessageTargetReader,
 )
@@ -350,10 +359,6 @@ from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
 from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
     EmptyAttendanceStatsReader,
-)
-from app.modules.users.infrastructure.integrations.empty_event_reader import EmptyEventReader
-from app.modules.users.infrastructure.integrations.empty_organizer_event_stats_reader import (
-    EmptyOrganizerEventStatsReader,
 )
 from app.modules.users.infrastructure.integrations.empty_reliability_reader import (
     EmptyReliabilityReader,
@@ -437,10 +442,9 @@ def get_catalog_reader(session: AsyncSession = Depends(get_db)) -> CatalogReader
     return CatalogsCatalogReader(session)
 
 
-# Owner: events (epic 14). Consumers: catalogs (popular categories), later places. Bound to the
-# `INTERIM (epic 4)` adapter that reports no events; the events epic rebinds it and deletes it.
-def get_event_activity_reader() -> EventActivityReader:
-    return EmptyEventActivityReader()
+# Owner: events (epic 14). Consumers: catalogs (popular categories), places (upcoming count).
+def get_event_activity_reader(session: AsyncSession = Depends(get_db)) -> EventActivityReader:
+    return EventsEventActivityReader(SqlAlchemyEventRepository(session))
 
 
 # Owner: places. Consumers: events (place pick, card, availability warning, A20 re-check).
@@ -528,12 +532,11 @@ def get_block_reader(session: AsyncSession = Depends(get_db)) -> BlockReader:
     return BlocksBlockReader(session)
 
 
-def get_organizer_event_stats_reader() -> OrganizerEventStatsReader:
-    return EmptyOrganizerEventStatsReader()
-
-
-def get_event_reader() -> EventReader:
-    return EmptyEventReader()
+# Owner: events (epic 14). Consumer: users (profile stats).
+def get_organizer_event_stats_reader(
+    session: AsyncSession = Depends(get_db),
+) -> OrganizerEventStatsReader:
+    return EventsOrganizerEventStatsReader(SqlAlchemyEventRepository(session))
 
 
 def get_reliability_reader() -> ReliabilityReader:
@@ -603,6 +606,19 @@ def get_participation_terms_service() -> ParticipationTermsService:
     return NoParticipationTermsApplier()
 
 
+# Owner: events (epic 14). Consumers: users (deletion preview, staff search), participations,
+# attendances, invitations, chats, plans, notifications, requests and analytics. Reads the events
+# tables; the cover comes from `MediaReader`, the place name from `PlaceCatalogReader` and the
+# address visibility from `EventMembershipReader`.
+def get_event_reader(
+    session: AsyncSession = Depends(get_db),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    media: MediaReader = Depends(get_media_reader),
+    places: PlaceCatalogReader = Depends(get_place_catalog_reader),
+) -> EventReader:
+    return EventsEventReader(SqlAlchemyEventRepository(session), memberships, media, places)
+
+
 # Owner: reports. Consumer: events (organizing restriction).
 def get_moderation_restriction_reader(
     session: AsyncSession = Depends(get_db),
@@ -610,8 +626,17 @@ def get_moderation_restriction_reader(
     return ReportsModerationRestrictionReader(session)
 
 
-def get_event_join_right_reader() -> EventJoinRightReader:
-    return NoJoinRightReader()
+# Owner: invitations (epic 16), bound to the real reader over the request session; it replaces
+# the events `INTERIM (epic 14)` `NoJoinRightReader`. `PrivateLinkUseService` is a writing port
+# for participations: it takes the caller's session on each call.
+def get_event_join_right_reader(session: AsyncSession = Depends(get_db)) -> EventJoinRightReader:
+    return InvitationsEventJoinRightReader(
+        session, get_event_reader(), SqlAlchemyInvitationRepository, SqlAlchemyPrivateLinkRepository
+    )
+
+
+def get_private_link_use_service() -> PrivateLinkUseService:
+    return InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, get_event_reader())
 
 
 def get_attendance_record_reader() -> AttendanceRecordReader:
@@ -666,8 +691,9 @@ def get_message_moderation_target_reader() -> ModerationTargetReader:
     return EmptyMessageTargetReader()
 
 
-def get_invitation_moderation_target_reader() -> ModerationTargetReader:
-    return EmptyInvitationTargetReader()
+# Owner: invitations (epic 16). Replaces the reports `INTERIM (epic 10)` adapter for `invitation`.
+def get_invitation_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
+    return InvitationsModerationTargetReader(SqlAlchemyInvitationRepository(session))
 
 
 # The reports registry of `ModerationTargetReader`s keyed by target type (story 10-3). users
@@ -679,7 +705,7 @@ def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetR
         UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
         get_event_moderation_target_reader(),
         get_message_moderation_target_reader(),
-        get_invitation_moderation_target_reader(),
+        get_invitation_moderation_target_reader(session),
     )
 
 
@@ -694,8 +720,10 @@ def validate_moderation_target_readers() -> None:
     build_moderation_target_registry(_moderation_target_readers(AsyncSession()))
 
 
-def get_invitation_admin_reader() -> InvitationAdminReader:
-    return EmptyInvitationAdminReader()
+def get_invitation_admin_reader(session: AsyncSession = Depends(get_db)) -> InvitationAdminReader:
+    return InvitationsInvitationAdminReader(
+        SqlAlchemyInvitationRepository(session), SqlAlchemyInvitationCooldownRepository(session)
+    )
 
 
 def get_chat_message_reader() -> ChatMessageReader:
@@ -998,6 +1026,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         record_staff_lockout_subscriber(audit),
         record_system_moderation_action_subscriber(audit),
         accept_on_join_subscriber(SqlAlchemyInvitationRepository),
+        mark_reported_subscriber(SqlAlchemyInvitationRepository),
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
@@ -1028,7 +1057,7 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"reports"})
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "reports"})
 USERS_EXPORT_SECTION = "users"
 
 
@@ -1037,7 +1066,10 @@ class ExportProviderRegistryError(RuntimeError):
 
 
 def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
-    return (ReportsPersonalDataExportReader(_own_session),)
+    return (
+        EventsPersonalDataExportService(_own_session, SqlAlchemyEventRepository),
+        ReportsPersonalDataExportReader(_own_session),
+    )
 
 
 def build_export_providers(

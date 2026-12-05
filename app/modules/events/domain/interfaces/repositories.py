@@ -7,8 +7,11 @@ from app.modules.events.domain.entities import (
     Event,
     EventMembershipFacts,
     EventPhoto,
+    EventReadRecord,
     EventStateTransition,
+    ExportedEvent,
     FeedCriteria,
+    OrganizerStatsRecord,
     StateColumns,
 )
 from app.modules.events.domain.enums import EventState
@@ -54,6 +57,50 @@ class EventRepository(Protocol):
     async def get_saved_event_ids(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> frozenset[UUID]: ...
+
+    async def get_read_records(self, event_ids: Sequence[UUID]) -> Mapping[UUID, EventReadRecord]:
+        """The `EventReader` columns of the events that exist and are not deleted."""
+        ...
+
+    async def list_upcoming_ids_by_organizer(
+        self, organizer_id: UUID, now: datetime
+    ) -> Sequence[UUID]:
+        """Events of the organizer that have not started and are not deleted: under review,
+        published, hidden, and returned drafts that were published once."""
+        ...
+
+    async def list_recommended_ids(
+        self,
+        city_id: UUID,
+        category_ids: Sequence[UUID],
+        starting_after: datetime,
+        limit: int,
+    ) -> Sequence[UUID]:
+        """Published Public events in the city and categories starting after the moment,
+        soonest first."""
+        ...
+
+    async def get_organizer_stats(
+        self, organizer_ids: Sequence[UUID], since: datetime
+    ) -> Mapping[UUID, OrganizerStatsRecord]:
+        """Counts per organizer; the cancellation counts cover `cancelled_at >= since`."""
+        ...
+
+    async def count_upcoming_public_by_place(
+        self, place_ids: Sequence[UUID], now: datetime
+    ) -> Mapping[UUID, int]: ...
+
+    async def count_upcoming_public_by_category(
+        self, city_id: UUID, now: datetime
+    ) -> Mapping[UUID, int]: ...
+
+    async def list_for_export(self, user_id: UUID) -> Sequence[ExportedEvent]:
+        """Events organized by the user, deleted ones excluded, with their edit history."""
+        ...
+
+    async def list_saved_for_export(self, user_id: UUID) -> Sequence[tuple[UUID, datetime]]:
+        """`(event_id, saved_at)` of the user's saves, newest first."""
+        ...
 
 
 class EventLifecycleRepository(Protocol):
