@@ -274,6 +274,7 @@ class ChatSocketDeps:
             blocks=get_block_reader(session),
             realtime=RedisChatRealtimeStore(self.redis),
             outbox=OutboxStore(session, self.event_registry),
+            accounts=get_account_reader(session),
         )
 
     def error_body(self, error: ApplicationError) -> dict[str, Any]:
