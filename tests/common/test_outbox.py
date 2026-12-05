@@ -238,6 +238,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("users.export.expired"),
             # Emitted by legal_documents, consumed by users.
             EventDefinition("legal_documents.document.took_effect"),
+            # Emitted by legal_documents on announce; informational (no subscriber).
+            EventDefinition("legal_documents.document.published"),
             EventDefinition("reports.case.created"),
             EventDefinition("reports.case.status_changed"),
             EventDefinition("reports.moderation_action.applied", 3),
@@ -343,6 +345,10 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.withhold_on_block_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
+        "analytics.apply_start_snapshot",
+        "analytics.drop_metrics_on_cancelled",
+        "analytics.upsert_metrics_on_corrected",
+        "analytics.upsert_metrics_on_evaluated",
         "participations.close_on_cancelled",
         "participations.reliability_samples_on_corrected",
         "participations.reliability_samples_on_evaluated",

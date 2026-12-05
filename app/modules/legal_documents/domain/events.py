@@ -1,6 +1,12 @@
 from datetime import datetime
+from uuid import UUID
 
-from app.common.contracts.legal_documents import DOCUMENT_TOOK_EFFECT, DOCUMENT_TOOK_EFFECT_VERSION
+from app.common.contracts.legal_documents import (
+    DOCUMENT_PUBLISHED,
+    DOCUMENT_PUBLISHED_VERSION,
+    DOCUMENT_TOOK_EFFECT,
+    DOCUMENT_TOOK_EFFECT_VERSION,
+)
 from app.common.events.envelope import DomainEvent
 from app.modules.legal_documents.domain.entities import VersionRow
 
@@ -21,5 +27,31 @@ def document_took_effect_event(
             "requires_reconsent": version.requires_reconsent,
             "effective_at": effective_at,
             "superseded_version": superseded_version,
+        },
+    )
+
+
+def document_published_event(
+    version_id: UUID,
+    *,
+    document_type: str,
+    version: str,
+    requires_reconsent: bool,
+    announced_at: datetime,
+    effective_at: datetime,
+) -> DomainEvent:
+    """`legal_documents.document.published` v1: staff announced a version (BRQ-14 A3, 4.6).
+    Informational; the A3 notice is shown from `upcoming`."""
+    return DomainEvent(
+        name=DOCUMENT_PUBLISHED,
+        version=DOCUMENT_PUBLISHED_VERSION,
+        aggregate_id=version_id,
+        payload={
+            "version_id": version_id,
+            "document_type": document_type,
+            "version": version,
+            "requires_reconsent": requires_reconsent,
+            "announced_at": announced_at,
+            "effective_at": effective_at,
         },
     )
