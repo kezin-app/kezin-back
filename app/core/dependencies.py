@@ -86,7 +86,7 @@ from app.core.integrations.providers import (
 )
 from app.core.logging import get_request_id
 from app.core.outbox.store import OutboxStore
-from app.core.redis import WorkerAccessStateStore, get_redis
+from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
@@ -214,10 +214,14 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
 from app.modules.chats.domain.events import CHATS_EVENTS
 from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyChatRepository,
+)
+from app.modules.chats.infrastructure.redis.redis_chat_realtime_store import (
+    RedisChatRealtimeStore,
 )
 from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.events.application.jobs import (
@@ -1593,6 +1597,12 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             events_for=event_reader_for,
             memberships_for=event_membership_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        close_chats_job(
+            chats_for=SqlAlchemyChatRepository,
+            memberships_for=event_membership_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+            realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
         ),
     )
 

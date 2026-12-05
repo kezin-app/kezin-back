@@ -199,6 +199,16 @@ class InMemoryChatRepository:
             if m.author_id == author_id and m.kind == MessageKind.USER and m.created_at > since
         )
 
+    async def close_due_chats(self, now: datetime, *, limit: int) -> Sequence[Chat]:
+        due = sorted(
+            (c for c in self.chats.values() if c.state == ChatState.OPEN and c.read_only_at <= now),
+            key=lambda c: (c.read_only_at, c.id),
+        )[:limit]
+        closed = [replace(c, state=ChatState.READ_ONLY, read_only_since=now) for c in due]
+        for chat in closed:
+            self.chats[chat.event_id] = chat
+        return closed
+
 
 @dataclass
 class FakeMembership:
