@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 
@@ -63,4 +63,14 @@ class AdminAppParameterRecord:
     bool_value: bool | None
     int_value: int | None
     description: str
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminCalendarDayRecord:
+    """A working-calendar override row as staff see it (`AdminAppCalendarDay`)."""
+
+    day: date
+    is_working_day: bool
+    note: str | None
     updated_at: datetime

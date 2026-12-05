@@ -1,6 +1,7 @@
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path
+from fastapi import APIRouter, Depends, Header, Path, Query
 
 from app.common.admin.paging import admin_paging
 from app.common.authorization.entities import StaffPrincipal
@@ -9,13 +10,18 @@ from app.common.pagination.schemas import PaginationParams, SortingMethod
 from app.core.authentication import require_staff_roles
 from app.modules.app_configs.api.dependencies import (
     GetMapConfigUseCaseDep,
+    ListCalendarDaysUseCaseDep,
     ListParametersUseCaseDep,
     ListVersionsUseCaseDep,
+    UpdateCalendarDayUseCaseDep,
     UpdateMapConfigUseCaseDep,
     UpdateParameterUseCaseDep,
     UpdateVersionUseCaseDep,
 )
 from app.modules.app_configs.api.schemas import (
+    AdminAppCalendarDay,
+    AdminAppCalendarDayPageResponse,
+    AdminAppCalendarDayUpdateRequest,
     AdminAppMapConfig,
     AdminAppMapConfigUpdateRequest,
     AdminAppParameter,
@@ -26,6 +32,7 @@ from app.modules.app_configs.api.schemas import (
     AdminAppVersionUpdateRequest,
     ClientPlatform,
 )
+from app.modules.app_configs.application.dto import CalendarDayFilter
 
 router = APIRouter(prefix="/admin/app-config", tags=["admin_app_configs"])
 
@@ -51,6 +58,7 @@ VersionListParams = Annotated[
     PaginationParams, Depends(admin_paging("platform", SortingMethod.ASC))
 ]
 ParameterListParams = Annotated[PaginationParams, Depends(admin_paging("key", SortingMethod.ASC))]
+CalendarDayListParams = Annotated[PaginationParams, Depends(admin_paging("day", SortingMethod.ASC))]
 ParameterKey = Annotated[str, Path(pattern=r"^[a-z_]+\.[a-z0-9_]+$", max_length=80)]
 
 
@@ -159,3 +167,42 @@ async def admin_app_configs_update_parameter(
     Roles: super_admin, admin."""
     record = await use_case.execute(staff, key, body.to_command())
     return AdminAppParameter.from_record(record)
+
+
+@router.get(
+    "/working-calendar",
+    operation_id="admin_app_configs_list_calendar_days",
+    response_model=AdminAppCalendarDayPageResponse,
+    summary="Working-day overrides of the official Kazakhstan calendar.",
+)
+async def admin_app_configs_list_calendar_days(
+    _staff: ConfigReaderDep,
+    request: CalendarDayListParams,
+    use_case: ListCalendarDaysUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+    from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None,
+) -> AdminAppCalendarDayPageResponse:
+    """Rows override the Monday–Friday default (holidays, transferred working days). Sort keys:
+    `day` (default). Roles: super_admin, admin, moderator, support (read-only)."""
+    day_filter = CalendarDayFilter(first=from_, last=to)
+    return AdminAppCalendarDayPageResponse.from_dto(await use_case.execute(day_filter, request))
+
+
+@router.put(
+    "/working-calendar/{day}",
+    operation_id="admin_app_configs_update_calendar_day",
+    response_model=AdminAppCalendarDay,
+    summary="Mark a day as working or non-working.",
+)
+async def admin_app_configs_update_calendar_day(
+    day: Annotated[date, Path()],
+    body: AdminAppCalendarDayUpdateRequest,
+    staff: ConfigWriterDep,
+    use_case: UpdateCalendarDayUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAppCalendarDay:
+    """Applies to deadlines computed after the change; deadlines already stored on cases,
+    deletions and incidents are not recomputed (Decision D-29). Roles: super_admin, admin."""
+    record = await use_case.execute(staff, day, body.to_command())
+    return AdminAppCalendarDay.from_record(record)

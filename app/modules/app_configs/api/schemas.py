@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
@@ -22,14 +22,17 @@ from app.common.responses.address import GeoPoint
 from app.modules.app_configs.application.dto import (
     AdminAppParameterPageDto,
     AdminAppVersionPageDto,
+    AdminCalendarDayPageDto,
     AppConfigDto,
     UpdateAppParameterCommand,
     UpdateAppVersionCommand,
+    UpdateCalendarDayCommand,
     UpdateMapConfigCommand,
 )
 from app.modules.app_configs.domain.entities import (
     AdminAppParameterRecord,
     AdminAppVersionRecord,
+    AdminCalendarDayRecord,
     AdminMapConfigRecord,
 )
 
@@ -393,3 +396,48 @@ class AdminAppParameterUpdateRequest(BaseModel):
         return UpdateAppParameterCommand(
             bool_value=self.bool_value, int_value=self.int_value, reason=self.reason
         )
+
+
+class AdminAppCalendarDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    is_working_day: bool
+    note: str | None = Field(..., max_length=200)
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminCalendarDayRecord) -> AdminAppCalendarDay:
+        return cls(
+            day=record.day,
+            is_working_day=record.is_working_day,
+            note=record.note,
+            updated_at=record.updated_at,
+        )
+
+
+class AdminAppCalendarDayPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAppCalendarDay]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminCalendarDayPageDto) -> AdminAppCalendarDayPageResponse:
+        return cls(
+            items=[AdminAppCalendarDay.from_record(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class AdminAppCalendarDayUpdateRequest(BaseModel):
+    """`is_working_day` is strict (no `1` or `"true"` coercion); `note` is required and may be
+    null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_working_day: StrictBool
+    note: str | None = Field(..., max_length=200)
+
+    def to_command(self) -> UpdateCalendarDayCommand:
+        return UpdateCalendarDayCommand(is_working_day=self.is_working_day, note=self.note)

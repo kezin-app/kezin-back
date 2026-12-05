@@ -8,6 +8,7 @@ from app.common.pagination.schemas import SortingMethod
 from app.modules.app_configs.domain.entities import (
     AdminAppParameterRecord,
     AdminAppVersionRecord,
+    AdminCalendarDayRecord,
     AdminMapConfigRecord,
     AppVersionRecord,
     MaintenanceWindowRecord,
@@ -121,6 +122,42 @@ class AdminAppParameterRepository(Protocol):
         now: datetime,
     ) -> AdminAppParameterRecord:
         """Write the value (`updated_by` = `staff_id`, `updated_at` = `now`) and return the row."""
+        ...
+
+
+class AdminCalendarDayRepository(Protocol):
+    """The working-calendar override rows for staff, on the request session; never commits."""
+
+    async def list_page(
+        self,
+        *,
+        first: date | None,
+        last: date | None,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[AdminCalendarDayRecord], int]:
+        """One page of the rows with `first <= day <= last` (a `None` bound is open) and their
+        total count. Raises `InvalidSortKeyError` for a sort key other than `day`."""
+        ...
+
+    async def lock(self, day: date) -> AdminCalendarDayRecord | None:
+        """The day's row, locked `FOR UPDATE` until the transaction ends; `None` when the day has
+        no row (nothing is locked then)."""
+        ...
+
+    async def upsert(
+        self,
+        day: date,
+        *,
+        is_working_day: bool,
+        note: str | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminCalendarDayRecord:
+        """Insert the day's row or replace the existing one (`ON CONFLICT (day) DO UPDATE`),
+        with `updated_by` = `staff_id` and `updated_at` = `now`, and return it as stored."""
         ...
 
 
