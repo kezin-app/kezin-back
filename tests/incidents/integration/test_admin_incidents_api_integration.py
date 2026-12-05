@@ -294,3 +294,25 @@ def test_moderator_and_support_cannot_read_or_register_incidents(
 def test_a_request_without_a_staff_token_is_unauthorized(client: TestClient) -> None:
     assert client.get(INCIDENTS).status_code == 401
     assert client.post(INCIDENTS, json=_body()).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"title": "Leaked\u0000 export"},
+        {"description": f"{DESCRIPTION}\u0000"},
+        {"responsible_person": "Responsible\u0000 Person"},
+        {"systems": ["backend", "s3\u0000"]},
+        {"data_categories": ["pho\u0000ne"]},
+        {"consequences": "Phone\u0000 numbers exposed"},
+    ],
+)
+def test_a_nul_character_in_any_text_is_a_validation_error(
+    client: TestClient, overrides: dict[str, Any]
+) -> None:
+    _, headers = _staff(client, "admin")
+
+    response = client.post(INCIDENTS, headers=headers, json=_body(**overrides))
+
+    assert_error_response(response, status=422, error_code="VALIDATION_FAILED")
+    assert _incident_count() == 0

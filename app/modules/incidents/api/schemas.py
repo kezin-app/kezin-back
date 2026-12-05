@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.common.clock import utc_now
+from app.common.json_text import unstorable_text_reason
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.incidents.application.dto import (
@@ -35,6 +36,17 @@ from app.modules.incidents.domain.rules.checklist import ChecklistItem
 
 # Contract schemas of incidents.admin.yaml; class names match the component names. Incident
 # text may hold third-party personal data: it is returned to staff only and never logged.
+
+
+def _storable(value: str | list[str] | None) -> str | list[str] | None:
+    """Refuse text PostgreSQL cannot store (a NUL character, invalid Unicode) as a validation
+    error (422) instead of failing the insert with a 500 (story 23-8). The message names the
+    reason only, never the text."""
+    for text in [value] if isinstance(value, str) else value or []:
+        reason = unstorable_text_reason(text)
+        if reason is not None:
+            raise ValueError(f"text holds {reason}")
+    return value
 
 
 class AdminIncidentStatus(StrEnum):
@@ -278,6 +290,15 @@ class AdminIncidentCreateRequest(BaseModel):
     subjects_count_estimate: int | None = Field(..., ge=0)
     consequences: str | None = Field(..., max_length=4000)
 
+    _storable_texts = field_validator(
+        "title",
+        "description",
+        "responsible_person",
+        "systems",
+        "data_categories",
+        "consequences",
+    )(_storable)
+
     def to_command(self) -> CreateIncidentCommand:
         return CreateIncidentCommand(
             title=self.title,
@@ -316,6 +337,8 @@ class AdminIncidentStepCreateRequest(BaseModel):
     classification: AdminIncidentClassification | None = Field(
         ..., description="Required with assess."
     )
+
+    _storable_texts = field_validator("note", "evidence_ref")(_storable)
 
     @field_validator("done_at")
     @classmethod
@@ -378,6 +401,8 @@ class AdminIncidentNoticeTexts(BaseModel):
     kk: str = Field(..., max_length=1000)
     en: str = Field(..., max_length=1000)
 
+    _storable_texts = field_validator("ru", "kk", "en")(_storable)
+
 
 class AdminIncidentUserNoticeRequest(BaseModel):
     """BRQ-13 S5 step 3, AC11. `user_ids` is required for `listed_users`
@@ -427,6 +452,8 @@ class AdminIncidentCloseRequest(BaseModel):
         max_length=4000,
         description="Required when classification is not_personal_data_breach (A14).",
     )
+
+    _storable_texts = field_validator("root_cause", "fix", "not_breach_justification")(_storable)
 
     def to_command(self) -> CloseIncidentCommand:
         return CloseIncidentCommand(
