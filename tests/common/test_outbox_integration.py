@@ -54,6 +54,10 @@ from app.modules.auth.application.jobs import (
 from app.modules.events.application.jobs import (
     AUTO_APPROVE_OVERDUE_REVIEWS_CRON,
     AUTO_APPROVE_OVERDUE_REVIEWS_JOB_NAME,
+    COMPLETE_FINISHED_CRON,
+    COMPLETE_FINISHED_JOB_NAME,
+    EMIT_STARTED_CRON,
+    EMIT_STARTED_JOB_NAME,
 )
 from app.modules.legal_documents.application.jobs import (
     ACTIVATE_DUE_VERSIONS_CRON,
@@ -80,6 +84,10 @@ from app.modules.reports.application.jobs import (
     FLAG_CASE_DEADLINES_JOB_NAME,
     PURGE_RETAINED_CASES_CRON,
     PURGE_RETAINED_CASES_JOB_NAME,
+)
+from app.modules.requests.application.jobs import (
+    PURGE_COMPLETED_CRON,
+    PURGE_COMPLETED_JOB_NAME,
 )
 from app.modules.users.application.jobs import (
     EXPIRE_DATA_EXPORTS_CRON,
@@ -935,6 +943,9 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         PURGE_ACCESS_LOG_JOB_NAME: PURGE_ACCESS_LOG_CRON,
         VERIFY_CHAIN_JOB_NAME: VERIFY_CHAIN_CRON,
         AUTO_APPROVE_OVERDUE_REVIEWS_JOB_NAME: AUTO_APPROVE_OVERDUE_REVIEWS_CRON,
+        EMIT_STARTED_JOB_NAME: EMIT_STARTED_CRON,
+        COMPLETE_FINISHED_JOB_NAME: COMPLETE_FINISHED_CRON,
+        PURGE_COMPLETED_JOB_NAME: PURGE_COMPLETED_CRON,
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks
