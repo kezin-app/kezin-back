@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID
 
 from app.common.contracts.attendance_records import RecordingStatus
@@ -39,3 +40,24 @@ class SummaryDto:
     check_off_opens_at: datetime
     check_off_closes_at: datetime
     recording_status: RecordingStatus
+
+
+class ScanResult(StrEnum):
+    CHECKED_IN = "checked_in"
+    ALREADY_RECORDED = "already_recorded"
+    JOIN_AVAILABLE = "join_available"
+    JOINED_AND_CHECKED_IN = "joined_and_checked_in"
+
+
+@dataclass(frozen=True, slots=True)
+class SubmitScanCommand:
+    """No location field by design (BRQ-06 4.9)."""
+
+    token: str
+    join_and_check_in: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScanOutcomeDto:
+    result: ScanResult
+    record: RecordInfoDto | None  # None for join_available

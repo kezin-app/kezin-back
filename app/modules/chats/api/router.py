@@ -1,25 +1,32 @@
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
 
 from app.common.idempotency.dependency import IDEMPOTENCY_KEY_HEADER, IdempotentRequest
 from app.common.idempotency.entities import StoredResponse
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.common.idempotency.responses import stored_http_response
+from app.common.pagination.schemas import PaginationDep
 from app.core.authentication import CurrentUserIdDep
 from app.core.idempotency import idempotent
 from app.modules.chats.api.dependencies import (
     GetChatByEventUseCaseDep,
     GetChatUseCaseDep,
+    ListChatMessagesUseCaseDep,
     SendMessageUseCaseDep,
+    UpdateReadMarkerUseCaseDep,
 )
 from app.modules.chats.api.schemas import (
+    ChatMessagePageResponse,
+    ChatReadMarkerResponse,
+    ChatReadMarkerUpdateRequest,
     ChatResponse,
     ChatSendMessageRequest,
     ChatSendMessageResponse,
 )
-from app.modules.chats.application.dto import SendMessageCommand
+from app.modules.chats.application.dto import SendMessageCommand, UpdateReadMarkerCommand
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -135,3 +142,84 @@ async def chats_send_message(
     )
     sent = await use_case.execute(user_id, command, idempotency)
     return stored_http_response(StoredResponse(status_code=status.HTTP_201_CREATED, body=sent))
+
+
+@router.put(
+    "/{chat_id}/read-marker",
+    operation_id="chats_update_read_marker",
+    response_model=ChatReadMarkerResponse,
+    summary="Move the read marker",
+)
+async def chats_update_read_marker(
+    chat_id: Annotated[UUID, Path()],
+    body: ChatReadMarkerUpdateRequest,
+    user_id: CurrentUserIdDep,
+    use_case: UpdateReadMarkerUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ChatReadMarkerResponse:
+    """Moves the caller's read marker to the given message (sent when the chat is opened and while
+    new messages are shown). The marker only moves forward; an older message id leaves it
+    unchanged. Unread = later messages of other authors with status sent, excluding authors the
+    caller blocked; own messages and system messages are never unread. Returns the new unread
+    count of this chat; the My events item and tab badge read the same value through plans.
+    Allowed in states open and read_only. Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403),
+    CHAT_MESSAGE_NOT_FOUND (404). Trace: BRQ-09 S1, R4, R8, AC11, AC12; BRQ-08 R7, AC12."""
+    command = UpdateReadMarkerCommand(
+        chat_id=chat_id, last_read_message_id=body.last_read_message_id
+    )
+    return ChatReadMarkerResponse.from_dto(await use_case.execute(user_id, command))
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    """A history cursor without a time zone is read as UTC (Decision D-CHT-17)."""
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
+
+
+@router.get(
+    "/{chat_id}/messages",
+    operation_id="chats_list_messages",
+    response_model=ChatMessagePageResponse,
+    summary="List chat history",
+)
+async def chats_list_messages(
+    chat_id: Annotated[UUID, Path()],
+    user_id: CurrentUserIdDep,
+    use_case: ListChatMessagesUseCaseDep,
+    request: PaginationDep,
+    before_created_at: Annotated[
+        datetime | None,
+        Query(description="Only messages created strictly before this instant (older page)."),
+    ] = None,
+    after_created_at: Annotated[
+        datetime | None,
+        Query(
+            description="Only messages created strictly after this instant (catch-up after "
+            "reconnect)."
+        ),
+    ] = None,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ChatMessagePageResponse:
+    """History of the chat for a member. The client opens the chat with limit=50,
+    sorting_method=desc and loads older pages with before_created_at = created_at of the oldest
+    loaded message; after reconnecting it fetches missed messages with after_created_at and
+    sorting_method=asc. Messages of users the caller has blocked are omitted for the caller;
+    messages hidden at triage are omitted for every member, the author included (Q-CHATS-4);
+    messages removed by a moderator are returned as ChatRemovedMessage without text. Messages of
+    left or removed participants stay. Readable in states open and read_only. Sort keys:
+    created_at (only). Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403), INVALID_SORT_KEY
+    (422). Trace: BRQ-09 S1, S3, A2, A11, R3, R4, AC4, AC5, AC7, AC10; BRQ-11 R6."""
+    return ChatMessagePageResponse.from_dto(
+        await use_case.execute(
+            user_id,
+            chat_id,
+            request,
+            before=_as_utc(before_created_at),
+            after=_as_utc(after_created_at),
+        )
+    )

@@ -1,11 +1,13 @@
 """In-memory doubles of the attendances tests (attendances-design.md "Interim and test doubles").
 They implement the full Protocols; they are test code, never adapters in `app/`."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
@@ -17,6 +19,11 @@ from app.common.contracts.event_membership import (
     UserActiveParticipationCounts,
     UserEventRelation,
     ViewerRelation,
+)
+from app.common.contracts.scanner_join import (
+    ScannerJoinCheck,
+    ScannerJoinRefusal,
+    ScannerJoinRefused,
 )
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
@@ -371,6 +378,27 @@ class InMemoryRecordRepository:
             and (include_author or not r.is_author)
         )
 
+    async def insert_record(
+        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord | None:
+        if await self.get_active(event_id, user_id) is not None:
+            return None
+        return self.add(
+            make_record(
+                event_id=event_id, user_id=user_id, methods=frozenset({method}), created_at=now
+            )
+        )
+
+    async def add_method(
+        self, record_id: UUID, *, method: AttendanceMethod, now: datetime
+    ) -> AttendanceRecord:
+        index = next(i for i, r in enumerate(self.records) if r.id == record_id)
+        merged = replace(
+            self.records[index], methods=self.records[index].methods | {method}, updated_at=now
+        )
+        self.records[index] = merged
+        return merged
+
     async def insert_author_record(
         self, *, event_id: UUID, organizer_id: UUID, now: datetime
     ) -> UUID | None:
@@ -394,6 +422,29 @@ class InMemoryRecordRepository:
             for r in self.records
             if r.event_id == event_id and r.removed_at is None and not r.is_author
         )
+
+
+class FakeScannerJoinService:
+    """`ScannerJoinService` double. `refusal` refuses both calls; `on_join` runs inside
+    `join_and_confirm` on the caller's session before it answers (to write, then refuse)."""
+
+    def __init__(self) -> None:
+        self.refusal: ScannerJoinRefusal | None = None
+        self.on_join: Callable[[AsyncSession], Awaitable[None]] | None = None
+        self.checks: list[tuple[UUID, UUID]] = []
+        self.joins: list[tuple[UUID, UUID]] = []
+
+    async def check(self, event_id: UUID, user_id: UUID) -> ScannerJoinCheck:
+        self.checks.append((event_id, user_id))
+        return ScannerJoinCheck(eligible=self.refusal is None, refusal=self.refusal)
+
+    async def join_and_confirm(self, session: AsyncSession, event_id: UUID, user_id: UUID) -> UUID:
+        self.joins.append((event_id, user_id))
+        if self.on_join is not None:
+            await self.on_join(session)
+        if self.refusal is not None:
+            raise ScannerJoinRefused(self.refusal)
+        return uuid4()
 
 
 class FakeJoinRightReader:
