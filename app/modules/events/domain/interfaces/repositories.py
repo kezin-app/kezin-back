@@ -4,6 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.events.domain.entities import (
+    AdminEventSearch,
     Event,
     EventChange,
     EventMembershipFacts,
@@ -48,6 +49,19 @@ class EventRepository(Protocol):
 
     async def get_events(self, event_ids: Sequence[UUID]) -> Mapping[UUID, Event]:
         """The events that exist and are not deleted; unknown ids are absent."""
+        ...
+
+    async def search_admin_event_ids(self, search: AdminEventSearch) -> tuple[Sequence[UUID], int]:
+        """One page of event ids matching the staff filters, and the total; every state and
+        type, soft-deleted rows excluded. `sort_key` is one of `ADMIN_SORT_KEYS`."""
+        ...
+
+    async def list_transitions(self, event_id: UUID) -> Sequence[EventStateTransition]:
+        """The state history of an event, oldest first."""
+        ...
+
+    async def list_changes(self, event_id: UUID) -> Sequence[EventChange]:
+        """The saved schedule and place changes of an event, oldest first."""
         ...
 
     async def list_photos_for_events(

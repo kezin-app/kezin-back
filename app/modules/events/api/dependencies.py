@@ -5,7 +5,9 @@ from uuid import UUID
 from fastapi import Depends, Header, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.common.contracts.app_config import AppConfigReader
+from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
@@ -24,7 +26,9 @@ from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import SortingMethod
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_admin_audit_context,
     get_app_config_reader,
+    get_attendance_record_reader,
     get_attendance_stats_reader,
     get_block_reader,
     get_catalog_reader,
@@ -49,7 +53,9 @@ from app.modules.events.application.use_cases.cancel_event import CancelEventUse
 from app.modules.events.application.use_cases.count_feed import CountFeedUseCase
 from app.modules.events.application.use_cases.create_event import CreateEventUseCase
 from app.modules.events.application.use_cases.delete_event import DeleteEventUseCase
+from app.modules.events.application.use_cases.get_admin_event import GetAdminEventUseCase
 from app.modules.events.application.use_cases.get_event import GetEventUseCase
+from app.modules.events.application.use_cases.list_admin_events import ListAdminEventsUseCase
 from app.modules.events.application.use_cases.list_feed import ListFeedUseCase
 from app.modules.events.application.use_cases.list_saved_events import ListSavedEventsUseCase
 from app.modules.events.application.use_cases.publish_event import PublishEventUseCase
@@ -595,3 +601,30 @@ def cancel_event_use_case(
 
 
 CancelEventUseCaseDep = Annotated[CancelEventUseCase, Depends(cancel_event_use_case)]
+
+
+def list_admin_events_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    persons: PersonReader = Depends(get_person_reader),
+) -> ListAdminEventsUseCase:
+    return ListAdminEventsUseCase(SqlAlchemyEventRepository(session), membership, catalogs, persons)
+
+
+def get_admin_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    membership: EventMembershipReader = Depends(get_event_membership_reader),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    media: MediaReader = Depends(get_media_reader),
+    persons: PersonReader = Depends(get_person_reader),
+    recordings: AttendanceRecordReader = Depends(get_attendance_record_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> GetAdminEventUseCase:
+    return GetAdminEventUseCase(
+        SqlAlchemyEventRepository(session), membership, catalogs, media, persons, recordings, audit
+    )
+
+
+ListAdminEventsUseCaseDep = Annotated[ListAdminEventsUseCase, Depends(list_admin_events_use_case)]
+GetAdminEventUseCaseDep = Annotated[GetAdminEventUseCase, Depends(get_admin_event_use_case)]
