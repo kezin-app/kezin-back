@@ -88,6 +88,13 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
+from app.modules.analytics.application.subscribers.metrics import metrics_subscribers
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_repository import (
+    SqlAlchemyEventMetricRepository,
+)
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
+    SqlAlchemyWeeklyMetricRepository,
+)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -1325,6 +1332,9 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
         ),
         *build_plans_subscribers(build_plans_deps(events)),
+        *metrics_subscribers(
+            SqlAlchemyEventMetricRepository, SqlAlchemyWeeklyMetricRepository, event_reader_for
+        ),
     )
 
 
