@@ -43,7 +43,6 @@ from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.incident_notices import IncidentNoticeService
-from app.common.contracts.incidents_events import INCIDENTS_EVENTS
 from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
     LEGAL_DOCUMENTS_EVENTS,
@@ -289,6 +288,7 @@ from app.modules.events.public.organizer_event_stats_reader import (
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
 )
+from app.modules.incidents.domain.events import INCIDENTS_EVENTS
 from app.modules.incidents.infrastructure.integrations.logging_incident_notice_sender import (
     LoggingIncidentNoticeSender,
 )

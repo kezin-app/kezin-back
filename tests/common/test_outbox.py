@@ -304,6 +304,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.read_marker.moved"),
             EventDefinition("chats.chat.read_only"),
             EventDefinition("chats.message.removed"),
+            # Emitted by incidents (story 23-2).
             EventDefinition("incidents.incident.registered"),
             # Emitted by plans (story 18-6).
             EventDefinition("plans.reminder.due"),

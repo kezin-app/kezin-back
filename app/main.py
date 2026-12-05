@@ -38,6 +38,7 @@ from app.modules.chats.api.router import router as chats_router
 from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
+from app.modules.incidents.api.admin_incidents_router import router as admin_incidents_router
 from app.modules.invitations.api.router import router as invitations_router
 from app.modules.legal_documents.api.admin_legal_documents_router import (
     router as admin_legal_documents_router,
@@ -165,6 +166,7 @@ def create_app() -> FastAPI:
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
     api_router.include_router(admin_metrics_router)
+    api_router.include_router(admin_incidents_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()
