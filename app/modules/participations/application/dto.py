@@ -3,10 +3,16 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from app.common.contracts.event_facts import EventRefValue
 from app.common.contracts.people import PersonRefValue
-from app.common.pagination.schemas import PaginationMeta
-from app.modules.participations.domain.entities import Confirmation, Participation, Restriction
-from app.modules.participations.domain.enums import ConfirmationStatus
+from app.common.pagination.schemas import PaginationMeta, PaginationParams
+from app.modules.participations.domain.entities import (
+    AdminParticipationRow,
+    Confirmation,
+    Participation,
+    Restriction,
+)
+from app.modules.participations.domain.enums import AdminParticipationKind, ConfirmationStatus
 from app.modules.participations.domain.rules.join_rules import JoinMode
 
 
@@ -130,3 +136,22 @@ class OrganizerStatsDto:
 class ReleaseDto:
     released_count: int
     promoted_count: int
+
+
+@dataclass(frozen=True)
+class ListAdminParticipationsQuery:
+    request: PaginationParams
+    user_id: UUID
+    kind: AdminParticipationKind | None
+
+
+@dataclass(frozen=True)
+class AdminParticipationItemDto:
+    row: AdminParticipationRow
+    event: EventRefValue
+
+
+@dataclass(frozen=True)
+class AdminParticipationPageDto:
+    items: tuple[AdminParticipationItemDto, ...]
+    pagination: PaginationMeta

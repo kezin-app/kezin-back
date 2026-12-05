@@ -7,6 +7,8 @@ from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.domain.entities import (
     AdminActionFilter,
     AdminActionRecord,
+    AdminAutomatedDecisionFilter,
+    AdminAutomatedDecisionRecord,
     AdminCaseDetailRecord,
     AdminCaseFilter,
     AdminCaseListEntry,
@@ -25,6 +27,9 @@ from app.modules.reports.domain.entities import (
     DeadlineCase,
     DecisionRecord,
     FinalizationState,
+    InvitationCooldownRecord,
+    InvitationFileReportRecord,
+    InvitationFileState,
     ModerationActionRecord,
     NewAutomatedDecision,
     NewCase,
@@ -34,17 +39,23 @@ from app.modules.reports.domain.entities import (
     RejectedActionRef,
     ReplyTemplateRecord,
     ReviewCaseRef,
+    StopWordFilter,
     StopWordFingerprint,
+    StopWordRecord,
     StopWordTerm,
 )
 from app.modules.reports.domain.enums import (
+    AgeCheckOutcome,
     AppealOutcome,
     CaseOutcome,
     Category,
     CloseReason,
+    GroupDecision,
     LiftReason,
     ReplyTemplatePurpose,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 
@@ -225,6 +236,61 @@ class StopWordRepository(Protocol):
 
     async def fingerprint(self) -> StopWordFingerprint:
         """Row counts and the latest change time of the list, a cheap staleness check."""
+        ...
+
+    async def list_page(
+        self,
+        word_filter: StopWordFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[StopWordRecord], int]:
+        """One page of the admin list and the total; sort keys `term`, `added_at`, `updated_at`
+        (InvalidSortKeyError otherwise)."""
+        ...
+
+    async def lock(self, stop_word_id: UUID) -> StopWordRecord | None:
+        """Lock one row for an edit; None when no row has this id."""
+        ...
+
+    async def has_active_duplicate(
+        self, normalized_term: str, language: StopWordLanguage, *, exclude_id: UUID | None
+    ) -> bool:
+        """Whether another active row has this normalized term and language."""
+        ...
+
+    async def add(
+        self,
+        *,
+        term: str,
+        normalized_term: str,
+        language: StopWordLanguage,
+        severity: StopWordSeverity,
+        staff_id: UUID,
+        now: datetime,
+    ) -> StopWordRecord:
+        """Insert an active term. A concurrent active twin raises
+        AdminReportStopWordDuplicateError (unique index)."""
+        ...
+
+    async def update(
+        self,
+        stop_word_id: UUID,
+        *,
+        term: str,
+        normalized_term: str,
+        severity: StopWordSeverity,
+        staff_id: UUID,
+        now: datetime,
+    ) -> StopWordRecord:
+        """Rewrite the term and severity of a locked active row and stamp the editor. A
+        concurrent active twin raises AdminReportStopWordDuplicateError (unique index)."""
+        ...
+
+    async def archive(self, stop_word_id: UUID, *, staff_id: UUID, now: datetime) -> StopWordRecord:
+        """Archive a locked active row (soft removal) and stamp the editor."""
         ...
 
 
@@ -456,4 +522,56 @@ class AdminActionRepository(Protocol):
         sorting_method: SortingMethod,
     ) -> tuple[Sequence[AdminActionRecord], int]:
         """A page of actions and the total; the status filter is derived at `now`."""
+        ...
+
+
+class AgeCheckRepository(Protocol):
+    async def decide_age_check(
+        self, action_id: UUID, outcome: AgeCheckOutcome, staff_id: UUID, at: datetime
+    ) -> None:
+        """Set the staff outcome of the age check (`age_check_outcome`, `_decided_at`,
+        `_decided_by`) of a locked action."""
+        ...
+
+
+class AdminAutomatedDecisionRepository(Protocol):
+    async def list_decisions(
+        self,
+        filters: AdminAutomatedDecisionFilter,
+        *,
+        offset: int,
+        limit: int,
+        sort_key: str,
+        sorting_method: SortingMethod,
+    ) -> tuple[Sequence[AdminAutomatedDecisionRecord], int]:
+        """A page of automated decisions and the total. Raises `InvalidSortKeyError`."""
+        ...
+
+
+class InvitationFileRepository(Protocol):
+    async def get_file(self, group_id: UUID) -> InvitationFileState | None:
+        """The `invitation_sender` group; None for an unknown id or a group of another kind."""
+        ...
+
+    async def lock_file(self, group_id: UUID) -> InvitationFileState | None:
+        """`get_file` under a row lock."""
+        ...
+
+    async def list_reports(self, group_id: UUID) -> Sequence[InvitationFileReportRecord]:
+        """Every member case, oldest first."""
+        ...
+
+    async def list_cooldowns(self, sender_user_id: UUID) -> Sequence[InvitationCooldownRecord]:
+        """The sender's invitation cooldowns, automated and moderator, newest first."""
+        ...
+
+    async def list_restrictions(
+        self, sender_user_id: UUID, limit: int
+    ) -> Sequence[AdminActionRecord]:
+        """Measures against the sender from the action log, newest first; reversals, lifts and
+        event approvals left out."""
+        ...
+
+    async def mark_replied(self, group_id: UUID, decision: GroupDecision, at: datetime) -> None:
+        """Store the decision and move the file to `replied`: every reporter was answered."""
         ...

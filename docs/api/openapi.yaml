@@ -13676,6 +13676,7 @@ components:
           - self
           - released
           - removed_by_moderation
+          - blocked
           - account_closed
           - null
         created_at:

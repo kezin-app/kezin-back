@@ -1,0 +1,12 @@
+# Override for the shared test stack (make test-up in a linked worktree); used with compose.local.yml.
+# See SHARED_TEST_STACK in the Makefile. PostgreSQL is the native-architecture build from
+# infra/test-postgres. Test data is disposable, so PostgreSQL skips disk syncs and Redis keeps no
+# append-only file. Redis has enough databases for every worktree to own one.
+services:
+  postgres:
+    image: ${SHARED_POSTGRES_IMAGE:?}
+    platform: ${SHARED_POSTGRES_PLATFORM:?}
+    pull_policy: never
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+  redis:
+    command: ["redis-server", "--appendonly", "no", "--databases", "1024"]

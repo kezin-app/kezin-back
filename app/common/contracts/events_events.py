@@ -21,3 +21,6 @@ EVENT_UNPUBLISHED: Final = "events.event.unpublished"
 EVENT_UNPUBLISHED_VERSION: Final = 2
 MODERATION_ACTION_REJECTED: Final = "events.moderation_action.rejected"
 MODERATION_ACTION_REJECTED_VERSION: Final = 1
+# Reserved: declared by events, never emitted in the MVP (Decision Q-EVENTS-8).
+EVENT_DATA_PURGED: Final = "events.event.data_purged"
+EVENT_DATA_PURGED_VERSION: Final = 1
