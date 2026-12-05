@@ -362,5 +362,6 @@
   "app_config_tile_url_invalid": "Тайлдар мекенжайы https:// арқылы басталып, {z}, {x} және {y} қамтуы керек және пайдаланушы идентификаторларын қамтымауы керек",
   "app_config_attribution_required": "Атрибуцияда «© OpenStreetMap contributors» болуы керек",
   "app_config_key_unknown": "Мұндай параметр жоқ",
-  "app_config_value_type_mismatch": "Мән параметр түріне сәйкес келмейді"
+  "app_config_value_type_mismatch": "Мән параметр түріне сәйкес келмейді",
+  "app_config_maintenance_window_invalid": "Техникалық жұмыстардың екі уақытын да көрсетіңіз немесе ешқайсысын көрсетпеңіз; жұмыстар аяқталуынан бұрын басталып, болашақта аяқталуы және 7 күннен аспауы керек"
 }

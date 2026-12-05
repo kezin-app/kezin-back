@@ -74,3 +74,13 @@ class AdminCalendarDayRecord:
     is_working_day: bool
     note: str | None
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminMaintenanceWindowRecord:
+    """The maintenance row as staff see it (`AdminAppMaintenance`); both times are `None` when
+    no window is set (CA-1)."""
+
+    starts_at: datetime | None
+    ends_at: datetime | None
+    updated_at: datetime

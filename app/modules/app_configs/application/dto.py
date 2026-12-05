@@ -96,3 +96,13 @@ class UpdateCalendarDayCommand:
 
     is_working_day: bool
     note: str | None
+
+
+@dataclass(frozen=True)
+class UpdateMaintenanceWindowCommand:
+    """The validated body of `admin_app_configs_update_maintenance` (times carry an offset);
+    the window rule is the use case's."""
+
+    starts_at: datetime | None
+    ends_at: datetime | None
+    reason: str

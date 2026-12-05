@@ -362,5 +362,6 @@
   "app_config_tile_url_invalid": "Адрес тайлов должен начинаться с https://, содержать {z}, {x} и {y} и не содержать идентификаторов пользователя",
   "app_config_attribution_required": "Атрибуция должна содержать «© OpenStreetMap contributors»",
   "app_config_key_unknown": "Такого параметра нет",
-  "app_config_value_type_mismatch": "Значение не соответствует типу параметра"
+  "app_config_value_type_mismatch": "Значение не соответствует типу параметра",
+  "app_config_maintenance_window_invalid": "Укажите оба времени техработ или ни одного; техработы должны начинаться раньше окончания, заканчиваться в будущем и длиться не более 7 дней"
 }

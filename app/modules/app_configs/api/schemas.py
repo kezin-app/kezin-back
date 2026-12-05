@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -27,12 +28,14 @@ from app.modules.app_configs.application.dto import (
     UpdateAppParameterCommand,
     UpdateAppVersionCommand,
     UpdateCalendarDayCommand,
+    UpdateMaintenanceWindowCommand,
     UpdateMapConfigCommand,
 )
 from app.modules.app_configs.domain.entities import (
     AdminAppParameterRecord,
     AdminAppVersionRecord,
     AdminCalendarDayRecord,
+    AdminMaintenanceWindowRecord,
     AdminMapConfigRecord,
 )
 
@@ -441,3 +444,33 @@ class AdminAppCalendarDayUpdateRequest(BaseModel):
 
     def to_command(self) -> UpdateCalendarDayCommand:
         return UpdateCalendarDayCommand(is_working_day=self.is_working_day, note=self.note)
+
+
+class AdminAppMaintenance(BaseModel):
+    """Both times are null when no window is set (CA-1); returned in UTC."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: datetime | None
+    ends_at: datetime | None
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AdminMaintenanceWindowRecord) -> AdminAppMaintenance:
+        return cls(starts_at=record.starts_at, ends_at=record.ends_at, updated_at=record.updated_at)
+
+
+class AdminAppMaintenanceUpdateRequest(BaseModel):
+    """Times must carry an offset (a naive time is `VALIDATION_FAILED`). Both null clears the
+    window; the window rule is the use case's (`APP_CONFIG_MAINTENANCE_WINDOW_INVALID`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: AwareDatetime | None
+    ends_at: AwareDatetime | None
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+    def to_command(self) -> UpdateMaintenanceWindowCommand:
+        return UpdateMaintenanceWindowCommand(
+            starts_at=self.starts_at, ends_at=self.ends_at, reason=self.reason
+        )

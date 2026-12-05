@@ -9,11 +9,13 @@ from app.common.authorization.enums import StaffRole
 from app.common.pagination.schemas import PaginationParams, SortingMethod
 from app.core.authentication import require_staff_roles
 from app.modules.app_configs.api.dependencies import (
+    GetMaintenanceUseCaseDep,
     GetMapConfigUseCaseDep,
     ListCalendarDaysUseCaseDep,
     ListParametersUseCaseDep,
     ListVersionsUseCaseDep,
     UpdateCalendarDayUseCaseDep,
+    UpdateMaintenanceUseCaseDep,
     UpdateMapConfigUseCaseDep,
     UpdateParameterUseCaseDep,
     UpdateVersionUseCaseDep,
@@ -22,6 +24,8 @@ from app.modules.app_configs.api.schemas import (
     AdminAppCalendarDay,
     AdminAppCalendarDayPageResponse,
     AdminAppCalendarDayUpdateRequest,
+    AdminAppMaintenance,
+    AdminAppMaintenanceUpdateRequest,
     AdminAppMapConfig,
     AdminAppMapConfigUpdateRequest,
     AdminAppParameter,
@@ -206,3 +210,38 @@ async def admin_app_configs_update_calendar_day(
     deletions and incidents are not recomputed (Decision D-29). Roles: super_admin, admin."""
     record = await use_case.execute(staff, day, body.to_command())
     return AdminAppCalendarDay.from_record(record)
+
+
+@router.get(
+    "/maintenance",
+    operation_id="admin_app_configs_get_maintenance",
+    response_model=AdminAppMaintenance,
+    summary="The planned maintenance window.",
+)
+async def admin_app_configs_get_maintenance(
+    _staff: ConfigReaderDep,
+    use_case: GetMaintenanceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAppMaintenance:
+    """Both times are null when no window is set (CA-1). Roles: super_admin, admin, moderator,
+    support (read-only)."""
+    return AdminAppMaintenance.from_record(await use_case.execute())
+
+
+@router.put(
+    "/maintenance",
+    operation_id="admin_app_configs_update_maintenance",
+    response_model=AdminAppMaintenance,
+    summary="Set or clear the planned maintenance window.",
+)
+async def admin_app_configs_update_maintenance(
+    body: AdminAppMaintenanceUpdateRequest,
+    staff: ConfigWriterDep,
+    use_case: UpdateMaintenanceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAppMaintenance:
+    """`starts_at` < `ends_at`, `ends_at` in the future and a window of at most 7 days; both
+    null clears the window. Clients see the change within the 5-minute cache (CA-1). Roles:
+    super_admin, admin."""
+    record = await use_case.execute(staff, body.to_command())
+    return AdminAppMaintenance.from_record(record)

@@ -9,6 +9,7 @@ from app.modules.app_configs.domain.entities import (
     AdminAppParameterRecord,
     AdminAppVersionRecord,
     AdminCalendarDayRecord,
+    AdminMaintenanceWindowRecord,
     AdminMapConfigRecord,
     AppVersionRecord,
     MaintenanceWindowRecord,
@@ -158,6 +159,28 @@ class AdminCalendarDayRepository(Protocol):
     ) -> AdminCalendarDayRecord:
         """Insert the day's row or replace the existing one (`ON CONFLICT (day) DO UPDATE`),
         with `updated_by` = `staff_id` and `updated_at` = `now`, and return it as stored."""
+        ...
+
+
+class AdminMaintenanceWindowRepository(Protocol):
+    """The single maintenance row for staff, on the request session; never commits. A missing
+    row is a defect (the seed guarantees it) and raises `LookupError`."""
+
+    async def get(self) -> AdminMaintenanceWindowRecord: ...
+
+    async def lock(self) -> AdminMaintenanceWindowRecord:
+        """The row, locked `FOR UPDATE` until the transaction ends."""
+        ...
+
+    async def update(
+        self,
+        *,
+        starts_at: datetime | None,
+        ends_at: datetime | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> AdminMaintenanceWindowRecord:
+        """Write the window (`updated_by` = `staff_id`, `updated_at` = `now`) and return it."""
         ...
 
 

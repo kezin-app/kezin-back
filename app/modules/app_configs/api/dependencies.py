@@ -7,6 +7,7 @@ from app.common.admin.audit import AdminAuditContext
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import get_admin_audit_context
 from app.modules.app_configs.application.use_cases.get_config import GetConfigUseCase
+from app.modules.app_configs.application.use_cases.get_maintenance import GetMaintenanceUseCase
 from app.modules.app_configs.application.use_cases.get_map_config import GetMapConfigUseCase
 from app.modules.app_configs.application.use_cases.list_calendar_days import (
     ListCalendarDaysUseCase,
@@ -15,6 +16,9 @@ from app.modules.app_configs.application.use_cases.list_parameters import ListPa
 from app.modules.app_configs.application.use_cases.list_versions import ListVersionsUseCase
 from app.modules.app_configs.application.use_cases.update_calendar_day import (
     UpdateCalendarDayUseCase,
+)
+from app.modules.app_configs.application.use_cases.update_maintenance import (
+    UpdateMaintenanceUseCase,
 )
 from app.modules.app_configs.application.use_cases.update_map_config import UpdateMapConfigUseCase
 from app.modules.app_configs.application.use_cases.update_parameter import UpdateParameterUseCase
@@ -27,6 +31,9 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_app_par
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_app_version_repository import (
     SqlAlchemyAdminAppVersionRepository,
+)
+from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_maintenance_window_repository import (
+    SqlAlchemyAdminMaintenanceWindowRepository,
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_map_config_repository import (
     SqlAlchemyAdminMapConfigRepository,
@@ -134,4 +141,28 @@ def update_calendar_day_use_case(
 
 UpdateCalendarDayUseCaseDep = Annotated[
     UpdateCalendarDayUseCase, Depends(update_calendar_day_use_case)
+]
+
+
+def get_maintenance_use_case(session: AsyncSession = Depends(get_db)) -> GetMaintenanceUseCase:
+    return GetMaintenanceUseCase(SqlAlchemyAdminMaintenanceWindowRepository(session))
+
+
+GetMaintenanceUseCaseDep = Annotated[GetMaintenanceUseCase, Depends(get_maintenance_use_case)]
+
+
+def update_maintenance_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> UpdateMaintenanceUseCase:
+    return UpdateMaintenanceUseCase(
+        SqlAlchemyAdminMaintenanceWindowRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+UpdateMaintenanceUseCaseDep = Annotated[
+    UpdateMaintenanceUseCase, Depends(update_maintenance_use_case)
 ]
