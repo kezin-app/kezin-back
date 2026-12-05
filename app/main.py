@@ -39,6 +39,7 @@ from app.modules.events.api.router import router as events_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.invitations.api.router import router as invitations_router
 from app.modules.legal_documents.api.router import router as legal_documents_router
+from app.modules.media.api.admin_media_router import router as admin_media_router
 from app.modules.media.api.router import router as media_router
 from app.modules.notifications.api.router import router as notifications_router
 from app.modules.participations.api.admin_participations_router import (
@@ -132,6 +133,7 @@ def create_app() -> FastAPI:
     api_router.include_router(legal_documents_router)
     api_router.include_router(geo_router)
     api_router.include_router(media_router)
+    api_router.include_router(admin_media_router)
     api_router.include_router(app_configs_router)
     api_router.include_router(admin_app_config_router)
     api_router.include_router(catalogs_router)
