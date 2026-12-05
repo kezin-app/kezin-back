@@ -8,8 +8,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tests.mock_environment import apply_mock_environment
-from tests.reset_guards import (
+from tests.xdist_worker import apply_xdist_worker_resources, worker_id
+
+# An xdist worker points TEST_POSTGRES_DB, TEST_REDIS_DB and TEST_S3_BUCKET at its own stores
+# before the mock environment reads them.
+apply_xdist_worker_resources()
+
+from tests.mock_environment import apply_mock_environment  # noqa: E402
+from tests.reset_guards import (  # noqa: E402
     development_redis_database,
     redis_database_index,
     redis_reset_refusal,
@@ -32,6 +38,36 @@ def _database_reset_allowed(database_name: str) -> bool:
     return "test" in database_name.lower()
 
 
+def _sync_database_url(database_url: str, *, database: str | None = None) -> str:
+    from urllib.parse import urlparse, urlunparse
+
+    parsed = urlparse(database_url)._replace(scheme="postgresql")
+    if database is not None:
+        parsed = parsed._replace(path=f"/{database}")
+    return urlunparse(parsed)
+
+
+def _create_worker_database(settings: Any) -> None:
+    """Create an xdist worker's database when `make test-up` has not created it yet."""
+    import psycopg
+    from psycopg import sql
+
+    if worker_id(os.environ) is None:
+        return
+    with psycopg.connect(
+        _sync_database_url(settings.database_url, database="postgres"),
+        autocommit=True,
+        connect_timeout=int(settings.database_connect_timeout),
+    ) as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (settings.database_name,)
+        ).fetchone()
+        if exists is None:
+            connection.execute(
+                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(settings.database_name))
+            )
+
+
 async def _assert_database_ready(database_url_async: str, connect_timeout: float) -> None:
     from app.core.database import create_engine
 
@@ -49,16 +85,6 @@ async def _assert_redis_ready(redis_url: str) -> None:
     redis = Redis.from_url(redis_url, decode_responses=False)
     try:
         await redis.ping()
-    finally:
-        await redis.aclose()
-
-
-async def _reset_redis(redis_url: str) -> None:
-    from redis.asyncio import Redis
-
-    redis = Redis.from_url(redis_url, decode_responses=False)
-    try:
-        await redis.flushdb()
     finally:
         await redis.aclose()
 
@@ -95,8 +121,8 @@ REFERENCE_DATA_TABLES = frozenset(
 )
 
 
-async def _truncate_tables(database_url_async: str, connect_timeout: float) -> None:
-    from app.core.database import Base, create_engine, load_model_metadata
+def _reset_table_names() -> list[str]:
+    from app.core.database import Base, load_model_metadata
     from migrations.third_party import THIRD_PARTY_TABLES
 
     load_model_metadata()
@@ -106,26 +132,66 @@ async def _truncate_tables(database_url_async: str, connect_timeout: float) -> N
     # keep their rows, and a test that adds a catalog row removes it again. The legal document
     # tables hold the seeded first versions the same way, and so do the
     # seeded report reply templates.
-    table_names = ", ".join(
-        f'"{name}"'
-        for name in [
-            *(
-                table.name
-                for table in Base.metadata.sorted_tables
-                if table.name not in REFERENCE_DATA_TABLES
-            ),
-            *sorted(THIRD_PARTY_TABLES),
-        ]
+    return [
+        *(
+            table.name
+            for table in Base.metadata.sorted_tables
+            if table.name not in REFERENCE_DATA_TABLES
+        ),
+        *sorted(THIRD_PARTY_TABLES),
+    ]
+
+
+def _reset_statement(table_names: list[str]) -> str:
+    """One round trip that empties every reset table and restarts the sequences tests used.
+
+    DELETE of the few rows a test leaves is much cheaper than TRUNCATE, which replaces the files
+    of every table and index. The replica role (superuser only) skips ordinary triggers: the
+    audit tables refuse changes through triggers (migration 0014), and the foreign-key triggers
+    are skipped too, so the order of the DELETEs does not matter. No kept reference table points
+    at a reset one. Used sequences restart as TRUNCATE ... RESTART IDENTITY did.
+    """
+    deletes = "".join(f'DELETE FROM "{name}";' for name in table_names)
+    return (
+        "SET LOCAL session_replication_role = replica;"
+        f"{deletes}"
+        "DO $$ DECLARE used record; BEGIN "
+        "FOR used IN SELECT schemaname, sequencename FROM pg_sequences "
+        "WHERE schemaname = 'public' AND last_value IS NOT NULL LOOP "
+        "EXECUTE format('ALTER SEQUENCE %I.%I RESTART', used.schemaname, used.sequencename); "
+        "END LOOP; END $$;"
     )
-    engine = create_engine(database_url_async, connect_timeout=connect_timeout)
-    try:
-        async with engine.begin() as conn:
-            # The audit tables refuse TRUNCATE through triggers (migration 0014); the replica
-            # role (superuser only) skips them so the harness can still reset the database.
-            await conn.execute(text("SET LOCAL session_replication_role = replica"))
-            await conn.execute(text(f"TRUNCATE TABLE {table_names} RESTART IDENTITY CASCADE"))
-    finally:
-        await engine.dispose()
+
+
+class _StoreReset:
+    """Empties the test database and Redis database before an integration test.
+
+    It keeps one PostgreSQL and one Redis connection for the session instead of opening an
+    engine per test.
+    """
+
+    def __init__(self, settings: Any) -> None:
+        import psycopg
+        from redis import Redis
+
+        self._statement = _reset_statement(_reset_table_names()).encode()
+        self._connection = psycopg.connect(
+            _sync_database_url(settings.database_url),
+            autocommit=True,
+            connect_timeout=int(settings.database_connect_timeout),
+        )
+        self._redis = Redis.from_url(settings.redis_url, decode_responses=False)
+
+    def __call__(self) -> None:
+        with self._connection.transaction():
+            self._connection.execute(self._statement)
+        # flushdb also clears the `ratelimit:guest:*` counters: every TestClient request comes
+        # from one peer IP, so each test starts with an empty guest limit.
+        self._redis.flushdb()
+
+    def close(self) -> None:
+        self._connection.close()
+        self._redis.close()
 
 
 @pytest.fixture(scope="session")
@@ -143,6 +209,7 @@ def integration_settings() -> Any:
         )
 
     try:
+        _create_worker_database(settings)
         asyncio.run(
             _assert_database_ready(
                 settings.database_url_async,
@@ -173,19 +240,39 @@ def integration_settings() -> Any:
     return settings
 
 
+@pytest.fixture(autouse=True)
+def _integration_database_ready(request: pytest.FixtureRequest) -> None:
+    """Build the schema before the first integration test, even one that asks for no fixture.
+
+    Some integration tests reach the database through helpers alone. Under pytest-xdist the first
+    test a worker runs may be one of them, and the worker's database must be migrated by then.
+    """
+    if _integration_tests_enabled() and request.node.get_closest_marker("integration"):
+        request.getfixturevalue("integration_settings")
+
+
+@pytest.fixture(scope="session")
+def _integration_store_reset(integration_settings: Any) -> Generator[_StoreReset]:
+    reset = _StoreReset(integration_settings)
+    try:
+        yield reset
+    finally:
+        reset.close()
+
+
+@pytest.fixture()
+def integration_stores(_integration_store_reset: _StoreReset) -> None:
+    """Empty the database and Redis once per test, however many fixtures ask for it."""
+    _integration_store_reset()
+
+
 @pytest.fixture()
 def integration_session_maker(
     integration_settings: Any,
+    integration_stores: None,
 ) -> Generator[async_sessionmaker[AsyncSession]]:
     from app.core.database import create_engine, create_session_maker
 
-    asyncio.run(
-        _truncate_tables(
-            integration_settings.database_url_async,
-            integration_settings.database_connect_timeout,
-        ),
-    )
-    asyncio.run(_reset_redis(integration_settings.redis_url))
     engine = create_engine(
         integration_settings.database_url_async,
         connect_timeout=integration_settings.database_connect_timeout,
@@ -196,23 +283,38 @@ def integration_session_maker(
         asyncio.run(engine.dispose())
 
 
-@pytest.fixture()
-def integration_client(integration_settings: Any) -> Generator[TestClient]:
-    from app.core.security import limiter
+@pytest.fixture(scope="session")
+def _integration_application(integration_settings: Any) -> Any:
+    """Built once per session (per xdist worker); `integration_client` undoes test changes."""
     from app.main import create_app
+
+    return create_app()
+
+
+@pytest.fixture()
+def integration_client(
+    _integration_application: Any,
+    integration_stores: None,
+) -> Generator[TestClient]:
+    from app.core.security import limiter
     from tests.integration_helpers import stub_storage_without_s3_store
 
-    asyncio.run(
-        _truncate_tables(
-            integration_settings.database_url_async,
-            integration_settings.database_connect_timeout,
-        ),
-    )
-    # flushdb also clears the `ratelimit:guest:*` counters: every TestClient request comes from
-    # one peer IP, so each test starts with an empty guest limit.
-    asyncio.run(_reset_redis(integration_settings.redis_url))
+    application = _integration_application
     limiter.reset()
-    application = create_app()
-    with TestClient(application, raise_server_exceptions=False) as client:
-        stub_storage_without_s3_store(application)
-        yield client
+    # Tests override dependencies, replace app.state items and add routes through `client.app`;
+    # each test starts from the application as create_app() built it.
+    dependency_overrides = dict(application.dependency_overrides)
+    state = dict(application.state._state)
+    routes = list(application.router.routes)
+    openapi_schema = application.openapi_schema
+    try:
+        # A fresh TestClient runs the lifespan per test: its own engine, Redis client and store.
+        with TestClient(application, raise_server_exceptions=False) as client:
+            stub_storage_without_s3_store(application)
+            yield client
+    finally:
+        application.dependency_overrides = dependency_overrides
+        application.state._state.clear()
+        application.state._state.update(state)
+        application.router.routes[:] = routes
+        application.openapi_schema = openapi_schema
