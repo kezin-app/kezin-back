@@ -46,3 +46,9 @@ def _translations(locale: str) -> dict[str, str]:
 
 def translate(message_key: str) -> str:
     return _translations(get_locale()).get(message_key, message_key)
+
+
+def translate_in(locale: str, message_key: str) -> str:
+    """The text of `message_key` in an explicit locale (a push in the device language, a center
+    item in the request language) instead of the locale of the current request."""
+    return _translations(normalize_locale(locale)).get(message_key, message_key)

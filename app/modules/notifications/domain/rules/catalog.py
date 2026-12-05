@@ -1,8 +1,14 @@
 """Which types a user may switch off, and which carry which badge rule (BRQ-10 R1, R6)."""
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final
 
-from app.modules.notifications.domain.enums import NotificationType
+from app.modules.notifications.domain.enums import (
+    NotificationPushAction,
+    NotificationType,
+    NotificationVariant,
+)
 
 T = NotificationType
 
@@ -59,3 +65,65 @@ MARKETING_TYPES: Final = frozenset({T.MARKETING_RECOMMENDATION, T.MARKETING_NEWS
 def counts_in_badge(notification_type: NotificationType) -> bool:
     """N9 chat items are counted on My events, not in the Notifications badge (R6, AC17)."""
     return notification_type is not T.CHAT_MESSAGE
+
+
+V = NotificationVariant
+
+# The variants each type accepts (`notifications.md` §2); `None` is a type without variants.
+ALLOWED_VARIANTS: Final[Mapping[NotificationType, frozenset[NotificationVariant | None]]] = (
+    MappingProxyType(
+        {
+            T.JOIN_REQUEST_RECEIVED: frozenset({None}),
+            T.JOIN_REQUEST_DECIDED: frozenset({V.APPROVED, V.DECLINED}),
+            T.WAITLIST_PROMOTED: frozenset({None}),
+            T.EVENT_CHANGED: frozenset({None}),
+            T.EVENT_CANCELLED: frozenset(
+                {
+                    V.CANCELLED,
+                    V.UNPUBLISHED,
+                    V.NO_LONGER_AVAILABLE,
+                    V.SEAT_RELEASED,
+                    V.NO_SEAT_AT_START,
+                }
+            ),
+            T.REMINDER_24H: frozenset({None}),
+            T.REMINDER_2H: frozenset({None}),
+            T.EVENT_REVIEW_STATUS: frozenset(
+                {
+                    V.UNDER_REVIEW,
+                    V.PUBLISHED,
+                    V.DECLINED,
+                    V.PLACE_HOURS_CHANGED,
+                    V.PHOTO_REMOVED,
+                }
+            ),
+            T.CHAT_MESSAGE: frozenset({None}),
+            T.CASE_UPDATE: frozenset({V.RECEIVED, V.STATUS_CHANGED, V.ANSWERED}),
+            T.DECISION_APPLIED: frozenset({V.APPLIED, V.LIFTED}),
+            T.EVENT_INVITATION: frozenset({None}),
+            T.ACCOUNT_SECURITY: frozenset(
+                {V.NEW_SIGN_IN, V.SIGNED_OUT_ELSEWHERE, V.DELETION_CONFIRMED}
+            ),
+            T.DATA_EXPORT: frozenset({V.READY, V.EXPIRED}),
+            T.CHECK_OFF_REMINDER: frozenset({None}),
+            T.MARKETING_RECOMMENDATION: frozenset({None}),
+            T.MARKETING_NEWS: frozenset({None}),
+            T.INCIDENT_NOTICE: frozenset({None}),
+        }
+    )
+)
+
+
+def push_actions(notification_type: NotificationType) -> tuple[NotificationPushAction, ...]:
+    """`confirm_attendance` on N6 (AC3); `turn_off_marketing` on every marketing push (S2)."""
+    if notification_type is T.REMINDER_24H:
+        return (NotificationPushAction.CONFIRM_ATTENDANCE,)
+    if notification_type in MARKETING_TYPES:
+        return (NotificationPushAction.TURN_OFF_MARKETING,)
+    return ()
+
+
+def is_allowed_variant(
+    notification_type: NotificationType, variant: NotificationVariant | None
+) -> bool:
+    return variant in ALLOWED_VARIANTS[notification_type]
