@@ -1,17 +1,41 @@
 from collections.abc import Sequence
 from datetime import date
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.analytics.domain.entities import EventMetric, WeekEventCounts
+from app.modules.analytics.domain.entities import (
+    EventMetric,
+    EventMetricFilter,
+    MetricsOrder,
+    MetricsWindow,
+    WeekEventCounts,
+)
 from app.modules.analytics.domain.enums import EventType, MetricRecordingStatus
+from app.modules.analytics.domain.rules.metrics_query import period_instants
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_models import EventMetricModel
 
 _EVENT_LOCK_PREFIX: Final = "analytics.event_metrics:"
+_SORT_COLUMNS: Final[dict[str, Any]] = {
+    "start_at": EventMetricModel.start_at,
+    "attendance_rate_percent": EventMetricModel.attendance_rate_percent,
+    "fill_rate_percent": EventMetricModel.fill_rate_percent,
+}
+
+
+def _matching(filters: EventMetricFilter) -> list[Any]:
+    start, end = period_instants(filters.period)
+    conditions: list[Any] = [EventMetricModel.start_at >= start, EventMetricModel.start_at < end]
+    if filters.event_type is not None:
+        conditions.append(EventMetricModel.type == filters.event_type.value)
+    if filters.category_id is not None:
+        conditions.append(EventMetricModel.category_id == filters.category_id)
+    if filters.recording_status is not None:
+        conditions.append(EventMetricModel.recording_status == filters.recording_status.value)
+    return conditions
 
 
 def _entity(model: EventMetricModel) -> EventMetric:
@@ -102,3 +126,25 @@ class SqlAlchemyEventMetricRepository:
             )
             for status, records, author in rows
         ]
+
+    async def list_metrics(
+        self, filters: EventMetricFilter, order: MetricsOrder, window: MetricsWindow
+    ) -> tuple[list[EventMetric], int]:
+        column = _SORT_COLUMNS[order.sort_key]
+        conditions = _matching(filters)
+        total = await self._session.scalar(
+            select(func.count()).select_from(EventMetricModel).where(*conditions)
+        )
+        statement = (
+            select(EventMetricModel)
+            .where(*conditions)
+            .order_by(
+                (column.desc() if order.descending else column.asc()).nulls_last(),
+                EventMetricModel.event_id,
+            )
+            .offset(window.offset)
+            .limit(window.limit)
+            .execution_options(populate_existing=True)
+        )
+        models = (await self._session.scalars(statement)).all()
+        return [_entity(model) for model in models], int(total or 0)

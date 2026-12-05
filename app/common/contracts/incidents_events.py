@@ -1,16 +1,12 @@
-"""Events incidents emits that notifications consumes. Owner: incidents. Consumer: notifications.
+"""Names and versions of the incidents events other modules subscribe to (`_events.md`).
+Owner: incidents. Consumer: notifications (staff alert `incident_registered`).
 
-INTERIM: the incidents epic does not exist yet, so the events notifications subscribes to
-(`_events.md`) are declared here as consumed-event placeholders, as `participations_events.py`
-does; nothing emits them yet. The owner epic takes the declaration over into its own module and
-deletes this file.
+Incidents declares and emits them in `app/modules/incidents/domain/events.py` (story 23-2) and
+registers them there; a unit test compares the two. The constants live here so a consumer
+subscribes without importing the incidents module.
 """
 
 from typing import Final
 
-from app.common.events.envelope import EventDefinition
-
 INCIDENT_REGISTERED: Final = "incidents.incident.registered"
 INCIDENT_REGISTERED_VERSION: Final = 1
-
-INCIDENTS_EVENTS: Final = (EventDefinition(INCIDENT_REGISTERED, INCIDENT_REGISTERED_VERSION),)

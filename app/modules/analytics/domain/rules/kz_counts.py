@@ -22,6 +22,10 @@ VIEWS_PER_SESSION: Final = 3
 ALERT_THRESHOLD: Final = 80_000
 ROLLING_AVERAGE_ROWS: Final = 30
 ALERT_INTERVAL: Final = timedelta(days=30)
+# The regulator dashboard: averages over the last 6 complete months (Q-ANALYTICS-6) and the only
+# sort key of the daily list. Its ranges follow `metrics_query.metrics_period`.
+SUMMARY_MONTHS: Final = 6
+DAILY_COUNT_SORT_KEY: Final = "day"
 
 _CENTS: Final = Decimal("0.01")
 _WHOLE: Final = Decimal("1")
@@ -102,3 +106,20 @@ def is_alert_due(average: Decimal | None, last_alerted_at: datetime | None, now:
     if average is None or average <= ALERT_THRESHOLD:
         return False
     return last_alerted_at is None or now - last_alerted_at >= ALERT_INTERVAL
+
+
+def is_threshold_exceeded(average: Decimal | None) -> bool:
+    """The rolling average is above the early-warning threshold (the alert rule's comparison)."""
+    return average is not None and average > ALERT_THRESHOLD
+
+
+def last_complete_month(today: date) -> str:
+    """The calendar month before the one of `today`, as `YYYY-MM`."""
+    return (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def shift_month(month: str, months: int) -> str:
+    """The `YYYY-MM` month `months` months after `month` (before it when negative)."""
+    year, number = (int(part) for part in month.split("-"))
+    index = year * 12 + number - 1 + months
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
