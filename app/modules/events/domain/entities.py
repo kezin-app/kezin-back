@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import TypedDict
 from uuid import UUID
 
@@ -183,3 +183,106 @@ class StateColumns(TypedDict, total=False):
     cancellation_counted: bool | None
     completed_at: datetime | None
     started_emitted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventReadRecord:
+    """The columns of one event the `EventReader` port exposes, with the point as latitude and
+    longitude and the last material change read live from `event_changes`."""
+
+    id: UUID
+    organizer_id: UUID
+    type: EventType
+    state: EventState
+    title: str
+    category_id: UUID
+    city_id: UUID
+    start_at: datetime
+    end_at: datetime
+    capacity: int
+    join_policy: JoinPolicy
+    restriction: EventRestriction | None
+    place_id: UUID | None
+    location_address: str
+    location_lat: float
+    location_lng: float
+    meeting_point_address: str | None
+    cancelled_at: datetime | None
+    cancel_reason_code: CancelReasonCode | None
+    cancel_reason_text: str | None
+    first_published_at: datetime | None
+    last_material_change_at: datetime | None
+    review_round: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrganizerStatsRecord:
+    """Counts behind `OrganizerEventStats` for one organizer (D-E14-7)."""
+
+    organizer_id: UUID
+    events_created: int
+    events_held: int
+    counted_cancellations: int
+    counted_changes: int
+    force_majeure_cancellations: int
+
+
+@dataclass(frozen=True, slots=True)
+class ExportedEvent:
+    """One event of the requesting user as the data export shows it."""
+
+    id: UUID
+    type: EventType
+    state: EventState
+    title: str
+    description: str
+    category_id: UUID
+    languages: tuple[str, ...]
+    city_id: UUID
+    start_at: datetime
+    end_at: datetime
+    location_address: str
+    capacity: int
+    join_policy: JoinPolicy
+    created_at: datetime
+    first_published_at: datetime | None
+    cancelled_at: datetime | None
+    cancel_reason_code: CancelReasonCode | None
+    cancel_reason_text: str | None
+    completed_at: datetime | None
+    photo_alt_texts: tuple[str, ...]
+    changes: tuple[EventChange, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FeedRanking:
+    """The ranking inputs of the personalized order: they reorder, they never exclude."""
+
+    interest_ids: tuple[UUID, ...]
+    district_id: UUID | None
+    near: GeoPoint | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedCriteria:
+    """One selection of Public events for the feed, its count and search (BRQ-03 R1-R6).
+
+    `starts_after` is the earliest start still listed; `excluded_organizer_ids` are the users who
+    blocked the viewer; `district_id` is a filter, never a ranking input; `ranking` is `None` for
+    the order by start time only. A feed groups by time first; a search orders by title match
+    (relevance) or by start time alone.
+    """
+
+    city_id: UUID
+    now: datetime
+    starts_after: datetime
+    excluded_organizer_ids: frozenset[UUID]
+    category_ids: tuple[UUID, ...]
+    languages: tuple[EventLanguage, ...]
+    date_from: date | None
+    date_to: date | None
+    district_id: UUID | None
+    query: str | None
+    ranking: FeedRanking | None
+    group_by_time: bool = True
+    title_match_first: bool = False

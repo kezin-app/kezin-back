@@ -155,3 +155,29 @@ class AutomatedDecisionDto:
     appeal_case_id: UUID | None
     appeal_status: str | None
     appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class CreateGuestComplaintCommand:
+    email: str
+    target_type: TargetType
+    event_id: UUID | None
+    category: Category
+    description: str
+    happened_offline: bool
+    offline_date: date | None
+
+
+@dataclass(frozen=True)
+class GuestComplaintAckDto:
+    case_number: str
+    created_at: datetime
+    due_at: datetime
+
+
+@dataclass(frozen=True)
+class CreateAppealCommand:
+    subject_type: AppealSubjectType
+    subject_id: UUID
+    description: str | None
+    evidence_media_ids: tuple[UUID, ...]

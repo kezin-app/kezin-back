@@ -14,6 +14,29 @@ class EventNotFoundError(ApplicationError):
         super().__init__("EVENT_NOT_FOUND")
 
 
+class CityInvalidError(ApplicationError):
+    """`city_id` is not an active catalog city."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "CITY_INVALID", {"field_errors": [{"field_name": "city_id", "message": "city_invalid"}]}
+        )
+
+
+class SearchQueryTooShortError(ApplicationError):
+    """The search text has fewer than 2 characters once trimmed (BRQ-03 S4.2)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__(
+            "SEARCH_QUERY_TOO_SHORT",
+            {"field_errors": [{"field_name": "q", "message": "search_query_too_short"}]},
+        )
+
+
 def _field_error(field_name: str, code: str) -> dict[str, list[dict[str, str]]]:
     return {"field_errors": [{"field_name": field_name, "message": code.lower()}]}
 
