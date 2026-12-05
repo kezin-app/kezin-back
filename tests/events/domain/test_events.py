@@ -15,6 +15,11 @@ from app.modules.media.domain.events import MEDIA_EVENTS
 
 APP_DIR = Path(__file__).resolve().parents[3] / "app"
 DECLARATION_FILES = {Path("modules/events/domain/events.py")}
+# Consumers may subscribe to the reserved event (chats CAP-2); none of them emits it.
+CONSUMER_FILES = {
+    Path("common/contracts/events_events.py"),
+    Path("modules/chats/application/subscribers.py"),
+}
 
 # `_events.md` registry: name -> version.
 EMITTED = {
@@ -82,8 +87,13 @@ def test_data_purged_is_reserved_and_no_code_path_names_it() -> None:
     assert RESERVED_EVENTS == {EVENT_DATA_PURGED}
 
     for source in APP_DIR.rglob("*.py"):
-        if source.relative_to(APP_DIR) in DECLARATION_FILES:
+        relative = source.relative_to(APP_DIR)
+        if relative in DECLARATION_FILES:
             continue
         text = source.read_text(encoding="utf-8")
+        if relative in CONSUMER_FILES:
+            assert "DomainEvent(" not in text, source
+            assert ".emit(" not in text, source
+            continue
         assert "event.data_purged" not in text, source
         assert "EVENT_DATA_PURGED" not in text, source

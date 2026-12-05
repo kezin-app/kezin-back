@@ -30,7 +30,6 @@ from app.common.contracts.automated_decisions import (
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.chat_messages import ChatMessageReader
-from app.common.contracts.chats_events import CHATS_EVENTS
 from app.common.contracts.consents import ConsentStatusReader
 from app.common.contracts.eligibility import (
     OrganizerEligibilityReader,
@@ -201,6 +200,11 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 )
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
+from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
+from app.modules.chats.domain.events import CHATS_EVENTS
+from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import (
+    SqlAlchemyChatRepository,
+)
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -1233,6 +1237,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
         *build_notification_subscribers(build_notification_deps(events)),
+        *chat_lifecycle_subscribers(SqlAlchemyChatRepository, event_reader_for, outbox_for),
         *event_lifecycle_subscribers(
             SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
         ),
