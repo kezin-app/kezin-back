@@ -1351,7 +1351,10 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             event_reader_for,
             outbox_for,
             state_frames_for(
-                event_membership_reader_for, lambda: RedisChatRealtimeStore(get_worker_redis())
+                SqlAlchemyChatRepository,
+                event_membership_reader_for,
+                BlocksBlockReader,
+                lambda: RedisChatRealtimeStore(get_worker_redis()),
             ),
         ),
         *message_moderation_subscribers(

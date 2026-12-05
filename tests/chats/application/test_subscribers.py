@@ -339,7 +339,7 @@ def test_the_reactions_read_the_payloads_and_push_after_the_commit() -> None:
 
 def test_the_lifecycle_subscribers_push_chat_state_changed_when_built_with_frames() -> None:
     from app.modules.chats.application.subscribers import state_frames_for
-    from tests.chats.fakes import FakeMembership, FakeRealtimeStore
+    from tests.chats.fakes import FakeBlocks, FakeMembership, FakeRealtimeStore
 
     chats, realtime = InMemoryChatRepository(), FakeRealtimeStore()
     chat = chats.add(make_chat())
@@ -348,7 +348,9 @@ def test_the_lifecycle_subscribers_push_chat_state_changed_when_built_with_frame
         lambda _s: chats,
         lambda _s: FakeEventReader(),
         lambda _s: FakeOutbox(),
-        state_frames_for(lambda _s: FakeMembership(), lambda: realtime),
+        state_frames_for(
+            lambda _s: chats, lambda _s: FakeMembership(), lambda _s: FakeBlocks(), lambda: realtime
+        ),
     )
     hidden = {item.event_name: item for item in built}["events.event.hidden"]
 

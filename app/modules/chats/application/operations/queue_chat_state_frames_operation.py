@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 from app.common.exceptions.base import DependencyUnavailableError
 from app.modules.chats.application.dto import ChatStateRealtime
@@ -23,7 +24,9 @@ async def queue_chat_state_frames(
 
     The members (Organizer and going participants) are read in the caller's transaction; after
     the commit, only members with a live socket get the frame. A chat that stops counting unread
-    also sends `unread_changed` 0, as the closing job does (D-CHT-31). A deleted chat and an
+    also sends `unread_changed` 0, as the closing job does (D-CHT-31); a chat that counts unread
+    again (resumed, or reopened by a later end) sends each member's count by the formula of
+    chats.md §2, read in the same transaction (Decision D-CHT-62). A deleted chat and an
     unchanged one send nothing. The caller holds the chat row lock and owns the transaction.
     """
     if deps is None or after.state == ChatState.DELETED:
@@ -33,7 +36,11 @@ async def queue_chat_state_frames(
     members = sorted(
         {after.organizer_id, *await deps.memberships.list_joined_user_ids(after.event_id)}
     )
-    clears_unread = reports_unread(before) and not reports_unread(after)
+    unread: dict[UUID, int] = {}
+    if reports_unread(before) and not reports_unread(after):
+        unread = dict.fromkeys(members, 0)
+    elif reports_unread(after) and not reports_unread(before):
+        unread = {member: await _count_unread(after, member, deps) for member in members}
 
     async def publish() -> None:
         try:
@@ -43,12 +50,24 @@ async def queue_chat_state_frames(
                 if user not in connected:
                     continue
                 frames.append(RealtimeFrame(user, chat_state_changed_frame(after)))
-                if clears_unread:
+                if user in unread:
                     frames.append(
-                        RealtimeFrame(user, unread_changed_frame(after.id, after.event_id, 0))
+                        RealtimeFrame(
+                            user, unread_changed_frame(after.id, after.event_id, unread[user])
+                        )
                     )
             await deps.realtime.publish(frames)
         except DependencyUnavailableError:
             logger.warning("chat_state_publish_failed dependency=redis chat_id=%s", after.id)
 
     deps.after_commit(publish)
+
+
+async def _count_unread(chat: Chat, user_id: UUID, deps: ChatStateRealtime) -> int:
+    marker = await deps.chats.get_read_marker(chat.id, user_id)
+    return await deps.chats.count_unread_messages(
+        chat.id,
+        user_id,
+        None if marker is None else marker.last_read_created_at,
+        await deps.blocks.get_blocked_ids(user_id),
+    )

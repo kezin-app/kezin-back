@@ -21,6 +21,7 @@ from app.modules.chats.domain.enums import ChatState
 from tests.chats.fakes import (
     NOW,
     AfterCommitRecorder,
+    FakeBlocks,
     FakeEventReader,
     FakeMembership,
     FakeOutbox,
@@ -31,10 +32,20 @@ from tests.chats.fakes import (
 
 
 def _deps(
-    memberships: FakeMembership, realtime: FakeRealtimeStore
+    memberships: FakeMembership,
+    realtime: FakeRealtimeStore,
+    chats: InMemoryChatRepository | None = None,
+    blocks: FakeBlocks | None = None,
 ) -> tuple[ChatStateRealtime, AfterCommitRecorder]:
     after_commit = AfterCommitRecorder()
-    return ChatStateRealtime(memberships, realtime, after_commit), after_commit
+    deps = ChatStateRealtime(
+        chats=chats or InMemoryChatRepository(),
+        memberships=memberships,
+        blocks=blocks or FakeBlocks(),
+        realtime=realtime,
+        after_commit=after_commit,
+    )
+    return deps, after_commit
 
 
 def test_a_freeze_tells_connected_members_the_read_only_state_and_a_zero_unread() -> None:
@@ -120,11 +131,23 @@ def test_a_cancellation_sends_the_new_closing_time() -> None:
     ]
 
 
-def test_a_resume_sends_the_open_state() -> None:
-    chats = InMemoryChatRepository()
-    chat = chats.add(make_chat(frozen_at=NOW - timedelta(hours=1)))
+def test_a_resume_sends_the_open_state_and_each_connected_members_count() -> None:
+    chats = InMemoryChatRepository(unread=2)
+    chat = chats.add(
+        make_chat(
+            state=ChatState.READ_ONLY,
+            frozen_at=NOW - timedelta(hours=1),
+            read_only_since=NOW - timedelta(hours=1),
+        )
+    )
+    member, blocked = uuid4(), uuid4()
     realtime = FakeRealtimeStore(connected={chat.organizer_id})
-    deps, after_commit = _deps(FakeMembership(), realtime)
+    deps, after_commit = _deps(
+        FakeMembership(going={(chat.event_id, member)}),
+        realtime,
+        chats,
+        FakeBlocks(pairs={(chat.organizer_id, blocked)}),
+    )
 
     asyncio.run(
         CreateOrResumeChatUseCase(
@@ -141,9 +164,16 @@ def test_a_resume_sends_the_open_state() -> None:
     )
     asyncio.run(after_commit.commit())
 
-    assert [(f.frame["type"], f.frame["state"]) for f in realtime.published] == [
-        ("chat_state_changed", "open")
+    assert [(f.user_id, f.frame["type"]) for f in realtime.published] == [
+        (chat.organizer_id, "chat_state_changed"),
+        (chat.organizer_id, "unread_changed"),
     ]
+    assert realtime.published[0].frame["state"] == "open"
+    assert realtime.published[1].frame["unread_count"] == 2
+    assert {(q.user_id, q.excluded_author_ids) for q in chats.unread_queries} == {
+        (chat.organizer_id, frozenset({blocked})),
+        (member, frozenset()),
+    }
 
 
 def test_an_unchanged_or_deleted_chat_and_a_use_case_without_realtime_send_nothing() -> None:

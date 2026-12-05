@@ -75,10 +75,10 @@ class ChatRepository(Protocol):
         """The chats of these events in any state, deleted included."""
         ...
 
-    async def list_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
-        """The chats, `deleted` excluded, that hold at least one user message of the author with
-        `status = sent`: the only chats whose unread counts a block or unblock of that author
-        changes (Decision D-CHT-59)."""
+    async def list_open_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
+        """The `open`, unfrozen chats (the ones that count unread) that hold at least one user
+        message of the author with `status = sent`: the only chats whose unread counts a block or
+        unblock of that author changes (Decision D-CHT-59)."""
         ...
 
     async def list_author_message_times_since(

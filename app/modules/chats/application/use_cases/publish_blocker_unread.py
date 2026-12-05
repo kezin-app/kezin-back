@@ -2,14 +2,13 @@ import logging
 from uuid import UUID
 
 from app.common.contracts.blocks import BlockReader
-from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.event_membership import EventMembershipReader, ViewerRelation
 from app.common.exceptions.base import DependencyUnavailableError
 from app.modules.chats.application.dto import AfterCommit
 from app.modules.chats.application.mappers.chat_message_mapper import unread_changed_frame
 from app.modules.chats.domain.entities import Chat
 from app.modules.chats.domain.interfaces.repositories import ChatRepository
 from app.modules.chats.domain.interfaces.stores import ChatRealtimeStore, RealtimeFrame
-from app.modules.chats.domain.rules.chat_view import reports_unread
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +71,16 @@ class PublishBlockerUnreadUseCase:
         return len(frames)
 
     async def _shared_chats(self, blocker_id: UUID, blocked_id: UUID) -> list[Chat]:
-        shared: list[Chat] = []
-        for chat in await self._chats.list_chats_with_author_messages(blocked_id):
-            if not reports_unread(chat):
-                continue
-            if chat.organizer_id == blocker_id or await self._memberships.is_joined(
-                chat.event_id, blocker_id
-            ):
-                shared.append(chat)
-        return shared
+        """The candidates come from one query, their membership from one batch read."""
+        candidates = await self._chats.list_open_chats_with_author_messages(blocked_id)
+        joined = [chat.event_id for chat in candidates if chat.organizer_id != blocker_id]
+        relations = await self._memberships.get_user_relations(blocker_id, joined) if joined else {}
+        return [
+            chat
+            for chat in candidates
+            if chat.organizer_id == blocker_id
+            or (
+                (relation := relations.get(chat.event_id)) is not None
+                and relation.relation == ViewerRelation.GOING
+            )
+        ]

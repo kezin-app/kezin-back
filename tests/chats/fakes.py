@@ -202,7 +202,7 @@ class InMemoryChatRepository:
     async def list_chats_by_event_ids(self, event_ids: Collection[UUID]) -> Sequence[Chat]:
         return [chat for event_id, chat in self.chats.items() if event_id in event_ids]
 
-    async def list_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
+    async def list_open_chats_with_author_messages(self, author_id: UUID) -> Sequence[Chat]:
         authored = {
             message.chat_id
             for message in self.messages
@@ -213,7 +213,7 @@ class InMemoryChatRepository:
         return [
             chat
             for chat in self.chats.values()
-            if chat.id in authored and chat.state != ChatState.DELETED
+            if chat.id in authored and chat.state == ChatState.OPEN and chat.frozen_at is None
         ]
 
     async def list_author_message_times_since(
@@ -248,6 +248,7 @@ class FakeMembership:
 
     going: set[tuple[UUID, UUID]] = field(default_factory=set)
     calls: list[tuple[UUID, UUID]] = field(default_factory=list)
+    relation_reads: list[tuple[UUID, tuple[UUID, ...]]] = field(default_factory=list)
 
     async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
         self.calls.append((event_id, user_id))
@@ -260,7 +261,18 @@ class FakeMembership:
     async def get_user_relations(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> Mapping[UUID, UserEventRelation]:
-        raise AssertionError("not read by chats")
+        self.relation_reads.append((user_id, tuple(event_ids)))
+        return {
+            event_id: UserEventRelation(
+                event_id=event_id,
+                relation=ViewerRelation.GOING,
+                participation_id=None,
+                waitlist_position=None,
+                confirmation=None,
+            )
+            for event_id in event_ids
+            if (event_id, user_id) in self.going
+        }
 
     async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         return [user for event, user in self.going if event == event_id]

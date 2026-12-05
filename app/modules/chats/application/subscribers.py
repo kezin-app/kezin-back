@@ -99,13 +99,20 @@ RegistryFor = Callable[[], ChatSocketRegistryStore]
 StateFramesFor = Callable[[AsyncSession], ChatStateRealtime | None]
 
 
-def state_frames_for(memberships_for: MembershipsFor, realtime_for: RealtimeFor) -> StateFramesFor:
-    """What the lifecycle reactions push `chat_state_changed` with: the members over the
-    delivery's session, the frames after the worker's commit (Decision D-CHT-61)."""
+def state_frames_for(
+    chats_for: ChatsFor,
+    memberships_for: MembershipsFor,
+    blocks_for: BlocksFor,
+    realtime_for: RealtimeFor,
+) -> StateFramesFor:
+    """What the lifecycle reactions push `chat_state_changed` with: the members and their counts
+    over the delivery's session, the frames after the worker's commit (Decision D-CHT-61)."""
 
     def build(session: AsyncSession) -> ChatStateRealtime:
         return ChatStateRealtime(
+            chats=chats_for(session),
             memberships=memberships_for(session),
+            blocks=blocks_for(session),
             realtime=realtime_for(),
             after_commit=lambda callback: register_after_commit(session, callback),
         )
