@@ -10,6 +10,7 @@ from app.modules.reports.domain.entities import (
     AdminCaseDetailRecord,
     AdminPartyHistoryRecord,
     AdminPoliceReportRecord,
+    StopWordRecord,
 )
 from app.modules.reports.domain.enums import (
     ActionType,
@@ -23,6 +24,8 @@ from app.modules.reports.domain.enums import (
     ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 
@@ -408,3 +411,34 @@ class DecideAppealCommand:
     reason: str
     template_id: UUID
     reply_text: str
+
+
+@dataclass(frozen=True)
+class AdminStopWordDto:
+    word: StopWordRecord
+    added_by: StaffRefDto
+    updated_by: StaffRefDto | None
+
+
+@dataclass(frozen=True)
+class AdminStopWordPageDto:
+    items: tuple[AdminStopWordDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True)
+class CreateStopWordCommand:
+    """`AdminReportStopWordCreateRequest` with the domain enums."""
+
+    term: str
+    language: StopWordLanguage
+    severity: StopWordSeverity
+
+
+@dataclass(frozen=True)
+class UpdateStopWordCommand:
+    """`AdminReportStopWordUpdateRequest`: a missing field keeps the stored value."""
+
+    term: str | None
+    severity: StopWordSeverity | None
+    reason: str | None

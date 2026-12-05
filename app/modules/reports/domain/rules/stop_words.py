@@ -16,10 +16,14 @@ from app.common.contracts.text_screening import (
     ScreeningVerdict,
     StopWordMatch,
 )
-from app.modules.reports.domain.entities import StopWordTerm
+from app.modules.reports.domain.entities import StopWordRecord, StopWordTerm
+from app.modules.reports.domain.enums import StopWordSeverity
+from app.modules.reports.domain.exceptions import AdminReportFieldInvalidError
 
 RULE_CODE = "P19"
+TERM_MAX_LENGTH = 100
 _SPACES = re.compile(r"\s+")
+_WORD = re.compile(r"[^\W_]")
 
 
 def normalize_text(text: str) -> str:
@@ -75,3 +79,43 @@ def screen_texts(
     else:
         verdict = ScreeningVerdict.PASS
     return ScreeningResult(verdict=verdict, matches=tuple(matches), rule_code=RULE_CODE)
+
+
+def normalized_term(term: str) -> str:
+    """The stored, compared form of an entered term (Decision D-21). A term that is empty after
+    normalization, with no letter or digit, or longer than the column once normalized, is
+    refused (VALIDATION_FAILED)."""
+    normalized = normalize_text(term)
+    if not _WORD.search(normalized) or len(normalized) > TERM_MAX_LENGTH:
+        raise AdminReportFieldInvalidError("term")
+    return normalized
+
+
+@dataclass(frozen=True)
+class StopWordEdit:
+    term: str
+    normalized_term: str
+    severity: StopWordSeverity
+    term_changed: bool
+
+
+def plan_stop_word_edit(
+    word: StopWordRecord, *, term: str | None, severity: StopWordSeverity | None
+) -> StopWordEdit | None:
+    """What an edit changes (BRQ-04 A15): the term, the severity or both; the language never
+    changes. Neither given is refused (VALIDATION_FAILED on `term`); values equal to the stored
+    ones change nothing (None). A term whose normalized form stays the same only rewrites the
+    displayed spelling."""
+    if term is None and severity is None:
+        raise AdminReportFieldInvalidError("term")
+    new_term = word.term if term is None else term.strip()
+    new_normalized = word.normalized_term if term is None else normalized_term(term)
+    new_severity = word.severity if severity is None else severity
+    if (new_term, new_severity) == (word.term, word.severity):
+        return None
+    return StopWordEdit(
+        term=new_term,
+        normalized_term=new_normalized,
+        severity=new_severity,
+        term_changed=new_normalized != word.normalized_term,
+    )

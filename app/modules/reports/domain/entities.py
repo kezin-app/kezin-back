@@ -22,6 +22,8 @@ from app.modules.reports.domain.enums import (
     ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
+    StopWordLanguage,
+    StopWordSeverity,
     TargetType,
 )
 
@@ -332,6 +334,37 @@ class StopWordFingerprint:
     rows: int
     active: int
     changed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StopWordRecord:
+    """A row of the stop-word list as the admin list shows it (reports.md §2.9)."""
+
+    id: UUID
+    term: str
+    normalized_term: str
+    language: StopWordLanguage
+    severity: StopWordSeverity
+    added_by_staff_id: UUID
+    added_at: datetime
+    updated_by_staff_id: UUID | None
+    updated_at: datetime | None
+    archived_at: datetime | None
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
+
+
+@dataclass(frozen=True)
+class StopWordFilter:
+    """Filters of `admin_reports_list_stop_words`; `query` is matched inside the normalized
+    term, after the same normalization."""
+
+    archived: bool
+    query: str | None
+    language: StopWordLanguage | None
+    severity: StopWordSeverity | None
 
 
 @dataclass(frozen=True)
