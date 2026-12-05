@@ -156,10 +156,11 @@ class _ExportProvider:
         return {}
 
 
-def test_the_events_and_reports_export_providers_are_bound() -> None:
-    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset({"events", "reports"})
-    assert sorted(p.module for p in dependencies.get_export_providers()) == ["events", "reports"]
-    assert set(dependencies.build_export_providers()) == {"events", "reports"}
+def test_the_events_participations_and_reports_export_providers_are_bound() -> None:
+    modules = {"events", "participations", "reports"}
+    assert dependencies.EXPECTED_EXPORT_MODULES == frozenset(modules)
+    assert sorted(p.module for p in dependencies.get_export_providers()) == sorted(modules)
+    assert set(dependencies.build_export_providers()) == modules
 
 
 def test_export_providers_are_bound_by_their_module() -> None:
