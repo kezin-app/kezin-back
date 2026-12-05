@@ -208,6 +208,8 @@ def test_a_minimum_above_the_latest_changes_nothing(client: TestClient) -> None:
     [
         ("ios", _body(latest_version="1.0")),
         ("ios", _body(minimum_version="v1.0.0")),
+        ("ios", _body(latest_version="\u0661.0.0")),
+        ("ios", _body(latest_version="1.0." + "0" * 17)),
         ("desktop", _body()),
         ("ios", _body(store_url="apps.apple.com/app/id1")),
         ("ios", _body(store_url="ftp://apps.apple.com/app/id1")),

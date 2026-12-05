@@ -157,7 +157,21 @@ class AppConfigResponse(BaseModel):
 
 # --- app_configs.admin.yaml ---------------------------------------------------------------------
 
+# The contract pattern, published as written. In a request body two more checks run as a
+# validator, so they do not change the published schema: ASCII digits only (the schema's `\d`
+# also matches other scripts, which `parse_version` refuses) and the `String(20)` column length.
+# Both fail as `VALIDATION_FAILED`, not 500.
 AdminAppSemver = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+_MAX_VERSION_LENGTH = 20
+
+
+def _storable_version(value: str) -> str:
+    if len(value) > _MAX_VERSION_LENGTH or not value.isascii():
+        raise ValueError("version must be ASCII major.minor.patch of at most 20 characters")
+    return value
+
+
+AdminAppSemverInput = Annotated[AdminAppSemver, AfterValidator(_storable_version)]
 
 
 def _absolute_http_url(value: str | None) -> str | None:
@@ -214,8 +228,8 @@ class AdminAppVersionPageResponse(BaseModel):
 class AdminAppVersionUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    latest_version: AdminAppSemver
-    minimum_version: AdminAppSemver
+    latest_version: AdminAppSemverInput
+    minimum_version: AdminAppSemverInput
     store_url: StoreUrl
 
     def to_command(self) -> UpdateAppVersionCommand:

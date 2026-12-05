@@ -30,9 +30,9 @@ class UpdateVersionUseCase:
     """`admin_app_configs_update_version` (app_configs.admin.yaml; BRQ-01 S9, S9.3, R15;
     BRQ-13 R6).
 
-    Roles: super_admin, admin. Order: read the clock once, lock the platform row `FOR UPDATE`,
-    check `minimum_version <= latest_version` (numeric semver; `APP_CONFIG_VERSION_ORDER_INVALID`),
-    write with `updated_by` = the staff id and `updated_at` = the clock read, audit
+    Roles: super_admin, admin. Order: read the clock once, check
+    `minimum_version <= latest_version` (numeric semver; `APP_CONFIG_VERSION_ORDER_INVALID`) before
+    any lock, lock the platform row `FOR UPDATE`, write with `updated_by` = the staff id and `updated_at` = the clock read, audit
     `app_configs.version.updated` with before and after last, commit. An unchanged body is still
     written and audited (a staff save is an action). Any failure rolls the write back, the audit
     entry included. A missing platform row is a defect (the seed guarantees the three rows).
@@ -57,10 +57,10 @@ class UpdateVersionUseCase:
     ) -> AdminAppVersionRecord:
         now = self._clock()
         try:
+            check_version_order(command.latest_version, command.minimum_version)
             before = await self._versions.lock_version(platform)
             if before is None:
                 raise LookupError(f"app_versions has no row for {platform!r}")
-            check_version_order(command.latest_version, command.minimum_version)
             after = await self._versions.update_version(
                 platform,
                 latest_version=command.latest_version,

@@ -181,7 +181,7 @@ def test_a_minimum_above_the_latest_writes_nothing_and_rolls_back() -> None:
     with pytest.raises(VersionOrderInvalidError):
         asyncio.run(use_case.execute(STAFF, "ios", _command("1.9.0", "1.10.0")))
 
-    assert log.steps == ["lock", "rollback"]
+    assert log.steps == ["rollback"]
     assert versions.written is None
     assert service.entries == []
 
