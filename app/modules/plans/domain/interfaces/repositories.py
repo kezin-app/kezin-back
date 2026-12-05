@@ -66,6 +66,12 @@ class PlanItemRepository(Protocol):
         only), ordered by `start_at` then `event_id` and `role`, and the total of the section."""
         ...
 
+    # Story 18-7: the My events tab badge.
+
+    async def list_all_for_user(self, user_id: UUID) -> Sequence[PlanItem]:
+        """Every item of the user, any role, section and relation, in no particular order."""
+        ...
+
 
 class PlanReminderRepository(Protocol):
     """The r24 and r2 reminders (`plans.md` §2, §3); plans is its only writer. Story 18-5

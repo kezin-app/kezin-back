@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -56,3 +56,17 @@ class SqlAlchemySettingRepository:
                 set_={"enabled": statement.excluded.enabled, "updated_at": updated_at},
             )
         )
+
+    async def list_disabled_user_ids(
+        self, user_ids: Collection[UUID], notification_type: NotificationType
+    ) -> frozenset[UUID]:
+        if not user_ids:
+            return frozenset()
+        rows = await self._session.execute(
+            select(NotificationSettingModel.user_id).where(
+                NotificationSettingModel.user_id.in_(user_ids),
+                NotificationSettingModel.type == notification_type.value,
+                NotificationSettingModel.enabled.is_(False),
+            )
+        )
+        return frozenset(rows.scalars())
