@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.accounts import AccountReader
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.people import PersonReader
@@ -12,6 +13,7 @@ from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_account_reader,
     get_event_outbox,
     get_media_attachment_service,
     get_media_reader,
@@ -34,8 +36,16 @@ from app.modules.reports.application.use_cases.get_report_case import GetReportC
 from app.modules.reports.application.use_cases.get_report_decision import (
     GetReportDecisionUseCase,
 )
+from app.modules.reports.application.use_cases.list_admin_cases import ListAdminCasesUseCase
+from app.modules.reports.application.use_cases.list_admin_queue import ListAdminQueueUseCase
+from app.modules.reports.application.use_cases.list_admin_reply_templates import (
+    ListAdminReplyTemplatesUseCase,
+)
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_queue_repository import (
+    SqlAlchemyAdminQueueRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_appeal_repository import (
     SqlAlchemyAppealRepository,
@@ -54,6 +64,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_decision_reposito
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_moderation_action_repository import (
     SqlAlchemyModerationActionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_reply_template_repository import (
+    SqlAlchemyReplyTemplateRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_report_case_repository import (
     SqlAlchemyReportCaseRepository,
@@ -216,3 +229,35 @@ def create_appeal_use_case(
 
 
 CreateAppealUseCaseDep = Annotated[CreateAppealUseCase, Depends(create_appeal_use_case)]
+
+
+def list_admin_queue_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+) -> ListAdminQueueUseCase:
+    return ListAdminQueueUseCase(SqlAlchemyAdminQueueRepository(session), people, accounts)
+
+
+ListAdminQueueUseCaseDep = Annotated[ListAdminQueueUseCase, Depends(list_admin_queue_use_case)]
+
+
+def list_admin_cases_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+) -> ListAdminCasesUseCase:
+    return ListAdminCasesUseCase(SqlAlchemyAdminQueueRepository(session), people)
+
+
+ListAdminCasesUseCaseDep = Annotated[ListAdminCasesUseCase, Depends(list_admin_cases_use_case)]
+
+
+def list_admin_reply_templates_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> ListAdminReplyTemplatesUseCase:
+    return ListAdminReplyTemplatesUseCase(SqlAlchemyReplyTemplateRepository(session))
+
+
+ListAdminReplyTemplatesUseCaseDep = Annotated[
+    ListAdminReplyTemplatesUseCase, Depends(list_admin_reply_templates_use_case)
+]

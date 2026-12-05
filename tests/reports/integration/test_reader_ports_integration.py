@@ -26,6 +26,7 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ReportCaseModel,
     ReportCasePoliceReportModel,
 )
+from app.modules.reports.public.personal_data_export_reader import ReportsPersonalDataExportReader
 from tests.integration_helpers import run_db_operation
 from tests.outbox_harness import OutboxHarness
 from tests.reports.integration.reports_support import (
@@ -160,7 +161,11 @@ def test_the_export_lists_the_users_own_cases_and_decisions_only() -> None:
     seed_case(reporter_user_id=other, target_owner_user_id=user)
     _restrict(user, mine)
 
-    (provider,) = dependencies.get_export_providers()
+    (provider,) = [
+        item
+        for item in dependencies.get_export_providers()
+        if isinstance(item, ReportsPersonalDataExportReader)
+    ]
     section = asyncio.run(provider.export_user_data(user))
 
     cases = section["cases"]

@@ -1,0 +1,29 @@
+from app.modules.participations.api.errors import ERROR_STATUS
+
+# Statuses of `_errors.md` for the 20 codes the contract registry assigns to participations.
+EXPECTED = {
+    "NOT_EVENT_ORGANIZER": 403,
+    "ORGANIZER_CANNOT_JOIN": 409,
+    "EVENT_NOT_JOINABLE": 409,
+    "EVENT_RESTRICTION_NOT_MET": 403,
+    "GENDER_NOT_DECLARED": 409,
+    "PRIVATE_EVENT_JOIN_RIGHT_REQUIRED": 403,
+    "EVENT_FULL": 409,
+    "EVENT_NOT_FULL": 409,
+    "WAITLIST_REQUIRES_REQUEST": 409,
+    "ALREADY_PARTICIPATING": 409,
+    "ALREADY_WAITLISTED": 409,
+    "NOT_WAITLISTED": 409,
+    "WAITLIST_ENTRY_NOT_FOUND": 404,
+    "NOT_PARTICIPATING": 409,
+    "JOIN_REQUEST_NOT_FOUND": 404,
+    "JOIN_REQUEST_NOT_PENDING": 409,
+    "CONFIRMATION_WINDOW_NOT_OPEN": 409,
+    "CONFIRMATION_WINDOW_CLOSED": 409,
+    "PARTICIPANT_LIST_MEMBERS_ONLY": 403,
+    "RELEASE_NOT_YET_ALLOWED": 409,
+}
+
+
+def test_participations_registers_its_twenty_codes() -> None:
+    assert ERROR_STATUS == EXPECTED

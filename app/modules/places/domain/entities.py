@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
@@ -89,3 +89,76 @@ class PlaceFilters:
     category_id: UUID | None
     query: str | None
     language: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceStamps:
+    """Who and when: the audit columns of a place row (places.md §2 `places`)."""
+
+    archived_at: datetime | None
+    created_by: UUID | None
+    updated_by: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AdminPlaceFilter:
+    """The filters of the staff list. Any state; `not_checked` splits places by `stale_before`
+    (`checked_at` null or earlier than that date is "not checked for 90 days")."""
+
+    city_id: UUID | None
+    district_id: UUID | None
+    category_id: UUID | None
+    kind: str | None
+    state: str | None
+    query: str | None
+    not_checked: bool | None
+    stale_before: date
+    language: str
+
+
+@dataclass(frozen=True, slots=True)
+class AdminPlaceListRow:
+    id: UUID
+    name_ru: str
+    name_kk: str
+    name_en: str
+    kind: str
+    subtype: str
+    district_id: UUID | None
+    state: str
+    checked_at: date | None
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceDraft:
+    """The curated fields of a place as the staff sent them, normalized for storage: texts hold
+    `ru` and the other languages only when given; hours are the stored `opening_hours` object."""
+
+    city_id: UUID
+    district_id: UUID | None
+    kind: str
+    subtype: str
+    name_ru: str
+    name_kk: str
+    name_en: str
+    short_description: Mapping[str, str] | None
+    description: Mapping[str, str] | None
+    address: str
+    lat: float
+    lng: float
+    opening_hours: Mapping[str, Any] | None
+    hours_exceptions: tuple[HoursException, ...]
+    has_access: bool
+    access_season_text: Mapping[str, str] | None
+    access_season_start: str | None
+    access_season_end: str | None
+    access_entry_text: Mapping[str, str] | None
+    access_pass_required: bool
+    how_to_get: Mapping[str, str] | None
+    tips: Mapping[str, str] | None
+    photos: tuple[PlacePhoto, ...]
+    category_ids: tuple[UUID, ...]
+    confirm_checked: bool

@@ -71,6 +71,9 @@ OPTED_IN_ROUTES = {
     ("get", "/v1/requests"),
     ("get", "/v1/requests/summary"),
     ("get", "/v1/requests/{request_id}"),
+    ("post", "/v1/events/{event_id}/participation/cancel-request"),
+    ("post", "/v1/events/{event_id}/participation/leave"),
+    ("post", "/v1/events/{event_id}/participation/waitlist/leave"),
 }
 
 

@@ -11,8 +11,8 @@ type, object, recipient and threshold.
 
 The downgrade drops the eight tables.
 
-Revision ID: 0031_notifications_schema
-Revises: 0030_requests_schema
+Revision ID: 0035_notifications_schema
+Revises: 0034_attendances_schema
 Create Date: 2026-12-02 10:00:00.000000
 """
 
@@ -22,8 +22,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0031_notifications_schema"
-down_revision: str | Sequence[str] | None = "0030_requests_schema"
+revision: str = "0035_notifications_schema"
+down_revision: str | Sequence[str] | None = "0034_attendances_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -239,6 +239,13 @@ class Settings(BaseSettings):
     worker_concurrency: int = Field(default=4, ge=1)
     outbox_poll_interval_seconds: float = Field(default=1.0, gt=0)
     outbox_batch_size: int = Field(default=100, ge=1)
+    # Event chat limits (chats.md §2, §10; Decision D-19): messages per rolling minute and the
+    # pause after the limit, sockets per user, heartbeat interval and idle close of the WebSocket.
+    chat_messages_per_minute: int = Field(default=10, ge=1)
+    chat_rate_pause_seconds: int = Field(default=60, ge=1)
+    chat_max_sockets_per_user: int = Field(default=5, ge=1)
+    chat_ping_interval_seconds: int = Field(default=30, ge=1)
+    chat_idle_close_seconds: int = Field(default=90, ge=1)
 
     jwt_secret_key: str
     jwt_algorithm: str
