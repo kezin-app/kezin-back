@@ -285,6 +285,46 @@ def event_completed_event(event: Event, *, completed_at: datetime) -> DomainEven
     )
 
 
+def event_photo_removed_event(
+    event: Event, *, media_id: UUID, reason_code: str, removed_at: datetime
+) -> DomainEvent:
+    """`events.event.photo_removed` v1: an attached photo was rejected or hidden (BRQ-04 A17)."""
+    return DomainEvent(
+        name=EVENT_PHOTO_REMOVED,
+        version=EVENT_PHOTO_REMOVED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": removed_at,
+            "media_id": media_id,
+            "reason_code": reason_code,
+        },
+    )
+
+
+def event_place_hours_conflict_detected_event(
+    event: Event, *, place_id: UUID, detected_at: datetime
+) -> DomainEvent:
+    """`events.event.place_hours_conflict_detected` v1: the place's hours changed and an
+    upcoming event is now outside them (BRQ-04 A20)."""
+    return DomainEvent(
+        name=EVENT_PLACE_HOURS_CONFLICT_DETECTED,
+        version=EVENT_PLACE_HOURS_CONFLICT_DETECTED_VERSION,
+        aggregate_id=event.id,
+        payload={
+            "event_id": event.id,
+            "organizer_id": event.organizer_id,
+            "type": event.type.value,
+            "occurred_at": detected_at,
+            "place_id": place_id,
+            "start_at": event.start_at,
+            "end_at": event.end_at,
+        },
+    )
+
+
 def event_review_declined_event(
     event: Event,
     *,

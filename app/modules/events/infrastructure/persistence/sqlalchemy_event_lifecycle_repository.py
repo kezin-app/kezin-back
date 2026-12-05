@@ -446,6 +446,24 @@ class SqlAlchemyEventLifecycleRepository:
         )
         return list(rows.scalars().all())
 
+    async def delete_photo(self, photo_id: UUID) -> None:
+        await self._session.execute(delete(EventPhotoModel).where(EventPhotoModel.id == photo_id))
+
+    async def list_upcoming_ids_at_place(
+        self, place_id: UUID, states: Sequence[EventState], now: datetime
+    ) -> Sequence[UUID]:
+        rows = await self._session.execute(
+            select(EventModel.id)
+            .where(
+                EventModel.location_place_id == place_id,
+                EventModel.state.in_([state.value for state in states]),
+                EventModel.start_at > now,
+                EventModel.deleted_at.is_(None),
+            )
+            .order_by(EventModel.start_at, EventModel.id)
+        )
+        return list(rows.scalars().all())
+
     async def mark_started(self, event_id: UUID, started_at: datetime) -> None:
         await self._session.execute(
             update(EventModel)

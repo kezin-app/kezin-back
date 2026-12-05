@@ -188,10 +188,13 @@ from app.modules.events.application.jobs import (
     emit_started_job,
 )
 from app.modules.events.application.subscribers import (
+    apply_media_hidden_subscriber,
+    apply_media_rejected_subscriber,
     apply_moderation_action_subscriber,
     apply_owner_status_subscriber,
     cancel_events_of_deleted_user_subscriber,
     count_leave_after_change_subscriber,
+    recheck_place_hours_subscriber,
     revert_moderation_action_subscriber,
 )
 from app.modules.events.domain.events import EVENTS_EVENTS
@@ -1057,6 +1060,11 @@ def build_subscribers() -> tuple[Subscriber, ...]:
             SqlAlchemyEventLifecycleRepository, get_participation_terms_service(), outbox_for
         ),
         count_leave_after_change_subscriber(SqlAlchemyEventLifecycleRepository),
+        apply_media_rejected_subscriber(SqlAlchemyEventLifecycleRepository, outbox_for),
+        apply_media_hidden_subscriber(SqlAlchemyEventLifecycleRepository, outbox_for),
+        recheck_place_hours_subscriber(
+            SqlAlchemyEventLifecycleRepository, PlacesPlaceCatalogReader, outbox_for
+        ),
         restore_on_revert_subscriber(SqlAlchemyMediaObjectRepository, outbox_for),
         remove_on_finalize_subscriber(SqlAlchemyMediaObjectRepository),
         release_case_media_subscriber(SqlAlchemyMediaAttachmentRepository),

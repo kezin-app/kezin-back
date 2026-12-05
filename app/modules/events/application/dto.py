@@ -435,6 +435,23 @@ class ParticipationEndedCommand:
 
 
 @dataclass(frozen=True)
+class MediaEventCommand:
+    """The fields of `media.media.rejected` / `hidden` events acts on (`_events.md`)."""
+
+    media_id: UUID
+    purpose: str
+    reason_code: str
+
+
+@dataclass(frozen=True)
+class PlaceUpdatedCommand:
+    """The fields of `places.place.updated` v1 events acts on (`_events.md`)."""
+
+    place_id: UUID
+    hours_changed: bool
+
+
+@dataclass(frozen=True)
 class TransitionActor:
     kind: ActorKind
     actor_id: UUID | None
