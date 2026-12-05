@@ -20,6 +20,7 @@ from app.common.contracts.event_membership import (
     UserEventRelation,
     ViewerRelation,
 )
+from app.common.contracts.people import PersonRefValue
 from app.common.contracts.scanner_join import (
     ScannerJoinCheck,
     ScannerJoinRefusal,
@@ -333,6 +334,7 @@ def make_record(
     is_author: bool = False,
     created_at: datetime | None = None,
     removed_at: datetime | None = None,
+    created_by: UUID | None = None,
 ) -> AttendanceRecord:
     at = created_at or datetime(2027, 3, 1, 15, 5, tzinfo=UTC)
     return AttendanceRecord(
@@ -342,7 +344,7 @@ def make_record(
         is_author=is_author,
         methods=methods,
         created_at=at,
-        created_by=user_id,
+        created_by=created_by or user_id,
         removed_at=removed_at,
         updated_at=at,
     )
@@ -379,14 +381,38 @@ class InMemoryRecordRepository:
         )
 
     async def insert_record(
-        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        method: AttendanceMethod,
+        created_by: UUID,
+        now: datetime,
     ) -> AttendanceRecord | None:
         if await self.get_active(event_id, user_id) is not None:
             return None
         return self.add(
             make_record(
-                event_id=event_id, user_id=user_id, methods=frozenset({method}), created_at=now
+                event_id=event_id,
+                user_id=user_id,
+                methods=frozenset({method}),
+                created_at=now,
+                created_by=created_by,
             )
+        )
+
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
+        index = next(
+            i for i, r in enumerate(self.records) if r.id == record_id and r.removed_at is None
+        )
+        removed = replace(self.records[index], removed_at=now, updated_at=now)
+        self.records[index] = removed
+        return removed
+
+    async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
+        return sorted(
+            (r for r in self.records if r.event_id == event_id and r.removed_at is None),
+            key=lambda r: r.user_id,
         )
 
     async def add_method(
@@ -457,3 +483,32 @@ class FakeJoinRightReader:
         if (event_id, user_id) in self.granted:
             return JoinRight(granted=True, via="private_link")
         return JoinRight(granted=False, via=None)
+
+
+class FakePersonReader:
+    """`PersonReader` double: `names` maps a user id to a display name; unknown ids are absent."""
+
+    def __init__(self) -> None:
+        self.names: dict[UUID, str] = {}
+
+    def name(self, user_id: UUID, display_name: str) -> UUID:
+        self.names[user_id] = display_name
+        return user_id
+
+    async def get_person_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, PersonRefValue]:
+        return {
+            user_id: PersonRefValue(
+                user_id=user_id,
+                display_name=self.names[user_id],
+                avatar=None,
+                is_deleted=False,
+                is_commercial=False,
+            )
+            for user_id in user_ids
+            if user_id in self.names
+        }
+
+    async def search_by_display_name(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[PersonRefValue], int]:
+        return [], 0

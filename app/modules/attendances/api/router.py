@@ -1,22 +1,27 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Response
 
 from app.common.idempotency.dependency import IdempotentRequest
 from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
 from app.common.idempotency.responses import stored_http_response
+from app.common.pagination.schemas import BaseListRequest, SortingMethod
 from app.core.authentication import CurrentUserIdDep
 from app.core.idempotency import idempotent
 from app.modules.attendances.api.dependencies import (
     GetMyAttendanceUseCaseDep,
     GetQrCodeUseCaseDep,
     GetSummaryUseCaseDep,
+    ListRosterUseCaseDep,
+    SubmitCheckOffUseCaseDep,
     SubmitScanUseCaseDep,
 )
 from app.modules.attendances.api.schemas import (
+    AttendanceCheckOffRequest,
     AttendanceMeResponse,
     AttendanceQrCodeResponse,
+    AttendanceRosterPageResponse,
     AttendanceScanRequest,
     AttendanceScanResponse,
     AttendanceSummaryResponse,
@@ -26,6 +31,10 @@ from app.modules.attendances.api.schemas import (
 router = APIRouter(tags=["attendances"])
 
 EventIdPath = Annotated[UUID, Path(description="Event id.")]
+PageNumberQuery = Annotated[int, Query(ge=1)]
+LimitQuery = Annotated[int, Query(ge=1, le=100)]
+SortingMethodQuery = Annotated[SortingMethod, Query()]
+SortKeyQuery = Annotated[str, Query(min_length=1, description="Allowed values: display_name.")]
 AcceptLanguageHeader = Annotated[
     str | None,
     Header(
@@ -143,3 +152,62 @@ async def attendances_get_summary(
     Errors: EVENT_NOT_FOUND (404), NOT_EVENT_ORGANIZER (403), ATTENDANCE_NOT_AVAILABLE (409).
     Trace: BRQ-06 S2 step 2, S4 step 1, R3, R6, R8, R11, AC9, AC14, AC15."""
     return AttendanceSummaryResponse.from_dto(await use_case.execute(user_id, event_id))
+
+
+@router.get(
+    "/events/{event_id}/attendance/roster",
+    operation_id="attendances_list_roster",
+    response_model=AttendanceRosterPageResponse,
+    summary="List «Кто был» rows (organizer)",
+)
+async def attendances_list_roster(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ListRosterUseCaseDep,
+    page_number: PageNumberQuery = 1,
+    limit: LimitQuery = 20,
+    sorting_method: SortingMethodQuery = SortingMethod.ASC,
+    sort_key: SortKeyQuery = "display_name",
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AttendanceRosterPageResponse:
+    """Organizer only, from start. The Organizer first (ticked, locked, method author once
+    created at start), then every going participant with the check state and methods; waitlisted
+    and pending users are never listed. After end + 24 h every row is editable = false. Names and
+    avatars only. Allowed sort_key: display_name. Errors: EVENT_NOT_FOUND (404),
+    NOT_EVENT_ORGANIZER (403), ATTENDANCE_NOT_AVAILABLE (409), CHECK_OFF_NOT_OPEN (409),
+    INVALID_SORT_KEY (422). Trace: BRQ-06 S2 step 1, A7, R3, R11, AC6, AC7, AC14."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    return AttendanceRosterPageResponse.from_dto(await use_case.execute(user_id, event_id, params))
+
+
+@router.post(
+    "/events/{event_id}/attendance/check-off",
+    operation_id="attendances_submit_check_off",
+    response_model=AttendanceSummaryResponse,
+    summary="Tick / untick participants in «Кто был» (organizer)",
+)
+async def attendances_submit_check_off(
+    event_id: EventIdPath,
+    body: AttendanceCheckOffRequest,
+    user_id: CurrentUserIdDep,
+    use_case: SubmitCheckOffUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AttendanceSummaryResponse:
+    """Organizer only, inside [start, end + 24 h). Ticking creates the record or adds method
+    checkoff to a qr record; unticking removes the record, and a record that holds qr only with
+    confirm_qr_removal = true. Only going participants; the Organizer's row cannot change. Every
+    add and removal is logged. Returns the new summary. Errors: EVENT_NOT_FOUND (404),
+    NOT_EVENT_ORGANIZER (403), ATTENDANCE_NOT_AVAILABLE, CHECK_OFF_NOT_OPEN,
+    CHECK_OFF_WINDOW_CLOSED, ATTENDANCE_AUTHOR_RECORD_LOCKED,
+    ATTENDANCE_QR_REMOVAL_CONFIRMATION_REQUIRED (409), ATTENDANCE_USER_NOT_PARTICIPANT (422).
+    Trace: BRQ-06 S2 step 2, S3 step 1, A3, A7, R1, R3, R4, R5, R11, 4.7, AC3, AC5, AC6, AC7,
+    AC13."""
+    return AttendanceSummaryResponse.from_dto(
+        await use_case.execute(user_id, event_id, body.to_command())
+    )
