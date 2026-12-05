@@ -8,21 +8,13 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.localization.service import translate
+from app.common.responses.participation_status import ParticipationStatus
 from app.modules.participations.application.dto import MyParticipationDto
 from app.modules.participations.domain.entities import Restriction
 from app.modules.participations.domain.enums import RestrictionSource
 from app.modules.participations.domain.rules.reliability import RELIABILITY_THRESHOLD_PERCENT
 
 # Contract schemas of participations.yaml; class names match the component names.
-
-
-class ParticipationStatus(StrEnum):
-    GOING = "going"
-    PENDING = "pending"
-    DECLINED = "declined"
-    EXPIRED = "expired"
-    CANCELLED = "cancelled"
-    LEFT = "left"
 
 
 class ParticipationRelation(StrEnum):

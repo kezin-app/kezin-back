@@ -23,6 +23,7 @@ from app.common.pagination.schemas import PaginationMeta
 from app.common.pagination.utils import build_pagination_meta
 from app.common.responses.address import Address, GeoPoint
 from app.common.responses.catalog_item import CatalogItem
+from app.common.responses.participation_status import ParticipationStatus
 from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.events.application.dto import (
     CardViewerStateDto,
@@ -86,17 +87,6 @@ ReviewReasonValue = Literal[
 WarningCodeValue = Literal[
     "place_closed_at_event_time", "place_closed_for_season", "start_within_60_minutes"
 ]
-
-
-class ParticipationStatus(StrEnum):
-    """Participation states of `ParticipationStatus` in the contract."""
-
-    GOING = "going"
-    PENDING = "pending"
-    DECLINED = "declined"
-    EXPIRED = "expired"
-    CANCELLED = "cancelled"
-    LEFT = "left"
 
 
 MAX_PHOTOS = 5

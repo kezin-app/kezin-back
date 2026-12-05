@@ -177,7 +177,9 @@ class SqlAlchemyParticipationRepository:
                     )
                     .group_by(ParticipationModel.event_id)
                 )
-            ).tuples()
+            )
+            .tuples()
+            .all()
         )
         pending = dict(
             (
@@ -189,7 +191,9 @@ class SqlAlchemyParticipationRepository:
                     )
                     .group_by(ParticipationModel.event_id)
                 )
-            ).tuples()
+            )
+            .tuples()
+            .all()
         )
         waiting = dict(
             (
@@ -201,7 +205,9 @@ class SqlAlchemyParticipationRepository:
                     )
                     .group_by(WaitlistEntryModel.event_id)
                 )
-            ).tuples()
+            )
+            .tuples()
+            .all()
         )
         return {
             event_id: EventTallies(
@@ -319,7 +325,9 @@ class SqlAlchemyParticipationRepository:
                     )
                     .group_by(ParticipationModel.status)
                 )
-            ).tuples()
+            )
+            .tuples()
+            .all()
         )
         waiting = await self._session.scalar(
             select(func.count()).where(
