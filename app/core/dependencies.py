@@ -50,7 +50,6 @@ from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
-from app.common.contracts.participations_events import PARTICIPATIONS_EVENTS
 from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
@@ -271,6 +270,7 @@ from app.modules.media.public.attachment_service import (
     MediaAttachmentService as MediaAttachmentServiceImpl,
 )
 from app.modules.media.public.image_reader import MediaImageReader
+from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
