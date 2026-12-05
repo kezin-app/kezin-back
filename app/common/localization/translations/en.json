@@ -332,5 +332,7 @@
   "value_too_small": "Value is too small",
   "report_invitation_file_title": "Invitations of {name}",
   "waitlist_entry_not_found": "Waitlist entry not found",
-  "waitlist_requires_request": "This event needs a request instead of the waitlist"
+  "waitlist_requires_request": "This event needs a request instead of the waitlist",
+  "analytics_batch_invalid": "The counter batch is not valid",
+  "analytics_range_invalid": "Choose a period of up to 400 days with the end date not before the start date"
 }

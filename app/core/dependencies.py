@@ -19,6 +19,7 @@ from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.app_config import AppConfigReader
+from app.common.contracts.attendance_metrics import AttendanceMetricsReader
 from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.audit import AuditService
@@ -88,6 +89,9 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
+from app.modules.analytics.infrastructure.integrations.empty_attendance_metrics_reader import (
+    EmptyAttendanceMetricsReader,
+)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -211,9 +215,6 @@ from app.modules.events.domain.events import EVENTS_EVENTS
 from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
     NoAttendanceRecordReader,
 )
-from app.modules.events.infrastructure.integrations.no_participation_terms_applier import (
-    NoParticipationTermsApplier,
-)
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
 )
@@ -300,13 +301,21 @@ from app.modules.media.public.image_reader import MediaImageReader
 from app.modules.notifications.application.dto import NotificationDeps
 from app.modules.notifications.application.jobs import build_notification_jobs
 from app.modules.notifications.application.subscribers import build_notification_subscribers
-from app.modules.participations.application.jobs import promote_waitlist_job
+from app.modules.participations.application.jobs import (
+    process_event_start_job,
+    promote_waitlist_job,
+    sweep_event_starts_job,
+)
+from app.modules.participations.application.subscribers import event_terms_subscribers
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
 )
 from app.modules.participations.public.event_membership_reader import (
     ParticipationsEventMembershipReader,
+)
+from app.modules.participations.public.participation_terms_service import (
+    ParticipationsTermsService,
 )
 from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
@@ -592,6 +601,12 @@ def get_attendance_stats_reader() -> AttendanceStatsReader:
     return EmptyAttendanceStatsReader()
 
 
+# Owner: attendances. Consumer: analytics (daily reconciliation). INTERIM (epic 22): the
+# attendances epic rebinds the port and deletes the adapter.
+def get_attendance_metrics_reader() -> AttendanceMetricsReader:
+    return EmptyAttendanceMetricsReader()
+
+
 def get_media_reader(
     session: AsyncSession = Depends(get_db),
     storage: ObjectStorage = Depends(get_object_storage),
@@ -663,15 +678,19 @@ def get_event_membership_reader(
     return event_membership_reader_for(session)
 
 
-# Ports events consumes from owners that are not built yet (events-design.md, interim owner
-# adapters). Each is bound to an `INTERIM (epic 14)` adapter in the events module that answers
-# truthfully for a module that does not exist; the owner's epic rebinds the port here and
-# deletes the adapter.
+# Owner: participations (epic 15, `participations.md` §5.2). Consumer: events (publish, resume,
+# edit, unpublish, hide, cancel). A writing port: it takes the caller's session on each call and
+# writes its job requests to that session's outbox.
+@cache
+def _participation_terms_event_registry() -> EventRegistry:
+    return build_event_registry()
 
 
-# Writing port: takes the caller's session as an argument.
 def get_participation_terms_service() -> ParticipationTermsService:
-    return NoParticipationTermsApplier()
+    return ParticipationsTermsService(
+        SqlAlchemyParticipationRepository,
+        lambda session: OutboxStore(session, _participation_terms_event_registry()),
+    )
 
 
 # Owner: events (epic 14). Consumers: users (deletion preview, staff search), participations,
@@ -1158,6 +1177,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         request_expiry_on_published_subscriber(outbox_for),
         request_expiry_on_changed_subscriber(outbox_for),
         expire_on_cancelled_subscriber(SqlAlchemyPrivateLinkRepository),
+        *event_terms_subscribers(SqlAlchemyParticipationRepository, outbox_for),
         *cooldown_projection_subscribers(SqlAlchemyInvitationCooldownRepository, outbox_for),
         remove_user_blocks_subscriber(SqlAlchemyBlockRepository, outbox_for),
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
@@ -1427,6 +1447,16 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
         ),
         promote_waitlist_job(
             participations_for=SqlAlchemyParticipationRepository,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        process_event_start_job(
+            participations_for=SqlAlchemyParticipationRepository,
+            events_for=event_reader_for,
+            outbox_for=lambda session: OutboxStore(session, events),
+        ),
+        sweep_event_starts_job(
+            participations_for=SqlAlchemyParticipationRepository,
+            events_for=event_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
         ),
         *build_notification_jobs(build_notification_deps(events)),

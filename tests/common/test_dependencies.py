@@ -19,10 +19,9 @@ from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
 INTERIM_ADAPTER_PACKAGE = "app.modules.users.infrastructure.integrations."
 EVENTS_INTERIM_ADAPTER_PACKAGE = "app.modules.events.infrastructure.integrations."
-# Ports events consumes (events story 14-2) that are still interim. `EventMembershipReader` is
-# bound to participations (epic 15).
+# Ports events consumes (events story 14-2) that are still interim. `EventMembershipReader` and
+# `ParticipationTermsService` are bound to participations (epic 15).
 EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_participation_terms_service, ParticipationTermsService, "participations"),
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
@@ -120,6 +119,18 @@ def test_the_membership_reader_is_bound_to_participations_with_every_port_method
     assert type(reader).__module__.startswith("app.modules.participations.public.")
     for name, signature in _port_methods(EventMembershipReader).items():
         implementation = getattr(type(reader), name)
+        assert inspect.iscoroutinefunction(implementation), name
+        assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
+            name
+        )
+
+
+def test_the_terms_service_is_bound_to_participations_with_every_port_method() -> None:
+    service = dependencies.get_participation_terms_service()
+
+    assert type(service).__module__.startswith("app.modules.participations.public.")
+    for name, signature in _port_methods(ParticipationTermsService).items():
+        implementation = getattr(type(service), name)
         assert inspect.iscoroutinefunction(implementation), name
         assert list(inspect.signature(implementation).parameters) == list(signature.parameters), (
             name

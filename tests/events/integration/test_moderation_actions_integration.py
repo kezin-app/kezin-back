@@ -144,7 +144,12 @@ async def _outbox(engine: Any, event_id: UUID) -> list[tuple[str, dict[str, Any]
             .where(OutboxEventModel.payload["event_id"].astext == str(event_id))
             .order_by(OutboxEventModel.aggregate_seq)
         )
-        return [(row.name, dict(row.payload)) for row in rows.scalars()]
+        # Job requests (participations' start job and promotion) are not events of the event.
+        return [
+            (row.name, dict(row.payload))
+            for row in rows.scalars()
+            if not row.name.startswith("job:")
+        ]
 
 
 async def _history(engine: Any, event_id: UUID) -> list[tuple[str | None, str, str]]:

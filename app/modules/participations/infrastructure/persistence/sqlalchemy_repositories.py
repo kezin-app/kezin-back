@@ -671,3 +671,125 @@ class SqlAlchemyParticipationRepository:
             .where(WaitlistEntryModel.id == entry_id, WaitlistEntryModel.status == _WAITING)
             .values(status=status.value, ended_at=now)
         )
+
+    async def add_counter(self, counter: EventCounter) -> None:
+        self._session.add(
+            ParticipationEventCounterModel(
+                event_id=counter.event_id,
+                organizer_id=counter.organizer_id,
+                capacity=counter.capacity,
+                going_count=counter.going_count,
+                start_at=counter.start_at,
+                end_at=counter.end_at,
+                last_material_change_at=counter.last_material_change_at,
+                joinable=counter.joinable,
+            )
+        )
+        await self._session.flush()
+
+    async def update_counter_terms(
+        self,
+        event_id: UUID,
+        *,
+        capacity: int,
+        start_at: datetime,
+        end_at: datetime,
+        material_change_at: datetime | None,
+    ) -> None:
+        values: dict[str, object] = {"capacity": capacity, "start_at": start_at, "end_at": end_at}
+        if material_change_at is not None:
+            values["last_material_change_at"] = material_change_at
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .values(**values)
+        )
+
+    async def set_counter_joinable(self, event_id: UUID, joinable: bool) -> None:
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .values(joinable=joinable)
+        )
+
+    async def mark_counter_cancelled(self, event_id: UUID, now: datetime) -> None:
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(
+                ParticipationEventCounterModel.event_id == event_id,
+                ParticipationEventCounterModel.cancelled_at.is_(None),
+            )
+            .values(cancelled_at=now)
+        )
+
+    async def mark_start_processed(
+        self, event_id: UUID, *, going_count_at_start: int, now: datetime
+    ) -> None:
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .values(going_count_at_start=going_count_at_start, start_processed_at=now)
+        )
+
+    async def list_start_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+        rows = await self._session.scalars(
+            select(ParticipationEventCounterModel.event_id)
+            .where(
+                ParticipationEventCounterModel.start_at <= now,
+                ParticipationEventCounterModel.start_processed_at.is_(None),
+                ParticipationEventCounterModel.cancelled_at.is_(None),
+            )
+            .order_by(ParticipationEventCounterModel.start_at)
+            .limit(limit)
+        )
+        return list(rows)
+
+    async def expire_pending_requests(
+        self, event_id: UUID, reason: ExpiryReason, now: datetime
+    ) -> Sequence[Participation]:
+        rows = await self._session.scalars(
+            update(ParticipationModel)
+            .where(ParticipationModel.event_id == event_id, ParticipationModel.status == _PENDING)
+            .values(
+                status=ParticipationStatus.EXPIRED.value,
+                expiry_reason=reason.value,
+                updated_at=now,
+            )
+            .returning(ParticipationModel)
+            .execution_options(populate_existing=True)
+        )
+        expired = [to_participation(model) for model in rows]
+        return sorted(expired, key=lambda item: (item.requested_at or item.created_at, item.id))
+
+    async def close_waiting_entries(
+        self, event_id: UUID, reason: ExpiryReason, now: datetime
+    ) -> Sequence[WaitingEntry]:
+        queue = waiting_queue().where(WaitlistEntryModel.event_id == event_id).subquery()
+        rows = await self._session.execute(select(queue).order_by(queue.c.position))
+        entries = [_queue_row_to_entry(row) for row in rows]
+        if entries:
+            await self._session.execute(
+                update(WaitlistEntryModel)
+                .where(
+                    WaitlistEntryModel.id.in_([entry.id for entry in entries]),
+                    WaitlistEntryModel.status == _WAITING,
+                )
+                .values(status=WaitlistStatus.CLOSED.value, ended_at=now, close_reason=reason.value)
+            )
+        return entries
+
+    async def reset_confirmations(self, event_id: UUID, now: datetime) -> Sequence[UUID]:
+        going = select(ParticipationModel.id).where(
+            ParticipationModel.event_id == event_id, ParticipationModel.status == _GOING
+        )
+        rows = await self._session.scalars(
+            update(AttendanceConfirmationModel)
+            .where(
+                AttendanceConfirmationModel.event_id == event_id,
+                AttendanceConfirmationModel.status == _CONFIRMED,
+                AttendanceConfirmationModel.participation_id.in_(going),
+            )
+            .values(status=ConfirmationStatus.RESET.value, reset_at=now, updated_at=now)
+            .returning(AttendanceConfirmationModel.user_id)
+        )
+        return sorted(rows, key=str)

@@ -2,7 +2,7 @@
 
 Events calls it in its publish, resume, edit, unpublish, hide and cancel transactions; the
 audience snapshot goes into the `events.event.*` payloads (BRQ-04 A9, R8, S3.2; BRQ-05 R6, AC8;
-AD-16). Until the participations epic, events binds it to an `INTERIM (epic 14)` adapter.
+AD-16). Bound to the participations implementation (`public/participation_terms_service.py`).
 """
 
 from dataclasses import dataclass
