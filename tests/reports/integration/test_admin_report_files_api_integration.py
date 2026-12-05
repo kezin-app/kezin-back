@@ -432,6 +432,8 @@ def test_a_cooldown_without_an_automatic_one_restricts_inviting_for_the_given_da
     group_id, _ = _invitation_file(sender, reports=2)
     url = f"{FILES}/{group_id}/resolution"
     template = _template("invitation_file_action_taken")
+    # An automatic cooldown past its end that the expiry job has not swept is not confirmed.
+    seed_decision(sender, ends_at=datetime.now(UTC) - timedelta(minutes=1))
 
     no_days = integration_client.post(
         url, json=_resolution(template, decision="invitation_cooldown"), headers=moderator
@@ -451,8 +453,11 @@ def test_a_cooldown_without_an_automatic_one_restricts_inviting_for_the_given_da
         "invitation_cooldown",
     )
     assert restriction.ends_at == restriction.starts_at + timedelta(days=14)
-    (cooldown,) = resolved.json()["sender_history"]["cooldowns"]
-    assert (cooldown["source"], cooldown["active"]) == ("moderator", True)
+    cooldowns = resolved.json()["sender_history"]["cooldowns"]
+    assert [(c["source"], c["active"]) for c in cooldowns] == [
+        ("moderator", True),
+        ("automated", False),
+    ]
 
 
 def test_no_violation_answers_every_reporter_without_a_measure(

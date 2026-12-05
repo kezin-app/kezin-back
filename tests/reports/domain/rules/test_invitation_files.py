@@ -178,3 +178,13 @@ def test_a_cooldown_is_active_until_its_end_unless_it_ended_early() -> None:
     assert (running.is_active, running.until) == (True, NOW + timedelta(days=28))
     assert (lifted.is_active, lifted.until) == (False, NOW - timedelta(days=1))
     assert finished.is_active is False
+
+
+def test_an_automatic_cooldown_past_its_end_is_not_in_effect() -> None:
+    from app.modules.reports.domain.enums import AutomatedDecisionStatus
+    from app.modules.reports.domain.rules.invitation_files import is_cooldown_in_effect
+
+    applied = AutomatedDecisionStatus.APPLIED
+    assert is_cooldown_in_effect(applied, NOW + timedelta(days=1), NOW) is True
+    assert is_cooldown_in_effect(applied, NOW - timedelta(seconds=1), NOW) is False
+    assert is_cooldown_in_effect(AutomatedDecisionStatus.LIFTED, None, NOW) is False

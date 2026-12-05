@@ -13,6 +13,7 @@ from app.modules.reports.domain.entities import (
 )
 from app.modules.reports.domain.enums import (
     ActionType,
+    AutomatedDecisionStatus,
     CaseOutcome,
     GroupDecision,
     GroupStatus,
@@ -120,3 +121,10 @@ def cooldown_view(cooldown: InvitationCooldownRecord, now: datetime) -> Cooldown
         and (cooldown.ends_at is None or cooldown.ends_at > now)
     )
     return CooldownView(is_active=is_active, until=until)
+
+
+def is_cooldown_in_effect(
+    status: AutomatedDecisionStatus, ends_at: datetime | None, now: datetime
+) -> bool:
+    """An automatic cooldown the expiry job has not swept yet is no longer in effect."""
+    return status is AutomatedDecisionStatus.APPLIED and (ends_at is None or ends_at > now)

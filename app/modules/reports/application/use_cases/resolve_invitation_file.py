@@ -54,6 +54,7 @@ from app.modules.reports.domain.rules.invitation_files import (
     FileMeasure,
     file_reply_outcome,
     file_reply_text,
+    is_cooldown_in_effect,
     open_file,
     plan_file_measure,
 )
@@ -64,8 +65,9 @@ class ResolveInvitationFileUseCase:
     A24, A25, AC20, AC21, 4.6; BRQ-11 A8, A13; BRQ-07 A6).
 
     Roles: super_admin, admin, moderator. Order: find the file (ADMIN_REPORT_FILE_NOT_FOUND),
-    lock its member cases then the file, as closing a case does, and refuse a decided one
-    (ADMIN_REPORT_FILE_ALREADY_DECIDED). Plan the measure (ADMIN_REPORT_RULE_REQUIRED,
+    lock its member cases then the file, as closing a case does, refuse a decided one
+    (ADMIN_REPORT_FILE_ALREADY_DECIDED), and read the members again under the file lock so a
+    report that joined meanwhile is answered too. Plan the measure (ADMIN_REPORT_RULE_REQUIRED,
     ADMIN_REPORT_DURATION_INVALID): a warning or an invitation cooldown writes one action on the
     sender with the file's `group_id` through `create_moderation_action`, whose `applied` event
     gives the sender N11 without reporters or invitations; an active automatic cooldown is
@@ -116,9 +118,10 @@ class ResolveInvitationFileUseCase:
         try:
             if await self._files.get_file(group_id) is None:
                 raise AdminReportFileNotFoundError
-            member_ids = await self._cases.open_member_case_ids(group_id)
+            await self._cases.open_member_case_ids(group_id)
             file = open_file(await self._files.lock_file(group_id))
-            automatic_id = await self._automatic_cooldown(file, command.decision)
+            member_ids = await self._cases.open_member_case_ids(group_id)
+            automatic_id = await self._automatic_cooldown(file, command.decision, now)
             measure = plan_file_measure(
                 decision=command.decision,
                 rule_code=command.rule_code,
@@ -178,14 +181,21 @@ class ResolveInvitationFileUseCase:
         )
 
     async def _automatic_cooldown(
-        self, file: InvitationFileState, decision: GroupDecision
+        self, file: InvitationFileState, decision: GroupDecision, now: datetime
     ) -> UUID | None:
+        """The automatic cooldown in effect now, locked so a lift or the expiry job cannot end
+        it while it is confirmed."""
         if decision is not GroupDecision.INVITATION_COOLDOWN:
             return None
         active = await self._decisions.get_active(
             file.sender_user_id, AutomatedDecisionType.INVITATION_COOLDOWN.value
         )
-        return None if active is None else active.id
+        if active is None:
+            return None
+        locked = await self._decisions.lock(active.id)
+        if locked is None or not is_cooldown_in_effect(locked.status, locked.ends_at, now):
+            return None
+        return locked.id
 
     async def _apply_measure(
         self,
