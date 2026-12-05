@@ -1,8 +1,8 @@
 """Chat message reader. Owner: chats. Consumer: reports (moderator view of a reported thread,
 BRQ-09 4.2; BRQ-13 S1 step 3).
 
-Message targets themselves go through `ModerationTargetReader`. Until the chats epic, reports
-binds this reader to an `INTERIM (epic 10)` adapter.
+Message targets themselves go through `ModerationTargetReader`. Implemented by chats
+(`app/modules/chats/public/chat_message_reader.py`).
 """
 
 from collections.abc import Sequence

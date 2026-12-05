@@ -214,15 +214,29 @@ from app.modules.blocks.infrastructure.persistence.sqlalchemy_repositories impor
 from app.modules.blocks.public.block_reader import BlocksBlockReader
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 from app.modules.chats.application.jobs import close_chats_job
-from app.modules.chats.application.subscribers import chat_lifecycle_subscribers
+from app.modules.chats.application.subscribers import (
+    ModerationDeps,
+    chat_lifecycle_subscribers,
+    message_moderation_subscribers,
+)
 from app.modules.chats.domain.events import CHATS_EVENTS
+from app.modules.chats.infrastructure.persistence.sqlalchemy_chat_message_repository import (
+    SqlAlchemyChatMessageRepository,
+)
+from app.modules.chats.infrastructure.persistence.sqlalchemy_message_moderation_repository import (
+    SqlAlchemyMessageModerationRepository,
+)
 from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyChatRepository,
 )
 from app.modules.chats.infrastructure.redis.redis_chat_realtime_store import (
     RedisChatRealtimeStore,
 )
+from app.modules.chats.public.chat_message_reader import ChatsChatMessageReader
 from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
+from app.modules.chats.public.message_moderation_target_reader import (
+    ChatsMessageModerationTargetReader,
+)
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -403,12 +417,6 @@ from app.modules.reports.application.subscribers import (
 from app.modules.reports.domain.events import REPORTS_EVENTS
 from app.modules.reports.domain.rules.moderation_target_registry import (
     build_moderation_target_registry,
-)
-from app.modules.reports.infrastructure.integrations.empty_chat_message_reader import (
-    EmptyChatMessageReader,
-)
-from app.modules.reports.infrastructure.integrations.empty_message_target_reader import (
-    EmptyMessageTargetReader,
 )
 from app.modules.reports.infrastructure.integrations.memory_stop_word_cache import (
     MemoryStopWordCache,
@@ -891,12 +899,11 @@ def get_staff_alert_service() -> StaffAlertService:
     return LoggingStaffAlertSender()
 
 
-# Ports reports consumes from owners that are not built yet (reports-design.md, story 10-2).
-# Each is bound to an `INTERIM (epic 10)` adapter in the reports module; the owner's epic
-# rebinds the port here and deletes the adapter: events (epic 14) `event` and `photo` targets,
-# chats (epic 19) `message` target and `ChatMessageReader`, invitations (epic 16) `invitation`
-# target and `InvitationAdminReader`, media (epic 8) `MediaAttachmentService`. The
-# `ModerationTargetReader` registry keyed by target type is `get_moderation_target_readers`.
+# Ports reports consumes from the other owners (reports-design.md, story 10-2): events (epic 14)
+# `event` and `photo` targets, chats (epic 19) `message` target and `ChatMessageReader`,
+# invitations (epic 16) `invitation` target and `InvitationAdminReader`, media (epic 8)
+# `MediaAttachmentService`. The `ModerationTargetReader` registry keyed by target type is
+# `get_moderation_target_readers`.
 def get_event_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
     return EventsModerationTargetReader(
         SqlAlchemyEventLifecycleRepository(session),
@@ -904,8 +911,20 @@ def get_event_moderation_target_reader(session: AsyncSession) -> ModerationTarge
     )
 
 
-def get_message_moderation_target_reader() -> ModerationTargetReader:
-    return EmptyMessageTargetReader()
+# Owner: chats (epic 19, story 19-10). Reads the chats tables over the given session; membership
+# through participations, blocked authors through blocks and staff roles through users.
+def get_message_moderation_target_reader(session: AsyncSession) -> ModerationTargetReader:
+    chats = SqlAlchemyChatRepository(session)
+    messages = SqlAlchemyMessageModerationRepository(session)
+    return ChatsMessageModerationTargetReader(
+        chats,
+        messages,
+        SqlAlchemyChatMessageRepository(session),
+        ChatsChatMessageReader(chats, messages),
+        event_membership_reader_for(session),
+        BlocksBlockReader(session),
+        UsersAccountReader(session),
+    )
 
 
 # Owner: invitations (epic 16). Replaces the reports `INTERIM (epic 10)` adapter for `invitation`.
@@ -921,7 +940,7 @@ def _moderation_target_readers(session: AsyncSession) -> tuple[ModerationTargetR
     return (
         UsersModerationTargetReader(SqlAlchemyModerationTargetRepository(session)),
         get_event_moderation_target_reader(session),
-        get_message_moderation_target_reader(),
+        get_message_moderation_target_reader(session),
         get_invitation_moderation_target_reader(session),
     )
 
@@ -943,8 +962,11 @@ def get_invitation_admin_reader(session: AsyncSession = Depends(get_db)) -> Invi
     )
 
 
-def get_chat_message_reader() -> ChatMessageReader:
-    return EmptyChatMessageReader()
+# Owner: chats (epic 19, story 19-10). Consumer: reports (the moderator view of a reported thread).
+def get_chat_message_reader(session: AsyncSession = Depends(get_db)) -> ChatMessageReader:
+    return ChatsChatMessageReader(
+        SqlAlchemyChatRepository(session), SqlAlchemyMessageModerationRepository(session)
+    )
 
 
 def _build_session_service(
@@ -1289,6 +1311,16 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         move_merged_blocks_subscriber(SqlAlchemyBlockRepository),
         *build_notification_subscribers(build_notification_deps(events)),
         *chat_lifecycle_subscribers(SqlAlchemyChatRepository, event_reader_for, outbox_for),
+        *message_moderation_subscribers(
+            ModerationDeps(
+                chats_for=SqlAlchemyChatRepository,
+                messages_for=SqlAlchemyMessageModerationRepository,
+                memberships_for=event_membership_reader_for,
+                blocks_for=BlocksBlockReader,
+                outbox_for=outbox_for,
+                realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
+            )
+        ),
         *event_lifecycle_subscribers(
             SqlAlchemyAttendanceEventStateRepository, event_reader_for, outbox_for
         ),

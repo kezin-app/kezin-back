@@ -3,9 +3,15 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from app.common.contracts.accounts import (
+    AccountRole,
+    AccountSummary,
+    NotificationProfile,
+    StaffRole,
+)
 from app.common.contracts.event_facts import (
     EventFacts,
     EventViewerSummary,
@@ -23,7 +29,12 @@ from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.idempotency.entities import StoredResponse
-from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
+from app.modules.chats.domain.entities import (
+    Chat,
+    ChatMessage,
+    ChatReadMarker,
+    MessageModeration,
+)
 from app.modules.chats.domain.enums import ChatState, MessageKind, MessageStatus
 from app.modules.chats.domain.interfaces.stores import RealtimeFrame
 
@@ -474,3 +485,96 @@ class InMemoryChatMessageRepository:
                 return None
             return message
         return None
+
+
+@dataclass
+class InMemoryMessageModerationRepository:
+    """`MessageModerationRepository` over a dict of messages and their moderation columns. A
+    message is served with `text = None` once removed, as the SQL does."""
+
+    messages: dict[UUID, ChatMessage] = field(default_factory=dict)
+    moderation: dict[UUID, MessageModeration] = field(default_factory=dict)
+    locked: list[UUID] = field(default_factory=list)
+    thread: list[ChatMessage] = field(default_factory=list)  # what `list_thread` answers
+    thread_queries: list[tuple[UUID, UUID, int, int]] = field(default_factory=list)
+
+    def add(self, message: ChatMessage) -> ChatMessage:
+        self.messages[message.id] = message
+        self.moderation[message.id] = MessageModeration(
+            status=message.status,
+            hidden_at=None,
+            moderation_case_id=None,
+            removed_at=None,
+            removed_by_staff_id=None,
+        )
+        return message
+
+    async def get_message(
+        self, message_id: UUID, *, for_update: bool = False
+    ) -> ChatMessage | None:
+        if for_update:
+            self.locked.append(message_id)
+        message = self.messages.get(message_id)
+        if message is None or message.status != MessageStatus.REMOVED_BY_MODERATOR:
+            return message
+        return replace(message, text=None)
+
+    async def get_moderation(self, message_id: UUID) -> MessageModeration | None:
+        return self.moderation.get(message_id)
+
+    async def write_moderation(self, message_id: UUID, moderation: MessageModeration) -> None:
+        self.moderation[message_id] = moderation
+        self.messages[message_id] = replace(self.messages[message_id], status=moderation.status)
+
+    async def list_thread(
+        self, chat_id: UUID, around: ChatMessage, *, before: int, after: int
+    ) -> Sequence[ChatMessage]:
+        self.thread_queries.append((chat_id, around.id, before, after))
+        return self.thread
+
+
+@dataclass
+class FakeAccounts:
+    """`AccountReader`: `roles` gives a user's role; an unknown user has no account. Chats reads
+    only `get_account_summary` (the staff view of a message target)."""
+
+    roles: dict[UUID, AccountRole] = field(default_factory=dict)
+
+    async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
+        role = self.roles.get(user_id)
+        if role is None:
+            return None
+        return AccountSummary(
+            user_id=user_id,
+            role=role,
+            status="active",
+            status_until=None,
+            status_reason_code=None,
+            status_case_id=None,
+            deletion_due_on=None,
+            authorization_version=1,
+        )
+
+    async def get_account_summaries(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, AccountSummary]:
+        raise AssertionError("not read by chats")
+
+    async def get_languages(
+        self, user_ids: Collection[UUID]
+    ) -> Mapping[UUID, Literal["ru", "kk", "en"]]:
+        raise AssertionError("not read by chats")
+
+    async def get_notification_profiles(
+        self, user_ids: Sequence[UUID]
+    ) -> Mapping[UUID, NotificationProfile]:
+        raise AssertionError("not read by chats")
+
+    async def list_active_user_ids(self, offset: int, limit: int) -> Sequence[UUID]:
+        raise AssertionError("not read by chats")
+
+    async def list_staff_user_ids(self, roles: Collection[StaffRole]) -> Sequence[UUID]:
+        raise AssertionError("not read by chats")
+
+    async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
+        raise AssertionError("not read by chats")
