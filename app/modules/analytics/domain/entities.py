@@ -32,3 +32,13 @@ class WeekEventCounts:
     recording_status: MetricRecordingStatus
     participant_records: int
     author_record: bool
+
+
+@dataclass(frozen=True)
+class KzDailyCount:
+    """One row of `analytics_kz_daily_counts`: a day and numbers, no identifier."""
+
+    day: date
+    count: int
+    guest_estimate: int | None
+    method_version: str
