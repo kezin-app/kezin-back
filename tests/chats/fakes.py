@@ -23,7 +23,12 @@ from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.idempotency.entities import StoredResponse
-from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
+from app.modules.chats.domain.entities import (
+    Chat,
+    ChatMessage,
+    ChatReadMarker,
+    MessageModeration,
+)
 from app.modules.chats.domain.enums import ChatState, MessageKind, MessageStatus
 from app.modules.chats.domain.interfaces.stores import RealtimeFrame
 
@@ -464,3 +469,49 @@ class InMemoryChatMessageRepository:
                 return None
             return message
         return None
+
+
+@dataclass
+class InMemoryMessageModerationRepository:
+    """`MessageModerationRepository` over a dict of messages and their moderation columns. A
+    message is served with `text = None` once removed, as the SQL does."""
+
+    messages: dict[UUID, ChatMessage] = field(default_factory=dict)
+    moderation: dict[UUID, MessageModeration] = field(default_factory=dict)
+    locked: list[UUID] = field(default_factory=list)
+    thread: list[ChatMessage] = field(default_factory=list)  # what `list_thread` answers
+    thread_queries: list[tuple[UUID, UUID, int, int]] = field(default_factory=list)
+
+    def add(self, message: ChatMessage) -> ChatMessage:
+        self.messages[message.id] = message
+        self.moderation[message.id] = MessageModeration(
+            status=message.status,
+            hidden_at=None,
+            moderation_case_id=None,
+            removed_at=None,
+            removed_by_staff_id=None,
+        )
+        return message
+
+    async def get_message(
+        self, message_id: UUID, *, for_update: bool = False
+    ) -> ChatMessage | None:
+        if for_update:
+            self.locked.append(message_id)
+        message = self.messages.get(message_id)
+        if message is None or message.status != MessageStatus.REMOVED_BY_MODERATOR:
+            return message
+        return replace(message, text=None)
+
+    async def get_moderation(self, message_id: UUID) -> MessageModeration | None:
+        return self.moderation.get(message_id)
+
+    async def write_moderation(self, message_id: UUID, moderation: MessageModeration) -> None:
+        self.moderation[message_id] = moderation
+        self.messages[message_id] = replace(self.messages[message_id], status=moderation.status)
+
+    async def list_thread(
+        self, chat_id: UUID, around: ChatMessage, *, before: int, after: int
+    ) -> Sequence[ChatMessage]:
+        self.thread_queries.append((chat_id, around.id, before, after))
+        return self.thread

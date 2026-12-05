@@ -2,8 +2,7 @@
 users (`user`, `avatar`, `cover_photo`), chats (`message`) and invitations (`invitation`).
 
 `app/core/dependencies.py` binds the readers as a `Mapping[str, ModerationTargetReader]` keyed
-by target type. Until an owner epic lands, its types are served by an `INTERIM (epic 10)`
-adapter in the reports module that finds no target.
+by target type. Every type is served by its owner's reader; no interim adapter remains.
 """
 
 from collections.abc import Mapping

@@ -12,6 +12,7 @@ from app.modules.chats.domain.enums import (
     ChatWriteBlockReason,
     SystemEvent,
 )
+from app.modules.chats.domain.rules.message_moderation import MessageModerationKind
 
 
 @dataclass(frozen=True)
@@ -126,3 +127,16 @@ class ChatMessagePageDto:
 
     items: tuple[ChatMessageDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class MessageModerationCommand:
+    """One `reports.moderation_action.applied` or, with `restores`, `.reverted` on a message;
+    `action` is then the reverted action. `at` is the action's `occurred_at`."""
+
+    action_id: UUID
+    message_id: UUID
+    action: MessageModerationKind
+    restores: bool
+    case_id: UUID | None
+    at: datetime

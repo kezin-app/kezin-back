@@ -48,3 +48,15 @@ class ChatReadMarker:
     last_read_message_id: UUID
     last_read_created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MessageModeration:
+    """The moderation columns of a message (chats.md §2 `chat_messages`; BRQ-09 A11; BRQ-13
+    R6). The text is never part of it: it stays in the row."""
+
+    status: MessageStatus
+    hidden_at: datetime | None
+    moderation_case_id: UUID | None
+    removed_at: datetime | None
+    removed_by_staff_id: UUID | None
