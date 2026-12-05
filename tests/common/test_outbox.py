@@ -434,6 +434,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.reschedule_reminders_on_event_resumed",
         "plans.cancel_reminders_on_event_cancelled",
         "plans.erase_reminders_on_user_deleted",
+        "analytics.count_attend_on_record_created",
+        "analytics.count_attend_on_record_removed",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -449,6 +451,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         item.name for item in subscribers.for_event("legal_documents.document.took_effect", 1)
     ] == ["users.reset_marketing_consents"]
     assert build_job_registry().names == (
+        "analytics.count_kz_users",
+        "analytics.recalculate_metrics",
         "attendances.create_author_record",
         "attendances.evaluate_recording",
         "attendances.sweep",
@@ -533,6 +537,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "chats.close_chats",
         "plans.send_reminder",
         "plans.sweep_reminders",
+        "analytics.count_kz_users",
+        "analytics.recalculate_metrics",
     ]
 
 
