@@ -62,7 +62,7 @@ class ReportReplyTemplateModel(Base):
     version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     purpose: Mapped[str] = mapped_column(String(20), nullable=False)
     outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    texts: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    texts: Mapped[dict[str, dict[str, str]]] = mapped_column(JSONB, nullable=False)
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )

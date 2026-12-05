@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.common.exceptions.base import ApplicationError
 from app.common.responses.error_response import ErrorPresentation
 
@@ -192,3 +194,44 @@ class AdminReportFieldInvalidError(ApplicationError):
             "VALIDATION_FAILED",
             {"field_errors": [{"field_name": field_name, "message": "invalid_value"}]},
         )
+
+
+class AdminReportReplyNotAllowedError(ApplicationError):
+    """The case is not a report or guest complaint awaiting its reply
+    (ADMIN_REPORT_REPLY_NOT_ALLOWED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_REPLY_NOT_ALLOWED")
+
+
+class AdminReportActionRequiredError(ApplicationError):
+    """`action_taken` without an action on the case or its group (ADMIN_REPORT_ACTION_REQUIRED)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_ACTION_REQUIRED")
+
+
+class AdminReportTemplateNotFoundError(ApplicationError):
+    """The reply template does not exist, is inactive or does not fit the case and outcome
+    (ADMIN_REPORT_TEMPLATE_NOT_FOUND)."""
+
+    presentation = ErrorPresentation.INLINE
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TEMPLATE_NOT_FOUND")
+
+
+class AdminReportNotAnAppealError(ApplicationError):
+    """An appeal decision on a case that is not an appeal (ADMIN_REPORT_NOT_AN_APPEAL)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_NOT_AN_APPEAL")
+
+
+class AdminReportAppealPauseActiveError(ApplicationError):
+    """The caller made the appealed S1 decision and 24 hours since the appeal have not passed
+    (ADMIN_REPORT_APPEAL_PAUSE_ACTIVE; BRQ-13 A4, D-21). `details.retry_at` gives the time."""
+
+    def __init__(self, retry_at: datetime) -> None:
+        self.retry_at = retry_at
+        super().__init__("ADMIN_REPORT_APPEAL_PAUSE_ACTIVE", {"retry_at": retry_at})

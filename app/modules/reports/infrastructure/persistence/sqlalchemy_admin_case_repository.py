@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 from datetime import datetime
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid7
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.reports.domain.entities import (
@@ -16,6 +16,7 @@ from app.modules.reports.domain.entities import (
     AdminTimelineRecord,
 )
 from app.modules.reports.domain.enums import (
+    ActionType,
     AppealOutcome,
     AppealSubjectType,
     CaseKind,
@@ -281,6 +282,18 @@ class SqlAlchemyAdminCaseRepository:
             target_id=model.target_id,
             target_owner_user_id=model.target_owner_user_id,
             review_round=model.review_round,
+            reporter_user_id=model.reporter_user_id,
+            reporter_email=model.reporter_email,
+            outcome=None if model.outcome is None else CaseOutcome(model.outcome),
+            replied_by_staff_id=model.replied_by_staff_id,
+            appeal_subject_type=(
+                None
+                if model.appeal_subject_type is None
+                else AppealSubjectType(model.appeal_subject_type)
+            ),
+            appeal_of_case_id=model.appeal_of_case_id,
+            appeal_of_action_id=model.appeal_of_action_id,
+            appeal_of_automated_decision_id=model.appeal_of_automated_decision_id,
         )
 
     async def apply_triage(
@@ -324,6 +337,122 @@ class SqlAlchemyAdminCaseRepository:
             .with_for_update()
         )
         return list(rows.scalars())
+
+    async def has_decision_action(self, case_id: UUID, group_id: UUID | None) -> bool:
+        action = ModerationActionModel
+        owner = (
+            action.case_id == case_id
+            if group_id is None
+            else or_(action.case_id == case_id, action.group_id == group_id)
+        )
+        return bool(
+            (
+                await self._session.execute(
+                    select(exists().where(owner, action.action_type != ActionType.RESTORE.value))
+                )
+            ).scalar_one()
+        )
+
+    async def apply_reply(
+        self,
+        case_id: UUID,
+        *,
+        outcome: CaseOutcome,
+        reply_text: str,
+        template_id: UUID,
+        is_bad_faith: bool,
+        appeal_until: datetime,
+        moves_to_decided: bool,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        values: dict[str, object] = {
+            "status": CaseStatus.ANSWERED.value,
+            "outcome": outcome.value,
+            "reply_text": reply_text,
+            "reply_template_id": template_id,
+            "replied_at": now,
+            "replied_by_staff_id": staff_id,
+            "appeal_until": appeal_until,
+            "is_bad_faith": is_bad_faith,
+            "updated_at": now,
+        }
+        if moves_to_decided:
+            values["decided_at"] = now
+        await self._session.execute(
+            update(ReportCaseModel).where(ReportCaseModel.id == case_id).values(**values)
+        )
+        statuses = [CaseStatus.DECIDED] if moves_to_decided else []
+        self._add_history(case_id, [*statuses, CaseStatus.ANSWERED], staff_id, now)
+        await self._session.flush()
+
+    async def apply_appeal_decision(
+        self,
+        case_id: UUID,
+        *,
+        appeal_outcome: AppealOutcome,
+        reply_text: str,
+        template_id: UUID,
+        moves_to_decided: bool,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        values: dict[str, object] = {
+            "appeal_outcome": appeal_outcome.value,
+            "reply_text": reply_text,
+            "reply_template_id": template_id,
+            "replied_at": now,
+            "replied_by_staff_id": staff_id,
+            "updated_at": now,
+        }
+        if moves_to_decided:
+            values.update(status=CaseStatus.DECIDED.value, decided_at=now)
+        await self._session.execute(
+            update(ReportCaseModel).where(ReportCaseModel.id == case_id).values(**values)
+        )
+        if moves_to_decided:
+            self._add_history(case_id, [CaseStatus.DECIDED], staff_id, now)
+        await self._session.flush()
+
+    async def refresh_group_due(self, group_id: UUID) -> None:
+        nearest = (
+            await self._session.execute(
+                select(func.min(ReportCaseModel.due_at)).where(
+                    ReportCaseModel.group_id == group_id,
+                    ReportCaseModel.status.in_(
+                        [
+                            CaseStatus.RECEIVED.value,
+                            CaseStatus.TRIAGED.value,
+                            CaseStatus.DECIDED.value,
+                        ]
+                    ),
+                )
+            )
+        ).scalar_one_or_none()
+        if nearest is None:
+            return
+        await self._session.execute(
+            update(ReportCaseGroupModel)
+            .where(ReportCaseGroupModel.id == group_id)
+            .values(nearest_due_at=nearest)
+        )
+        await self._session.flush()
+
+    def _add_history(
+        self, case_id: UUID, statuses: Sequence[CaseStatus], staff_id: UUID, now: datetime
+    ) -> None:
+        # uuid7 ids keep `decided` before `answered` in the timeline, which orders by
+        # (occurred_at, id) and both rows share one clock reading.
+        for status in statuses:
+            self._session.add(
+                ReportCaseStatusHistoryModel(
+                    id=uuid7(),
+                    case_id=case_id,
+                    status=status.value,
+                    occurred_at=now,
+                    actor_staff_id=staff_id,
+                )
+            )
 
     async def set_assignee(self, case_ids: Sequence[UUID], assignee_staff_id: UUID | None) -> None:
         await self._session.execute(

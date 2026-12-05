@@ -35,10 +35,12 @@ from app.modules.reports.application.dto import (
     CreateAppealCommand,
     CreateGuestComplaintCommand,
     CreateReportCommand,
+    DecideAppealCommand,
     DecisionRuleDto,
     GuestComplaintAckDto,
     RecordPoliceReportCommand,
     RegisterAdminCaseCommand,
+    ReplyToCaseCommand,
     ReportCaseDto,
     ReportCategoryDto,
     ReportCategoryPageDto,
@@ -1523,6 +1525,54 @@ class AdminReportTriageRequest(BaseModel):
 
     severity: AdminReportSeverity
     note: str | None = Field(..., max_length=1000)
+
+
+class AdminReportReplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: AdminReportOutcome
+    template_id: UUID
+    reply_text: str = Field(
+        ...,
+        min_length=1,
+        max_length=4000,
+        description="The template text as completed by the moderator, in the reporter's language.",
+    )
+    apply_to_group: bool
+    is_bad_faith: bool
+
+    def to_command(self) -> ReplyToCaseCommand:
+        return ReplyToCaseCommand(
+            outcome=CaseOutcome(self.outcome.value),
+            template_id=self.template_id,
+            reply_text=self.reply_text,
+            apply_to_group=self.apply_to_group,
+            is_bad_faith=self.is_bad_faith,
+        )
+
+
+class AdminReportAppealDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    appeal_outcome: Literal["upheld", "rejected"]
+    rule_code: AdminReportRuleCode
+    reason: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Facts relied on; used for the restore / lift action when upheld.",
+    )
+    template_id: UUID
+    reply_text: str = Field(..., min_length=1, max_length=4000)
+
+    def to_command(self) -> DecideAppealCommand:
+        return DecideAppealCommand(
+            appeal_outcome=AppealOutcome(self.appeal_outcome),
+            rule_code=self.rule_code,
+            reason=self.reason,
+            template_id=self.template_id,
+            reply_text=self.reply_text,
+        )
 
 
 class AdminReportAssignRequest(BaseModel):

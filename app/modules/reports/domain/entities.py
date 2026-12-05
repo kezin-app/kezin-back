@@ -649,7 +649,7 @@ class AdminPartyHistoryRecord:
 
 @dataclass(frozen=True)
 class AdminCaseState:
-    """A locked case with what triage, assignment and reply read."""
+    """A locked case with what triage, assignment, the reply and the appeal decision read."""
 
     id: UUID
     case_number: str
@@ -665,3 +665,11 @@ class AdminCaseState:
     target_id: UUID | None
     target_owner_user_id: UUID | None
     review_round: int | None
+    reporter_user_id: UUID | None = None
+    reporter_email: str | None = None
+    outcome: CaseOutcome | None = None
+    replied_by_staff_id: UUID | None = None
+    appeal_subject_type: AppealSubjectType | None = None
+    appeal_of_case_id: UUID | None = None
+    appeal_of_action_id: UUID | None = None
+    appeal_of_automated_decision_id: UUID | None = None

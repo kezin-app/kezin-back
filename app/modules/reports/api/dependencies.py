@@ -35,6 +35,9 @@ from app.modules.reports.application.use_cases.create_invitation_spam_report imp
     CreateInvitationSpamReportUseCase,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.decide_admin_appeal import (
+    DecideAdminAppealUseCase,
+)
 from app.modules.reports.application.use_cases.get_admin_action import GetAdminActionUseCase
 from app.modules.reports.application.use_cases.get_admin_case import GetAdminCaseUseCase
 from app.modules.reports.application.use_cases.get_automated_decision import (
@@ -59,6 +62,9 @@ from app.modules.reports.application.use_cases.record_police_report import (
 from app.modules.reports.application.use_cases.register_admin_case import (
     RegisterAdminCaseUseCase,
 )
+from app.modules.reports.application.use_cases.reply_to_admin_case import (
+    ReplyToAdminCaseUseCase,
+)
 from app.modules.reports.application.use_cases.triage_admin_case import TriageAdminCaseUseCase
 from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_action_repository import (
     SqlAlchemyAdminActionRepository,
@@ -74,6 +80,9 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_appeal_repository
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_automated_decision_repository import (
     SqlAlchemyAutomatedDecisionRepository,
+)
+from app.modules.reports.infrastructure.persistence.sqlalchemy_case_closing_repository import (
+    SqlAlchemyCaseClosingRepository,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_case_number_repository import (
     SqlAlchemyCaseNumberRepository,
@@ -440,4 +449,61 @@ def list_admin_actions_use_case(
 
 ListAdminActionsUseCaseDep = Annotated[
     ListAdminActionsUseCase, Depends(list_admin_actions_use_case)
+]
+
+
+def reply_to_admin_case_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    media: MediaReader = Depends(get_media_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ReplyToAdminCaseUseCase:
+    return ReplyToAdminCaseUseCase(
+        *_admin_case_parts(session),
+        SqlAlchemyReplyTemplateRepository(session),
+        people,
+        accounts,
+        media,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+ReplyToAdminCaseUseCaseDep = Annotated[
+    ReplyToAdminCaseUseCase, Depends(reply_to_admin_case_use_case)
+]
+
+
+def decide_admin_appeal_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    media: MediaReader = Depends(get_media_reader),
+    attachments: MediaAttachmentService = Depends(get_media_attachment_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> DecideAdminAppealUseCase:
+    return DecideAdminAppealUseCase(
+        *_admin_case_parts(session),
+        SqlAlchemyModerationActionRepository(session),
+        SqlAlchemyAutomatedDecisionRepository(session),
+        SqlAlchemyCaseClosingRepository(session),
+        SqlAlchemyReplyTemplateRepository(session),
+        people,
+        accounts,
+        media,
+        attachments,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+DecideAdminAppealUseCaseDep = Annotated[
+    DecideAdminAppealUseCase, Depends(decide_admin_appeal_use_case)
 ]

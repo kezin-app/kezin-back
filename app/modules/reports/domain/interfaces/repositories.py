@@ -39,6 +39,7 @@ from app.modules.reports.domain.entities import (
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
+    CaseOutcome,
     Category,
     CloseReason,
     LiftReason,
@@ -344,6 +345,10 @@ class ReplyTemplateRepository(Protocol):
         """The latest active version of each template. Raises `InvalidSortKeyError`."""
         ...
 
+    async def get_active(self, template_id: UUID) -> ReplyTemplateRecord | None:
+        """The template version with this id when it is active."""
+        ...
+
 
 class AdminCaseRepository(Protocol):
     async def get_detail(self, case_id: UUID) -> AdminCaseDetailRecord | None: ...
@@ -376,6 +381,47 @@ class AdminCaseRepository(Protocol):
 
     async def open_member_case_ids(self, group_id: UUID) -> Sequence[UUID]:
         """Not closed cases of the group, locked in id order."""
+        ...
+
+    async def has_decision_action(self, case_id: UUID, group_id: UUID | None) -> bool:
+        """An action other than `restore` on the case or its group (BRQ-11 A8)."""
+        ...
+
+    async def apply_reply(
+        self,
+        case_id: UUID,
+        *,
+        outcome: CaseOutcome,
+        reply_text: str,
+        template_id: UUID,
+        is_bad_faith: bool,
+        appeal_until: datetime,
+        moves_to_decided: bool,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Store the reply and move the case to `answered`, through `decided` when it was not
+        decided yet, with a history row for each status."""
+        ...
+
+    async def apply_appeal_decision(
+        self,
+        case_id: UUID,
+        *,
+        appeal_outcome: AppealOutcome,
+        reply_text: str,
+        template_id: UUID,
+        moves_to_decided: bool,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Store the appeal outcome and reply; `decided` with a history row when it was not.
+        The caller closes the appeal (`replied_final`)."""
+        ...
+
+    async def refresh_group_due(self, group_id: UUID) -> None:
+        """`nearest_due_at` = the earliest `due_at` of the member cases still awaiting a reply;
+        unchanged when none is left."""
         ...
 
     async def set_assignee(

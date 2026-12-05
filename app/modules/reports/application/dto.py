@@ -386,3 +386,25 @@ class CreateAdminActionCommand:
     expected_target_state: str | None
     review_round: int | None
     restore_reason: LiftReason | None
+
+
+@dataclass(frozen=True)
+class ReplyToCaseCommand:
+    """`AdminReportReplyRequest` with the domain enums."""
+
+    outcome: CaseOutcome
+    template_id: UUID
+    reply_text: str
+    apply_to_group: bool
+    is_bad_faith: bool
+
+
+@dataclass(frozen=True)
+class DecideAppealCommand:
+    """`AdminReportAppealDecisionRequest` with the domain enums."""
+
+    appeal_outcome: AppealOutcome
+    rule_code: str
+    reason: str
+    template_id: UUID
+    reply_text: str
