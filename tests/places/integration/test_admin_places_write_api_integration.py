@@ -1,4 +1,4 @@
-"""`admin_places_create_place` through the real app and the migrated tables (story 11-6): a venue
+"""`admin_places_create_place` and `admin_places_update_place` through the real app and the migrated tables (story 11-6): a venue
 and a nature place are stored with their children, the district comes from the point, the audit
 entry is written and the refusals leave nothing behind."""
 
@@ -13,12 +13,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.outbox.models import OutboxEventModel
 from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
 from app.modules.places.infrastructure.persistence.sqlalchemy_models import PlaceModel
 from tests.auth.staff_harness import Staff
 from tests.contract_bodies import assert_matches_contract_schema
 from tests.error_contract import assert_error_response
-from tests.factories.places import CITY_ID
+from tests.factories.places import CITY_ID, seed_place
 from tests.integration_helpers import auth_headers, run_db_operation
 from tests.sms_sign_in import discard_sms, restore_sms
 
@@ -84,7 +85,9 @@ def _place_count() -> int:
 def _audits(object_id: UUID) -> list[AuditActionEntryModel]:
     async def read(session: AsyncSession) -> list[AuditActionEntryModel]:
         rows = await session.execute(
-            select(AuditActionEntryModel).where(AuditActionEntryModel.object_id == object_id)
+            select(AuditActionEntryModel)
+            .where(AuditActionEntryModel.object_id == object_id)
+            .order_by(AuditActionEntryModel.seq)
         )
         return list(rows.scalars())
 
@@ -155,3 +158,61 @@ def test_a_refused_place_leaves_no_row_and_support_cannot_write(client: TestClie
     assert_error_response(unknown_city, status=422, error_code="CATALOG_ITEM_INVALID")
     assert_error_response(forbidden, status=403, error_code="FORBIDDEN")
     assert _place_count() == before
+
+
+def _place_events(place_id: UUID) -> list[OutboxEventModel]:
+    async def read(session: AsyncSession) -> list[OutboxEventModel]:
+        rows = await session.execute(
+            select(OutboxEventModel)
+            .where(OutboxEventModel.aggregate_id == place_id)
+            .order_by(OutboxEventModel.aggregate_seq)
+        )
+        return list(rows.scalars())
+
+    return run_db_operation(read)
+
+
+def test_an_update_of_the_hours_checks_the_place_today_and_tells_events(
+    client: TestClient,
+) -> None:
+    _, headers = _staff(client, "admin")
+    created = client.post("/v1/admin/places", headers=headers, json=_body()).json()
+    place_id = created["place_id"]
+    body = _body(names=created["names"])
+    unchanged = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=body)
+    body["opening_hours"]["sunday"] = [{"opens": "12:00", "closes": "18:00"}]
+    body["tips"] = _text("Приходите утром")
+
+    response = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=body)
+
+    assert unchanged.status_code == 200, unchanged.text
+    assert response.status_code == 200, response.text
+    assert_matches_contract_schema(response.json(), "AdminPlaceResponse")
+    assert response.json()["opening_hours"]["sunday"] == [{"opens": "12:00", "closes": "18:00"}]
+    events = _place_events(UUID(place_id))
+    assert [event.name for event in events] == ["places.place.updated"]
+    payload = events[0].payload
+    assert payload["changed_fields"] == ["opening_hours", "tips"]
+    assert payload["hours_changed"] is True
+    assert [entry.action for entry in _audits(UUID(place_id))] == [
+        "places.place.create",
+        "places.place.update",
+    ]
+
+
+def test_an_archived_place_cannot_be_edited(client: TestClient) -> None:
+    _, headers = _staff(client, "moderator")
+
+    async def seed(session: AsyncSession) -> UUID:
+        place = await seed_place(session, state="archived")
+        place_id: UUID = place.id
+        await session.commit()
+        return place_id
+
+    place_id = run_db_operation(seed)
+
+    archived = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=_body())
+    unknown = client.put(f"/v1/admin/places/{uuid4()}", headers=headers, json=_body())
+
+    assert_error_response(archived, status=409, error_code="PLACE_ARCHIVED")
+    assert_error_response(unknown, status=404, error_code="PLACE_NOT_FOUND")

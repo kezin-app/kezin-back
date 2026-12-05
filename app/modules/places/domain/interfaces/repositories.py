@@ -100,6 +100,24 @@ class AdminPlaceRepository(Protocol):
         """Insert the place and its exceptions, photos and categories. The caller commits."""
         ...
 
+    async def lock_place(self, place_id: UUID) -> PlaceRecord | None:
+        """The place row locked `FOR UPDATE` until the transaction ends; None when unknown."""
+        ...
+
+    async def update_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Replace the curated columns and the exceptions, photos and categories (deleted and
+        inserted again: UNIQUE(place_id, position) holds at statement end). The caller locked
+        the row and commits."""
+        ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

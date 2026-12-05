@@ -1,8 +1,9 @@
 from datetime import date, datetime, time
+from typing import Any
 from uuid import UUID
 
 from geoalchemy2 import WKTElement
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.admin.paging import sort_admin_query
@@ -11,6 +12,7 @@ from app.modules.places.domain.entities import (
     AdminPlaceFilter,
     AdminPlaceListRow,
     PlaceDraft,
+    PlaceRecord,
     PlaceStamps,
 )
 from app.modules.places.infrastructure.persistence.sqlalchemy_models import (
@@ -19,6 +21,15 @@ from app.modules.places.infrastructure.persistence.sqlalchemy_models import (
     PlaceModel,
     PlacePhotoModel,
 )
+from app.modules.places.infrastructure.persistence.sqlalchemy_place_repository import (
+    select_places,
+    to_record,
+)
+
+
+def _json(value: Any) -> Any:
+    """A mapping as a plain dict for a JSONB column; None stays None."""
+    return dict(value) if value is not None else None
 
 
 def format_stored(value: time) -> str:
@@ -188,6 +199,56 @@ class SqlAlchemyAdminPlaceRepository:
                 updated_at=now,
             )
         )
+        await self._session.flush()
+        self._add_children(place_id, draft)
+        await self._session.flush()
+
+    async def lock_place(self, place_id: UUID) -> PlaceRecord | None:
+        row = (
+            await self._session.execute(
+                select_places()
+                .where(PlaceModel.id == place_id)
+                .with_for_update(of=PlaceModel)
+                .execution_options(populate_existing=True)
+            )
+        ).first()
+        return to_record(row.PlaceModel, row.lat, row.lng) if row else None
+
+    async def update_place(
+        self,
+        place_id: UUID,
+        draft: PlaceDraft,
+        *,
+        checked_at: date | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        model = await self._session.get(PlaceModel, place_id)
+        assert model is not None  # locked by the caller
+        model.city_id = draft.city_id
+        model.district_id = draft.district_id
+        model.kind = draft.kind
+        model.subtype = draft.subtype
+        model.name_ru = draft.name_ru
+        model.name_kk = draft.name_kk
+        model.name_en = draft.name_en
+        model.short_description = _json(draft.short_description)
+        model.description = _json(draft.description)
+        model.address = draft.address
+        model.point = WKTElement(f"POINT({draft.lng} {draft.lat})", srid=4326)
+        model.opening_hours = _json(draft.opening_hours)
+        model.access_season_text = _json(draft.access_season_text)
+        model.access_season_start = draft.access_season_start
+        model.access_season_end = draft.access_season_end
+        model.access_entry_text = _json(draft.access_entry_text)
+        model.access_pass_required = draft.access_pass_required
+        model.how_to_get = _json(draft.how_to_get)
+        model.tips = _json(draft.tips)
+        model.checked_at = checked_at
+        model.updated_by = staff_id
+        model.updated_at = now
+        for child in (PlaceHoursExceptionModel, PlacePhotoModel, PlaceCategoryModel):
+            await self._session.execute(delete(child).where(child.place_id == place_id))
         await self._session.flush()
         self._add_children(place_id, draft)
         await self._session.flush()

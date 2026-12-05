@@ -9,6 +9,7 @@ from app.common.contracts.catalogs import CatalogReader
 from app.common.contracts.event_activity import EventActivityReader
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.people import PersonReader
+from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import SortingMethod
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
@@ -16,6 +17,7 @@ from app.core.dependencies import (
     get_admin_audit_context,
     get_catalog_reader,
     get_event_activity_reader,
+    get_event_outbox,
     get_media_attachment_service,
     get_media_reader,
     get_person_reader,
@@ -25,6 +27,7 @@ from app.modules.places.application.use_cases.get_admin_place import GetAdminPla
 from app.modules.places.application.use_cases.get_place import GetPlaceUseCase
 from app.modules.places.application.use_cases.list_admin_places import ListAdminPlacesUseCase
 from app.modules.places.application.use_cases.list_places import ListPlacesUseCase
+from app.modules.places.application.use_cases.update_place import UpdatePlaceUseCase
 from app.modules.places.infrastructure.persistence.sqlalchemy_admin_place_repository import (
     SqlAlchemyAdminPlaceRepository,
 )
@@ -163,3 +166,31 @@ def create_place_use_case(
 
 
 CreatePlaceUseCaseDep = Annotated[CreatePlaceUseCase, Depends(create_place_use_case)]
+
+
+def update_place_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+    media: MediaReader = Depends(get_media_reader),
+    attachments: MediaAttachmentService = Depends(get_media_attachment_service),
+    people: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> UpdatePlaceUseCase:
+    return UpdatePlaceUseCase(
+        SqlAlchemyPlaceRepository(session),
+        SqlAlchemyAdminPlaceRepository(session),
+        catalogs,
+        activity,
+        media,
+        attachments,
+        people,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+UpdatePlaceUseCaseDep = Annotated[UpdatePlaceUseCase, Depends(update_place_use_case)]

@@ -19,3 +19,11 @@ def is_not_checked_90_days(checked_at: date | None, today: date) -> bool:
 def local_today(now: datetime) -> date:
     """Today's date in Asia/Almaty for an instant."""
     return now.astimezone(LOCAL_ZONE).date()
+
+
+def next_checked_at(
+    current: date | None, today: date, *, hours_changed: bool, confirm_checked: bool
+) -> date | None:
+    """`checked_at` after an update: today when hours, exceptions or access rules changed or the
+    curator confirmed the information (Decision D-13), else unchanged."""
+    return today if hours_changed or confirm_checked else current

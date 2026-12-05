@@ -1,8 +1,8 @@
 """Events consumed from places. Owner: places. Consumer: events.
 
-The two events events subscribes to (`_events.md`) are declared here as consumed-event
-placeholders, as `reports_events.py` does for reports; nothing emits them yet. The places epic
-takes the declarations over into its own module.
+The names and versions of the two events events subscribes to (`_events.md`). Places declares
+and emits them in `app/modules/places/domain/events.py`; a unit test compares the two. The
+constants and this tuple stay here because consumers import them.
 """
 
 from typing import Final
