@@ -22,12 +22,3 @@ ERROR_STATUS: dict[str, int] = {
     "ATTENDANCE_RECORD_NOT_FOUND": 404,
 }
 
-# INTERIM (epic 15): these codes are owned by participations (contract error registry), which is
-# not built, and attendances raises them for the scanner join. They are registered here under that
-# owner so each has a status; the participations epic registers them in its own module and deletes
-# this map and its merge in `error_registry.py`.
-PARTICIPATIONS_INTERIM_ERROR_STATUS: dict[str, int] = {
-    "EVENT_FULL": 409,
-    "EVENT_RESTRICTION_NOT_MET": 403,
-    "GENDER_NOT_DECLARED": 409,
-}

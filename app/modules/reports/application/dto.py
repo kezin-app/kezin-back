@@ -3,6 +3,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from app.common.contracts.media import MediaImageValue
+from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
 from app.modules.reports.domain.enums import (
     ActionType,
@@ -11,7 +12,10 @@ from app.modules.reports.domain.enums import (
     CaseKind,
     CaseOutcome,
     Category,
+    QueueItemKind,
+    ReplyTemplatePurpose,
     RestrictionKind,
+    Severity,
     TargetType,
 )
 
@@ -181,3 +185,85 @@ class CreateAppealCommand:
     subject_id: UUID
     description: str | None
     evidence_media_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class StaffRefDto:
+    user_id: UUID
+    display_name: str
+    role: str
+
+
+@dataclass(frozen=True)
+class AdminDeadlinesDto:
+    created_at: datetime
+    legal_due_at: datetime
+    target_due_at: datetime | None
+    triage_due_at: datetime | None
+    deadline_alerted_at: datetime | None
+    overdue_at: datetime | None
+    is_overdue: bool
+
+
+@dataclass(frozen=True)
+class AdminQueueItemDto:
+    item_kind: QueueItemKind
+    case_id: UUID | None
+    case_group_id: UUID | None
+    case_number: str | None
+    case_kind: CaseKind
+    title: str
+    target_type: TargetType
+    category: Category
+    severity: Severity | None
+    status: str
+    reports_count: int
+    deadlines: AdminDeadlinesDto
+    assignee: StaffRefDto | None
+
+
+@dataclass(frozen=True)
+class AdminQueuePageDto:
+    items: tuple[AdminQueueItemDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True)
+class AdminCaseListItemDto:
+    case_id: UUID
+    case_number: str
+    case_group_id: UUID | None
+    kind: CaseKind
+    status: str
+    outcome: CaseOutcome | None
+    category: Category
+    severity: Severity | None
+    target_type: TargetType
+    target_id: UUID | None
+    target_title: str
+    reporter: PersonRefValue | None
+    target_owner: PersonRefValue | None
+    is_bad_faith: bool
+    created_at: datetime
+    due_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminCasePageDto:
+    items: tuple[AdminCaseListItemDto, ...]
+    total_items: int
+
+
+@dataclass(frozen=True)
+class AdminReplyTemplateDto:
+    template_id: UUID
+    purpose: ReplyTemplatePurpose
+    outcome: str | None
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class AdminReplyTemplatePageDto:
+    items: tuple[AdminReplyTemplateDto, ...]
+    total_items: int

@@ -68,3 +68,12 @@ class RequestDetailDto:
     reply_outcome: str | None
     actions: tuple[ActionDto, ...]
     refs: RefsDto
+
+
+@dataclass(frozen=True, slots=True)
+class SourceEventDto:
+    """The part of an outbox envelope a projection needs."""
+
+    outbox_id: UUID
+    aggregate_seq: int
+    occurred_at: datetime
