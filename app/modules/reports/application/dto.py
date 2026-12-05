@@ -18,6 +18,7 @@ from app.modules.reports.domain.enums import (
     CaseKind,
     CaseOutcome,
     Category,
+    LiftReason,
     QueueItemKind,
     ReplyTemplatePurpose,
     RestrictionKind,
@@ -361,3 +362,27 @@ class RecordPoliceReportCommand:
     police_report_ref: str
     reported_at: datetime
     note: str | None
+
+
+@dataclass(frozen=True)
+class CreateAdminActionCommand:
+    """`AdminReportActionCreateRequest` with the domain enums."""
+
+    case_id: UUID | None
+    action_type: ActionType
+    target_type: TargetType
+    target_id: UUID
+    rule_code: str | None
+    reason: str | None
+    severity: Severity | None
+    restriction_kind: RestrictionKind | None
+    duration_days: int | None
+    is_interim: bool
+    is_suspected_minor: bool
+    reverts_action_id: UUID | None
+    automated_decision_id: UUID | None
+    evidence_ref: str | None
+    authority_order_ref: str | None
+    expected_target_state: str | None
+    review_round: int | None
+    restore_reason: LiftReason | None

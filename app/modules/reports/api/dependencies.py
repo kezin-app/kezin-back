@@ -24,6 +24,9 @@ from app.core.dependencies import (
     get_working_day_calendar_reader,
 )
 from app.modules.reports.application.use_cases.assign_admin_case import AssignAdminCaseUseCase
+from app.modules.reports.application.use_cases.create_admin_action import (
+    CreateAdminActionUseCase,
+)
 from app.modules.reports.application.use_cases.create_appeal import CreateAppealUseCase
 from app.modules.reports.application.use_cases.create_guest_complaint import (
     CreateGuestComplaintUseCase,
@@ -32,6 +35,7 @@ from app.modules.reports.application.use_cases.create_invitation_spam_report imp
     CreateInvitationSpamReportUseCase,
 )
 from app.modules.reports.application.use_cases.create_report import CreateReportUseCase
+from app.modules.reports.application.use_cases.get_admin_action import GetAdminActionUseCase
 from app.modules.reports.application.use_cases.get_admin_case import GetAdminCaseUseCase
 from app.modules.reports.application.use_cases.get_automated_decision import (
     GetAutomatedDecisionUseCase,
@@ -40,6 +44,7 @@ from app.modules.reports.application.use_cases.get_report_case import GetReportC
 from app.modules.reports.application.use_cases.get_report_decision import (
     GetReportDecisionUseCase,
 )
+from app.modules.reports.application.use_cases.list_admin_actions import ListAdminActionsUseCase
 from app.modules.reports.application.use_cases.list_admin_cases import ListAdminCasesUseCase
 from app.modules.reports.application.use_cases.list_admin_queue import ListAdminQueueUseCase
 from app.modules.reports.application.use_cases.list_admin_reply_templates import (
@@ -383,4 +388,56 @@ def record_police_report_use_case(
 
 RecordPoliceReportUseCaseDep = Annotated[
     RecordPoliceReportUseCase, Depends(record_police_report_use_case)
+]
+
+
+def create_admin_action_use_case(
+    session: AsyncSession = Depends(get_db),
+    target_readers: Mapping[str, ModerationTargetReader] = Depends(get_moderation_target_readers),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateAdminActionUseCase:
+    return CreateAdminActionUseCase(
+        SqlAlchemyAdminCaseRepository(session),
+        SqlAlchemyModerationActionRepository(session),
+        SqlAlchemyAdminActionRepository(session),
+        SqlAlchemyAutomatedDecisionRepository(session),
+        target_readers,
+        people,
+        accounts,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateAdminActionUseCaseDep = Annotated[
+    CreateAdminActionUseCase, Depends(create_admin_action_use_case)
+]
+
+
+def get_admin_action_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+) -> GetAdminActionUseCase:
+    return GetAdminActionUseCase(SqlAlchemyAdminActionRepository(session), people, accounts)
+
+
+GetAdminActionUseCaseDep = Annotated[GetAdminActionUseCase, Depends(get_admin_action_use_case)]
+
+
+def list_admin_actions_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+) -> ListAdminActionsUseCase:
+    return ListAdminActionsUseCase(SqlAlchemyAdminActionRepository(session), people, accounts)
+
+
+ListAdminActionsUseCaseDep = Annotated[
+    ListAdminActionsUseCase, Depends(list_admin_actions_use_case)
 ]
