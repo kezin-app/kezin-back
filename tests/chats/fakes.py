@@ -314,19 +314,32 @@ class FakeRealtimeStore:
 
 @dataclass
 class FakePeople:
-    """`PersonReader` that knows every id it is asked for."""
+    """`PersonReader` over a dict; records each `get_person_refs` call. With `answer_unknown`
+    (the default) an id not in the dict is answered with a generated name; without it the id is
+    missing from the answer, as for an erased account."""
+
+    people: dict[UUID, PersonRefValue] = field(default_factory=dict)
+    answer_unknown: bool = True
+    calls: list[frozenset[UUID]] = field(default_factory=list)
+
+    def add(self, user_id: UUID, name: str, *, is_deleted: bool = False) -> PersonRefValue:
+        person = PersonRefValue(
+            user_id=user_id,
+            display_name=name,
+            avatar=None,
+            is_deleted=is_deleted,
+            is_commercial=False,
+        )
+        self.people[user_id] = person
+        return person
 
     async def get_person_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, PersonRefValue]:
-        return {
-            user_id: PersonRefValue(
-                user_id=user_id,
-                display_name=f"User {str(user_id)[:4]}",
-                avatar=None,
-                is_deleted=False,
-                is_commercial=False,
-            )
-            for user_id in user_ids
-        }
+        self.calls.append(frozenset(user_ids))
+        if self.answer_unknown:
+            for user_id in user_ids:
+                if user_id not in self.people:
+                    self.add(user_id, f"User {str(user_id)[:4]}")
+        return {i: self.people[i] for i in user_ids if i in self.people}
 
     async def search_by_display_name(
         self, query: str, offset: int, limit: int
@@ -358,3 +371,58 @@ class FakeCompletion:
         self.log.append("record")
         self.recorded = StoredResponse(status_code=status_code, body=body)
         return self.recorded
+
+
+@dataclass
+class HistoryQuery:
+    chat_id: UUID
+    excluded_author_ids: frozenset[UUID]
+    before: datetime | None
+    after: datetime | None
+    newest_first: bool
+    offset: int
+    limit: int
+
+
+@dataclass
+class InMemoryChatMessageRepository:
+    """`ChatMessageRepository` that answers `page` and `total` and records the query; the
+    filters and the order are tested on PostgreSQL."""
+
+    page: list[ChatMessage] = field(default_factory=list)
+    total: int = 0
+    queries: list[HistoryQuery] = field(default_factory=list)
+
+    async def list_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> Sequence[ChatMessage]:
+        self.queries.append(
+            HistoryQuery(
+                chat_id,
+                frozenset(excluded_author_ids),
+                before,
+                after,
+                newest_first,
+                offset,
+                limit,
+            )
+        )
+        return list(self.page)
+
+    async def count_visible_messages(
+        self,
+        chat_id: UUID,
+        *,
+        excluded_author_ids: Collection[UUID],
+        before: datetime | None,
+        after: datetime | None,
+    ) -> int:
+        return self.total
