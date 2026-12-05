@@ -307,6 +307,7 @@
   "validation_failed": "Validation failed",
   "value_too_large": "Value is too large",
   "value_too_small": "Value is too small",
+  "report_invitation_file_title": "Invitations of {name}",
   "waitlist_entry_not_found": "Waitlist entry not found",
   "waitlist_requires_request": "This event needs a request instead of the waitlist"
 }

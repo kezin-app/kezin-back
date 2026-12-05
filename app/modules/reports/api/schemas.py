@@ -2,13 +2,22 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.common.pagination.schemas import PaginationMeta
-from app.common.responses.person_ref import MediaImage
+from app.common.admin.paging import build_admin_page
+from app.common.pagination.schemas import PaginationMeta, PaginationParams
+from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.reports.application.dto import (
+    AdminCaseListItemDto,
+    AdminCasePageDto,
+    AdminDeadlinesDto,
+    AdminQueueItemDto,
+    AdminQueuePageDto,
+    AdminReplyTemplateDto,
+    AdminReplyTemplatePageDto,
     AppealSubjectDto,
     AutomatedDecisionDto,
     AutomatedDecisionMetricDto,
@@ -24,12 +33,15 @@ from app.modules.reports.application.dto import (
     ReportCategoryDto,
     ReportCategoryPageDto,
     ReportDecisionDto,
+    StaffRefDto,
 )
 from app.modules.reports.domain.enums import (
     AppealOutcome,
     AppealSubjectType,
     CaseOutcome,
     Category,
+    QueueItemKind,
+    ReplyTemplatePurpose,
     TargetType,
 )
 
@@ -628,3 +640,264 @@ class ReportAppealCreateRequest(BaseModel):
             description=self.description,
             evidence_media_ids=tuple(self.evidence_media_ids),
         )
+
+
+# Contract schemas of reports.admin.yaml; class names match the component names.
+
+
+class AdminReportTargetType(StrEnum):
+    EVENT = TargetType.EVENT.value
+    USER = TargetType.USER.value
+    AVATAR = TargetType.AVATAR.value
+    COVER_PHOTO = TargetType.COVER_PHOTO.value
+    MESSAGE = TargetType.MESSAGE.value
+    INVITATION = TargetType.INVITATION.value
+    PLATFORM = TargetType.PLATFORM.value
+    PHOTO = TargetType.PHOTO.value
+
+
+class AdminReportCaseKind(StrEnum):
+    REPORT = "report"
+    APPEAL = "appeal"
+    GUEST_COMPLAINT = "guest_complaint"
+    EVENT_REVIEW = "event_review"
+    STAFF_REPORT = "staff_report"
+
+
+class AdminReportCaseStatus(StrEnum):
+    RECEIVED = "received"
+    TRIAGED = "triaged"
+    DECIDED = "decided"
+    ANSWERED = "answered"
+    APPEALED = "appealed"
+    CLOSED = "closed"
+
+
+class AdminReportSeverity(StrEnum):
+    S1 = "s1"
+    S2 = "s2"
+    S3 = "s3"
+    S4 = "s4"
+
+
+class AdminReportOutcome(StrEnum):
+    ACTION_TAKEN = "action_taken"
+    NO_VIOLATION_FOUND = "no_violation_found"
+
+
+class AdminReportQueueItemKind(StrEnum):
+    CASE = QueueItemKind.CASE.value
+    CASE_GROUP = QueueItemKind.CASE_GROUP.value
+    INVITATION_FILE = QueueItemKind.INVITATION_FILE.value
+
+
+class AdminReportTemplatePurpose(StrEnum):
+    REPORTER_REPLY = "reporter_reply"
+    APPEAL_REPLY = "appeal_reply"
+    INVITATION_FILE_REPLY = "invitation_file_reply"
+
+
+AdminReportCategoryCode = Annotated[str, Field(pattern=r"^r([1-9]|1[0-7])$")]
+
+# The contract names three purposes; guest complaints share the reporter purpose.
+TEMPLATE_PURPOSE_TO_STORED: dict[AdminReportTemplatePurpose, tuple[ReplyTemplatePurpose, ...]] = {
+    AdminReportTemplatePurpose.REPORTER_REPLY: (
+        ReplyTemplatePurpose.REPORT_REPLY,
+        ReplyTemplatePurpose.GUEST_REPLY,
+    ),
+    AdminReportTemplatePurpose.APPEAL_REPLY: (ReplyTemplatePurpose.APPEAL_DECISION,),
+    AdminReportTemplatePurpose.INVITATION_FILE_REPLY: (ReplyTemplatePurpose.INVITATION_FILE,),
+}
+_STORED_TO_TEMPLATE_PURPOSE = {
+    stored: purpose
+    for purpose, stored_purposes in TEMPLATE_PURPOSE_TO_STORED.items()
+    for stored in stored_purposes
+}
+
+
+class AdminReportStaffRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    display_name: str = Field(..., max_length=40)
+    role: Literal["super_admin", "admin", "moderator", "support"]
+
+    @classmethod
+    def from_dto(cls, dto: StaffRefDto) -> AdminReportStaffRef:
+        return cls(
+            user_id=dto.user_id,
+            display_name=dto.display_name,
+            role=dto.role,  # type: ignore[arg-type]
+        )
+
+
+class AdminReportDeadlines(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    created_at: datetime
+    legal_due_at: datetime
+    target_due_at: datetime | None
+    triage_due_at: datetime | None
+    deadline_alerted_at: datetime | None
+    overdue_at: datetime | None
+    is_overdue: bool
+
+    @classmethod
+    def from_dto(cls, dto: AdminDeadlinesDto) -> AdminReportDeadlines:
+        return cls(
+            created_at=dto.created_at,
+            legal_due_at=dto.legal_due_at,
+            target_due_at=dto.target_due_at,
+            triage_due_at=dto.triage_due_at,
+            deadline_alerted_at=dto.deadline_alerted_at,
+            overdue_at=dto.overdue_at,
+            is_overdue=dto.is_overdue,
+        )
+
+
+class AdminReportQueueItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_kind: AdminReportQueueItemKind
+    case_id: UUID | None
+    case_group_id: UUID | None
+    case_number: str | None
+    case_kind: AdminReportCaseKind
+    title: str = Field(..., max_length=200)
+    target_type: AdminReportTargetType
+    category: AdminReportCategoryCode | None
+    severity: AdminReportSeverity | None
+    status: AdminReportCaseStatus
+    reports_count: int = Field(..., ge=1)
+    deadlines: AdminReportDeadlines
+    assignee: AdminReportStaffRef | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminQueueItemDto) -> AdminReportQueueItem:
+        return cls(
+            item_kind=AdminReportQueueItemKind(dto.item_kind.value),
+            case_id=dto.case_id,
+            case_group_id=dto.case_group_id,
+            case_number=dto.case_number,
+            case_kind=AdminReportCaseKind(dto.case_kind.value),
+            title=dto.title,
+            target_type=AdminReportTargetType(dto.target_type.value),
+            category=dto.category.value,
+            severity=None if dto.severity is None else AdminReportSeverity(dto.severity.value),
+            status=AdminReportCaseStatus(dto.status),
+            reports_count=dto.reports_count,
+            deadlines=AdminReportDeadlines.from_dto(dto.deadlines),
+            assignee=None if dto.assignee is None else AdminReportStaffRef.from_dto(dto.assignee),
+        )
+
+
+class AdminReportQueueItemPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportQueueItem]
+    pagination: PaginationMeta
+
+
+def admin_report_queue_page_response(
+    page: AdminQueuePageDto, params: PaginationParams
+) -> AdminReportQueueItemPageResponse:
+    built = build_admin_page(
+        [AdminReportQueueItem.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportQueueItemPageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportCaseListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: UUID
+    case_number: str
+    case_group_id: UUID | None
+    kind: AdminReportCaseKind
+    status: AdminReportCaseStatus
+    outcome: AdminReportOutcome | None
+    category: AdminReportCategoryCode | None
+    severity: AdminReportSeverity | None
+    target_type: AdminReportTargetType
+    target_id: UUID | None
+    target_title: str = Field(..., max_length=200)
+    reporter: PersonRef | None
+    target_owner: PersonRef | None
+    is_bad_faith: bool
+    created_at: datetime
+    due_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: AdminCaseListItemDto) -> AdminReportCaseListItem:
+        return cls(
+            case_id=dto.case_id,
+            case_number=dto.case_number,
+            case_group_id=dto.case_group_id,
+            kind=AdminReportCaseKind(dto.kind.value),
+            status=AdminReportCaseStatus(dto.status),
+            outcome=None if dto.outcome is None else AdminReportOutcome(dto.outcome.value),
+            category=dto.category.value,
+            severity=None if dto.severity is None else AdminReportSeverity(dto.severity.value),
+            target_type=AdminReportTargetType(dto.target_type.value),
+            target_id=dto.target_id,
+            target_title=dto.target_title,
+            reporter=None if dto.reporter is None else PersonRef.from_value(dto.reporter),
+            target_owner=(
+                None if dto.target_owner is None else PersonRef.from_value(dto.target_owner)
+            ),
+            is_bad_faith=dto.is_bad_faith,
+            created_at=dto.created_at,
+            due_at=dto.due_at,
+        )
+
+
+class AdminReportCasePageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportCaseListItem]
+    pagination: PaginationMeta
+
+
+def admin_report_case_page_response(
+    page: AdminCasePageDto, params: PaginationParams
+) -> AdminReportCasePageResponse:
+    built = build_admin_page(
+        [AdminReportCaseListItem.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportCasePageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminReportReplyTemplate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    template_id: UUID
+    purpose: AdminReportTemplatePurpose
+    outcome: Literal["action_taken", "no_violation_found", "upheld", "rejected"] | None
+    title: str = Field(..., max_length=120)
+    body: str = Field(..., max_length=4000)
+
+    @classmethod
+    def from_dto(cls, dto: AdminReplyTemplateDto) -> AdminReportReplyTemplate:
+        return cls(
+            template_id=dto.template_id,
+            purpose=_STORED_TO_TEMPLATE_PURPOSE[dto.purpose],
+            outcome=dto.outcome,  # type: ignore[arg-type]
+            title=dto.title,
+            body=dto.body,
+        )
+
+
+class AdminReportReplyTemplatePageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminReportReplyTemplate]
+    pagination: PaginationMeta
+
+
+def admin_report_reply_template_page_response(
+    page: AdminReplyTemplatePageDto, params: PaginationParams
+) -> AdminReportReplyTemplatePageResponse:
+    built = build_admin_page(
+        [AdminReportReplyTemplate.from_dto(item) for item in page.items], params, page.total_items
+    )
+    return AdminReportReplyTemplatePageResponse(items=built.items, pagination=built.pagination)

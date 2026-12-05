@@ -307,6 +307,7 @@
   "validation_failed": "Ошибка валидации",
   "value_too_large": "Значение слишком большое",
   "value_too_small": "Значение слишком маленькое",
+  "report_invitation_file_title": "Приглашения от {name}",
   "waitlist_entry_not_found": "Запись в листе ожидания не найдена",
   "waitlist_requires_request": "Для этого события нужна заявка, а не лист ожидания"
 }

@@ -16,6 +16,8 @@ from app.modules.reports.domain.enums import (
     CaseStatus,
     Category,
     LiftReason,
+    QueueItemKind,
+    ReplyTemplatePurpose,
     RestrictionKind,
     Severity,
     TargetType,
@@ -413,3 +415,84 @@ class PurgedCases:
 
     case_ids: tuple[UUID, ...]
     media_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class AdminQueueEntry:
+    """One row of the moderation queue: a case, or a case group or invitation file standing for
+    its open member cases (admin `AdminReportQueueItem`)."""
+
+    item_kind: QueueItemKind
+    case_id: UUID | None
+    case_group_id: UUID | None
+    case_number: str | None
+    case_kind: CaseKind
+    title: str | None
+    subject_user_id: UUID | None
+    target_type: TargetType
+    category: Category
+    severity: Severity | None
+    status: CaseStatus
+    reports_count: int
+    created_at: datetime
+    legal_due_at: datetime
+    target_due_at: datetime | None
+    triage_due_at: datetime | None
+    deadline_alerted_at: datetime | None
+    overdue_at: datetime | None
+    assignee_staff_id: UUID | None
+
+
+@dataclass(frozen=True)
+class AdminCaseListEntry:
+    """One row of the staff case search (admin `AdminReportCaseListItem`)."""
+
+    case_id: UUID
+    case_number: str
+    case_group_id: UUID | None
+    kind: CaseKind
+    status: CaseStatus
+    outcome: CaseOutcome | None
+    category: Category
+    severity: Severity | None
+    target_type: TargetType
+    target_id: UUID | None
+    target_title: str | None
+    reporter_user_id: UUID | None
+    target_owner_user_id: UUID | None
+    is_bad_faith: bool
+    created_at: datetime
+    due_at: datetime
+
+
+@dataclass(frozen=True)
+class AdminQueueFilter:
+    item_kind: QueueItemKind | None
+    case_kinds: tuple[CaseKind, ...]
+    severities: tuple[Severity, ...]
+    statuses: tuple[CaseStatus, ...]
+    assignee_staff_id: UUID | None
+    unassigned: bool
+    overdue_only: bool
+
+
+@dataclass(frozen=True)
+class AdminCaseFilter:
+    case_number: str | None
+    reporter_user_id: UUID | None
+    target_owner_user_id: UUID | None
+    target_type: TargetType | None
+    target_id: UUID | None
+    kind: CaseKind | None
+    status: CaseStatus | None
+    is_bad_faith: bool | None
+    case_group_id: UUID | None
+
+
+@dataclass(frozen=True)
+class ReplyTemplateRecord:
+    id: UUID
+    code: str
+    purpose: ReplyTemplatePurpose
+    outcome: str | None
+    texts: dict[str, dict[str, str]]
