@@ -12,6 +12,7 @@ from app.modules.notifications.domain.entities import (
     NewStaffAlert,
     NotificationRecord,
     SettingSwitch,
+    StaffAlertInboxItem,
     StaffAlertRecord,
     StoredPushToken,
 )
@@ -22,6 +23,7 @@ from app.modules.notifications.domain.enums import (
     NotificationType,
     PushPermission,
     PushPlatform,
+    StaffAlertType,
 )
 from app.modules.notifications.domain.rules.params import NotificationParams
 
@@ -230,3 +232,47 @@ class UnitOfWork(Protocol):
     async def commit(self) -> None: ...
 
     async def rollback(self) -> None: ...
+
+
+class StaffAlertInboxRepository(Protocol):
+    """The staff alerts one staff member sees and that member's read state
+    (`notification_staff_alerts`, `notification_staff_alert_reads`; story 20-13). An alert is
+    visible to a staff member when it names them (`recipient_user_id`) or names no one and
+    targets their role; only alerts of `alert_types` are visible. Never commits."""
+
+    async def list_visible(
+        self,
+        user_id: UUID,
+        role: str,
+        *,
+        alert_types: Collection[StaffAlertType],
+        unread_only: bool,
+        newest_first: bool,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[StaffAlertInboxItem], int]:
+        """One page ordered by `created_at` (then id, the same direction) and the total of
+        alerts that match."""
+        ...
+
+    async def count_unread(
+        self, user_id: UUID, role: str, *, alert_types: Collection[StaffAlertType]
+    ) -> int: ...
+
+    async def get_visible(
+        self,
+        user_id: UUID,
+        role: str,
+        alert_id: UUID,
+        *,
+        alert_types: Collection[StaffAlertType],
+    ) -> StaffAlertInboxItem | None:
+        """The alert with the member's `read_at`, or None when it is not visible to them."""
+        ...
+
+    async def mark_read(
+        self, alert_id: UUID, user_id: UUID, *, now: datetime
+    ) -> tuple[datetime, bool]:
+        """Insert the member's read row unless there is one: the stored `read_at` and whether
+        this call wrote it (False when a concurrent request was first)."""
+        ...

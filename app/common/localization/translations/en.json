@@ -15,6 +15,7 @@
   "admin_dsr_verification_expired": "The verification code has expired",
   "admin_legal_hold_already_released": "This legal hold has already been released",
   "admin_legal_hold_not_found": "Legal hold not found",
+  "admin_staff_alert_not_found": "This alert was not found",
   "admin_staff_email_taken": "This e-mail is already used by a staff account",
   "admin_staff_emergency_role_invalid": "The emergency account must have the super admin role",
   "admin_staff_last_super_admin": "The last active super admin cannot be changed",

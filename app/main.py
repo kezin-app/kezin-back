@@ -62,6 +62,9 @@ from app.modules.legal_documents.api.admin_legal_documents_router import (
 from app.modules.legal_documents.api.router import router as legal_documents_router
 from app.modules.media.api.admin_media_router import router as admin_media_router
 from app.modules.media.api.router import router as media_router
+from app.modules.notifications.api.admin_staff_alerts_router import (
+    router as admin_staff_alerts_router,
+)
 from app.modules.notifications.api.router import router as notifications_router
 from app.modules.participations.api.admin_participations_router import (
     router as admin_participations_router,
@@ -181,6 +184,7 @@ def create_app() -> FastAPI:
     api_router.include_router(participations_router)
     api_router.include_router(admin_participations_router)
     api_router.include_router(notifications_router)
+    api_router.include_router(admin_staff_alerts_router)
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
     api_router.include_router(analytics_router)
