@@ -1,7 +1,13 @@
 from app.modules.reports.api.errors import ERROR_STATUS
 
-# Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) `reports_get_automated_decision` (10-8) the admin case operations (10-16) and the admin actions (10-17) emit.
+# Statuses of `_errors.md` for the codes `reports_create_report` (story 10-4), `reports_get_case` (10-5) `reports_get_decision` (10-6) `reports_get_automated_decision` (10-8) the admin case operations (10-16), the admin actions (10-17) and the reply and appeal
+# decision (10-18) emit.
 EXPECTED = {
+    "ADMIN_REPORT_TEMPLATE_NOT_FOUND": 422,
+    "ADMIN_REPORT_REPLY_NOT_ALLOWED": 409,
+    "ADMIN_REPORT_NOT_AN_APPEAL": 409,
+    "ADMIN_REPORT_APPEAL_PAUSE_ACTIVE": 409,
+    "ADMIN_REPORT_ACTION_REQUIRED": 409,
     "ADMIN_REPORT_ACTION_ALREADY_REVERTED": 409,
     "ADMIN_REPORT_ACTION_NOT_REVERTIBLE": 409,
     "ADMIN_REPORT_CASE_REQUIRED": 422,

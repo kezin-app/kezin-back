@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,13 +69,25 @@ class SqlAlchemyReplyTemplateRepository:
             base, params, {"position": position}, tie_breakers=(model.outcome, model.code)
         )
         rows = (await self._session.execute(ordered.offset(offset).limit(limit))).scalars()
-        return [
-            ReplyTemplateRecord(
-                id=row.id,
-                code=row.code,
-                purpose=ReplyTemplatePurpose(row.purpose),
-                outcome=row.outcome,
-                texts=row.texts,
+        return [_record(row) for row in rows], total
+
+    async def get_active(self, template_id: UUID) -> ReplyTemplateRecord | None:
+        row = (
+            await self._session.execute(
+                select(ReportReplyTemplateModel).where(
+                    ReportReplyTemplateModel.id == template_id,
+                    ReportReplyTemplateModel.is_active.is_(True),
+                )
             )
-            for row in rows
-        ], total
+        ).scalar_one_or_none()
+        return None if row is None else _record(row)
+
+
+def _record(row: ReportReplyTemplateModel) -> ReplyTemplateRecord:
+    return ReplyTemplateRecord(
+        id=row.id,
+        code=row.code,
+        purpose=ReplyTemplatePurpose(row.purpose),
+        outcome=row.outcome,
+        texts=row.texts,
+    )

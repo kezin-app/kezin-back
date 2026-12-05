@@ -8,18 +8,22 @@ from app.common.authorization.enums import StaffRole
 from app.core.authentication import require_staff_roles
 from app.modules.reports.api.dependencies import (
     AssignAdminCaseUseCaseDep,
+    DecideAdminAppealUseCaseDep,
     GetAdminCaseUseCaseDep,
     RecordPoliceReportUseCaseDep,
     RegisterAdminCaseUseCaseDep,
+    ReplyToAdminCaseUseCaseDep,
     TriageAdminCaseUseCaseDep,
 )
 from app.modules.reports.api.schemas import (
+    AdminReportAppealDecisionRequest,
     AdminReportAssignRequest,
     AdminReportCaseRegisteredResponse,
     AdminReportCaseRegisterRequest,
     AdminReportCaseResponse,
     AdminReportPoliceReport,
     AdminReportPoliceReportRequest,
+    AdminReportReplyRequest,
     AdminReportTriageRequest,
 )
 from app.modules.reports.domain.enums import Severity
@@ -124,6 +128,48 @@ async def admin_reports_assign_case(
     Roles: super_admin, admin, moderator."""
     return AdminReportCaseResponse.from_dto(
         await use_case.execute(staff, case_id, body.assignee_staff_id)
+    )
+
+
+@router.post(
+    "/cases/{case_id}/reply",
+    operation_id="admin_reports_reply_to_case",
+    response_model=AdminReportCaseResponse,
+    summary="Send the reasoned reply and close the decision.",
+)
+async def admin_reports_reply_to_case(
+    case_id: CaseIdPath,
+    body: AdminReportReplyRequest,
+    staff: CaseWriterDep,
+    use_case: ReplyToAdminCaseUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminReportCaseResponse:
+    """Reports and guest complaints: the case moves through `decided` to `answered` with a
+    14-day appeal window and the reporter is told (N10; guests by e-mail). `apply_to_group`
+    sends the same reply to every open member case. Roles: super_admin, admin, moderator."""
+    return AdminReportCaseResponse.from_dto(
+        await use_case.execute(staff, case_id, body.to_command())
+    )
+
+
+@router.post(
+    "/cases/{case_id}/appeal-decision",
+    operation_id="admin_reports_decide_appeal",
+    response_model=AdminReportCaseResponse,
+    summary="Decide an appeal or an objection to an automated decision.",
+)
+async def admin_reports_decide_appeal(
+    case_id: CaseIdPath,
+    body: AdminReportAppealDecisionRequest,
+    staff: CaseWriterDep,
+    use_case: DecideAdminAppealUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminReportCaseResponse:
+    """`upheld` reverts the appealed subject in the same transaction, `rejected` keeps it; the
+    reply is sent and the appeal closes (`replied_final`). The reviewer's own S1 decision waits
+    24 hours after the appeal (`details.retry_at`). Roles: super_admin, admin, moderator."""
+    return AdminReportCaseResponse.from_dto(
+        await use_case.execute(staff, case_id, body.to_command())
     )
 
 
