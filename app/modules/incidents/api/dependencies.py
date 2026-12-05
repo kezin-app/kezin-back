@@ -10,6 +10,7 @@ from app.common.contracts.people import PersonReader
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.core.authentication import require_staff_roles
+from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
     get_admin_audit_context,
@@ -17,9 +18,14 @@ from app.core.dependencies import (
     get_person_reader,
     get_working_day_calendar_reader,
 )
+from app.modules.incidents.application.dto import IncidentOperator
 from app.modules.incidents.application.use_cases.create_incident import CreateIncidentUseCase
+from app.modules.incidents.application.use_cases.get_authority_notice import (
+    GetAuthorityNoticeUseCase,
+)
 from app.modules.incidents.application.use_cases.get_incident import GetIncidentUseCase
 from app.modules.incidents.application.use_cases.list_incidents import ListIncidentsUseCase
+from app.modules.incidents.application.use_cases.record_step import RecordStepUseCase
 from app.modules.incidents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyIncidentRepository,
 )
@@ -68,3 +74,38 @@ def create_incident_use_case(
 
 
 CreateIncidentUseCaseDep = Annotated[CreateIncidentUseCase, Depends(create_incident_use_case)]
+
+
+def record_step_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RecordStepUseCase:
+    return RecordStepUseCase(
+        SqlAlchemyIncidentRepository(session),
+        people,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RecordStepUseCaseDep = Annotated[RecordStepUseCase, Depends(record_step_use_case)]
+
+
+def get_authority_notice_use_case(
+    session: AsyncSession = Depends(get_db),
+) -> GetAuthorityNoticeUseCase:
+    settings = get_settings()
+    return GetAuthorityNoticeUseCase(
+        SqlAlchemyIncidentRepository(session),
+        IncidentOperator(
+            name=settings.incident_operator_name,
+            contact=settings.incident_operator_contact,
+        ),
+    )
+
+
+GetAuthorityNoticeUseCaseDep = Annotated[
+    GetAuthorityNoticeUseCase, Depends(get_authority_notice_use_case)
+]

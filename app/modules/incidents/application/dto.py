@@ -26,6 +26,17 @@ class CreateIncidentCommand:
 
 
 @dataclass(frozen=True)
+class RecordStepCommand:
+    """`AdminIncidentStepCreateRequest`."""
+
+    kind: IncidentStepKind
+    done_at: datetime
+    note: str | None
+    evidence_ref: str | None
+    classification: IncidentClassification | None
+
+
+@dataclass(frozen=True)
 class ListIncidentsQuery:
     request: PaginationParams
     status: IncidentStatus | None
@@ -113,3 +124,24 @@ class IncidentSummaryDto:
 class IncidentPageDto:
     items: tuple[IncidentSummaryDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class IncidentOperator:
+    """Operator named in the authority notice, from settings `INCIDENT_OPERATOR_NAME` and
+    `INCIDENT_OPERATOR_CONTACT` (doc 10 §16; BRQ-14 R5)."""
+
+    name: str
+    contact: str
+
+
+@dataclass(frozen=True)
+class AuthorityNoticeDto:
+    """`AdminIncidentAuthorityNoticeResponse`."""
+
+    incident_id: UUID
+    operator_name: str
+    operator_contact: str
+    text_ru: str
+    text_kk: str
+    generated_at: datetime

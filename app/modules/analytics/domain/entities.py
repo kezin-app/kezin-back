@@ -102,6 +102,29 @@ class KzDailyCount:
 
 
 @dataclass(frozen=True)
+class CounterOccurrence:
+    """One item of an ingest batch: occurrences of a name in one UTC hour (BRQ-14 S4 step 2).
+
+    The hour only selects the Asia/Almaty day and is never stored (S4 step 3).
+    """
+
+    name: CounterName
+    hour: datetime
+    screen: str | None
+    category_id: UUID | None
+    event_type: EventType | None
+    count: int
+
+
+@dataclass(frozen=True)
+class CounterIncrement:
+    """A summed count of one ingest batch for one counter row."""
+
+    key: DailyCounterKey
+    count: int
+
+
+@dataclass(frozen=True)
 class StoredKzDailyCount:
     """A stored row of `analytics_kz_daily_counts` with the time it was computed."""
 
