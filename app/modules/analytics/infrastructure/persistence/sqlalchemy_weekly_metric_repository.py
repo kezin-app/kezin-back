@@ -1,10 +1,16 @@
 from datetime import date, datetime
 from typing import Final
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.analytics.domain.entities import (
+    MetricsOrder,
+    MetricsPeriod,
+    MetricsWindow,
+    WeeklyMetric,
+)
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_models import WeeklyMetricModel
 
 _WEEK_LOCK_PREFIX: Final = "analytics.weekly_metrics:"
@@ -45,3 +51,34 @@ class SqlAlchemyWeeklyMetricRepository:
                 },
             )
         )
+
+    async def list_weeks(
+        self, period: MetricsPeriod, order: MetricsOrder, window: MetricsWindow
+    ) -> tuple[list[WeeklyMetric], int]:
+        in_period = (
+            WeeklyMetricModel.week_start >= period.first_day,
+            WeeklyMetricModel.week_start <= period.last_day,
+        )
+        total = await self._session.scalar(
+            select(func.count()).select_from(WeeklyMetricModel).where(*in_period)
+        )
+        column = WeeklyMetricModel.week_start
+        rows = await self._session.execute(
+            select(
+                WeeklyMetricModel.week_start,
+                WeeklyMetricModel.weekly_attended_participations,
+                WeeklyMetricModel.updated_at,
+            )
+            .where(*in_period)
+            .order_by(column.desc() if order.descending else column.asc())
+            .offset(window.offset)
+            .limit(window.limit)
+        )
+        return [
+            WeeklyMetric(
+                week_start=week_start,
+                weekly_attended_participations=value,
+                updated_at=updated_at,
+            )
+            for week_start, value, updated_at in rows
+        ], int(total or 0)

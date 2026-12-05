@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from app.common.contracts.access_tokens import AccessTokenClaims
 from app.common.contracts.accounts import (
     AccountRole,
     AccountSummary,
@@ -27,7 +28,7 @@ from app.common.contracts.event_membership import (
 from app.common.contracts.people import PersonRefValue
 from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
-from app.common.exceptions.base import DependencyUnavailableError
+from app.common.exceptions.base import ApplicationError, DependencyUnavailableError
 from app.common.idempotency.entities import StoredResponse
 from app.modules.chats.domain.entities import (
     Chat,
@@ -219,6 +220,12 @@ class InMemoryChatRepository:
         for chat in closed:
             self.chats[chat.event_id] = chat
         return closed
+
+    async def delete_read_markers_of_user(self, user_id: UUID) -> int:
+        keys = [key for key in self.markers if key[1] == user_id]
+        for key in keys:
+            del self.markers[key]
+        return len(keys)
 
 
 @dataclass
@@ -488,6 +495,94 @@ class InMemoryChatMessageRepository:
 
 
 @dataclass
+class FakeSocketRegistry:
+    """`ChatSocketRegistryStore` in memory: `sockets` per user, `presence` per chat;
+    `fail` raises DEPENDENCY_UNAVAILABLE as Redis does."""
+
+    sockets: dict[UUID, set[UUID]] = field(default_factory=dict)
+    presence: dict[UUID, set[tuple[UUID, UUID]]] = field(default_factory=dict)
+    fail: bool = False
+    refreshed: list[tuple[UUID, UUID, frozenset[UUID], datetime]] = field(default_factory=list)
+
+    def _check(self) -> None:
+        if self.fail:
+            raise DependencyUnavailableError("redis")
+
+    async def register_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        *,
+        now: datetime,
+        live_until: datetime,
+        limit: int,
+    ) -> bool:
+        self._check()
+        held = self.sockets.setdefault(user_id, set())
+        if connection_id not in held and len(held) >= limit:
+            return False
+        held.add(connection_id)
+        return True
+
+    async def refresh_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        chat_ids: Collection[UUID],
+        *,
+        now: datetime,
+        live_until: datetime,
+    ) -> None:
+        self._check()
+        self.sockets.setdefault(user_id, set()).add(connection_id)
+        for chat_id in chat_ids:
+            self.presence.setdefault(chat_id, set()).add((user_id, connection_id))
+        self.refreshed.append((user_id, connection_id, frozenset(chat_ids), live_until))
+
+    async def remove_presence(self, chat_id: UUID, user_id: UUID, connection_id: UUID) -> None:
+        self._check()
+        self.presence.get(chat_id, set()).discard((user_id, connection_id))
+
+    async def unregister_socket(
+        self, user_id: UUID, connection_id: UUID, chat_ids: Collection[UUID]
+    ) -> None:
+        self._check()
+        self.sockets.get(user_id, set()).discard(connection_id)
+        for chat_id in chat_ids:
+            self.presence.get(chat_id, set()).discard((user_id, connection_id))
+
+
+@dataclass
+class FakeAccessTokens:
+    """`AccessTokenService`: `claims` by token; `errors` by token raise that error."""
+
+    claims: dict[str, AccessTokenClaims] = field(default_factory=dict)
+    errors: dict[str, Exception] = field(default_factory=dict)
+
+    def add(self, token: str, user_id: UUID, **overrides: Any) -> AccessTokenClaims:
+        values: dict[str, Any] = {
+            "user_id": user_id,
+            "session_id": uuid4(),
+            "kind": "app",
+            "role": "user",
+            "scope": "full",
+            "status": "active",
+            "expires_at": NOW + timedelta(minutes=15),
+            **overrides,
+        }
+        claims = AccessTokenClaims(**values)
+        self.claims[token] = claims
+        return claims
+
+    async def validate(self, token: str) -> AccessTokenClaims:
+        if token in self.errors:
+            raise self.errors[token]
+        if token not in self.claims:
+            raise ApplicationError("INVALID_TOKEN")
+        return self.claims[token]
+
+
+@dataclass
 class InMemoryMessageModerationRepository:
     """`MessageModerationRepository` over a dict of messages and their moderation columns. A
     message is served with `text = None` once removed, as the SQL does."""
@@ -535,10 +630,12 @@ class InMemoryMessageModerationRepository:
 
 @dataclass
 class FakeAccounts:
-    """`AccountReader`: `roles` gives a user's role; an unknown user has no account. Chats reads
-    only `get_account_summary` (the staff view of a message target)."""
+    """`AccountReader`: `roles` gives a user's role; an unknown user has no account; `erased`
+    holds the erased ids. Chats reads `get_account_summary` (the staff view of a message target)
+    and `filter_erased` (the read-marker guard)."""
 
     roles: dict[UUID, AccountRole] = field(default_factory=dict)
+    erased: set[UUID] = field(default_factory=set)
 
     async def get_account_summary(self, user_id: UUID) -> AccountSummary | None:
         role = self.roles.get(user_id)
@@ -577,4 +674,4 @@ class FakeAccounts:
         raise AssertionError("not read by chats")
 
     async def filter_erased(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
-        raise AssertionError("not read by chats")
+        return frozenset(user_ids) & frozenset(self.erased)

@@ -5,7 +5,8 @@ Keys (Decision D-CHT-20):
 - `chats:pause:{author_id}`: set for 60 s by the send that found the window full.
 - `chats:presence:{chat_id}`: sorted set of `{user_id}:{connection_id}`, scored by the time in ms
   until which that socket's subscription counts as live (written by the socket, story 19-8).
-- `chats:sockets:{user_id}`: the user's live sockets; it exists while the user has one.
+- `chats:sockets:{user_id}`: sorted set of the user's live socket ids, scored by the time in ms
+  until which each counts as live; the key expires with its last live socket (D-CHT-41).
 - `chats:user:{user_id}`: the pub/sub channel of the user's sockets.
 
 Times come from the caller's clock. No message text and no frame is logged.
@@ -23,6 +24,11 @@ from redis.exceptions import RedisError
 from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.common.rate_limit.store import from_milliseconds, to_milliseconds
 from app.modules.chats.domain.interfaces.stores import RealtimeFrame
+
+
+def _presence_member(user_id: UUID, connection_id: UUID) -> str:
+    return f"{user_id}:{connection_id}"
+
 
 _DEPENDENCY: Final = "redis"
 
@@ -45,6 +51,19 @@ end
 redis.call('ZADD', KEYS[1], now, ARGV[5])
 redis.call('PEXPIRE', KEYS[1], window)
 return 0
+"""
+
+
+# KEYS: sockets. ARGV: now (ms), live_until (ms), limit, connection id, ttl (ms).
+# Returns 1 when the socket was registered, 0 when the user already holds `limit` live sockets.
+_REGISTER_SOCKET: Final = """
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+if not redis.call('ZSCORE', KEYS[1], ARGV[4]) and redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then
+    return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[2], ARGV[4])
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
+return 1
 """
 
 
@@ -143,6 +162,81 @@ class RedisChatRealtimeStore:
                         _user_channel(item.user_id),
                         json.dumps(item.frame, ensure_ascii=False, separators=(",", ":")),
                     )
+                await pipe.execute()
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def register_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        *,
+        now: datetime,
+        live_until: datetime,
+        limit: int,
+    ) -> bool:
+        now_ms = to_milliseconds(now)
+        live_until_ms = to_milliseconds(live_until)
+        try:
+            raw = await cast(
+                Awaitable[object],
+                self._redis.eval(
+                    _REGISTER_SOCKET,
+                    1,
+                    _sockets_key(user_id),
+                    str(now_ms),
+                    str(live_until_ms),
+                    str(limit),
+                    str(connection_id),
+                    str(max(live_until_ms - now_ms, 1)),
+                ),
+            )
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+        if raw not in (0, 1) or isinstance(raw, bool):
+            raise InvalidDependencyStateError(_DEPENDENCY)
+        return raw == 1
+
+    async def refresh_socket(
+        self,
+        user_id: UUID,
+        connection_id: UUID,
+        chat_ids: Collection[UUID],
+        *,
+        now: datetime,
+        live_until: datetime,
+    ) -> None:
+        now_ms = to_milliseconds(now)
+        live_until_ms = to_milliseconds(live_until)
+        ttl_ms = max(live_until_ms - now_ms, 1)
+        member = _presence_member(user_id, connection_id)
+        try:
+            async with self._redis.pipeline(transaction=False) as pipe:
+                pipe.zadd(_sockets_key(user_id), {str(connection_id): live_until_ms})
+                pipe.pexpire(_sockets_key(user_id), ttl_ms)
+                for chat_id in chat_ids:
+                    pipe.zremrangebyscore(_presence_key(chat_id), "-inf", now_ms)
+                    pipe.zadd(_presence_key(chat_id), {member: live_until_ms})
+                    pipe.pexpire(_presence_key(chat_id), ttl_ms)
+                await pipe.execute()
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def remove_presence(self, chat_id: UUID, user_id: UUID, connection_id: UUID) -> None:
+        try:
+            await self._redis.zrem(_presence_key(chat_id), _presence_member(user_id, connection_id))
+        except RedisError as exc:
+            raise DependencyUnavailableError(_DEPENDENCY) from exc
+
+    async def unregister_socket(
+        self, user_id: UUID, connection_id: UUID, chat_ids: Collection[UUID]
+    ) -> None:
+        member = _presence_member(user_id, connection_id)
+        try:
+            async with self._redis.pipeline(transaction=False) as pipe:
+                pipe.zrem(_sockets_key(user_id), str(connection_id))
+                for chat_id in chat_ids:
+                    pipe.zrem(_presence_key(chat_id), member)
                 await pipe.execute()
         except RedisError as exc:
             raise DependencyUnavailableError(_DEPENDENCY) from exc

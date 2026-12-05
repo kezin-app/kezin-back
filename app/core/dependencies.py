@@ -89,7 +89,7 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
-from app.modules.analytics.application.jobs import count_kz_users_job
+from app.modules.analytics.application.jobs import count_kz_users_job, recalculate_metrics_job
 from app.modules.analytics.application.subscribers.attend import attend_subscribers
 from app.modules.analytics.application.subscribers.metrics import metrics_subscribers
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (  # noqa: E501
@@ -100,6 +100,9 @@ from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_re
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_kz_count_repository import (
     SqlAlchemyKzCountRepository,
+)
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_metrics_state_repository import (
+    SqlAlchemyMetricsStateRepository,
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
     SqlAlchemyWeeklyMetricRepository,
@@ -233,6 +236,7 @@ from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import (
     ModerationDeps,
     chat_lifecycle_subscribers,
+    erasure_subscribers,
     message_moderation_subscribers,
 )
 from app.modules.chats.domain.events import CHATS_EVENTS
@@ -253,6 +257,7 @@ from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.chats.public.message_moderation_target_reader import (
     ChatsMessageModerationTargetReader,
 )
+from app.modules.chats.public.personal_data_export_reader import ChatsPersonalDataExportReader
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -1363,6 +1368,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *metrics_subscribers(
             SqlAlchemyEventMetricRepository, SqlAlchemyWeeklyMetricRepository, event_reader_for
         ),
+        *erasure_subscribers(SqlAlchemyChatRepository),
     )
 
 
@@ -1388,7 +1394,7 @@ def get_worker_session_service(
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
 EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset(
-    {"events", "participations", "attendances", "reports"}
+    {"events", "participations", "attendances", "reports", "chats"}
 )
 USERS_EXPORT_SECTION = "users"
 
@@ -1403,6 +1409,7 @@ def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
         ParticipationsPersonalDataExportReader(_own_session),
         AttendancesPersonalDataExportReader(_own_session),
         ReportsPersonalDataExportReader(_own_session),
+        ChatsPersonalDataExportReader(_own_session),
     )
 
 
@@ -1702,6 +1709,14 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             readers_for=AuthActiveUserCountReader,
             unit_of_work_for=SqlAlchemyUnitOfWork,
             alerts=get_staff_alert_service(),
+        ),
+        recalculate_metrics_job(
+            readers_for=AttendancesAttendanceMetricsReader,
+            event_metrics_for=SqlAlchemyEventMetricRepository,
+            weekly_metrics_for=SqlAlchemyWeeklyMetricRepository,
+            state_for=SqlAlchemyMetricsStateRepository,
+            events_for=event_reader_for,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
         ),
     )
 

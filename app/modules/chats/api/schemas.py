@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
+from app.common.responses.error_response import ErrorDetails
 from app.common.responses.event_ref import EventRef
 from app.common.responses.person_ref import PersonRef
 from app.modules.chats.application.dto import (
@@ -222,3 +223,112 @@ class ChatReadMarkerResponse(BaseModel):
             last_read_message_id=marker.last_read_message_id,
             unread_count=marker.unread_count,
         )
+
+
+# ---------- WebSocket frames of /v1/chats/ws (chats.yaml `ChatSocket*Frame`) ----------
+
+
+class ChatSocketSubscribeFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["subscribe"]
+    request_id: UUID
+    chat_id: UUID
+
+
+class ChatSocketUnsubscribeFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["unsubscribe"]
+    request_id: UUID
+    chat_id: UUID
+
+
+class ChatSocketSendMessageFrame(BaseModel):
+    """Same rules as chats_send_message. Trace BRQ-09 S1, A5, A6."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["send_message"]
+    request_id: UUID
+    chat_id: UUID
+    client_message_id: UUID
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class ChatSocketMarkReadFrame(BaseModel):
+    """Same rules as chats_update_read_marker."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["mark_read"]
+    request_id: UUID
+    chat_id: UUID
+    last_read_message_id: UUID
+
+
+class ChatSocketPingFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["ping"]
+
+
+ChatSocketClientFrame = Annotated[
+    ChatSocketSubscribeFrame
+    | ChatSocketUnsubscribeFrame
+    | ChatSocketSendMessageFrame
+    | ChatSocketMarkReadFrame
+    | ChatSocketPingFrame,
+    Field(discriminator="type"),
+]
+
+
+class ChatSocketReadyFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["ready"] = "ready"
+    user_id: UUID
+    server_time: datetime
+
+
+class ChatSocketSubscribedFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["subscribed"] = "subscribed"
+    request_id: UUID
+    chat: ChatResponse
+
+
+class ChatSocketMessageAckFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["message_ack"] = "message_ack"
+    request_id: UUID
+    client_message_id: UUID
+    message: ChatUserMessage
+
+
+class ChatSocketReadMarkerUpdatedFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["read_marker_updated"] = "read_marker_updated"
+    request_id: UUID
+    marker: ChatReadMarkerResponse
+
+
+class ChatSocketPongFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["pong"] = "pong"
+    server_time: datetime
+
+
+class ChatSocketErrorFrame(BaseModel):
+    """A client frame failed; message and details mirror ErrorResponse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["error"] = "error"
+    request_id: UUID | None
+    message: str
+    details: ErrorDetails
