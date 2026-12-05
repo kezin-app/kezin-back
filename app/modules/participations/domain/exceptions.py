@@ -40,10 +40,13 @@ class JoinRequestNotPendingError(ApplicationError):
 
 
 class EventFullError(ApplicationError):
-    """EVENT_FULL (409): no free seat on an Open event; the client offers the Waitlist."""
+    """EVENT_FULL (409): no free seat. On a join the client offers the Waitlist; an Organizer's
+    promotion carries no offer."""
 
-    def __init__(self) -> None:
-        super().__init__("EVENT_FULL", {"offer": ErrorOffer.JOIN_WAITLIST})
+    def __init__(self, *, offer_waitlist: bool = True) -> None:
+        super().__init__(
+            "EVENT_FULL", {"offer": ErrorOffer.JOIN_WAITLIST} if offer_waitlist else None
+        )
 
 
 class EventAlreadyStartedError(ApplicationError):
@@ -77,3 +80,22 @@ class NotWaitlistedError(ApplicationError):
 class NotParticipatingError(ApplicationError):
     def __init__(self) -> None:
         super().__init__("NOT_PARTICIPATING")
+
+
+class NotEventOrganizerError(ApplicationError):
+    """NOT_EVENT_ORGANIZER (403): the operation is for the event's Organizer only."""
+
+    def __init__(self) -> None:
+        super().__init__("NOT_EVENT_ORGANIZER")
+
+
+class EventNotJoinableError(ApplicationError):
+    """EVENT_NOT_JOINABLE (409): the event is frozen, cancelled or has no counter row yet."""
+
+    def __init__(self) -> None:
+        super().__init__("EVENT_NOT_JOINABLE")
+
+
+class WaitlistEntryNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("WAITLIST_ENTRY_NOT_FOUND")

@@ -8,8 +8,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.localization.service import translate
+from app.common.pagination.schemas import PaginationMeta
 from app.common.responses.participation_status import ParticipationStatus
-from app.modules.participations.application.dto import MyParticipationDto
+from app.common.responses.person_ref import PersonRef
+from app.modules.participations.application.dto import (
+    JoinRequestItemDto,
+    JoinRequestPageDto,
+    MyParticipationDto,
+    PromotionDto,
+    RequestDecisionDto,
+    WaitlistItemDto,
+    WaitlistPageDto,
+)
 from app.modules.participations.domain.entities import Restriction
 from app.modules.participations.domain.enums import RestrictionSource
 from app.modules.participations.domain.rules.reliability import RELIABILITY_THRESHOLD_PERCENT
@@ -186,3 +196,102 @@ class ParticipationMeResponse(BaseModel):
             if dto.restriction is None
             else ParticipationRestrictionNotice.from_restriction(dto.restriction),
         )
+
+
+class ParticipationDecisionOutcome(StrEnum):
+    GOING = "going"
+    WAITLISTED = "waitlisted"
+    DECLINED = "declined"
+
+
+class ParticipationJoinRequestItem(BaseModel):
+    """A pending join request; never says whether the requester is restricted (BRQ-02 R4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    participation_id: UUID
+    person: PersonRef
+    requested_at: datetime
+
+    @classmethod
+    def from_dto(cls, dto: JoinRequestItemDto) -> Self:
+        return cls(
+            participation_id=dto.participation_id,
+            person=PersonRef.from_value(dto.person),
+            requested_at=dto.requested_at,
+        )
+
+
+class ParticipationJoinRequestPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ParticipationJoinRequestItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: JoinRequestPageDto) -> Self:
+        return cls(
+            items=[ParticipationJoinRequestItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class ParticipationWaitlistItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    waitlist_entry_id: UUID
+    position: int = Field(..., ge=1)
+    person: PersonRef
+    joined_at: datetime
+    is_priority: bool
+
+    @classmethod
+    def from_dto(cls, dto: WaitlistItemDto) -> Self:
+        return cls(
+            waitlist_entry_id=dto.waitlist_entry_id,
+            position=dto.position,
+            person=PersonRef.from_value(dto.person),
+            joined_at=dto.joined_at,
+            is_priority=dto.is_priority,
+        )
+
+
+class ParticipationWaitlistPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ParticipationWaitlistItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: WaitlistPageDto) -> Self:
+        return cls(
+            items=[ParticipationWaitlistItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
+
+
+class ParticipationRequestDecisionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    participation_id: UUID
+    outcome: ParticipationDecisionOutcome
+    waitlist_position: int | None = Field(..., ge=1)
+
+    @classmethod
+    def from_dto(cls, dto: RequestDecisionDto) -> Self:
+        return cls(
+            participation_id=dto.participation_id,
+            outcome=ParticipationDecisionOutcome(dto.outcome.value),
+            waitlist_position=dto.waitlist_position,
+        )
+
+
+class ParticipationPromotionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    participation_id: UUID
+    person: PersonRef
+
+    @classmethod
+    def from_dto(cls, dto: PromotionDto) -> Self:
+        return cls(participation_id=dto.participation_id, person=PersonRef.from_value(dto.person))

@@ -121,6 +121,44 @@ def join_request_cancelled_event(request: Participation, *, cancelled_at: dateti
     )
 
 
+def join_request_approved_event(
+    request: Participation,
+    *,
+    outcome: str,
+    waitlist_entry_id: UUID | None,
+    decided_at: datetime,
+) -> DomainEvent:
+    """`outcome` is `going` or `waitlisted`; approve-while-full emits only this event
+    (Q-PARTICIPATIONS-4, adversary F12), with the priority entry and no participation yet."""
+    return DomainEvent(
+        name=JOIN_REQUEST_APPROVED,
+        version=JOIN_REQUEST_APPROVED_VERSION,
+        aggregate_id=request.id,
+        payload={
+            "request_id": request.id,
+            "event_id": request.event_id,
+            "requester_id": request.user_id,
+            "participation_id": request.id if outcome == "going" else None,
+            "waitlist_entry_id": waitlist_entry_id,
+            "outcome": outcome,
+            "decided_at": decided_at,
+        },
+    )
+
+
+def join_request_declined_event(request: Participation, *, decided_at: datetime) -> DomainEvent:
+    return DomainEvent(
+        name=JOIN_REQUEST_DECLINED,
+        aggregate_id=request.id,
+        payload={
+            "request_id": request.id,
+            "event_id": request.event_id,
+            "requester_id": request.user_id,
+            "decided_at": decided_at,
+        },
+    )
+
+
 def participation_ended_event(
     participation: Participation,
     *,

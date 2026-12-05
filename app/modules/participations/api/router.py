@@ -1,24 +1,44 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Path
+from fastapi import APIRouter, Header, Path, Query
 
+from app.common.pagination.schemas import BaseListRequest, SortingMethod
 from app.core.authentication import CurrentUserIdDep, RestrictedSessionUserIdDep
 from app.modules.participations.api.dependencies import (
+    ApproveJoinRequestUseCaseDep,
     CancelJoinRequestUseCaseDep,
+    DeclineJoinRequestUseCaseDep,
     GetMyParticipationUseCaseDep,
     JoinEventUseCaseDep,
     JoinWaitlistUseCaseDep,
     LeaveEventUseCaseDep,
     LeaveWaitlistUseCaseDep,
+    ListJoinRequestsUseCaseDep,
+    ListWaitlistUseCaseDep,
+    PromoteWaitlistEntryUseCaseDep,
 )
-from app.modules.participations.api.schemas import ParticipationMeResponse
+from app.modules.participations.api.schemas import (
+    ParticipationJoinRequestPageResponse,
+    ParticipationMeResponse,
+    ParticipationPromotionResponse,
+    ParticipationRequestDecisionResponse,
+    ParticipationWaitlistPageResponse,
+)
 
 # The `/v1/events/{event_id}/participation...` routes; the router is registered once in
 # `app/main.py`.
 router = APIRouter(tags=["participations"])
 
 EventIdPath = Annotated[UUID, Path(description="Event id.")]
+ParticipationIdPath = Annotated[
+    UUID, Path(description="Id of the participation record that holds the join request.")
+]
+WaitlistEntryIdPath = Annotated[UUID, Path()]
+PageNumberQuery = Annotated[int, Query(ge=1)]
+LimitQuery = Annotated[int, Query(ge=1, le=100)]
+SortingMethodQuery = Annotated[SortingMethod, Query()]
+SortKeyQuery = Annotated[str, Query(min_length=1)]
 AcceptLanguageHeader = Annotated[
     str | None,
     Header(
@@ -168,3 +188,134 @@ async def participations_leave_event(
     Not allowed after start (Q-PARTICIPATIONS-5). Allowed in a restricted session
     (Q-PARTICIPATIONS-11). Trace: BRQ-05 S5, A8, A11, R9, 4.6, 4.7, AC12; BRQ-02 A5; BRQ-08 A4."""
     return ParticipationMeResponse.from_dto(await use_case.execute(user_id, event_id))
+
+
+# Organizer operations (BRQ-05 S2 step 2, S3, A5, R5). The lists default to the queue order:
+# ascending by `requested_at` / `position`.
+
+
+@router.get(
+    "/events/{event_id}/participation/requests",
+    operation_id="participations_list_join_requests",
+    response_model=ParticipationJoinRequestPageResponse,
+    summary="List pending join requests (organizer)",
+)
+async def participations_list_join_requests(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ListJoinRequestsUseCaseDep,
+    page_number: PageNumberQuery = 1,
+    limit: LimitQuery = 20,
+    sorting_method: SortingMethodQuery = SortingMethod.ASC,
+    sort_key: SortKeyQuery = "requested_at",
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationJoinRequestPageResponse:
+    """Organizer only. Pending join requests in request order, display name and avatar only;
+    never says whether a requester is under the reliability restriction (BRQ-02 R4). Allowed
+    sort_key: requested_at. Trace: BRQ-05 S2 step 2, R3, R11, AC2; BRQ-02 R4."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    return ParticipationJoinRequestPageResponse.from_dto(
+        await use_case.execute(user_id, event_id, params)
+    )
+
+
+@router.post(
+    "/events/{event_id}/participation/requests/{participation_id}/approve",
+    operation_id="participations_approve_join_request",
+    response_model=ParticipationRequestDecisionResponse,
+    summary="Approve a join request (organizer)",
+)
+async def participations_approve_join_request(
+    event_id: EventIdPath,
+    participation_id: ParticipationIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ApproveJoinRequestUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationRequestDecisionResponse:
+    """Organizer only, before start. A free seat: `going`. No free seat: the request is
+    approved and the user goes to the top of the Waitlist (A5, Q-PARTICIPATIONS-4). Approving a
+    request caused by the reliability restriction is logged (R5). Trace: BRQ-05 S2 step 2, A5,
+    R2, R5, R15, 4.6, 4.7; BRQ-10 N2."""
+    return ParticipationRequestDecisionResponse.from_dto(
+        await use_case.execute(user_id, event_id, participation_id)
+    )
+
+
+@router.post(
+    "/events/{event_id}/participation/requests/{participation_id}/decline",
+    operation_id="participations_decline_join_request",
+    response_model=ParticipationRequestDecisionResponse,
+    summary="Decline a join request (organizer)",
+)
+async def participations_decline_join_request(
+    event_id: EventIdPath,
+    participation_id: ParticipationIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: DeclineJoinRequestUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationRequestDecisionResponse:
+    """Organizer only. The request becomes `declined`; no reason text (D-15). Trace: BRQ-05 S2
+    step 2, R15, 4.6, 4.7; BRQ-10 N2."""
+    return ParticipationRequestDecisionResponse.from_dto(
+        await use_case.execute(user_id, event_id, participation_id)
+    )
+
+
+@router.get(
+    "/events/{event_id}/participation/waitlist",
+    operation_id="participations_list_waitlist",
+    response_model=ParticipationWaitlistPageResponse,
+    summary="List the Waitlist (organizer)",
+)
+async def participations_list_waitlist(
+    event_id: EventIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: ListWaitlistUseCaseDep,
+    page_number: PageNumberQuery = 1,
+    limit: LimitQuery = 20,
+    sorting_method: SortingMethodQuery = SortingMethod.ASC,
+    sort_key: SortKeyQuery = "position",
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationWaitlistPageResponse:
+    """Organizer only. Waiting entries in promotion order (approved-while-full entries first,
+    then request time) with their position; names and avatars only. Allowed sort_key: position.
+    Trace: BRQ-05 S3, A5, R4, R5, R11."""
+    params = BaseListRequest(
+        page_number=page_number, limit=limit, sorting_method=sorting_method, sort_key=sort_key
+    )
+    return ParticipationWaitlistPageResponse.from_dto(
+        await use_case.execute(user_id, event_id, params)
+    )
+
+
+@router.post(
+    "/events/{event_id}/participation/waitlist/{waitlist_entry_id}/promote",
+    operation_id="participations_promote_waitlist_entry",
+    response_model=ParticipationPromotionResponse,
+    summary="Promote a specific waitlisted user (organizer)",
+)
+async def participations_promote_waitlist_entry(
+    event_id: EventIdPath,
+    waitlist_entry_id: WaitlistEntryIdPath,
+    user_id: CurrentUserIdDep,
+    use_case: PromoteWaitlistEntryUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> ParticipationPromotionResponse:
+    """Organizer only, before start. Promotes the chosen waiting entry out of order when a
+    participant seat is free; never overbooks (R2). Out-of-order promotion is logged (R5).
+    Trace: BRQ-05 R2, R5, 4.6; BRQ-10 N3."""
+    return ParticipationPromotionResponse.from_dto(
+        await use_case.execute(user_id, event_id, waitlist_entry_id)
+    )
