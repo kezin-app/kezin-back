@@ -18,11 +18,9 @@ from app.modules.events.application.dto import (
     TransitionActor,
 )
 from app.modules.events.application.mappers.event_mapper import build_event
+from app.modules.events.application.mappers.event_warning_mapper import to_warnings
 from app.modules.events.application.operations.attach_event_photos_operation import (
     attach_event_photos,
-)
-from app.modules.events.application.operations.build_event_organizer_view_operation import (
-    build_event_organizer_view,
 )
 from app.modules.events.application.operations.check_organizer_eligibility_operation import (
     check_organizer_eligibility,
@@ -38,6 +36,7 @@ from app.modules.events.application.operations.screen_event_text_operation impor
     screen_event_text,
 )
 from app.modules.events.application.operations.transition_event_operation import transition_event
+from app.modules.events.application.use_cases.get_event import GetEventUseCase
 from app.modules.events.domain.entities import Event
 from app.modules.events.domain.enums import ActorKind, EventState, PublishVia
 from app.modules.events.domain.exceptions import EventTransitionNotAllowedError
@@ -69,6 +68,7 @@ class CreateEventUseCase:
         self,
         repository: EventLifecycleRepository,
         readers: EventViewReaders,
+        get_event: GetEventUseCase,
         eligibility: OrganizerEligibilityReader,
         restrictions: ModerationRestrictionReader,
         screening: TextScreeningService,
@@ -82,6 +82,7 @@ class CreateEventUseCase:
     ) -> None:
         self._repository = repository
         self._readers = readers
+        self._get_event = get_event
         self._eligibility = eligibility
         self._restrictions = restrictions
         self._screening = screening
@@ -101,7 +102,7 @@ class CreateEventUseCase:
             organizer_id, command.client_draft_id
         )
         if replayed is not None:
-            return await self._result(replayed, language, now)
+            return await self._result(replayed, organizer_id, now)
         await check_organizer_eligibility(
             organizer_id,
             command.type,
@@ -157,7 +158,7 @@ class CreateEventUseCase:
             )
             if replayed is None:
                 raise EventTransitionNotAllowedError(EventState.DRAFT.value, EventState.DRAFT.value)
-            return await self._result(replayed, language, now)
+            return await self._result(replayed, organizer_id, now)
         await attach_event_photos(
             event.id,
             organizer_id,
@@ -179,21 +180,15 @@ class CreateEventUseCase:
             outbox=self._outbox,
             session=self._session,
         )
-        result = await self._result(stored, language, now)
+        result = await self._result(stored, organizer_id, now)
         await self._unit_of_work.commit()
         return result
 
-    async def _result(self, event: Event, language: str, now: datetime) -> EventPublishResult:
-        view = await build_event_organizer_view(
-            event,
-            language=language,
-            now=now,
-            repository=self._repository,
-            readers=self._readers,
-        )
+    async def _result(self, event: Event, organizer_id: UUID, now: datetime) -> EventPublishResult:
+        page = await self._get_event.execute(event.id, organizer_id)
         return EventPublishResult(
-            event=view,
+            page=page,
             outcome=event.state,
             join_policy_adjusted=event.join_policy_adjusted,
-            warnings=view.warnings,
+            warnings=to_warnings(page, now),
         )

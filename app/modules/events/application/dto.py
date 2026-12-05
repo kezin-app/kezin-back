@@ -1,12 +1,15 @@
-import datetime as dt
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Final, Literal, TypeVar
 from uuid import UUID
 
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.catalogs import CatalogItemValue, CatalogReader
-from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.event_membership import (
+    EventMembershipReader,
+    JoinAvailability,
+    UserEventRelation,
+)
 from app.common.contracts.media import MediaImageValue, MediaReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.people import PersonReader, PersonRefValue
@@ -16,6 +19,7 @@ from app.common.contracts.place_catalog import (
     TimeIntervalValue,
 )
 from app.modules.events.domain.entities import (
+    Event,
     EventCost,
     EventRestriction,
     GeoPoint,
@@ -24,17 +28,174 @@ from app.modules.events.domain.entities import (
 from app.modules.events.domain.enums import (
     ActorKind,
     AuthorAction,
-    CancelReasonCode,
+    EventAudience,
     EventLanguage,
     EventState,
     EventType,
     EventWarningCode,
+    FeedMode,
     JoinPolicy,
     PublishVia,
     ReviewReason,
     SkillLevel,
+    TimeGroup,
     UpdateOutcome,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class OrganizerBlockDto:
+    person: PersonRefValue
+    events_created: int
+    events_attended: int
+    attendance_rate_percent: int | None
+    cancellations_90d: int | None
+    force_majeure_cancellations_90d: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceHoursDto:
+    on_date: date
+    is_closed: bool
+    intervals: tuple[TimeIntervalValue, ...]
+    access_note: str | None
+    availability: PlaceAvailabilityStatus
+    checked_at: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceCardDto:
+    place_id: UUID
+    name: str
+    kind: Literal["nature", "venue"]
+    kind_label: str
+    cover: MediaImageValue | None
+    hours: PlaceHoursDto
+
+
+@dataclass(frozen=True, slots=True)
+class EventLocationDto:
+    address: str
+    point: GeoPoint
+    city: CatalogItemValue
+    district: CatalogItemValue | None
+    place: PlaceCardDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class ViewerStateDto:
+    is_saved: bool
+    participation_status: Literal["going", "pending"] | None
+    waitlist_position: int | None
+    join_availability: JoinAvailability
+
+
+@dataclass(frozen=True, slots=True)
+class ParticipationCountsDto:
+    confirmed_count: int
+    unconfirmed_count: int
+    pending_count: int
+    waitlist_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewInfoDto:
+    reasons: tuple[ReviewReason, ...]
+    requested_at: datetime
+    due_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class EventPageDto:
+    """One event page; the fields an audience does not receive are left empty."""
+
+    audience: EventAudience
+    event: Event
+    category: CatalogItemValue
+    location: EventLocationDto
+    photos: tuple[MediaImageValue, ...]
+    organizer: OrganizerBlockDto
+    joined_count: int
+    seats_left: int
+    viewer: ViewerStateDto | None
+    participation_counts: ParticipationCountsDto | None
+    available_actions: tuple[AuthorAction, ...]
+    review: ReviewInfoDto | None
+    cancellation_counts_in_reputation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedEventDto:
+    """An event a viewer may see, the page they get and their relation to it."""
+
+    event: Event
+    audience: EventAudience
+    relation: UserEventRelation | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeedQueryDto:
+    """What a feed, count or search request carries; defaults are resolved by the use case.
+
+    `near_lat` and `near_lng` are already rounded to 2 decimals and are never stored or logged.
+    """
+
+    page_number: int
+    limit: int
+    sort_key: str | None
+    city_id: UUID | None
+    district_id: UUID | None
+    near_lat: float | None
+    near_lng: float | None
+    mode: FeedMode | None
+    ranking_interest_ids: tuple[UUID, ...]
+    category_ids: tuple[UUID, ...]
+    date_from: date | None
+    date_to: date | None
+    languages: tuple[EventLanguage, ...]
+    has_free_seats: bool
+    query: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CardViewerStateDto:
+    is_saved: bool
+    participation_status: Literal["going", "pending"] | None
+    waitlist_position: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCardDto:
+    """One feed, search or saved card; `viewer` is empty on a guest card."""
+
+    event: Event
+    time_group: TimeGroup
+    cover: MediaImageValue | None
+    category: CatalogItemValue
+    city: CatalogItemValue
+    district: CatalogItemValue | None
+    location_label: str
+    joined_count: int
+    seats_left: int
+    organizer: OrganizerBlockDto
+    viewer: CardViewerStateDto | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventCardPageDto:
+    items: tuple[EventCardDto, ...]
+    page_number: int
+    limit: int
+    total_items: int
+    is_signed_in: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EventIdPageDto:
+    """The ids of one page in feed order and how many events the selection holds."""
+
+    ids: tuple[UUID, ...]
+    total_items: int
 
 
 @dataclass(frozen=True)
@@ -126,124 +287,16 @@ class ResolvedLocation:
 
 
 @dataclass(frozen=True)
-class PlaceHoursDto:
-    date: dt.date
-    is_closed: bool
-    intervals: tuple[TimeIntervalValue, ...]
-    access_note: str | None
-    availability: PlaceAvailabilityStatus
-    checked_at: dt.date | None
-
-
-@dataclass(frozen=True)
 class EventWarningDto:
     code: EventWarningCode
     place_hours: PlaceHoursDto | None
 
 
 @dataclass(frozen=True)
-class EventPlaceCardDto:
-    place_id: UUID
-    name: str
-    kind: str
-    kind_label: str
-    cover: MediaImageValue | None
-    hours: PlaceHoursDto
-
-
-@dataclass(frozen=True)
-class EventLocationDto:
-    address: str
-    point: GeoPoint
-    city: CatalogItemValue
-    district: CatalogItemValue | None
-    place: EventPlaceCardDto | None
-
-
-@dataclass(frozen=True)
-class EventOrganizerDto:
-    person: PersonRefValue
-    events_created: int
-    events_attended: int
-    attendance_rate_percent: int | None
-    cancellations_90d: int | None
-    force_majeure_cancellations_90d: int | None
-
-
-@dataclass(frozen=True)
-class EventOrganizerCancellationDto:
-    cancelled_at: datetime
-    reason_code: CancelReasonCode
-    reason_text: str | None
-    cancelled_by: ActorKind
-    counted_in_reputation: bool
-
-
-@dataclass(frozen=True)
-class EventParticipationCountsDto:
-    confirmed_count: int
-    unconfirmed_count: int
-    pending_count: int
-    waitlist_count: int
-
-
-@dataclass(frozen=True)
-class EventReviewInfoDto:
-    reasons: tuple[ReviewReason, ...]
-    requested_at: datetime
-    due_at: datetime
-
-
-@dataclass(frozen=True)
-class EventAttributesDto:
-    skill_level: SkillLevel | None
-    equipment: str | None
-    cost: EventCost | None
-
-
-@dataclass(frozen=True)
-class EventOrganizerViewDto:
-    """The author's view of one event (events.yaml `EventOrganizerView`)."""
-
-    event_id: UUID
-    type: EventType
-    state: EventState
-    title: str
-    description: str
-    category: CatalogItemValue
-    languages: tuple[EventLanguage, ...]
-    start_at: datetime
-    end_at: datetime
-    location: EventLocationDto
-    meeting_point: MeetingPoint | None
-    capacity: int
-    joined_count: int
-    seats_left: int
-    is_full: bool
-    join_policy: JoinPolicy
-    restriction: EventRestriction | None
-    attributes: EventAttributesDto
-    photos: tuple[MediaImageValue, ...]
-    organizer: EventOrganizerDto
-    cancellation: EventOrganizerCancellationDto | None
-    participation_counts: EventParticipationCountsDto
-    available_actions: tuple[AuthorAction, ...]
-    review: EventReviewInfoDto | None
-    return_reason: str | None
-    hidden_reason: str | None
-    join_policy_adjusted: bool
-    cancellation_counts_in_reputation: bool
-    warnings: tuple[EventWarningDto, ...]
-    first_published_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
-
-
-@dataclass(frozen=True)
 class EventPublishResult:
-    """`EventPublishResponse`: the event, where it went and the non-blocking warnings."""
+    """`EventPublishResponse`: the organizer page, where the event went and the warnings."""
 
-    event: EventOrganizerViewDto
+    page: EventPageDto
     outcome: EventState
     join_policy_adjusted: bool
     warnings: tuple[EventWarningDto, ...]
@@ -251,9 +304,9 @@ class EventPublishResult:
 
 @dataclass(frozen=True)
 class EventUpdateResult:
-    """`EventUpdateResponse`."""
+    """`EventUpdateResponse`: the organizer page, the outcome and the warnings."""
 
-    event: EventOrganizerViewDto
+    page: EventPageDto
     outcome: UpdateOutcome
     participants_notified: bool
     warnings: tuple[EventWarningDto, ...]
@@ -308,3 +361,11 @@ class EventViewReaders:
     organizer_stats: OrganizerEventStatsReader
     attendance_stats: AttendanceStatsReader
     membership: EventMembershipReader
+
+
+@dataclass(frozen=True, slots=True)
+class SavedListQueryDto:
+    page_number: int
+    limit: int
+    sort_key: str
+    descending: bool

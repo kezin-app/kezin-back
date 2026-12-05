@@ -1,0 +1,5 @@
+# Each story adds the codes it emits, with the statuses of `_errors.md`. CITY_INVALID is owned by
+# catalogs and INVALID_SORT_KEY and RATE_LIMITED are common: raised here, never re-registered.
+ERROR_STATUS: dict[str, int] = {
+    "PLACE_NOT_FOUND": 404,
+}

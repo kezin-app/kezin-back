@@ -63,6 +63,11 @@ class NewCase:
     target_due_at: datetime
     review_due_at: datetime | None
     created_at: datetime
+    appeal_subject_type: AppealSubjectType | None = None
+    appeal_of_case_id: UUID | None = None
+    appeal_of_action_id: UUID | None = None
+    appeal_of_automated_decision_id: UUID | None = None
+    review_round: int | None = None
 
 
 @dataclass(frozen=True)
@@ -300,3 +305,111 @@ class AutomatedDecisionRecord:
     appeal_case_id: UUID | None
     appeal_case_status: CaseStatus | None
     appeal_outcome: AppealOutcome | None
+
+
+@dataclass(frozen=True)
+class StopWordTerm:
+    """An active stop-word term as screening reads it (reports.md §2.9)."""
+
+    id: UUID
+    term: str
+    normalized_term: str
+    language: str
+    severity: str
+
+
+@dataclass(frozen=True)
+class StopWordFingerprint:
+    """What changed in the list: row counts and the latest change time. Compared to decide
+    whether a process cache is stale."""
+
+    rows: int
+    active: int
+    changed_at: datetime | None
+
+
+@dataclass(frozen=True)
+class FinalizationState:
+    """What the photo-finalization rule reads of an action and its case at fire time."""
+
+    action: ModerationActionRecord
+    finalized: bool
+    is_system_hide: bool
+    has_pending_appeal: bool
+    case_decided: bool
+    case_due_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AppealableCase:
+    """A case the caller may appeal the reply of (reports.md §2.1)."""
+
+    id: UUID
+    case_number: str
+    kind: CaseKind
+    status: CaseStatus
+    outcome: CaseOutcome | None
+    appeal_until: datetime | None
+    reporter_user_id: UUID | None
+    reporter_email: str | None
+    severity: Severity | None
+    has_appeal: bool
+
+
+@dataclass(frozen=True)
+class AppealableAction:
+    """A moderation decision addressed to the caller (reports.md §2.7)."""
+
+    id: UUID
+    appeal_until: datetime | None
+    is_reverted: bool
+    has_appeal: bool
+
+
+@dataclass(frozen=True)
+class AppealableDecision:
+    """An automated decision of the caller (reports.md §2.8)."""
+
+    id: UUID
+    status: AutomatedDecisionStatus
+    has_appeal: bool
+
+
+@dataclass(frozen=True)
+class ReviewCaseRef:
+    """An `event_review` case of an event round."""
+
+    id: UUID
+    review_round: int
+    status: CaseStatus
+
+
+@dataclass(frozen=True)
+class RejectedActionRef:
+    """The action an owner module rejected (reports.md §2.7 `rejected_at`)."""
+
+    id: UUID
+    case_id: UUID | None
+    action_type: ActionType
+
+
+@dataclass(frozen=True)
+class DeadlineCase:
+    """A case with the clocks the deadline job reads (reports.md §2.1)."""
+
+    id: UUID
+    case_number: str
+    status: CaseStatus
+    received_at: datetime
+    due_at: datetime
+    review_due_at: datetime | None
+    alerted: bool
+    overdue: bool
+
+
+@dataclass(frozen=True)
+class PurgedCases:
+    """What a retention purge removed: the case ids and the images media can delete now."""
+
+    case_ids: tuple[UUID, ...]
+    media_ids: tuple[UUID, ...]
