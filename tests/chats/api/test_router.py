@@ -16,6 +16,7 @@ def test_every_chats_route_declares_the_default_gate_and_no_restricted_opt_in() 
     assert {(item.method, item.path) for item in chats_routes} >= {
         ("get", "/v1/chats/events/{event_id}/chat"),
         ("get", "/v1/chats/{chat_id}"),
+        ("get", "/v1/chats/{chat_id}/messages"),
     }
     for declaration in chats_routes:
         assert declaration.declares_gate, declaration.describe()
