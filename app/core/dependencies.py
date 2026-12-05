@@ -54,7 +54,6 @@ from app.common.contracts.people import PersonReader
 from app.common.contracts.personal_data_export import PersonalDataExportProvider
 from app.common.contracts.phone_challenge import PhoneChallengeService
 from app.common.contracts.place_catalog import PlaceCatalogReader
-from app.common.contracts.places_events import PLACES_EVENTS
 from app.common.contracts.reliability import ReliabilityReader
 from app.common.contracts.scanner_join import ScannerJoinService
 from app.common.contracts.sessions import SessionService
@@ -300,6 +299,7 @@ from app.modules.participations.infrastructure.persistence.sqlalchemy_repositori
 from app.modules.participations.public.event_membership_reader import (
     ParticipationsEventMembershipReader,
 )
+from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,

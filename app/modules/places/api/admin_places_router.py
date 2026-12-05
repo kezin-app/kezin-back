@@ -12,6 +12,7 @@ from app.modules.places.api.dependencies import (
     CreatePlaceUseCaseDep,
     GetAdminPlaceUseCaseDep,
     ListAdminPlacesUseCaseDep,
+    UpdatePlaceUseCaseDep,
 )
 from app.modules.places.api.schemas import (
     AdminPlaceKind,
@@ -117,3 +118,23 @@ async def admin_places_create_place(
     rules. The district is derived from the point when left empty (Decision Q-DISTRICT).
     Roles: super_admin, admin, moderator."""
     return AdminPlaceResponse.from_dto(await use_case.execute(staff, body.to_command()))
+
+
+@router.put(
+    "/{place_id}",
+    operation_id="admin_places_update_place",
+    response_model=AdminPlaceResponse,
+    summary="Replace the curated fields of a place.",
+)
+async def admin_places_update_place(
+    place_id: Annotated[UUID, Path()],
+    body: AdminPlaceUpsertRequest,
+    staff: PlaceWriterDep,
+    use_case: UpdatePlaceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminPlaceResponse:
+    """Full replacement. `checked_at` becomes today when hours, exceptions or access rules
+    change, or when `confirm_checked` is true (Decision D-13). Emits `places.place.updated`
+    with `hours_changed`; existing events keep their address (BRQ-04 A20).
+    Roles: super_admin, admin, moderator."""
+    return AdminPlaceResponse.from_dto(await use_case.execute(staff, place_id, body.to_command()))
