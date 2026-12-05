@@ -437,6 +437,14 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.erase_reminders_on_user_deleted",
         "analytics.count_attend_on_record_created",
         "analytics.count_attend_on_record_removed",
+        "notifications.notify_new_sign_in",
+        "notifications.apply_session_revoked",
+        "notifications.notify_deletion_confirmed",
+        "notifications.erase_on_user_deleted",
+        "notifications.erase_on_user_merged",
+        "notifications.drop_marketing_on_consent_withdrawn",
+        "notifications.notify_export_ready",
+        "notifications.notify_export_expired",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -444,6 +452,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.erase_on_user_deleted",
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
+        "notifications.erase_on_user_deleted",
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
         "chats.erase_on_user_deleted",

@@ -1,3 +1,5 @@
+import pytest
+
 from app.modules.notifications.domain.enums import (
     NotificationPushAction,
     NotificationType,
@@ -5,6 +7,7 @@ from app.modules.notifications.domain.enums import (
 )
 from app.modules.notifications.domain.rules.catalog import (
     ALLOWED_VARIANTS,
+    accepts_recipient_status,
     is_allowed_variant,
     push_actions,
 )
@@ -32,3 +35,44 @@ def test_push_actions() -> None:
     assert push_actions(T.MARKETING_RECOMMENDATION) == (NotificationPushAction.TURN_OFF_MARKETING,)
     assert push_actions(T.MARKETING_NEWS) == (NotificationPushAction.TURN_OFF_MARKETING,)
     assert push_actions(T.REMINDER_2H) == ()
+
+
+@pytest.mark.parametrize(
+    ("notification_type", "variant", "status", "accepted"),
+    [
+        (NotificationType.ACCOUNT_SECURITY, NotificationVariant.NEW_SIGN_IN, "active", True),
+        (
+            NotificationType.ACCOUNT_SECURITY,
+            NotificationVariant.DELETION_CONFIRMED,
+            "deletion_requested",
+            True,
+        ),
+        (
+            NotificationType.ACCOUNT_SECURITY,
+            NotificationVariant.SIGNED_OUT_ELSEWHERE,
+            "deletion_requested",
+            False,
+        ),
+        (NotificationType.DATA_EXPORT, NotificationVariant.READY, "deletion_requested", False),
+        (NotificationType.DATA_EXPORT, NotificationVariant.READY, "banned", False),
+        (
+            NotificationType.ACCOUNT_SECURITY,
+            NotificationVariant.DELETION_CONFIRMED,
+            "deleted",
+            False,
+        ),
+        (
+            NotificationType.ACCOUNT_SECURITY,
+            NotificationVariant.DELETION_CONFIRMED,
+            "suspended",
+            False,
+        ),
+    ],
+)
+def test_only_active_accounts_are_recipients_except_for_deletion_confirmed(
+    notification_type: NotificationType,
+    variant: NotificationVariant,
+    status: str,
+    accepted: bool,
+) -> None:
+    assert accepts_recipient_status(notification_type, variant, status) is accepted

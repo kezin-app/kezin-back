@@ -86,6 +86,7 @@ class SqlAlchemyDeliveryRepository:
                     token_ciphertext=token.token_ciphertext,
                     language=device_language(token.language),
                     permission=PushPermission(token.permission),
+                    session_id=token.session_id,
                 ),
                 notification=notification_record(notification),
             )

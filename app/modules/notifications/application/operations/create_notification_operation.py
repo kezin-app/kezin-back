@@ -23,11 +23,13 @@ from app.modules.notifications.domain.interfaces.repositories import (
 )
 from app.modules.notifications.domain.rules.catalog import (
     OPTIONAL_TYPES,
+    accepts_recipient_status,
     counts_in_badge,
     is_allowed_variant,
 )
 from app.modules.notifications.domain.rules.delivery import (
     DISPATCH_JOB_NAME,
+    EXCLUDED_SESSION_ARG,
     RETENTION,
     dispatch_queueing_lock,
 )
@@ -111,7 +113,8 @@ async def _recipients(
     active = [
         user_id
         for user_id in candidates
-        if (profile := profiles.get(user_id)) is not None and profile.status == "active"
+        if (profile := profiles.get(user_id)) is not None
+        and accepts_recipient_status(draft.type, draft.variant, profile.status)
     ]
     if not active:
         return ()
@@ -142,13 +145,15 @@ async def _create_one(
                 now=prepared.now,
                 expires_at=prepared.now + RETENTION,
             )
-            await _request_dispatch(outbox, candidate.id, prepared.now)
+            await _request_dispatch(outbox, candidate.id, prepared.now, None)
             return candidate.id
     notification = _new_notification(prepared, user_id)
     if not await notifications.insert(notification):
         return None
     if notification.delivery_status is DeliveryStatus.PENDING:
-        await _request_dispatch(outbox, notification.id, prepared.now)
+        await _request_dispatch(
+            outbox, notification.id, prepared.now, prepared.draft.excluded_session_id
+        )
     return notification.id
 
 
@@ -174,11 +179,19 @@ def _new_notification(prepared: _Prepared, user_id: UUID) -> NewNotification:
     )
 
 
-async def _request_dispatch(outbox: EventOutbox, notification_id: UUID, version: datetime) -> None:
+async def _request_dispatch(
+    outbox: EventOutbox,
+    notification_id: UUID,
+    version: datetime,
+    excluded_session_id: UUID | None,
+) -> None:
+    args = {"notification_id": str(notification_id)}
+    if excluded_session_id is not None:
+        args[EXCLUDED_SESSION_ARG] = str(excluded_session_id)
     await outbox.request_job(
         JobRequest(
             job_name=DISPATCH_JOB_NAME,
-            args={"notification_id": str(notification_id)},
+            args=args,
             queueing_lock=dispatch_queueing_lock(notification_id, version),
         )
     )
