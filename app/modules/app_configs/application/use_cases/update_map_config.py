@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,8 @@ from app.modules.app_configs.domain.rules.map_config import (
     check_attribution_text,
     check_tile_url_template,
 )
+
+logger = logging.getLogger(__name__)
 
 AUDIT_ACTION = "app_configs.map_config.updated"
 AUDIT_MODULE = "app_configs"
@@ -93,6 +96,10 @@ class UpdateMapConfigUseCase:
             )
             await self._unit_of_work.commit()
         except BaseException:
-            await self._unit_of_work.rollback()
+            try:
+                await self._unit_of_work.rollback()
+            except Exception:
+                # Logged, never raised: the caller sees the error that failed the write.
+                logger.exception("app_configs_map_config_rollback_failed")
             raise
         return after

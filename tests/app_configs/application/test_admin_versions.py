@@ -47,9 +47,11 @@ class _Versions:
         rows = sorted(self.rows.values(), key=lambda row: row.platform)
         return rows[offset : offset + limit], len(rows)
 
-    async def lock_version(self, platform: str) -> AdminAppVersionRecord | None:
+    async def lock_version(self, platform: str) -> AdminAppVersionRecord:
         self.log.steps.append("lock")
-        return self.rows.get(platform)
+        if platform not in self.rows:
+            raise LookupError(f"app_versions has no row for {platform!r}")
+        return self.rows[platform]
 
     async def update_version(
         self,
@@ -223,3 +225,20 @@ def test_the_list_pages_the_rows_with_the_requested_order() -> None:
     assert page.pagination.total_items == 3
     assert page.pagination.has_next is True
     assert log.steps == []
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, "ios", _command()))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_version_rollback_failed" in caplog.text

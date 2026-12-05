@@ -43,7 +43,6 @@ from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
 from app.common.contracts.incident_notices import IncidentNoticeService
-from app.common.contracts.incidents_events import INCIDENTS_EVENTS
 from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
     LEGAL_DOCUMENTS_EVENTS,
@@ -288,6 +287,17 @@ from app.modules.events.public.organizer_event_stats_reader import (
 )
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
+)
+from app.modules.incidents.application.jobs import (
+    erase_notice_recipients_job,
+    flag_deadlines_job,
+)
+from app.modules.incidents.domain.events import INCIDENTS_EVENTS
+from app.modules.incidents.infrastructure.persistence.sqlalchemy_deadline_repository import (
+    SqlAlchemyIncidentDeadlineRepository,
+)
+from app.modules.incidents.infrastructure.persistence.sqlalchemy_notice_recipient_repository import (
+    SqlAlchemyNoticeRecipientRepository,
 )
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
@@ -1718,6 +1728,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             events_for=event_reader_for,
             unit_of_work_for=SqlAlchemyUnitOfWork,
         ),
+        flag_deadlines_job(
+            deadlines_for=SqlAlchemyIncidentDeadlineRepository, alerts=get_staff_alert_service()
+        ),
+        erase_notice_recipients_job(notices_for=SqlAlchemyNoticeRecipientRepository),
     )
 
 

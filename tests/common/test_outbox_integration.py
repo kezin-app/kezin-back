@@ -955,6 +955,8 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         "analytics.count_kz_users": "15 19 * * *",
         "plans.sweep_reminders": "* * * * *",
         "analytics.recalculate_metrics": "30 22 * * *",
+        "incidents.flag_deadlines": "*/15 * * * *",
+        "incidents.erase_notice_recipients": "45 22 * * *",
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

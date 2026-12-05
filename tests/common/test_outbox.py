@@ -304,6 +304,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             EventDefinition("chats.read_marker.moved"),
             EventDefinition("chats.chat.read_only"),
             EventDefinition("chats.message.removed"),
+            # Emitted by incidents (story 23-2).
             EventDefinition("incidents.incident.registered"),
             # Emitted by plans (story 18-6).
             EventDefinition("plans.reminder.due"),
@@ -469,6 +470,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "events.auto_approve_overdue_reviews",
         "events.complete_finished",
         "events.emit_started",
+        "incidents.erase_notice_recipients",
+        "incidents.flag_deadlines",
         "invitations.expire_links_at_start",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
@@ -549,6 +552,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "plans.sweep_reminders",
         "analytics.count_kz_users",
         "analytics.recalculate_metrics",
+        "incidents.flag_deadlines",
+        "incidents.erase_notice_recipients",
     ]
 
 

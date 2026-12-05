@@ -46,6 +46,8 @@ class _Maintenance:
 
     async def get(self) -> AdminMaintenanceWindowRecord:
         self.log.steps.append("get")
+        if self.missing:
+            raise LookupError("app_maintenance_window has no row")
         return self.stored
 
     async def lock(self) -> AdminMaintenanceWindowRecord:
@@ -242,3 +244,29 @@ def test_the_get_returns_the_stored_row_without_writing() -> None:
 
     assert result == EMPTY
     assert log.steps == ["get"]
+
+
+def test_the_get_of_a_missing_row_raises_lookup_error() -> None:
+    log = _Log()
+
+    with pytest.raises(LookupError):
+        asyncio.run(GetMaintenanceUseCase(_Maintenance(log, missing=True)).execute())
+
+    assert log.steps == ["get"]
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, _command()))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_maintenance_window_rollback_failed" in caplog.text
