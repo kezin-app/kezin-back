@@ -5,7 +5,9 @@ The names consumers already subscribe to keep the constants of the consumed-even
 `app/common/contracts/participations_events.py` (events, invitations, requests).
 """
 
+from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from app.common.contracts.participations_events import (
     JOIN_REQUEST_APPROVED,
@@ -23,7 +25,9 @@ from app.common.contracts.participations_events import (
     WAITLIST_PROMOTED,
     WAITLIST_PROMOTED_VERSION,
 )
-from app.common.events.envelope import EventDefinition
+from app.common.events.envelope import DomainEvent, EventDefinition
+from app.modules.participations.domain.entities import Participation
+from app.modules.participations.domain.enums import JoinPath
 
 WAITLIST_JOINED: Final = "participations.waitlist.joined"
 WAITLIST_LEFT: Final = "participations.waitlist.left"
@@ -54,3 +58,61 @@ PARTICIPATIONS_EVENTS: Final = (
     EventDefinition(RESTRICTION_LIFTED, RESTRICTION_LIFTED_VERSION),
     EventDefinition(EVENT_START_SNAPSHOTTED, 1),
 )
+
+
+# `participation.joined` names the path with the words of `_events.md`.
+_JOINED_PATH = {
+    JoinPath.OPEN: "direct",
+    JoinPath.APPROVAL: "approved",
+    JoinPath.WAITLIST_PROMOTION: "promoted",
+    JoinPath.ORGANIZER_PROMOTION: "promoted",
+    JoinPath.SCANNER: "scanner",
+}
+
+
+def participation_joined_event(
+    participation: Participation, *, joined_at: datetime, event_start_at: datetime
+) -> DomainEvent:
+    return DomainEvent(
+        name=PARTICIPATION_JOINED,
+        version=PARTICIPATION_JOINED_VERSION,
+        aggregate_id=participation.id,
+        payload={
+            "participation_id": participation.id,
+            "event_id": participation.event_id,
+            "user_id": participation.user_id,
+            "join_path": _JOINED_PATH[participation.join_path],
+            "joined_at": joined_at,
+            "event_start_at": event_start_at,
+        },
+    )
+
+
+def join_request_created_event(
+    request: Participation, *, event_title: str, organizer_id: UUID, created_at: datetime
+) -> DomainEvent:
+    return DomainEvent(
+        name=JOIN_REQUEST_CREATED,
+        aggregate_id=request.id,
+        payload={
+            "request_id": request.id,
+            "event_id": request.event_id,
+            "event_title": event_title,
+            "requester_id": request.user_id,
+            "organizer_id": organizer_id,
+            "created_at": created_at,
+        },
+    )
+
+
+def join_request_cancelled_event(request: Participation, *, cancelled_at: datetime) -> DomainEvent:
+    return DomainEvent(
+        name=JOIN_REQUEST_CANCELLED,
+        aggregate_id=request.id,
+        payload={
+            "request_id": request.id,
+            "event_id": request.event_id,
+            "requester_id": request.user_id,
+            "cancelled_at": cancelled_at,
+        },
+    )

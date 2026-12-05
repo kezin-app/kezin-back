@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.participations.domain.entities import (
@@ -355,3 +355,71 @@ class SqlAlchemyParticipationRepository:
             .distinct()
         )
         return frozenset(rows)
+
+    async def lock_counter(self, event_id: UUID) -> EventCounter | None:
+        model = await self._session.scalar(
+            select(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if model is None else to_counter(model)
+
+    async def lock_latest_participation(
+        self, event_id: UUID, user_id: UUID
+    ) -> Participation | None:
+        model = await self._session.scalar(
+            select(ParticipationModel)
+            .where(ParticipationModel.event_id == event_id, ParticipationModel.user_id == user_id)
+            .order_by(ParticipationModel.created_at.desc(), ParticipationModel.id.desc())
+            .limit(1)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return None if model is None else to_participation(model)
+
+    async def add_participation(self, participation: Participation) -> None:
+        self._session.add(
+            ParticipationModel(
+                id=participation.id,
+                event_id=participation.event_id,
+                user_id=participation.user_id,
+                status=participation.status.value,
+                join_path=participation.join_path.value,
+                via_reliability_restriction=participation.via_reliability_restriction,
+                requested_at=participation.requested_at,
+                decision=None if participation.decision is None else participation.decision.value,
+                decided_by=participation.decided_by,
+                decided_at=participation.decided_at,
+                expiry_reason=None
+                if participation.expiry_reason is None
+                else participation.expiry_reason.value,
+                joined_at=participation.joined_at,
+                left_at=participation.left_at,
+                end_reason=None
+                if participation.end_reason is None
+                else participation.end_reason.value,
+                late_withdrawal=participation.late_withdrawal,
+                created_at=participation.created_at,
+            )
+        )
+        await self._session.flush()
+
+    async def add_going(self, event_id: UUID) -> None:
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .values(going_count=ParticipationEventCounterModel.going_count + 1)
+        )
+
+    async def cancel_request(self, participation_id: UUID, now: datetime) -> Participation:
+        model = await self._session.scalar(
+            update(ParticipationModel)
+            .where(ParticipationModel.id == participation_id)
+            .values(status=ParticipationStatus.CANCELLED.value, updated_at=now)
+            .returning(ParticipationModel)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise LookupError(participation_id)
+        return to_participation(model)
