@@ -333,6 +333,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "events.apply_owner_status",
         "events.cancel_events_of_deleted_user",
         "events.count_leave_after_change",
+        "events.apply_media_rejected",
+        "events.apply_media_hidden",
+        "events.recheck_place_hours",
         "reports.reload_stop_words",
         "requests.erase_on_user_deleted",
         "requests.erase_on_user_merged",
@@ -381,6 +384,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "auth.purge_activity_days",
         "auth.purge_expired_sessions",
         "events.auto_approve_overdue_reviews",
+        "events.complete_finished",
+        "events.emit_started",
         "invitations.expire_links_at_start",
         "legal_documents.activate_due_versions",
         "media.purge_abandoned_uploads",
@@ -427,6 +432,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "audits.purge_access_log",
         "audits.verify_chain",
         "events.auto_approve_overdue_reviews",
+        "events.emit_started",
+        "events.complete_finished",
     ]
 
 

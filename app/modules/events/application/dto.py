@@ -373,8 +373,18 @@ class ReturnTransition:
     by_account_status: bool = False
 
 
+@dataclass(frozen=True)
+class CompleteTransition:
+    """T11: a published event becomes `completed` 24 hours after its end."""
+
+
 EventTransition = (
-    PublishTransition | ReviewTransition | HideTransition | CancelTransition | ReturnTransition
+    PublishTransition
+    | ReviewTransition
+    | HideTransition
+    | CancelTransition
+    | ReturnTransition
+    | CompleteTransition
 )
 
 
@@ -422,6 +432,23 @@ class ParticipationEndedCommand:
     was_confirmed: bool
     after_organizer_change: bool
     ended_at: datetime
+
+
+@dataclass(frozen=True)
+class MediaEventCommand:
+    """The fields of `media.media.rejected` / `hidden` events acts on (`_events.md`)."""
+
+    media_id: UUID
+    purpose: str
+    reason_code: str
+
+
+@dataclass(frozen=True)
+class PlaceUpdatedCommand:
+    """The fields of `places.place.updated` v1 events acts on (`_events.md`)."""
+
+    place_id: UUID
+    hours_changed: bool
 
 
 @dataclass(frozen=True)

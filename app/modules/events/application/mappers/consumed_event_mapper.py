@@ -1,4 +1,4 @@
-"""The fields events reads from the users and participations events (`_events.md`). Payload ids
+"""The fields events reads from the users, participations, media and places events (`_events.md`). Payload ids
 and times arrive as JSON text; a malformed payload raises `KeyError` or `ValueError` and the
 delivery is retried."""
 
@@ -7,7 +7,12 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from app.modules.events.application.dto import OwnerStatusCommand, ParticipationEndedCommand
+from app.modules.events.application.dto import (
+    MediaEventCommand,
+    OwnerStatusCommand,
+    ParticipationEndedCommand,
+    PlaceUpdatedCommand,
+)
 
 
 def _text(payload: Mapping[str, Any], key: str) -> str:
@@ -46,4 +51,31 @@ def parse_participation_ended(payload: Mapping[str, Any]) -> ParticipationEndedC
         was_confirmed=_flag(payload, "was_confirmed"),
         after_organizer_change=_flag(payload, "after_organizer_change"),
         ended_at=datetime.fromisoformat(_text(payload, "ended_at")),
+    )
+
+
+HIDDEN_PHOTO_REASON = "hidden_by_moderation"
+
+
+def parse_media_rejected(payload: Mapping[str, Any]) -> MediaEventCommand:
+    return MediaEventCommand(
+        media_id=UUID(_text(payload, "media_id")),
+        purpose=_text(payload, "purpose"),
+        reason_code=_text(payload, "reason_code"),
+    )
+
+
+def parse_media_hidden(payload: Mapping[str, Any]) -> MediaEventCommand:
+    """`media.media.hidden` carries no reason; the organizer sees a fixed one."""
+    return MediaEventCommand(
+        media_id=UUID(_text(payload, "media_id")),
+        purpose=_text(payload, "purpose"),
+        reason_code=HIDDEN_PHOTO_REASON,
+    )
+
+
+def parse_place_updated(payload: Mapping[str, Any]) -> PlaceUpdatedCommand:
+    return PlaceUpdatedCommand(
+        place_id=UUID(_text(payload, "place_id")),
+        hours_changed=_flag(payload, "hours_changed"),
     )

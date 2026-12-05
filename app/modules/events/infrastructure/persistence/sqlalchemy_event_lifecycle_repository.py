@@ -233,14 +233,16 @@ class SqlAlchemyEventLifecycleRepository:
         inserted = (await self._session.execute(statement)).scalar_one_or_none()
         return inserted is not None
 
-    async def get_event(self, event_id: UUID, *, for_update: bool = False) -> Event | None:
+    async def get_event(
+        self, event_id: UUID, *, for_update: bool = False, skip_locked: bool = False
+    ) -> Event | None:
         statement = (
             _event_select()
             .where(EventModel.id == event_id, EventModel.deleted_at.is_(None))
             .execution_options(populate_existing=True)
         )
         if for_update:
-            statement = statement.with_for_update(of=EventModel)
+            statement = statement.with_for_update(of=EventModel, skip_locked=skip_locked)
         row = (await self._session.execute(statement)).one_or_none()
         return None if row is None else _to_event(row)
 
@@ -415,6 +417,58 @@ class SqlAlchemyEventLifecycleRepository:
             confirmed_count_at_change=model.confirmed_count_at_change,
             left_after_change_count=model.left_after_change_count,
             counted_as_cancellation=model.counted_as_cancellation,
+        )
+
+    async def list_start_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+        rows = await self._session.execute(
+            select(EventModel.id)
+            .where(
+                EventModel.state == EventState.PUBLISHED.value,
+                EventModel.started_emitted_at.is_(None),
+                EventModel.start_at <= now,
+                EventModel.deleted_at.is_(None),
+            )
+            .order_by(EventModel.start_at, EventModel.id)
+            .limit(limit)
+        )
+        return list(rows.scalars().all())
+
+    async def list_completion_due(self, ended_before: datetime, limit: int) -> Sequence[UUID]:
+        rows = await self._session.execute(
+            select(EventModel.id)
+            .where(
+                EventModel.state == EventState.PUBLISHED.value,
+                EventModel.end_at <= ended_before,
+                EventModel.deleted_at.is_(None),
+            )
+            .order_by(EventModel.end_at, EventModel.id)
+            .limit(limit)
+        )
+        return list(rows.scalars().all())
+
+    async def delete_photo(self, photo_id: UUID) -> None:
+        await self._session.execute(delete(EventPhotoModel).where(EventPhotoModel.id == photo_id))
+
+    async def list_upcoming_ids_at_place(
+        self, place_id: UUID, states: Sequence[EventState], now: datetime
+    ) -> Sequence[UUID]:
+        rows = await self._session.execute(
+            select(EventModel.id)
+            .where(
+                EventModel.location_place_id == place_id,
+                EventModel.state.in_([state.value for state in states]),
+                EventModel.start_at > now,
+                EventModel.deleted_at.is_(None),
+            )
+            .order_by(EventModel.start_at, EventModel.id)
+        )
+        return list(rows.scalars().all())
+
+    async def mark_started(self, event_id: UUID, started_at: datetime) -> None:
+        await self._session.execute(
+            update(EventModel)
+            .where(EventModel.id == event_id)
+            .values(started_emitted_at=started_at)
         )
 
     async def write_change_leave_count(

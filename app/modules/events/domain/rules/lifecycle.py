@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from app.modules.events.domain.entities import Event
@@ -18,6 +18,8 @@ ALLOWED_TRANSITIONS: Final[dict[EventState, frozenset[EventState]]] = {
     EventState.CANCELLED: frozenset(),
     EventState.COMPLETED: frozenset(),
 }
+
+COMPLETION_DELAY: Final = timedelta(hours=24)
 
 FROZEN_STATES: Final = frozenset({EventState.DRAFT, EventState.UNDER_REVIEW, EventState.HIDDEN})
 
@@ -41,3 +43,19 @@ def is_initial_state(event: Event) -> bool:
         and event.review_round == 0
         and event.first_published_at is None
     )
+
+
+def is_start_due(event: Event, now: datetime) -> bool:
+    """`events.emit_started` fires once for a published event whose start has come; a frozen or
+    cancelled event is skipped (events.md §6.3; `_lifecycle.md` T9)."""
+    return (
+        event.state is EventState.PUBLISHED
+        and event.started_emitted_at is None
+        and event.start_at <= now
+    )
+
+
+def is_completion_due(event: Event, now: datetime) -> bool:
+    """`events.complete_finished` completes a published event 24 hours after its end; a frozen
+    event past its end stays frozen (`_lifecycle.md` T11; BRQ-04 4.6, AC13)."""
+    return event.state is EventState.PUBLISHED and event.end_at + COMPLETION_DELAY <= now
