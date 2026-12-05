@@ -261,6 +261,23 @@ def age_check_expired_event(action: ModerationActionRecord, *, expired_at: datet
     )
 
 
+def age_check_confirmed_event(
+    action: ModerationActionRecord, *, confirmed_at: datetime
+) -> DomainEvent:
+    """`reports.age_check.confirmed` v1: a moderator confirmed the suspected minor (BRQ-13 A7;
+    admin-surface CR 12). Users starts the `under_age` deletion, as for `expired`."""
+    return DomainEvent(
+        name=AGE_CHECK_CONFIRMED,
+        version=AGE_CHECK_CONFIRMED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "user_id": action.subject_user_id,
+            "confirmed_at": confirmed_at,
+        },
+    )
+
+
 def automated_decision_applied_event(decision: NewAutomatedDecision) -> DomainEvent:
     """`reports.automated_decision.applied` v1: a measure was recorded (reports.md §6.1).
 

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.attendances.domain.entities import AttendanceEventState
+from app.modules.attendances.domain.entities import AttendanceEventState, AttendanceRecord
 
 
 class AttendanceEventStateRepository(Protocol):
@@ -29,4 +29,15 @@ class AttendanceEventStateRepository(Protocol):
 
     async def set_cancelled(self, event_id: UUID, *, cancelled_at: datetime, now: datetime) -> None:
         """Sets `cancelled_at` once; a row already cancelled keeps its first value."""
+        ...
+
+
+class AttendanceRecordRepository(Protocol):
+    async def get_active(self, event_id: UUID, user_id: UUID) -> AttendanceRecord | None:
+        """The person's record for the event that is not removed."""
+        ...
+
+    async def count_active(self, event_id: UUID, *, include_author: bool) -> int:
+        """Records of the event that are not removed; the Organizer's author record counts only
+        with `include_author` (BRQ-06 R11)."""
         ...

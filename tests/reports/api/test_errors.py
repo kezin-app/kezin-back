@@ -3,8 +3,12 @@ from app.modules.reports.api.errors import ERROR_STATUS
 # Statuses of `_errors.md` for the codes the stories built so far emit: `reports_create_report`
 # (10-4), `reports_get_case` (10-5), `reports_get_decision` (10-6),
 # `reports_get_automated_decision` (10-8), the admin case operations (10-16), the admin actions
-# (10-17), the reply and appeal decision (10-18) and the stop-word list (10-20).
+# (10-17), the reply and appeal decision (10-18), the age check and invitation files (10-19) and
+# the stop-word list (10-20).
 EXPECTED = {
+    "ADMIN_REPORT_AGE_CHECK_NOT_PENDING": 409,
+    "ADMIN_REPORT_FILE_ALREADY_DECIDED": 409,
+    "ADMIN_REPORT_FILE_NOT_FOUND": 404,
     "ADMIN_REPORT_STOP_WORD_ARCHIVED": 409,
     "ADMIN_REPORT_STOP_WORD_DUPLICATE": 409,
     "ADMIN_REPORT_STOP_WORD_NOT_FOUND": 404,

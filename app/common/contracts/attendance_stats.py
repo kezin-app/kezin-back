@@ -1,7 +1,4 @@
-"""Attendance statistics port. Owner: attendances. Consumers: users (profile stats), events.
-
-Until the attendances epic, users binds it to an interim adapter with no attendance.
-"""
+"""Attendance statistics port. Owner: attendances. Consumers: users (profile stats), events."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass

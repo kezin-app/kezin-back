@@ -353,6 +353,9 @@
   "admin_report_target_not_found": "Әрекет нысаны табылмады",
   "admin_report_target_state_conflict": "Нысан ашылғаннан кейін өзгерді. Бетті жаңартып, қайталаңыз",
   "admin_report_target_type_mismatch": "Бұл әрекетті осы нысанға қолдануға болмайды",
+  "admin_report_age_check_not_pending": "Бұл бұғаттау бойынша жасты анықтау аяқталған",
+  "admin_report_file_not_found": "Шақыруларға шағымдар ісі табылмады",
+  "admin_report_file_already_decided": "Шақыруларға шағымдар ісі бойынша шешім қабылданған",
   "app_config_version_order_invalid": "Ең төменгі нұсқа соңғы нұсқадан жоғары бола алмайды",
   "app_config_tile_url_invalid": "Тайлдар мекенжайы https:// арқылы басталып, {z}, {x} және {y} қамтуы керек және пайдаланушы идентификаторларын қамтымауы керек",
   "app_config_attribution_required": "Атрибуцияда «© OpenStreetMap contributors» болуы керек"
