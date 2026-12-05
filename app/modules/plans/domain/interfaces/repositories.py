@@ -4,7 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.plans.domain.entities import PlanItem, PlanReminder
-from app.modules.plans.domain.enums import PlanItemRole
+from app.modules.plans.domain.enums import PlanItemRole, PlanSection
 
 
 class PlanItemRepository(Protocol):
@@ -47,6 +47,23 @@ class PlanItemRepository(Protocol):
 
     async def delete_by_user(self, user_id: UUID) -> int:
         """Delete every item of the user, any role; returns the count."""
+        ...
+
+    # Story 18-4: the My events list.
+
+    async def list_for_user(
+        self,
+        user_id: UUID,
+        section: PlanSection,
+        now: datetime,
+        *,
+        descending: bool,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[PlanItem], int]:
+        """One page of the user's items of a section (`domain/rules/sections.py`: upcoming until
+        the end, a cancelled event past from its start; past holds organizer and going items
+        only), ordered by `start_at` then `event_id` and `role`, and the total of the section."""
         ...
 
 

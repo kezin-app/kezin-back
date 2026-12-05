@@ -14,6 +14,8 @@ from app.common.contracts.accounts import (
     NotificationProfile,
     StaffRole,
 )
+from app.common.contracts.attendance_records import RecordingStatus
+from app.common.contracts.chat_unread import ChatState, ChatUnreadInfo
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
 from app.common.contracts.event_membership import (
     EventParticipationCounts,
@@ -29,9 +31,11 @@ from app.modules.plans.domain.entities import PlanItem, PlanReminder
 from app.modules.plans.domain.enums import (
     PlanItemRelation,
     PlanItemRole,
+    PlanSection,
     ReminderKind,
     ReminderStatus,
 )
+from app.modules.plans.domain.rules.sections import is_listed_in_past, section_of
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
 NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
@@ -350,6 +354,81 @@ class InMemoryPlanItemRepository:
         for key in keys:
             del self.rows[key]
         return len(keys)
+
+    # Story 18-4: the My events list.
+
+    async def list_for_user(
+        self,
+        user_id: UUID,
+        section: PlanSection,
+        now: datetime,
+        *,
+        descending: bool,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[PlanItem], int]:
+        matching = [
+            item
+            for item in self.rows.values()
+            if item.user_id == user_id
+            and section_of(
+                now, start_at=item.start_at, end_at=item.end_at, cancelled_at=item.cancelled_at
+            )
+            is section
+            and (section is PlanSection.UPCOMING or is_listed_in_past(item.role, item.relation))
+        ]
+        matching.sort(
+            key=lambda item: (item.start_at, str(item.event_id), item.role.value),
+            reverse=descending,
+        )
+        return matching[offset : offset + limit], len(matching)
+
+
+class FakeAttendanceRecordReader:
+    """`AttendanceRecordReader` double: `statuses` per event (missing = pending) and `records`,
+    the (user, event) pairs with a participant record. `calls` counts each method's calls."""
+
+    def __init__(self) -> None:
+        self.statuses: dict[UUID, RecordingStatus] = {}
+        self.records: set[tuple[UUID, UUID]] = set()
+        self.calls: list[tuple[str, tuple[UUID, ...]]] = []
+
+    async def has_participant_record(self, event_id: UUID) -> bool:
+        return any(event == event_id for _, event in self.records)
+
+    async def get_recording_statuses(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, RecordingStatus]:
+        self.calls.append(("get_recording_statuses", tuple(event_ids)))
+        return {i: self.statuses.get(i, RecordingStatus.PENDING) for i in event_ids}
+
+    async def get_user_records(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, bool]:
+        self.calls.append(("get_user_records", tuple(event_ids)))
+        return {i: (user_id, i) in self.records for i in event_ids}
+
+
+class FakeChatUnreadReader:
+    """`ChatUnreadReader` double: `chats` holds the chat of an event; `calls` keeps the event ids
+    of every call."""
+
+    def __init__(self) -> None:
+        self.chats: dict[UUID, ChatUnreadInfo] = {}
+        self.calls: list[tuple[UUID, ...]] = []
+
+    def add(
+        self, event_id: UUID, *, unread: int = 0, state: ChatState = ChatState.OPEN
+    ) -> ChatUnreadInfo:
+        info = ChatUnreadInfo(event_id=event_id, chat_id=uuid4(), state=state, unread_count=unread)
+        self.chats[event_id] = info
+        return info
+
+    async def get_unread(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, ChatUnreadInfo]:
+        self.calls.append(tuple(event_ids))
+        return {i: self.chats[i] for i in event_ids if i in self.chats}
 
 
 # Story 18-5: reminder scheduling.

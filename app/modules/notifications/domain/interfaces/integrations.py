@@ -9,7 +9,9 @@ class PushTokenCipher(Protocol):
         ...
 
     def decrypt(self, ciphertext: bytes) -> str:
-        """The token, with the key named in the ciphertext; fails for an unknown key id."""
+        """The token, with the key named in the ciphertext. Raises `PushTokenKeyUnknownError`
+        for a key id this process does not hold and `ValueError` for a ciphertext that does
+        not authenticate."""
         ...
 
 
