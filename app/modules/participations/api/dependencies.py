@@ -24,6 +24,9 @@ from app.modules.participations.application.use_cases.get_my_participation impor
     GetMyParticipationUseCase,
 )
 from app.modules.participations.application.use_cases.join_event import JoinEventUseCase
+from app.modules.participations.application.use_cases.join_waitlist import JoinWaitlistUseCase
+from app.modules.participations.application.use_cases.leave_event import LeaveEventUseCase
+from app.modules.participations.application.use_cases.leave_waitlist import LeaveWaitlistUseCase
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyParticipationRepository,
 )
@@ -87,3 +90,53 @@ def cancel_join_request_use_case(
 CancelJoinRequestUseCaseDep = Annotated[
     CancelJoinRequestUseCase, Depends(cancel_join_request_use_case)
 ]
+
+
+def join_waitlist_use_case(
+    session: AsyncSession = Depends(get_db),
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    eligibility: ParticipantEligibilityReader = Depends(get_participant_eligibility_reader),
+    blocks: BlockReader = Depends(get_block_reader),
+    join_rights: EventJoinRightReader = Depends(get_event_join_right_reader),
+    private_links: PrivateLinkUseService = Depends(get_private_link_use_service),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> JoinWaitlistUseCase:
+    return JoinWaitlistUseCase(
+        session,
+        participations,
+        events,
+        eligibility,
+        blocks,
+        join_rights,
+        private_links,
+        outbox,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+JoinWaitlistUseCaseDep = Annotated[JoinWaitlistUseCase, Depends(join_waitlist_use_case)]
+
+
+def leave_waitlist_use_case(
+    session: AsyncSession = Depends(get_db),
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> LeaveWaitlistUseCase:
+    return LeaveWaitlistUseCase(participations, events, outbox, SqlAlchemyUnitOfWork(session))
+
+
+LeaveWaitlistUseCaseDep = Annotated[LeaveWaitlistUseCase, Depends(leave_waitlist_use_case)]
+
+
+def leave_event_use_case(
+    session: AsyncSession = Depends(get_db),
+    participations: SqlAlchemyParticipationRepository = Depends(get_participation_repository),
+    events: EventReader = Depends(get_event_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+) -> LeaveEventUseCase:
+    return LeaveEventUseCase(participations, events, outbox, SqlAlchemyUnitOfWork(session))
+
+
+LeaveEventUseCaseDep = Annotated[LeaveEventUseCase, Depends(leave_event_use_case)]

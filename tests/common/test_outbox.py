@@ -397,6 +397,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "media.purge_orphans",
         "media.purge_removed",
         "media.restrict_file",
+        "participations.promote_waitlist",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
@@ -439,6 +440,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "events.auto_approve_overdue_reviews",
         "events.emit_started",
         "events.complete_finished",
+        "participations.promote_waitlist",
     ]
 
 

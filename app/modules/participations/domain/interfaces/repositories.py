@@ -11,6 +11,7 @@ from app.modules.participations.domain.entities import (
     Restriction,
     WaitingEntry,
 )
+from app.modules.participations.domain.enums import EndReason, WaitlistStatus
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,29 @@ class ParticipationRepository(Protocol):
     async def add_going(self, event_id: UUID) -> None: ...  # going_count + 1 (CHECK guards it)
 
     async def cancel_request(self, participation_id: UUID, now: datetime) -> Participation: ...
+
+    async def remove_going(self, event_id: UUID) -> None: ...  # going_count - 1
+
+    async def end_participation(
+        self,
+        participation_id: UUID,
+        *,
+        end_reason: EndReason,
+        late_withdrawal: bool,
+        now: datetime,
+    ) -> Participation: ...  # going -> left
+
+    async def complete_promoted_request(
+        self, participation_id: UUID, now: datetime
+    ) -> Participation: ...  # approved-while-full request: pending -> going on promotion
+
+    async def add_waiting_entry(self, entry: WaitingEntry) -> None: ...
+
+    async def get_waiting_head(self, event_id: UUID) -> WaitingEntry | None: ...  # position 1
+
+    async def close_waiting_entry(
+        self, entry_id: UUID, status: WaitlistStatus, now: datetime
+    ) -> None: ...  # waiting -> promoted | left
 
 
 class UnitOfWork(Protocol):

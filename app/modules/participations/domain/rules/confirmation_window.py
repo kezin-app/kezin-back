@@ -26,3 +26,10 @@ def is_late_withdrawal(
     if now < start_at - LATE_WITHDRAWAL_BEFORE_START:
         return False
     return last_material_change_at is None or now - last_material_change_at > CHANGE_EXEMPTION
+
+
+def is_after_organizer_change(*, now: datetime, last_material_change_at: datetime | None) -> bool:
+    """The date, time or place changed within the last 24 h: `participation.ended`
+    `after_organizer_change` (BRQ-05 A8; BRQ-02 A5), read from the counter row in the leave
+    transaction."""
+    return last_material_change_at is not None and now - last_material_change_at <= CHANGE_EXEMPTION

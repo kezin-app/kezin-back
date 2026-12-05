@@ -7,14 +7,14 @@ from app.common.clock import Clock, utc_now
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.eligibility import ParticipantEligibilityReader
 from app.common.contracts.event_facts import EventFacts, EventReader
-from app.common.contracts.event_join_rights import (
-    EventJoinRightReader,
-    JoinRight,
-    PrivateLinkInvalid,
-    PrivateLinkUseService,
-)
+from app.common.contracts.event_join_rights import EventJoinRightReader, PrivateLinkUseService
 from app.common.events.outbox import EventOutbox
 from app.modules.participations.application.dto import MyParticipationDto
+from app.modules.participations.application.operations.check_join_operation import (
+    REFUSAL_CODE,
+    check_join,
+    record_private_link_use,
+)
 from app.modules.participations.application.operations.load_my_participation_operation import (
     load_my_participation,
 )
@@ -27,37 +27,15 @@ from app.modules.participations.domain.exceptions import (
     EventFullError,
     EventNotFoundError,
     JoinRefusedError,
-    PrivateLinkInvalidError,
 )
 from app.modules.participations.domain.interfaces.repositories import (
     ParticipationRepository,
     UnitOfWork,
 )
-from app.modules.participations.domain.rules.join_rules import (
-    APPROVAL,
-    PRIVATE,
-    JoinFacts,
-    JoinMode,
-    JoinRefusal,
-    evaluate_join,
-)
+from app.modules.participations.domain.rules.join_rules import APPROVAL, JoinMode, JoinRefusal
 
 _ORGANIZER_ONLY_STATES = frozenset({"draft", "under_review"})
 _ACTIVE = frozenset({ParticipationStatus.GOING, ParticipationStatus.PENDING})
-_NO_RIGHT = JoinRight(granted=False, via=None)
-
-# The contract code of each refusal of the join rules (`participations.yaml` join_event).
-_REFUSAL_CODE = {
-    JoinRefusal.NOT_JOINABLE: "EVENT_NOT_JOINABLE",
-    JoinRefusal.STARTED: "EVENT_ALREADY_STARTED",
-    JoinRefusal.ORGANIZER: "ORGANIZER_CANNOT_JOIN",
-    JoinRefusal.ACCOUNT_SUSPENDED: "ACCOUNT_SUSPENDED",
-    JoinRefusal.PHONE_VERIFICATION_REQUIRED: "PHONE_VERIFICATION_REQUIRED",
-    JoinRefusal.RISK_ACKNOWLEDGMENT_REQUIRED: "RISK_ACKNOWLEDGMENT_REQUIRED",
-    JoinRefusal.RESTRICTION_NOT_MET: "EVENT_RESTRICTION_NOT_MET",
-    JoinRefusal.GENDER_NOT_DECLARED: "GENDER_NOT_DECLARED",
-    JoinRefusal.JOIN_RIGHT_REQUIRED: "PRIVATE_EVENT_JOIN_RIGHT_REQUIRED",
-}
 
 
 class JoinEventUseCase:
@@ -115,43 +93,31 @@ class JoinEventUseCase:
         if event_id in waiting:
             raise AlreadyWaitlistedError
 
-        restricted = bool(await self._participations.list_active_restrictions(user_id, now))
-        right = _NO_RIGHT
-        if event.type == PRIVATE:
-            right = await self._join_rights.get_join_right(event_id, user_id)
-        start_at = counter.start_at if counter is not None else event.start_at
-        verdict = evaluate_join(
-            JoinFacts(
-                event=event,
-                counter=counter,
-                viewer_id=user_id,
-                now=now,
-                eligibility=await self._eligibility.get_eligibility(user_id, start_at.date()),
-                restricted=restricted,
-                blocked_by_organizer=await self._blocks.has_blocked(event.organizer_id, user_id),
-                has_join_right=right.granted,
-            )
+        check = await check_join(
+            self._participations,
+            self._eligibility,
+            self._blocks,
+            self._join_rights,
+            event,
+            counter,
+            user_id,
+            now,
         )
-        if verdict.refusal is JoinRefusal.BLOCKED_BY_ORGANIZER:
-            raise EventNotFoundError
-        if verdict.refusal is not None:
-            raise JoinRefusedError(_REFUSAL_CODE[verdict.refusal])
+        verdict = check.verdict
         if counter is None:  # evaluate_join refuses a missing counter; kept for the type checker
-            raise JoinRefusedError(_REFUSAL_CODE[JoinRefusal.NOT_JOINABLE])
+            raise JoinRefusedError(REFUSAL_CODE[JoinRefusal.NOT_JOINABLE])
         if verdict.mode is JoinMode.INSTANT and verdict.full:
             raise EventFullError
 
-        if right.via == "private_link":
-            try:
-                await self._private_links.record_join_use(self._session, event_id, user_id)
-            except PrivateLinkInvalid as error:
-                raise PrivateLinkInvalidError from error
+        await record_private_link_use(
+            self._private_links, self._session, check.right, event_id, user_id
+        )
         if verdict.mode is JoinMode.INSTANT:
             await occupy_seat(
                 self._participations, self._outbox, counter, user_id, JoinPath.OPEN, now
             )
         else:
-            await self._request(event, user_id, now, restricted=restricted)
+            await self._request(event, user_id, now, restricted=check.restricted)
         state = await load_my_participation(self._participations, event, user_id, now)
         await self._unit_of_work.commit()
         return state

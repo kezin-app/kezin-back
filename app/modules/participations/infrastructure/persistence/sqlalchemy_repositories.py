@@ -423,3 +423,91 @@ class SqlAlchemyParticipationRepository:
         if model is None:
             raise LookupError(participation_id)
         return to_participation(model)
+
+    async def remove_going(self, event_id: UUID) -> None:
+        await self._session.execute(
+            update(ParticipationEventCounterModel)
+            .where(ParticipationEventCounterModel.event_id == event_id)
+            .values(going_count=ParticipationEventCounterModel.going_count - 1)
+        )
+
+    async def end_participation(
+        self,
+        participation_id: UUID,
+        *,
+        end_reason: EndReason,
+        late_withdrawal: bool,
+        now: datetime,
+    ) -> Participation:
+        model = await self._session.scalar(
+            update(ParticipationModel)
+            .where(ParticipationModel.id == participation_id)
+            .values(
+                status=ParticipationStatus.LEFT.value,
+                left_at=now,
+                end_reason=end_reason.value,
+                late_withdrawal=late_withdrawal,
+                updated_at=now,
+            )
+            .returning(ParticipationModel)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise LookupError(participation_id)
+        return to_participation(model)
+
+    async def complete_promoted_request(
+        self, participation_id: UUID, now: datetime
+    ) -> Participation:
+        model = await self._session.scalar(
+            update(ParticipationModel)
+            .where(ParticipationModel.id == participation_id)
+            .values(
+                status=_GOING,
+                join_path=JoinPath.WAITLIST_PROMOTION.value,
+                joined_at=now,
+                updated_at=now,
+            )
+            .returning(ParticipationModel)
+            .execution_options(populate_existing=True)
+        )
+        if model is None:
+            raise LookupError(participation_id)
+        return to_participation(model)
+
+    async def add_waiting_entry(self, entry: WaitingEntry) -> None:
+        self._session.add(
+            WaitlistEntryModel(
+                id=entry.id,
+                event_id=entry.event_id,
+                user_id=entry.user_id,
+                participation_id=entry.participation_id,
+                status=_WAITING,
+                is_priority=entry.is_priority,
+                created_at=entry.created_at,
+            )
+        )
+        await self._session.flush()
+
+    async def get_waiting_head(self, event_id: UUID) -> WaitingEntry | None:
+        model = await self._session.scalar(
+            select(WaitlistEntryModel)
+            .where(WaitlistEntryModel.event_id == event_id, WaitlistEntryModel.status == _WAITING)
+            .order_by(
+                WaitlistEntryModel.is_priority.desc(),
+                WaitlistEntryModel.created_at,
+                WaitlistEntryModel.id,
+            )
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+        return None if model is None else to_waiting_entry(model, 1)
+
+    async def close_waiting_entry(
+        self, entry_id: UUID, status: WaitlistStatus, now: datetime
+    ) -> None:
+        await self._session.execute(
+            update(WaitlistEntryModel)
+            .where(WaitlistEntryModel.id == entry_id, WaitlistEntryModel.status == _WAITING)
+            .values(status=status.value, ended_at=now)
+        )
