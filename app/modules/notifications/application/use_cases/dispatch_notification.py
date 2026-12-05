@@ -15,7 +15,6 @@ from app.modules.notifications.domain.interfaces.repositories import (
     NotificationRepository,
     PushTokenRepository,
 )
-from app.modules.notifications.domain.rules.catalog import accepts_recipient_status
 from app.modules.notifications.domain.rules.delivery import (
     DeliveryOutcome,
     next_attempt_at,
@@ -59,9 +58,7 @@ class DispatchNotificationUseCase:
         if record is None or record.delivery_status is not DeliveryStatus.PENDING:
             return None
         summary = await self._accounts.get_account_summary(record.user_id)
-        if summary is None or not accepts_recipient_status(
-            record.type, record.variant, summary.status
-        ):
+        if summary is None or summary.status != "active":
             return None
         now = self._clock()
         devices = [

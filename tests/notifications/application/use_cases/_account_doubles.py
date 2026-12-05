@@ -17,6 +17,7 @@ from app.modules.notifications.domain.enums import (
     PushPermission,
 )
 from app.modules.notifications.domain.interfaces.repositories import (
+    DeliveryRepository,
     NotificationRepository,
     PushTokenRepository,
     SettingRepository,
@@ -66,6 +67,17 @@ class Notifications:
         for key in gone:
             del self.schedules[key]
         return len(gone)
+
+
+class Deliveries:
+    def __init__(self) -> None:
+        self.abandoned: list[tuple[UUID, frozenset[NotificationType]]] = []
+
+    async def abandon_failed_for_user(
+        self, user_id: UUID, types: Collection[NotificationType]
+    ) -> int:
+        self.abandoned.append((user_id, frozenset(types)))
+        return 0
 
 
 class Settings:
@@ -161,6 +173,7 @@ class Pipeline:
         settings: Settings | None = None,
     ) -> None:
         self.notifications = Notifications()
+        self.deliveries = Deliveries()
         self.settings = settings or Settings()
         self.tokens = tokens or Tokens()
         self.accounts = accounts or Accounts()
@@ -180,6 +193,9 @@ class Pipeline:
             lambda: NOW,
         )
 
+    def delivery_repository(self) -> DeliveryRepository:
+        return cast(DeliveryRepository, self.deliveries)
+
     def push_tokens(self) -> PushTokenRepository:
         return cast(PushTokenRepository, self.tokens)
 
@@ -187,6 +203,7 @@ class Pipeline:
         """`NotificationDeps` fields that point the subscribers at these doubles."""
         return {
             "notifications_for": lambda _session: self.notifications,
+            "deliveries_for": lambda _session: self.deliveries,
             "settings_for": lambda _session: self.settings,
             "push_tokens_for": lambda _session: self.tokens,
             "accounts_for": lambda _session: self.accounts,

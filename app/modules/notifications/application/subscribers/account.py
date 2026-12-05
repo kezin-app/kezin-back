@@ -24,7 +24,7 @@ from app.common.contracts.users_events import (
 )
 from app.common.events.envelope import EventEnvelope
 from app.common.events.subscriber import Subscriber
-from app.modules.notifications.application.dto import NotificationDeps
+from app.modules.notifications.application.dto import ErasedUserData, NotificationDeps
 from app.modules.notifications.application.mappers.account_notice_mapper import (
     deletion_confirmed_draft,
     export_expired_draft,
@@ -183,7 +183,9 @@ class _DeletionConfirmedSubscriber(_AccountSubscriber):
 
 
 class _UserDeletedSubscriber(_AccountSubscriber):
-    """`users.user.deleted` v2 -> delete tokens, settings, items and N15 schedules."""
+    """`users.user.deleted` v2 -> delete tokens, settings, items and N15 schedules. No
+    `held_scopes` entry names notifications (no legal hold covers its rows), so the scopes are
+    not read (D-NTF-7-7)."""
 
     name = ERASE_ON_USER_DELETED_SUBSCRIBER
     event_name = USER_DELETED
@@ -216,7 +218,9 @@ class _ConsentChangedSubscriber(_AccountSubscriber):
     event_version = CONSENT_CHANGED_VERSION
 
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
-        dropped = await DropQueuedMarketingUseCase(self._deps.notifications_for(session)).execute(
+        dropped = await DropQueuedMarketingUseCase(
+            self._deps.notifications_for(session), self._deps.deliveries_for(session)
+        ).execute(
             _user_id(event),
             str(event.payload["consent_type"]),
             bool(event.payload["granted"]),
@@ -257,7 +261,7 @@ class _ExportExpiredSubscriber(_AccountSubscriber):
         self._log_created(event, created)
 
 
-def _log_erased(name: str, user_id: UUID, event: EventEnvelope, erased: object) -> None:
+def _log_erased(name: str, user_id: UUID, event: EventEnvelope, erased: ErasedUserData) -> None:
     logger.info(
         "notifications_user_data_erased subscriber=%s user_id=%s outbox_id=%s erased=%s",
         name,

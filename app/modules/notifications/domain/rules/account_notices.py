@@ -11,8 +11,9 @@ APP_SESSION_KIND: Final = "app"
 REVOKED_BY_USER: Final = "revoked_by_user"
 MARKETING_CONSENT: Final = "c5"
 
-# A marketing push that has not reached a device yet: created, held for quiet hours, or waiting
-# for a retry. C5 withdrawal stops these at once (BRQ-10 S2 step 4, AC7; D-E20-4).
+# A marketing item no device has received yet: created, held for quiet hours, or `sending`
+# (every device failed so far and a retry is due; one accepted device makes it `delivered`).
+# C5 withdrawal stops these at once (BRQ-10 S2 step 4, AC7; D-E20-4).
 QUEUED_STATUSES: Final = frozenset(
     {DeliveryStatus.PENDING, DeliveryStatus.HELD, DeliveryStatus.SENDING}
 )

@@ -341,22 +341,12 @@ def test_only_the_excluded_device_means_no_token() -> None:
     assert push.sent == []
 
 
-def test_deletion_confirmed_still_reaches_an_account_pending_deletion() -> None:
+@pytest.mark.parametrize(
+    "variant", [NotificationVariant.DELETION_CONFIRMED, NotificationVariant.SIGNED_OUT_ELSEWHERE]
+)
+def test_an_account_pending_deletion_gets_no_push(variant: NotificationVariant) -> None:
     status, _, _, _, push = _dispatch(
-        _security_record(NotificationVariant.DELETION_CONFIRMED),
-        [_device("token")],
-        accounts=Accounts("deletion_requested"),
-    )
-
-    assert status is DeliveryStatus.DELIVERED
-    assert len(push.sent) == 1
-
-
-def test_other_types_skip_an_account_pending_deletion() -> None:
-    status, _, _, _, push = _dispatch(
-        _security_record(NotificationVariant.SIGNED_OUT_ELSEWHERE),
-        [_device("token")],
-        accounts=Accounts("deletion_requested"),
+        _security_record(variant), [_device("token")], accounts=Accounts("deletion_requested")
     )
 
     assert status is None

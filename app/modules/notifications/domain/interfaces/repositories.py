@@ -216,6 +216,14 @@ class DeliveryRepository(Protocol):
         """Retire the retries of an earlier push of this notification (a merged N4 re-push)."""
         ...
 
+    async def abandon_failed_for_user(
+        self, user_id: UUID, types: Collection[NotificationType]
+    ) -> int:
+        """Retire the due retries of the user's notifications of `types` (story 20-7: a C5
+        withdrawal stops marketing retries of an item another device already got); returns
+        the count."""
+        ...
+
     async def lock_due(self, now: datetime, limit: int) -> list[DueDelivery]:
         """`failed` deliveries with `next_attempt_at <= now`; the delivery and its notification
         are locked, skipping rows locked elsewhere (a running dispatch)."""

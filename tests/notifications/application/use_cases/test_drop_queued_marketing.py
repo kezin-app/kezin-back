@@ -60,7 +60,9 @@ def _seeded(user: UUID, other: UUID) -> tuple[Pipeline, set[UUID]]:
 
 def _run(pipeline: Pipeline, user: UUID, consent_type: str, granted: bool) -> int:
     return asyncio.run(
-        DropQueuedMarketingUseCase(pipeline.creation()[0]).execute(user, consent_type, granted)
+        DropQueuedMarketingUseCase(pipeline.creation()[0], pipeline.delivery_repository()).execute(
+            user, consent_type, granted
+        )
     )
 
 
@@ -71,6 +73,12 @@ def test_a_c5_withdrawal_drops_the_users_marketing_not_yet_pushed() -> None:
     assert _run(pipeline, user, "c5", False) == 3
 
     assert set(pipeline.notifications.rows) == kept
+    assert pipeline.deliveries.abandoned == [
+        (
+            user,
+            frozenset({NotificationType.MARKETING_RECOMMENDATION, NotificationType.MARKETING_NEWS}),
+        )
+    ]
 
 
 @pytest.mark.parametrize(("consent_type", "granted"), [("c5", True), ("c1", False), ("c2", False)])
@@ -81,3 +89,4 @@ def test_other_consent_changes_drop_nothing(consent_type: str, granted: bool) ->
 
     assert _run(pipeline, user, consent_type, granted) == 0
     assert set(pipeline.notifications.rows) == before
+    assert pipeline.deliveries.abandoned == []

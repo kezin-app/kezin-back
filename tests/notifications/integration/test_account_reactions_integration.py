@@ -27,6 +27,7 @@ from app.core.dependencies import build_event_registry, build_module_jobs, build
 from app.core.jobs import defer_job_now
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
     NotificationCheckOffScheduleModel,
+    NotificationDeliveryModel,
     NotificationModel,
     NotificationPushTokenModel,
     NotificationSettingModel,
@@ -267,7 +268,7 @@ def test_a_session_ended_from_another_device_loses_its_token_and_is_announced(
 
 
 def test_a_deletion_is_confirmed_and_the_erasure_leaves_nothing_of_the_user(
-    client: TestClient, integration_settings: Any
+    client: TestClient, integration_settings: Any, push: RecordingPush
 ) -> None:
     user, _ = _signed_in_with_device(client, integration_settings, "device-only")
     switched = client.patch(
@@ -292,6 +293,10 @@ def test_a_deletion_is_confirmed_and_the_erasure_leaves_nothing_of_the_user(
         ("account_security", "deletion_confirmed"),
     ]
     assert _token_sessions(user.id) == set()
+    confirmed = _notifications(user.id)[-1]
+    # A center item only: the request signed every device out (D-NTF-7-1).
+    assert confirmed.delivery_status == "pending"
+    assert [item.notification_type for item in push.sent] == ["data_export"]
 
     _set_due_on(user.id, date.today() - timedelta(days=1))
     _run_worker(integration_settings, job=PROCESS_ACCOUNT_DELETIONS_JOB_NAME)
@@ -348,7 +353,7 @@ def test_an_export_ready_and_its_expiry_reach_the_owner_with_the_request(
 def test_a_c5_withdrawal_drops_the_queued_marketing_items(
     client: TestClient, integration_settings: Any
 ) -> None:
-    user = create_authenticated_user(client, integration_settings)
+    user, _ = _signed_in_with_device(client, integration_settings, "device-marketing")
     headers = auth_headers(user.access_token)
     granted = client.post(
         CONSENTS,
@@ -365,6 +370,7 @@ def test_a_c5_withdrawal_drops_the_queued_marketing_items(
     held = _seed_marketing(user.id, "held")
     pending = _seed_marketing(user.id, "pending")
     delivered = _seed_marketing(user.id, "delivered")
+    retry = _seed_failed_delivery(user.id, delivered)
 
     withdrawn = client.post(
         CONSENTS,
@@ -377,6 +383,7 @@ def test_a_c5_withdrawal_drops_the_queued_marketing_items(
     remaining = {row.id for row in _notifications(user.id)}
     assert delivered in remaining
     assert held not in remaining and pending not in remaining
+    assert _delivery_status(retry) == "abandoned"
 
 
 def test_a_merge_removes_the_provisional_accounts_rows_only(
@@ -467,3 +474,47 @@ def _seed_check_off_schedule(organizer_id: UUID) -> None:
         await session.commit()
 
     run_db_operation(command)
+
+
+def _seed_failed_delivery(user_id: UUID, notification_id: UUID) -> UUID:
+    """A second device's failed try with a retry due, next to a delivered item (fixture data)."""
+    delivery_id = uuid4()
+
+    async def command(session: AsyncSession) -> None:
+        token_id = (
+            await session.execute(
+                select(NotificationPushTokenModel.id).where(
+                    NotificationPushTokenModel.user_id == user_id
+                )
+            )
+        ).scalar_one()
+        now = datetime.now(UTC)
+        session.add(
+            NotificationDeliveryModel(
+                id=delivery_id,
+                notification_id=notification_id,
+                push_token_id=token_id,
+                status="failed",
+                attempt_count=1,
+                next_attempt_at=now + timedelta(minutes=1),
+                last_error_code="provider_unavailable",
+                created_at=now,
+            )
+        )
+        await session.commit()
+
+    run_db_operation(command)
+    return delivery_id
+
+
+def _delivery_status(delivery_id: UUID) -> str:
+    async def query(session: AsyncSession) -> str:
+        return (
+            await session.execute(
+                select(NotificationDeliveryModel.status).where(
+                    NotificationDeliveryModel.id == delivery_id
+                )
+            )
+        ).scalar_one()
+
+    return run_db_operation(query)
