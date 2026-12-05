@@ -1,11 +1,25 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Path
+from fastapi import APIRouter, Depends, Header, Path, Request, Response, status
 
+from app.common.idempotency.dependency import IDEMPOTENCY_KEY_HEADER, IdempotentRequest
+from app.common.idempotency.entities import StoredResponse
+from app.common.idempotency.openapi import IDEMPOTENCY_RESPONSES
+from app.common.idempotency.responses import stored_http_response
 from app.core.authentication import CurrentUserIdDep
-from app.modules.chats.api.dependencies import GetChatByEventUseCaseDep, GetChatUseCaseDep
-from app.modules.chats.api.schemas import ChatResponse
+from app.core.idempotency import idempotent
+from app.modules.chats.api.dependencies import (
+    GetChatByEventUseCaseDep,
+    GetChatUseCaseDep,
+    SendMessageUseCaseDep,
+)
+from app.modules.chats.api.schemas import (
+    ChatResponse,
+    ChatSendMessageRequest,
+    ChatSendMessageResponse,
+)
+from app.modules.chats.application.dto import SendMessageCommand
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -76,3 +90,48 @@ async def chats_get_chat(
     is checked on every call. Errors: CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403). Trace:
     BRQ-09 S1, A1, A2, A7, A10, R1, R3, AC2, AC4, AC5; BRQ-10 R1 (N9 opens Chat)."""
     return ChatResponse.from_dto(await use_case.execute(user_id, chat_id))
+
+
+@router.post(
+    "/{chat_id}/messages",
+    operation_id="chats_send_message",
+    response_model=ChatSendMessageResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Send a message",
+    responses={
+        200: {
+            "model": ChatSendMessageResponse,
+            "description": "Replay of an already stored message (same Idempotency-Key and text).",
+        },
+        **IDEMPOTENCY_RESPONSES,
+    },
+)
+async def chats_send_message(
+    chat_id: Annotated[UUID, Path()],
+    body: ChatSendMessageRequest,
+    request: Request,
+    user_id: CurrentUserIdDep,
+    idempotency: Annotated[IdempotentRequest, Depends(idempotent("chats_send_message"))],
+    use_case: SendMessageUseCaseDep,
+    app_version: AppVersionHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> Response:
+    """REST path for sending (fallback when the WebSocket is down, and the retry path for messages
+    kept as "not sent"). Text only, 1-2 000 characters after trimming. The message and the
+    chats.message.sent outbox row commit together; the fan-out to online members runs after
+    commit. A retry with the same Idempotency-Key and text returns the stored message with 200;
+    the same key with another text is IDEMPOTENCY_KEY_REUSED. 10 messages per rolling minute per
+    author; the 11th is refused and sending pauses for 1 minute (retry_at). Errors:
+    CHAT_NOT_FOUND (404), CHAT_MEMBERS_ONLY (403), CHAT_READ_ONLY (409), IDEMPOTENCY_KEY_REUSED
+    (409), IDEMPOTENCY_KEY_IN_PROGRESS (409), CHAT_MESSAGE_INVALID_LENGTH (422),
+    CHAT_RATE_LIMITED (429). Trace: BRQ-09 S1, A3, A4, A5, A6, A7, R2, R3, R4, AC1, AC5, AC6,
+    AC7."""
+    # The common dependency validated the header as a UUID; it is the message's client id.
+    command = SendMessageCommand(
+        chat_id=chat_id,
+        client_message_id=UUID(request.headers[IDEMPOTENCY_KEY_HEADER]),
+        text=body.text,
+    )
+    sent = await use_case.execute(user_id, command, idempotency)
+    return stored_http_response(StoredResponse(status_code=status.HTTP_201_CREATED, body=sent))

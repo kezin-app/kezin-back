@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -130,8 +130,8 @@ class SqlAlchemyChatRepository:
             delete(ChatMessageModel).where(ChatMessageModel.chat_id == chat_id)
         )
 
-    async def get_chat(self, chat_id: UUID) -> Chat | None:
-        model = await self._session.get(ChatModel, chat_id)
+    async def get_chat(self, chat_id: UUID, *, for_update: bool = False) -> Chat | None:
+        model = await self._session.get(ChatModel, chat_id, with_for_update=for_update)
         return None if model is None else chat_from_model(model)
 
     async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None:
@@ -161,3 +161,18 @@ class SqlAlchemyChatRepository:
         if excluded_author_ids:
             statement = statement.where(ChatMessageModel.author_id.not_in(excluded_author_ids))
         return int(await self._session.scalar(statement) or 0)
+
+    async def list_author_message_times_since(
+        self, author_id: UUID, since: datetime
+    ) -> Sequence[datetime]:
+        """Uses `ix_chat_messages_author_created (author_id, created_at)`."""
+        rows = await self._session.scalars(
+            select(ChatMessageModel.created_at)
+            .where(
+                ChatMessageModel.author_id == author_id,
+                ChatMessageModel.kind == MessageKind.USER.value,
+                ChatMessageModel.created_at > since,
+            )
+            .order_by(ChatMessageModel.created_at)
+        )
+        return list(rows)
