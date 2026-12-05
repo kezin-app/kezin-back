@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from app.common.contracts.accounts import StaffRole
 from app.modules.notifications.domain.enums import (
     DeliveryStatus,
     NotificationPushAction,
@@ -14,6 +15,7 @@ from app.modules.notifications.domain.enums import (
     NotificationVariant,
     PushPermission,
     PushPlatform,
+    StaffAlertType,
 )
 
 
@@ -196,3 +198,31 @@ class CenterItem:
     created_at: datetime
     is_read: bool
     counts_in_badge: bool
+
+
+@dataclass(frozen=True, slots=True)
+class NewStaffAlert:
+    """A staff alert row to insert (`notification_staff_alerts`; story 20-12). `params` hold ids,
+    counts and times only (BRQ-13 R7, R14). `recipient_user_id` None = every staff account with
+    one of `roles`."""
+
+    id: UUID
+    alert_type: StaffAlertType
+    roles: tuple[StaffRole, ...]
+    recipient_user_id: UUID | None
+    object_type: str | None
+    object_id: UUID | None
+    params: dict[str, str]
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffAlertRecord:
+    """What the e-mail job re-reads of one staff alert (story 20-12)."""
+
+    id: UUID
+    alert_type: StaffAlertType
+    roles: tuple[StaffRole, ...]
+    recipient_user_id: UUID | None
+    params: dict[str, str]
+    email_sent_at: datetime | None
