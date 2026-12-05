@@ -383,6 +383,11 @@ class InMemoryPlanItemRepository:
         )
         return matching[offset : offset + limit], len(matching)
 
+    # Story 18-7: the My events tab badge.
+
+    async def list_all_for_user(self, user_id: UUID) -> Sequence[PlanItem]:
+        return [item for item in self.rows.values() if item.user_id == user_id]
+
 
 class FakeAttendanceRecordReader:
     """`AttendanceRecordReader` double: `statuses` per event (missing = pending) and `records`,

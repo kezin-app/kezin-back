@@ -23,13 +23,13 @@ from app.modules.plans.application.dto import (
 )
 from app.modules.plans.domain.entities import PlanItem
 from app.modules.plans.domain.enums import (
-    PlanItemRelation,
     PlanItemRole,
     PlanParticipationStatus,
     PlanSection,
 )
 from app.modules.plans.domain.interfaces.repositories import PlanItemRepository
 from app.modules.plans.domain.rules.item_status import (
+    is_going,
     may_open_chat,
     organizer_check_off,
     organizer_next_action,
@@ -164,16 +164,13 @@ class _Page:
         )
 
     def is_going(self, item: PlanItem) -> bool:
-        if item.role is not PlanItemRole.PARTICIPANT:
-            return False
-        if self.section is PlanSection.PAST:
-            return True  # past lists participations only (D-PLN-61)
         relation = self.relations.get(item.event_id)
-        if relation is not None:
-            # participations is the source: a live `none` (left, removed) never opens the chat
-            # or offers an action, whatever the projection still holds (D-PLN-62)
-            return relation.relation is ViewerRelation.GOING
-        return item.relation is PlanItemRelation.GOING
+        return is_going(
+            role=item.role,
+            section=self.section,
+            stored=item.relation,
+            live=None if relation is None else relation.relation,
+        )
 
     def upcoming_status(self, item: PlanItem) -> PlanParticipationStatus:
         relation = self.relations.get(item.event_id)

@@ -15,6 +15,7 @@ from app.core.dependencies import (
     get_event_membership_reader,
     get_event_reader,
 )
+from app.modules.plans.application.use_cases.get_badge import GetBadgeUseCase
 from app.modules.plans.application.use_cases.list_my_events import ListMyEventsUseCase
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
@@ -34,3 +35,17 @@ def list_my_events_use_case(
 
 
 ListMyEventsUseCaseDep = Annotated[ListMyEventsUseCase, Depends(list_my_events_use_case)]
+
+
+def get_badge_use_case(
+    session: AsyncSession = Depends(get_db),
+    events: EventReader = Depends(get_event_reader),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    chats: ChatUnreadReader = Depends(get_chat_unread_reader),
+) -> GetBadgeUseCase:
+    return GetBadgeUseCase(
+        SqlAlchemyPlanItemRepository(session), events, memberships, chats, utc_now
+    )
+
+
+GetBadgeUseCaseDep = Annotated[GetBadgeUseCase, Depends(get_badge_use_case)]
