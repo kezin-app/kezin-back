@@ -22,7 +22,8 @@ def is_writable(chat: Chat) -> bool:
 
 
 def served_state(chat: Chat) -> ChatState:
-    """`read_only` for a frozen chat: it is read-only while `frozen_at` is set (chats.md §3)."""
+    """`read_only` for a frozen chat: it is read-only while `frozen_at` is set (chats.md §3;
+    Decision D-CHT-11)."""
     return ChatState.OPEN if is_writable(chat) else ChatState.READ_ONLY
 
 
@@ -34,5 +35,5 @@ def composer_block_reason(chat: Chat) -> ChatWriteBlockReason | None:
 
 def reports_unread(chat: Chat) -> bool:
     """A read-only chat reports 0 unread, as `ChatUnreadReader` does, so the event page and My
-    events show the same count (BRQ-09 AC11; chats-design "Unread formula")."""
+    events show the same count (BRQ-09 AC11; chats-design "Unread formula"; Decision D-CHT-12)."""
     return is_writable(chat)

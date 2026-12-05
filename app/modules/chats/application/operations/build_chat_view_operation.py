@@ -29,9 +29,9 @@ async def build_chat_view(
     """The chat as seen by `user_id` (chats.yaml `ChatResponse`; BRQ-09 S1, A2, A10, R8).
 
     Called after `resolve_chat_role`, so nothing about the chat is read for a non-member. An
-    event the reader no longer returns is `CHAT_NOT_FOUND`. The unread count follows the formula of chats.md §2 (own messages, system,
+    event the reader no longer returns is `CHAT_NOT_FOUND` (Decision D-CHT-13). The unread count follows the formula of chats.md §2 (own messages, system,
     hidden and removed messages and authors the caller blocked are never unread) and is 0 for a
-    read-only chat. Read only; no clock: the state is the stored one.
+    read-only chat. Read only; no clock: the state is the stored one (Decision D-CHT-14).
     """
     facts = await events.get_event(chat.event_id)
     if facts is None:
