@@ -20,7 +20,8 @@ from app.core.integrations.fakes import (
     LoggingPushProvider,
     LoggingSmsProvider,
 )
-from app.core.integrations.providers import build_geocoding_provider
+from app.core.integrations.fcm_push_provider import FcmPushProvider
+from app.core.integrations.providers import build_geocoding_provider, build_push_provider
 from app.modules.geo.infrastructure.integrations.maptiler_geocoding_provider import (
     MapTilerGeocodingProvider,
 )
@@ -75,7 +76,7 @@ def test_each_fake_is_refused_in_production(setting: str) -> None:
 
 @pytest.mark.parametrize(
     ("setting", "value"),
-    [("SMS_PROVIDER", "mobizon"), ("PUSH_PROVIDER", "fcm"), ("GEOCODING_PROVIDER", "nominatim")],
+    [("SMS_PROVIDER", "mobizon"), ("PUSH_PROVIDER", "apns"), ("GEOCODING_PROVIDER", "nominatim")],
 )
 def test_an_unknown_provider_fails_startup_as_not_available_yet(
     monkeypatch: pytest.MonkeyPatch,
@@ -85,7 +86,9 @@ def test_an_unknown_provider_fails_startup_as_not_available_yet(
     with pytest.raises(ValidationError) as error:
         _settings(monkeypatch, **{setting: value})
 
-    available = "fake, maptiler" if setting == "GEOCODING_PROVIDER" else "fake"
+    available = {"GEOCODING_PROVIDER": "fake, maptiler", "PUSH_PROVIDER": "fake, fcm"}.get(
+        setting, "fake"
+    )
     assert f"{setting}={value!r} is not available yet; available: {available}" in str(error.value)
 
 
@@ -119,6 +122,40 @@ def test_maptiler_with_a_key_is_selected_in_production_and_the_fake_is_still_ref
         maptiler_base_url=settings.maptiler_base_url,
     )
     assert isinstance(provider, MapTilerGeocodingProvider)
+
+
+def test_fcm_without_its_key_file_fails_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError) as error:
+        _settings(monkeypatch, PUSH_PROVIDER="fcm", FCM_CREDENTIALS_FILE="  ")
+
+    assert "FCM_CREDENTIALS_FILE must be set when PUSH_PROVIDER='fcm'" in str(error.value)
+
+
+def test_fcm_with_a_key_file_is_selected_in_production_and_built_without_loading_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    check_provider_setting("PUSH_PROVIDER", "fcm", "production")
+    settings = _settings(
+        monkeypatch,
+        PUSH_PROVIDER="fcm",
+        FCM_CREDENTIALS_FILE=" /run/secrets/fcm.json ",
+        FCM_PROJECT_ID="kezin-test",
+        FCM_HTTP_TIMEOUT_SECONDS="5",
+    )
+
+    assert settings.fcm_credentials_file == "/run/secrets/fcm.json"
+    provider = build_push_provider(
+        "fcm",
+        fcm_credentials_file=settings.fcm_credentials_file,
+        fcm_project_id=settings.fcm_project_id,
+        fcm_http_timeout_seconds=settings.fcm_http_timeout_seconds,
+    )
+    assert isinstance(provider, FcmPushProvider)
+
+
+def test_the_fcm_timeout_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError):
+        _settings(monkeypatch, FCM_HTTP_TIMEOUT_SECONDS="0")
 
 
 def test_the_maptiler_base_url_must_be_an_http_url(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,7 +10,12 @@ from app.common.integrations.email import EmailProvider
 from app.common.integrations.geocoding import GeocodingProvider
 from app.common.integrations.push import PushProvider
 from app.common.integrations.sms import SmsProvider
-from app.core.config import DEFAULT_MAPTILER_BASE_URL, FAKE_PROVIDER, MAPTILER_PROVIDER
+from app.core.config import (
+    DEFAULT_MAPTILER_BASE_URL,
+    FAKE_PROVIDER,
+    FCM_PROVIDER,
+    MAPTILER_PROVIDER,
+)
 from app.core.integrations.fakes import (
     FakeGeocodingProvider,
     LoggingEmailProvider,
@@ -30,7 +35,25 @@ def build_sms_provider(name: str) -> SmsProvider:
     return _SMS_PROVIDERS[name]()
 
 
-def build_push_provider(name: str) -> PushProvider:
+def build_push_provider(
+    name: str,
+    *,
+    fcm_credentials_file: str = "",
+    fcm_project_id: str = "",
+    fcm_http_timeout_seconds: float = 10.0,
+) -> PushProvider:
+    """`fcm_*` apply to `fcm` only. firebase-admin is imported here, on first use, so a process
+    that never builds the FCM adapter (the API) never loads it (D-E20-1)."""
+    if name == FCM_PROVIDER:
+        from app.core.integrations.fcm_push_provider import FcmPushProvider, FcmSettings
+
+        return FcmPushProvider(
+            FcmSettings(
+                credentials_file=fcm_credentials_file,
+                project_id=fcm_project_id,
+                http_timeout_seconds=fcm_http_timeout_seconds,
+            )
+        )
     return _PUSH_PROVIDERS[name]()
 
 
