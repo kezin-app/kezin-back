@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.plans.domain.entities import PlanItem
+from app.modules.plans.domain.entities import PlanItem, PlanReminder
 from app.modules.plans.domain.enums import PlanItemRole
 
 
@@ -47,4 +47,36 @@ class PlanItemRepository(Protocol):
 
     async def delete_by_user(self, user_id: UUID) -> int:
         """Delete every item of the user, any role; returns the count."""
+        ...
+
+
+class PlanReminderRepository(Protocol):
+    """The r24 and r2 reminders (`plans.md` §2, §3); plans is its only writer. Story 18-5
+    schedules, moves and cancels them; story 18-6 adds the reads and writes of the send job and
+    the sweep below."""
+
+    async def list_by_user_event(
+        self, user_id: UUID, event_id: UUID, *, for_update: bool = False
+    ) -> Sequence[PlanReminder]:
+        """Every reminder of one user and event, any status, oldest first."""
+        ...
+
+    async def add(self, reminder: PlanReminder) -> None: ...
+
+    async def reschedule(
+        self, reminder_id: UUID, fire_at: datetime, rescheduled_at: datetime
+    ) -> bool:
+        """Move a scheduled reminder; returns whether a scheduled row was moved."""
+        ...
+
+    async def cancel(self, reminder_ids: Sequence[UUID], cancelled_at: datetime) -> int:
+        """Cancel the given reminders that are still scheduled; returns the count."""
+        ...
+
+    async def cancel_by_event(self, event_id: UUID, cancelled_at: datetime) -> int:
+        """Cancel every scheduled reminder of the event; returns the count."""
+        ...
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        """Delete every reminder of the user, any status; returns the count."""
         ...
