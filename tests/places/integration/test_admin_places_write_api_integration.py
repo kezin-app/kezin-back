@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
 from app.core.outbox.models import OutboxEventModel
+from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
 from app.modules.places.infrastructure.persistence.sqlalchemy_models import PlaceModel
 from tests.auth.staff_harness import Staff
 from tests.contract_bodies import assert_matches_contract_schema
