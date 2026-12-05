@@ -89,6 +89,10 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
+from app.modules.analytics.application.jobs import count_kz_users_job
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_kz_count_repository import (
+    SqlAlchemyKzCountRepository,
+)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -1607,6 +1611,12 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             memberships_for=event_membership_reader_for,
             outbox_for=lambda session: OutboxStore(session, events),
             realtime_for=lambda: RedisChatRealtimeStore(get_worker_redis()),
+        ),
+        count_kz_users_job(
+            counts_for=SqlAlchemyKzCountRepository,
+            readers_for=AuthActiveUserCountReader,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
+            alerts=get_staff_alert_service(),
         ),
     )
 
