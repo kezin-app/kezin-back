@@ -42,6 +42,7 @@ from app.common.contracts.event_join_rights import EventJoinRightReader, Private
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
+from app.common.contracts.incident_notices import IncidentNoticeService
 from app.common.contracts.incidents_events import INCIDENTS_EVENTS
 from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
@@ -278,6 +279,9 @@ from app.modules.events.public.organizer_event_stats_reader import (
 )
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
+)
+from app.modules.incidents.infrastructure.integrations.logging_incident_notice_sender import (
+    LoggingIncidentNoticeSender,
 )
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
@@ -908,6 +912,15 @@ def get_audit_service(request: Request) -> AuditService:
 # `StaffAlertService`. It is a writing port and takes the caller's session as an argument.
 def get_staff_alert_service() -> StaffAlertService:
     return LoggingStaffAlertSender()
+
+
+# Incident notice port (BRQ-13 S5 step 3, AC11; incidents story 23-1). Owner: notifications
+# (epic 20), whose service is not built yet. Bound to the `INTERIM (epic 23)` adapter in the
+# incidents module: it counts the recipients and delivers nothing (SPEC gate G-NOTICE).
+# Notifications rebinds the port here and deletes the adapter. Writing port on the caller's
+# session.
+def get_incident_notice_service() -> IncidentNoticeService:
+    return LoggingIncidentNoticeSender(accounts_for=UsersAccountReader)
 
 
 # Ports reports consumes from the other owners (reports-design.md, story 10-2): events (epic 14)
