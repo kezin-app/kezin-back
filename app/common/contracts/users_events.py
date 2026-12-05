@@ -15,3 +15,5 @@ LEGAL_HOLD_RELEASED_VERSION: Final = 1
 # chats) subscribe without importing the users module.
 USER_DELETED: Final = "users.user.deleted"
 USER_DELETED_VERSION: Final = 2
+USER_MERGED: Final = "users.user.merged"
+USER_MERGED_VERSION: Final = 1

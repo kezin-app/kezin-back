@@ -230,7 +230,13 @@ def _contains_pattern(text: str) -> str:
 
 def _feed_order(criteria: FeedCriteria) -> list[Any]:
     """Time group, then (personalized) interest match and proximity, then start and id."""
-    order: list[Any] = [_time_group_rank(criteria)]
+    order: list[Any] = [_time_group_rank(criteria)] if criteria.group_by_time else []
+    if criteria.title_match_first and criteria.query is not None:
+        order.append(
+            case(
+                (EventModel.title.ilike(_contains_pattern(criteria.query), escape="\\"), 0), else_=1
+            )
+        )
     ranking = criteria.ranking
     if ranking is not None:
         if ranking.interest_ids:
