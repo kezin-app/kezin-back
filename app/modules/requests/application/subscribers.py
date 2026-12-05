@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 ProjectionFor = Callable[[AsyncSession], RequestProjectionRepository]
 AccountsFor = Callable[[AsyncSession], AccountReader]
+EventsFor = Callable[[AsyncSession], EventReader]
 
 
 class _JoinRequestSubscriber(Subscriber):
@@ -43,7 +44,7 @@ class _JoinRequestSubscriber(Subscriber):
         kind: str,
         projection_for: ProjectionFor,
         accounts_for: AccountsFor,
-        events: EventReader,
+        events_for: EventsFor,
     ) -> None:
         self.name = name
         self.event_name = event_name
@@ -51,13 +52,15 @@ class _JoinRequestSubscriber(Subscriber):
         self._kind = kind
         self._projection_for = projection_for
         self._accounts_for = accounts_for
-        self._events = events
+        self._events_for = events_for
 
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
         p = event.payload
         source = SourceEventDto(event.outbox_id, event.aggregate_seq, event.occurred_at)
         use_case = ProjectJoinRequestUseCase(
-            self._projection_for(session), self._accounts_for(session), self._events
+            self._projection_for(session),
+            self._accounts_for(session),
+            self._events_for(session),
         )
         kind = self._kind
         if kind in ("promoted", "closed"):
@@ -149,7 +152,7 @@ _JOIN_REQUEST_EVENTS: Final = (
 
 
 def join_request_subscribers(
-    projection_for: ProjectionFor, accounts_for: AccountsFor, events: EventReader
+    projection_for: ProjectionFor, accounts_for: AccountsFor, events_for: EventsFor
 ) -> tuple[Subscriber, ...]:
     return tuple(
         _JoinRequestSubscriber(
@@ -159,7 +162,7 @@ def join_request_subscribers(
             kind=kind,
             projection_for=projection_for,
             accounts_for=accounts_for,
-            events=events,
+            events_for=events_for,
         )
         for name, event_name, version, kind in _JOIN_REQUEST_EVENTS
     )

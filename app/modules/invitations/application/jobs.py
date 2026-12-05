@@ -19,14 +19,14 @@ EXPIRE_LINKS_AT_START_JOB_NAME: Final = "invitations.expire_links_at_start"
 def expire_links_at_start_job(
     *,
     links_for: Callable[[AsyncSession], PrivateLinkRepository],
-    events: EventReader,
+    events_for: Callable[[AsyncSession], EventReader],
     clock: Clock = utc_now,
 ) -> JobDefinition:
     """On request, scheduled at the event's start; args `event_id` and `start_at` (the start the
     request was made for). The worker commits the session."""
 
     async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
-        await ExpireLinksAtStartUseCase(events, links_for(session), clock).execute(
+        await ExpireLinksAtStartUseCase(events_for(session), links_for(session), clock).execute(
             UUID(str(args["event_id"])), datetime.fromisoformat(str(args["start_at"]))
         )
 
