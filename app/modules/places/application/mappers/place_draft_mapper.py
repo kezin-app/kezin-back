@@ -1,6 +1,5 @@
 """The staff request body to the draft that is validated and stored. Pure."""
 
-from collections.abc import Mapping
 from uuid import UUID
 
 from app.modules.places.application.dto import (
@@ -10,20 +9,8 @@ from app.modules.places.application.dto import (
     WeeklyHoursDto,
 )
 from app.modules.places.domain.entities import HoursException, Interval, PlaceDraft, PlacePhoto
+from app.modules.places.domain.rules.localized_text import clean_text
 from app.modules.places.domain.rules.opening_hours import WEEKDAY_KEYS, parse_time
-
-
-def clean_text(value: Mapping[str, str | None] | None) -> dict[str, str] | None:
-    """The `{ru, kk, en}` map without blank languages and with trimmed values; null when no
-    language is left. No machine translation: a missing language stays missing."""
-    if not value:
-        return None
-    cleaned = {
-        language: text.strip()
-        for language, text in value.items()
-        if text is not None and text.strip()
-    }
-    return cleaned or None
 
 
 def _intervals(items: tuple[TimeIntervalDto, ...]) -> tuple[Interval, ...]:
