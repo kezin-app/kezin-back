@@ -162,6 +162,7 @@
   "not_event_organizer": "Мұны тек ұйымдастырушы жасай алады",
   "not_participating": "Сіз бұл іс-шараға қатыспайсыз",
   "not_waitlisted": "Сіз күту тізімінде жоқсыз",
+  "notification_not_found": "Бұл хабарлама енді қолжетімсіз",
   "notification_type_locked": "Хабарламалардың бұл түрін өшіру мүмкін емес",
   "push_token_invalid": "Құрылғыны хабарламаларға қосу мүмкін болмады",
   "push_token_removed": "Бұл құрылғы енді push-хабарламалар алмайды",
