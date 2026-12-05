@@ -81,3 +81,11 @@ class PlanItemDto:
 class PlanItemPageDto:
     items: tuple[PlanItemDto, ...]
     pagination: PaginationMeta
+
+
+# Story 18-7: the My events tab badge.
+
+
+@dataclass(frozen=True)
+class PlanBadgeDto:
+    unread_chat_messages: int

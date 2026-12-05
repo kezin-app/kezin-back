@@ -9,11 +9,14 @@ from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_membership import ConfirmationState, ViewerRelation
 from app.modules.plans.domain.enums import (
     PlanItemRelation,
+    PlanItemRole,
     PlanNextAction,
     PlanOrganizerCheckOff,
     PlanParticipationStatus,
+    PlanSection,
 )
 from app.modules.plans.domain.rules.item_status import (
+    is_going,
     may_open_chat,
     organizer_check_off,
     organizer_next_action,
@@ -154,3 +157,31 @@ def test_the_window_copies_match_their_owners() -> None:
     assert item_status.QR_OPENS_BEFORE_START == windows.QR_OPENS_BEFORE_START
     assert item_status.QR_CLOSES_AFTER_END == windows.QR_CLOSES_AFTER_END
     assert item_status.CHECK_OFF_CLOSES_AFTER_END == windows.CHECK_OFF_CLOSES_AFTER_END
+
+
+@pytest.mark.parametrize(
+    ("role", "section", "stored", "live", "expected"),
+    [
+        ("participant", "upcoming", "going", ViewerRelation.GOING, True),
+        ("participant", "upcoming", "going", ViewerRelation.NONE, False),
+        ("participant", "upcoming", "waitlisted", ViewerRelation.GOING, True),
+        ("participant", "upcoming", "going", None, True),
+        ("participant", "upcoming", "waitlisted", None, False),
+        ("participant", "past", "going", ViewerRelation.NONE, True),
+        ("participant", "past", "waitlisted", None, False),
+        ("organizer", "upcoming", "organizing", None, False),
+    ],
+)
+def test_is_going_follows_the_live_relation_upcoming_and_the_stored_one_past(
+    role: str, section: str, stored: str, live: ViewerRelation | None, expected: bool
+) -> None:
+    """Shared by the list and the badge (D-PLN-61, D-PLN-62, D-PLN-70)."""
+    assert (
+        is_going(
+            role=PlanItemRole(role),
+            section=PlanSection(section),
+            stored=PlanItemRelation(stored),
+            live=live,
+        )
+        is expected
+    )
