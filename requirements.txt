@@ -22,6 +22,7 @@ procrastinate==3.12.0
 geoalchemy2==0.21.0
 aiobotocore==3.10.0
 pyotp==2.12.1
+firebase-admin==7.8.0
 PyYAML==6.0.4
 tzdata==2026.6
 Pillow==13.0.0

@@ -25,7 +25,7 @@ mypy_path = "."
 files = ["app", "main.py", "migrations", "tool/local", "tool/contracts", "tool/seed"]
 
 [[tool.mypy.overrides]]
-module = ["aiobotocore.*", "botocore.*", "yaml"]
+module = ["aiobotocore.*", "botocore.*", "firebase_admin.*", "yaml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -35,6 +35,7 @@ markers = [
 ]
 filterwarnings = [
     "ignore:'asyncio\\.iscoroutinefunction' is deprecated:DeprecationWarning:slowapi\\.extension",
+    "ignore:Message\\.token is deprecated:DeprecationWarning",
 ]
 
 [tool.babel.extractors]
