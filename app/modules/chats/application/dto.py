@@ -78,6 +78,25 @@ class ChatUserMessageDto:
 
 
 @dataclass(frozen=True)
+class UpdateReadMarkerCommand:
+    """`chats_update_read_marker` and the socket `mark_read` frame; `request_id` is the frame's
+    correlation id, None over REST."""
+
+    chat_id: UUID
+    last_read_message_id: UUID
+    request_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class ReadMarkerDto:
+    """chats.yaml `ChatReadMarkerResponse`: the stored marker and the chat's unread count."""
+
+    chat_id: UUID
+    last_read_message_id: UUID
+    unread_count: int
+
+
+@dataclass(frozen=True)
 class ChatRemovedMessageDto:
     """A message removed by a moderator, without its text (chats.yaml `ChatRemovedMessage`)."""
 

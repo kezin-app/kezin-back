@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Self
+from typing import Any, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +11,9 @@ from app.modules.attendances.application.dto import (
     MyAttendanceDto,
     QrCodeDto,
     RecordInfoDto,
+    ScanOutcomeDto,
+    ScanResult,
+    SubmitScanCommand,
     SummaryDto,
 )
 from app.modules.attendances.domain.enums import AttendanceMethod
@@ -64,6 +67,43 @@ class AttendanceRecordInfo(BaseModel):
     @classmethod
     def from_dto(cls, dto: RecordInfoDto) -> Self:
         return cls(methods=_ordered_methods(dto.methods), recorded_at=dto.recorded_at)
+
+
+class AttendanceScanRequest(BaseModel):
+    """A scan of the event QR. No location fields by design (BRQ-06 4.9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(..., min_length=16, max_length=256)
+    join_and_check_in: bool = Field(
+        ...,
+        description="True after the user confirmed «Записаться и отметиться» (BRQ-05 A13).",
+    )
+
+    def to_command(self) -> SubmitScanCommand:
+        return SubmitScanCommand(token=self.token, join_and_check_in=self.join_and_check_in)
+
+
+class AttendanceScanResponse(BaseModel):
+    """Scan outcome; `record` is null when result = join_available. Trace BRQ-06 S1, A2, A3;
+    BRQ-05 A13."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    result: ScanResult
+    record: AttendanceRecordInfo | None
+
+    @classmethod
+    def from_dto(cls, dto: ScanOutcomeDto) -> Self:
+        return cls(
+            result=dto.result,
+            record=None if dto.record is None else AttendanceRecordInfo.from_dto(dto.record),
+        )
+
+
+def scan_response_body(dto: ScanOutcomeDto) -> dict[str, Any]:
+    """The JSON body stored for the idempotency replay and returned to the first request."""
+    return AttendanceScanResponse.from_dto(dto).model_dump(mode="json")
 
 
 class AttendanceQrWindow(BaseModel):

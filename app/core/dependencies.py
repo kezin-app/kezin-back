@@ -223,6 +223,7 @@ from app.modules.chats.infrastructure.persistence.sqlalchemy_repositories import
 from app.modules.chats.infrastructure.redis.redis_chat_realtime_store import (
     RedisChatRealtimeStore,
 )
+from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -367,9 +368,6 @@ from app.modules.places.domain.events import PLACES_EVENTS
 from app.modules.places.public.place_catalog_reader import PlacesPlaceCatalogReader
 from app.modules.plans.application.dto import PlansDeps
 from app.modules.plans.application.subscribers import build_plans_subscribers
-from app.modules.plans.infrastructure.integrations.empty_chat_unread_reader import (
-    EmptyChatUnreadReader,
-)
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
 )
@@ -810,10 +808,9 @@ def get_attendance_record_reader(
 
 
 # Owner: chats (epic 19). Consumer: plans (the chat entry and unread count of My events and the
-# tab badge). Bound to the plans `INTERIM (epic 18)` adapter that knows no chat; the chats epic
-# rebinds the port here and deletes the adapter.
-def get_chat_unread_reader() -> ChatUnreadReader:
-    return EmptyChatUnreadReader()
+# tab badge). Reads the chats tables over the caller's session; blocked authors through blocks.
+def get_chat_unread_reader(session: AsyncSession = Depends(get_db)) -> ChatUnreadReader:
+    return ChatsChatUnreadReader(SqlAlchemyChatRepository(session), BlocksBlockReader(session))
 
 
 # Owner: participations (epic 15, `_ports.md` ScannerJoinService). Consumer: attendances (scanner

@@ -24,7 +24,7 @@ from app.common.events.jobs import JobRequest
 from app.common.exceptions.base import DependencyUnavailableError
 from app.common.idempotency.entities import StoredResponse
 from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
-from app.modules.chats.domain.enums import ChatState, MessageKind
+from app.modules.chats.domain.enums import ChatState, MessageKind, MessageStatus
 from app.modules.chats.domain.interfaces.stores import RealtimeFrame
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
@@ -118,6 +118,10 @@ class InMemoryChatRepository:
     markers: dict[tuple[UUID, UUID], ChatReadMarker] = field(default_factory=dict)
     unread: int = 0  # what `count_unread_messages` answers; the formula is tested on PostgreSQL
     unread_queries: list[UnreadQuery] = field(default_factory=list)
+    unread_by_chat: dict[UUID, int] = field(default_factory=dict)  # `count_unread_by_chat`
+    batch_unread_queries: list[tuple[UUID, frozenset[UUID], frozenset[UUID]]] = field(
+        default_factory=list
+    )
 
     def add(self, chat: Chat) -> Chat:
         self.chats[chat.event_id] = chat
@@ -166,6 +170,25 @@ class InMemoryChatRepository:
             UnreadQuery(chat_id, user_id, after, frozenset(excluded_author_ids))
         )
         return self.unread
+
+    async def count_unread_by_chat(
+        self, user_id: UUID, chat_ids: Collection[UUID], excluded_author_ids: Collection[UUID]
+    ) -> Mapping[UUID, int]:
+        self.batch_unread_queries.append(
+            (user_id, frozenset(chat_ids), frozenset(excluded_author_ids))
+        )
+        return {i: n for i, n in self.unread_by_chat.items() if i in chat_ids and n}
+
+    async def move_read_marker(self, marker: ChatReadMarker) -> bool:
+        key = (marker.chat_id, marker.user_id)
+        stored = self.markers.get(key)
+        if stored is not None and stored.last_read_created_at >= marker.last_read_created_at:
+            return False
+        self.markers[key] = marker
+        return True
+
+    async def list_chats_by_event_ids(self, event_ids: Collection[UUID]) -> Sequence[Chat]:
+        return [chat for event_id, chat in self.chats.items() if event_id in event_ids]
 
     async def list_author_message_times_since(
         self, author_id: UUID, since: datetime
@@ -401,6 +424,7 @@ class InMemoryChatMessageRepository:
 
     page: list[ChatMessage] = field(default_factory=list)
     total: int = 0
+    stored: list[ChatMessage] = field(default_factory=list)  # read by `get_visible_message`
     queries: list[HistoryQuery] = field(default_factory=list)
 
     async def list_visible_messages(
@@ -436,3 +460,17 @@ class InMemoryChatMessageRepository:
         after: datetime | None,
     ) -> int:
         return self.total
+
+    async def get_visible_message(
+        self, chat_id: UUID, message_id: UUID, *, excluded_author_ids: Collection[UUID]
+    ) -> ChatMessage | None:
+        """The PostgreSQL visibility rule over `stored`."""
+        for message in self.stored:
+            if message.id != message_id or message.chat_id != chat_id:
+                continue
+            if message.status == MessageStatus.HIDDEN_PENDING_REVIEW:
+                return None
+            if message.author_id is not None and message.author_id in excluded_author_ids:
+                return None
+            return message
+        return None

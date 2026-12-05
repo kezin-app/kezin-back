@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy import Row, Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.chats.domain.entities import ChatMessage
@@ -43,6 +43,36 @@ def _visible(
     return statement
 
 
+def _served_columns() -> Select[Any]:
+    return select(
+        ChatMessageModel.id,
+        ChatMessageModel.chat_id,
+        ChatMessageModel.kind,
+        ChatMessageModel.author_id,
+        ChatMessageModel.system_event,
+        _SERVED_TEXT,
+        ChatMessageModel.contains_link,
+        ChatMessageModel.client_message_id,
+        ChatMessageModel.status,
+        ChatMessageModel.created_at,
+    )
+
+
+def _served_message(row: Row[Any]) -> ChatMessage:
+    return ChatMessage(
+        id=row.id,
+        chat_id=row.chat_id,
+        kind=MessageKind(row.kind),
+        author_id=row.author_id,
+        system_event=None if row.system_event is None else SystemEvent(row.system_event),
+        text=row.served_text,
+        contains_link=row.contains_link,
+        client_message_id=row.client_message_id,
+        status=MessageStatus(row.status),
+        created_at=row.created_at,
+    )
+
+
 class SqlAlchemyChatMessageRepository:
     """Chat history reads over `ix_chat_messages_chat_created (chat_id, created_at DESC)`."""
 
@@ -60,19 +90,7 @@ class SqlAlchemyChatMessageRepository:
         offset: int,
         limit: int,
     ) -> Sequence[ChatMessage]:
-        statement = select(
-            ChatMessageModel.id,
-            ChatMessageModel.chat_id,
-            ChatMessageModel.kind,
-            ChatMessageModel.author_id,
-            ChatMessageModel.system_event,
-            _SERVED_TEXT,
-            ChatMessageModel.contains_link,
-            ChatMessageModel.client_message_id,
-            ChatMessageModel.status,
-            ChatMessageModel.created_at,
-        )
-        statement = _visible(statement, chat_id, excluded_author_ids, before, after)
+        statement = _visible(_served_columns(), chat_id, excluded_author_ids, before, after)
         # `id` breaks a tie only if two rows ever shared a time, so the order stays total.
         if newest_first:
             statement = statement.order_by(
@@ -83,21 +101,16 @@ class SqlAlchemyChatMessageRepository:
                 ChatMessageModel.created_at.asc(), ChatMessageModel.id.asc()
             )
         rows = (await self._session.execute(statement.offset(offset).limit(limit))).all()
-        return [
-            ChatMessage(
-                id=row.id,
-                chat_id=row.chat_id,
-                kind=MessageKind(row.kind),
-                author_id=row.author_id,
-                system_event=None if row.system_event is None else SystemEvent(row.system_event),
-                text=row.served_text,
-                contains_link=row.contains_link,
-                client_message_id=row.client_message_id,
-                status=MessageStatus(row.status),
-                created_at=row.created_at,
-            )
-            for row in rows
-        ]
+        return [_served_message(row) for row in rows]
+
+    async def get_visible_message(
+        self, chat_id: UUID, message_id: UUID, *, excluded_author_ids: Collection[UUID]
+    ) -> ChatMessage | None:
+        statement = _visible(_served_columns(), chat_id, excluded_author_ids, None, None).where(
+            ChatMessageModel.id == message_id
+        )
+        row = (await self._session.execute(statement)).one_or_none()
+        return None if row is None else _served_message(row)
 
     async def count_visible_messages(
         self,
