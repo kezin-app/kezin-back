@@ -15,6 +15,7 @@ from app.modules.reports.domain.entities import (
 from app.modules.reports.domain.enums import (
     ActionType,
     ActorKind,
+    AgeCheckOutcome,
     RestrictionKind,
     Severity,
     TargetType,
@@ -187,6 +188,19 @@ class SqlAlchemyModerationActionRepository:
             update(M)
             .where(M.id == action_id)
             .values(age_check_outcome="expired", age_check_decided_at=at)
+        )
+
+    async def decide_age_check(
+        self, action_id: UUID, outcome: AgeCheckOutcome, staff_id: UUID, at: datetime
+    ) -> None:
+        await self._session.execute(
+            update(M)
+            .where(M.id == action_id)
+            .values(
+                age_check_outcome=outcome.value,
+                age_check_decided_at=at,
+                age_check_decided_by=staff_id,
+            )
         )
 
     async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:
