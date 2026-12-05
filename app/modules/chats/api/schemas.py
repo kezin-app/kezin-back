@@ -74,7 +74,7 @@ class ChatUserMessage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["user"] = "user"
+    kind: Literal["user"]
     message_id: UUID
     chat_id: UUID
     author: PersonRef
@@ -87,6 +87,7 @@ class ChatUserMessage(BaseModel):
     @classmethod
     def from_dto(cls, dto: ChatUserMessageDto) -> ChatUserMessage:
         return cls(
+            kind="user",
             message_id=dto.message_id,
             chat_id=dto.chat_id,
             author=PersonRef.from_value(dto.author),
@@ -103,7 +104,7 @@ class ChatRemovedMessage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["removed_by_moderator"] = "removed_by_moderator"
+    kind: Literal["removed_by_moderator"]
     message_id: UUID
     chat_id: UUID
     author: PersonRef
@@ -113,6 +114,7 @@ class ChatRemovedMessage(BaseModel):
     @classmethod
     def from_dto(cls, dto: ChatRemovedMessageDto) -> ChatRemovedMessage:
         return cls(
+            kind="removed_by_moderator",
             message_id=dto.message_id,
             chat_id=dto.chat_id,
             author=PersonRef.from_value(dto.author),
@@ -127,7 +129,7 @@ class ChatSystemMessage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["system"] = "system"
+    kind: Literal["system"]
     message_id: UUID
     chat_id: UUID
     system_event: SystemEvent
@@ -137,6 +139,7 @@ class ChatSystemMessage(BaseModel):
     @classmethod
     def from_dto(cls, dto: ChatSystemMessageDto) -> ChatSystemMessage:
         return cls(
+            kind="system",
             message_id=dto.message_id,
             chat_id=dto.chat_id,
             system_event=dto.system_event,
