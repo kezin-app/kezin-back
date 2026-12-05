@@ -21,3 +21,11 @@ class PlanItemRepository(Protocol):
     async def delete(self, user_id: UUID, event_id: UUID, role: PlanItemRole) -> bool: ...
 
     async def list_by_event(self, event_id: UUID) -> Sequence[PlanItem]: ...
+
+    # Story 18-2: participant-side projection.
+
+    async def lock_participant_key(self, user_id: UUID, event_id: UUID) -> None:
+        """Hold a transaction-scoped lock on the user's participant item of the event, taken
+        even when no row exists yet, so deliveries for one key run one after another
+        (D-PLN-24)."""
+        ...

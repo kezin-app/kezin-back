@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -89,3 +89,11 @@ class SqlAlchemyPlanItemRepository:
             )
         ).scalars()
         return [item_from_model(model) for model in models]
+
+    # Story 18-2: participant-side projection.
+
+    async def lock_participant_key(self, user_id: UUID, event_id: UUID) -> None:
+        key = f"plans.participant_item:{user_id}:{event_id}"
+        await self._session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0)))
+        )

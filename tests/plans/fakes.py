@@ -311,3 +311,8 @@ class InMemoryPlanItemRepository:
             (item for item in self.rows.values() if item.event_id == event_id),
             key=lambda item: (str(item.user_id), item.role.value),
         )
+
+    # Story 18-2: participant-side projection.
+
+    async def lock_participant_key(self, user_id: UUID, event_id: UUID) -> None:
+        self.locked.append((user_id, event_id, PlanItemRole.PARTICIPANT))
