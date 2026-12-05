@@ -296,6 +296,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
             # Emitted by blocks.
             EventDefinition("blocks.block.created"),
             EventDefinition("blocks.block.removed"),
+            # Consumed by notifications until the owner epics (epic 20, story 1).
+            EventDefinition("chats.message.sent"),
+            EventDefinition("chats.read_marker.moved"),
+            EventDefinition("plans.reminder.due"),
+            EventDefinition("incidents.incident.registered"),
             # Consumed-event placeholders until the owner epics (events story 14-2).
             EventDefinition("places.place.updated"),
             EventDefinition("places.place.archived"),

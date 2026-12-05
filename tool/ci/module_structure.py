@@ -23,6 +23,8 @@ IGNORED_DIRECTORIES = frozenset({"__pycache__"})
 FIXED_FILES: dict[tuple[str, ...], frozenset[str]] = {
     (): frozenset(),
     ("api",): frozenset({"router.py", "schemas.py", "dependencies.py", "errors.py"}),
+    # `jobs` and `subscribers` are single files, or packages of `<topic>.py` files once a module
+    # has many reactions (notifications).
     ("application",): frozenset({"dto.py", "jobs.py", "subscribers.py"}),
     ("domain",): frozenset({"entities.py", "enums.py", "exceptions.py", "events.py"}),
     ("domain", "interfaces"): frozenset({"repositories.py", "stores.py", "integrations.py"}),
@@ -35,7 +37,9 @@ FIXED_FILES: dict[tuple[str, ...], frozenset[str]] = {
 # Folder -> the only sub-folders allowed in it.
 SUBFOLDERS: dict[tuple[str, ...], frozenset[str]] = {
     (): frozenset({"api", "application", "domain", "infrastructure", "public"}),
-    ("application",): frozenset({"use_cases", "operations", "mappers", "texts"}),
+    ("application",): frozenset(
+        {"use_cases", "operations", "mappers", "texts", "jobs", "subscribers"}
+    ),
     ("domain",): frozenset({"rules", "interfaces"}),
     ("infrastructure",): frozenset({"persistence", "redis", "integrations"}),
 }
@@ -65,6 +69,8 @@ PATTERN_FOLDERS: dict[tuple[str, ...], tuple[re.Pattern[str], str]] = {
         re.compile(rf"^{WORDS}_[a-z0-9]+_text$"),
         "<channel>_<purpose>_text.py",
     ),
+    ("application", "jobs"): (re.compile(rf"^{WORDS}$"), "<topic>.py"),
+    ("application", "subscribers"): (re.compile(rf"^{WORDS}$"), "<topic>.py"),
     ("domain", "rules"): (re.compile(rf"^{WORDS}$"), "<topic>.py"),
     ("infrastructure", "redis"): (re.compile(rf"^redis_{WORDS}_store$"), "redis_<name>_store.py"),
     ("infrastructure", "integrations"): (
