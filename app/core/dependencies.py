@@ -88,12 +88,8 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
-<<<<<<< HEAD
 from app.modules.analytics.application.jobs import count_kz_users_job, recalculate_metrics_job
-=======
-from app.modules.analytics.application.jobs import count_kz_users_job
 from app.modules.analytics.application.subscribers.attend import attend_subscribers
->>>>>>> origin/main
 from app.modules.analytics.application.subscribers.metrics import metrics_subscribers
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (  # noqa: E501
     SqlAlchemyDailyCounterRepository,
