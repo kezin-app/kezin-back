@@ -27,3 +27,24 @@ class LegalDocumentNotDraftError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("LEGAL_DOCUMENT_NOT_DRAFT")
+
+
+class LegalDocumentTextsMissingError(ApplicationError):
+    """The kk or the ru text is missing."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_TEXTS_MISSING")
+
+
+class LegalDocumentNoticeTooShortError(ApplicationError):
+    """`effective_at` is less than 10 calendar days away."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_NOTICE_TOO_SHORT")
+
+
+class LegalDocumentAlreadyAnnouncedError(ApplicationError):
+    """Another version of the type is already announced."""
+
+    def __init__(self) -> None:
+        super().__init__("LEGAL_DOCUMENT_ALREADY_ANNOUNCED")

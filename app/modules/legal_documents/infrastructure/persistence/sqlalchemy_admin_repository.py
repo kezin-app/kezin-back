@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, func, select, text
+from sqlalchemy import ColumnElement, Integer, cast, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,7 +118,10 @@ class SqlAlchemyLegalDocumentAdminRepository:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        return None if row is None else _record(row, ())
+        if row is None:
+            return None
+        languages = await self._languages_of([version_id])
+        return _record(row, languages.get(version_id, ()))
 
     async def upsert_text(
         self,
@@ -148,6 +151,44 @@ class SqlAlchemyLegalDocumentAdminRepository:
                     "body": statement.excluded.body,
                     "updated_at": statement.excluded.updated_at,
                 },
+            )
+        )
+        await self._session.flush()
+
+    async def lock_live_statuses(self, document_type: str) -> list[str]:
+        version = LegalDocumentVersionModel
+        rows = await self._session.scalars(
+            select(version.status)
+            .where(
+                version.document_type == document_type,
+                version.status.in_(["effective", "announced"]),
+            )
+            .order_by(
+                cast(func.split_part(version.version, ".", 1), Integer),
+                cast(func.split_part(version.version, ".", 2), Integer),
+            )
+            .with_for_update()
+        )
+        return list(rows)
+
+    async def announce(
+        self,
+        version_id: UUID,
+        *,
+        announced_at: datetime,
+        announced_by: UUID,
+        effective_at: datetime,
+        requires_reconsent: bool,
+    ) -> None:
+        await self._session.execute(
+            update(LegalDocumentVersionModel)
+            .where(LegalDocumentVersionModel.id == version_id)
+            .values(
+                status="announced",
+                announced_at=announced_at,
+                announced_by=announced_by,
+                effective_at=effective_at,
+                requires_reconsent=requires_reconsent,
             )
         )
         await self._session.flush()

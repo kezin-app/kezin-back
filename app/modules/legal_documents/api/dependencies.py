@@ -4,10 +4,14 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.admin.audit import AdminAuditContext
+from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
-from app.core.dependencies import get_admin_audit_context
+from app.core.dependencies import get_admin_audit_context, get_event_outbox
 from app.modules.legal_documents.application.dto import OperatorDto
+from app.modules.legal_documents.application.use_cases.announce_version import (
+    AnnounceVersionUseCase,
+)
 from app.modules.legal_documents.application.use_cases.create_version import CreateVersionUseCase
 from app.modules.legal_documents.application.use_cases.get_admin_version import (
     GetAdminVersionUseCase,
@@ -90,6 +94,20 @@ def update_draft_texts_use_case(
     )
 
 
+def announce_version_use_case(
+    session: AsyncSession = Depends(get_db),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> AnnounceVersionUseCase:
+    return AnnounceVersionUseCase(
+        SqlAlchemyLegalDocumentAdminRepository(session),
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
 ListAdminVersionsUseCaseDep = Annotated[
     ListAdminVersionsUseCase, Depends(list_admin_versions_use_case)
 ]
@@ -98,3 +116,4 @@ CreateVersionUseCaseDep = Annotated[CreateVersionUseCase, Depends(create_version
 UpdateDraftTextsUseCaseDep = Annotated[
     UpdateDraftTextsUseCase, Depends(update_draft_texts_use_case)
 ]
+AnnounceVersionUseCaseDep = Annotated[AnnounceVersionUseCase, Depends(announce_version_use_case)]

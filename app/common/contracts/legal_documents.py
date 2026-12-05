@@ -4,6 +4,8 @@ Implemented by `app/modules/legal_documents/public/legal_document_version_reader
 
 `legal_documents.document.took_effect` v1 (`_events.md`) is declared here so that users can
 subscribe to it; the legal_documents job `legal_documents.activate_due_versions` emits it.
+`legal_documents.document.published` v1 is emitted when staff announce a version; it is
+informational (no subscriber): clients show the notice from `upcoming`.
 """
 
 from collections.abc import Collection, Mapping
@@ -16,8 +18,11 @@ from app.common.events.envelope import EventDefinition
 
 DOCUMENT_TOOK_EFFECT: Final = "legal_documents.document.took_effect"
 DOCUMENT_TOOK_EFFECT_VERSION: Final = 1
+DOCUMENT_PUBLISHED: Final = "legal_documents.document.published"
+DOCUMENT_PUBLISHED_VERSION: Final = 1
 LEGAL_DOCUMENTS_EVENTS: Final = (
     EventDefinition(DOCUMENT_TOOK_EFFECT, DOCUMENT_TOOK_EFFECT_VERSION),
+    EventDefinition(DOCUMENT_PUBLISHED, DOCUMENT_PUBLISHED_VERSION),
 )
 
 LegalDocumentType = Literal[

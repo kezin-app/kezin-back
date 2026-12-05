@@ -10,12 +10,14 @@ from app.common.authorization.enums import StaffRole
 from app.common.pagination.schemas import PaginationParams
 from app.core.authentication import require_staff_roles
 from app.modules.legal_documents.api.dependencies import (
+    AnnounceVersionUseCaseDep,
     CreateVersionUseCaseDep,
     GetAdminVersionUseCaseDep,
     ListAdminVersionsUseCaseDep,
     UpdateDraftTextsUseCaseDep,
 )
 from app.modules.legal_documents.api.schemas import (
+    AdminLegalDocumentAnnounceRequest,
     AdminLegalDocumentStatus,
     AdminLegalDocumentTextUpdateRequest,
     AdminLegalDocumentVersionCreateRequest,
@@ -137,5 +139,30 @@ async def admin_legal_documents_update_text(
         title=body.title,
         summary=body.summary,
         body=body.body,
+    )
+    return AdminLegalDocumentVersionResponse.from_record(record)
+
+
+@router.post(
+    "/versions/{version_id}/announce",
+    operation_id="admin_legal_documents_announce_version",
+    response_model=AdminLegalDocumentVersionResponse,
+    summary="Announce a draft with its effective date.",
+)
+async def admin_legal_documents_announce_version(
+    version_id: VersionIdPath,
+    body: AdminLegalDocumentAnnounceRequest,
+    staff: LegalDocumentWriterDep,
+    use_case: AnnounceVersionUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminLegalDocumentVersionResponse:
+    """Requires KK and RU texts and `effective_at` >= now + 10 calendar days (A3). Sets
+    `requires_reconsent`. Emits `legal_documents.document.published`. One announced version per
+    type at a time. Roles: super_admin, admin."""
+    record = await use_case.execute(
+        staff,
+        version_id,
+        effective_at=body.effective_at,
+        requires_reconsent=body.requires_reconsent,
     )
     return AdminLegalDocumentVersionResponse.from_record(record)

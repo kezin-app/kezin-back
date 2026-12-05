@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.common.pagination.schemas import PaginatedResponse, PaginationMeta
 from app.modules.legal_documents.application.dto import DocumentDto, DocumentPageDto
@@ -206,6 +206,13 @@ class AdminLegalDocumentVersionCreateRequest(BaseModel):
 
     document_type: LegalDocumentType
     version: str = Field(..., pattern=_VERSION_PATTERN, max_length=10)
+    requires_reconsent: bool
+
+
+class AdminLegalDocumentAnnounceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    effective_at: AwareDatetime
     requires_reconsent: bool
 
 

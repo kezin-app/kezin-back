@@ -3,6 +3,7 @@ tables (stories 6-6 to 6-9; BRQ-14 4.6, 4.7, A3, R4, R6; BRQ-13 R6). The seeded 
 stay as they are: every version a test creates is deleted again."""
 
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.outbox.models import OutboxEventModel
 from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
 from app.modules.legal_documents.domain.rules.versions import parse_version
 from app.modules.legal_documents.infrastructure.persistence.sqlalchemy_models import (
@@ -327,4 +329,154 @@ def test_an_empty_title_and_a_support_writer_are_refused(
     forbidden = put_text(client, support, created[0], "ru")
 
     assert empty.status_code == 422
+    assert_error_response(forbidden, status=403, error_code="FORBIDDEN")
+
+
+# Story 6-8: announce.
+
+
+def outbox_events(name: str, aggregate_id: UUID) -> list[OutboxEventModel]:
+    async def run(session: AsyncSession) -> list[OutboxEventModel]:
+        rows = await session.scalars(
+            select(OutboxEventModel).where(
+                OutboxEventModel.name == name, OutboxEventModel.aggregate_id == aggregate_id
+            )
+        )
+        return list(rows)
+
+    return run_db_operation(run)
+
+
+def draft_with_texts(
+    client: TestClient,
+    headers: dict[str, str],
+    created: list[UUID],
+    document_type: str = "privacy_policy",
+    languages: tuple[str, ...] = ("kk", "ru"),
+    *,
+    requires_reconsent: bool = False,
+) -> UUID:
+    response = create(
+        client, headers, created, document_type=document_type, requires_reconsent=requires_reconsent
+    )
+    assert response.status_code == 201, response.text
+    version_id = created[-1]
+    for language in languages:
+        assert put_text(client, headers, version_id, language).status_code == 200
+    return version_id
+
+
+def announce(
+    client: TestClient,
+    headers: dict[str, str],
+    version_id: UUID,
+    *,
+    days: float = 11,
+    requires_reconsent: bool = True,
+) -> httpx.Response:
+    effective_at = datetime.now(UTC) + timedelta(days=days)
+    return client.post(
+        f"{VERSIONS}/{version_id}/announce",
+        headers=headers,
+        json={"effective_at": effective_at.isoformat(), "requires_reconsent": requires_reconsent},
+    )
+
+
+def test_an_admin_announces_a_draft_emits_published_and_the_public_list_shows_it_upcoming(
+    client: TestClient, created: list[UUID]
+) -> None:
+    staff, headers = staff_headers(client)
+    version_id = draft_with_texts(client, headers, created, "moderation_policy")
+
+    response = announce(client, headers, version_id)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert_matches_contract_schema(body, "AdminLegalDocumentVersionResponse")
+    summary = body["version"]
+    assert summary["status"] == "announced"
+    assert summary["requires_reconsent"] is True
+    assert summary["announced_at"] is not None
+    [event] = outbox_events("legal_documents.document.published", version_id)
+    assert event.version == 1
+    assert event.payload["version"] == summary["version"]
+    assert event.payload["document_type"] == "moderation_policy"
+    assert event.payload["requires_reconsent"] is True
+    assert set(event.payload) == {
+        "version_id",
+        "document_type",
+        "version",
+        "requires_reconsent",
+        "announced_at",
+        "effective_at",
+    }
+    entries = audit_actions(version_id)
+    assert entries[-1].action == "legal_documents.version.announced"
+    assert entries[-1].actor_id == staff.user_id
+    public = client.get(
+        "/v1/legal-documents?document_type=moderation_policy&language=ru",
+        headers={"X-Client-Instance": "synthetic-instance-0002"},
+    ).json()["items"]
+    assert public[0]["upcoming"]["version"] == summary["version"]
+    # Announced text is fixed.
+    assert_error_response(
+        put_text(client, headers, version_id, "ru"),
+        status=409,
+        error_code="LEGAL_DOCUMENT_NOT_DRAFT",
+    )
+
+
+def test_announce_refusals_follow_the_contract_and_write_nothing(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+    only_kk = draft_with_texts(client, headers, created, "organizer_terms", ("kk", "en"))
+    complete = draft_with_texts(client, headers, created, "community_rules")
+    seeded = seeded_version_id(client, headers, "community_rules")
+
+    missing = announce(client, headers, only_kk)
+    short = announce(client, headers, complete, days=9.9)
+    not_draft = announce(client, headers, UUID(seeded))
+    unknown = announce(client, headers, UUID("00000000-0000-4000-8000-000000000003"))
+
+    assert_error_response(missing, status=422, error_code="LEGAL_DOCUMENT_TEXTS_MISSING")
+    assert_error_response(short, status=422, error_code="LEGAL_DOCUMENT_NOTICE_TOO_SHORT")
+    assert_error_response(not_draft, status=409, error_code="LEGAL_DOCUMENT_NOT_DRAFT")
+    assert_error_response(unknown, status=404, error_code="LEGAL_DOCUMENT_NOT_FOUND")
+    for version_id in (only_kk, complete):
+        assert outbox_events("legal_documents.document.published", version_id) == []
+        assert (
+            client.get(f"{VERSIONS}/{version_id}", headers=headers).json()["version"]["status"]
+            == "draft"
+        )
+
+
+def test_only_one_version_of_a_type_is_announced_at_a_time(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, headers = staff_headers(client)
+    first = draft_with_texts(client, headers, created, "personal_data_consent")
+    second = draft_with_texts(client, headers, created, "personal_data_consent")
+    assert announce(client, headers, first).status_code == 200
+
+    response = announce(client, headers, second)
+
+    assert_error_response(response, status=409, error_code="LEGAL_DOCUMENT_ALREADY_ANNOUNCED")
+
+
+def test_a_naive_effective_at_and_a_support_announcer_are_refused(
+    client: TestClient, created: list[UUID]
+) -> None:
+    _, admin = staff_headers(client)
+    _, support = staff_headers(client, "support")
+    version_id = draft_with_texts(client, admin, created, "consent_c2_location")
+
+    naive = client.post(
+        f"{VERSIONS}/{version_id}/announce",
+        headers=admin,
+        json={"effective_at": "2030-01-01T00:00:00", "requires_reconsent": False},
+    )
+    forbidden = announce(client, support, version_id)
+
+    assert naive.status_code == 422
     assert_error_response(forbidden, status=403, error_code="FORBIDDEN")

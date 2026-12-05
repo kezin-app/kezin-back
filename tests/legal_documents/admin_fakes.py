@@ -167,7 +167,8 @@ class AdminRepositoryFake:
 
     async def lock_version(self, version_id: UUID) -> AdminVersionRecord | None:
         self._log.steps.append("lock_version")
-        return self.versions.get(version_id)
+        detail = await self.get_version(version_id)
+        return None if detail is None else detail.version
 
     async def upsert_text(
         self,
@@ -190,3 +191,30 @@ class AdminRepositoryFake:
             language != "en",
             updated_at,
         )
+
+    async def lock_live_statuses(self, document_type: str) -> list[str]:
+        self._log.steps.append(f"lock_live:{document_type}")
+        return [
+            row.status
+            for row in self.versions.values()
+            if row.document_type == document_type and row.status in ("effective", "announced")
+        ]
+
+    async def announce(
+        self,
+        version_id: UUID,
+        *,
+        announced_at: datetime,
+        announced_by: UUID,
+        effective_at: datetime,
+        requires_reconsent: bool,
+    ) -> None:
+        self._log.steps.append("announce")
+        self.versions[version_id] = replace(
+            self.versions[version_id],
+            status="announced",
+            announced_at=announced_at,
+            effective_at=effective_at,
+            requires_reconsent=requires_reconsent,
+        )
+        self.announced_by[version_id] = announced_by

@@ -120,8 +120,8 @@ class LegalDocumentAdminRepository(Protocol):
     ) -> UUID: ...
 
     async def lock_version(self, version_id: UUID) -> AdminVersionRecord | None:
-        """The version row locked `FOR UPDATE` (its `languages` left empty); `None` for an
-        unknown id."""
+        """The version row locked `FOR UPDATE`, with the languages it has a text in (texts are
+        written only under this lock); `None` for an unknown id."""
         ...
 
     async def upsert_text(
@@ -137,3 +137,18 @@ class LegalDocumentAdminRepository(Protocol):
         """Insert the text of `language`, or replace its title, summary and body; the text id
         (the public `document_id`) of an existing text is kept."""
         ...
+
+    async def lock_live_statuses(self, document_type: str) -> list[str]:
+        """The statuses of the type's `effective` and `announced` versions, rows locked
+        `FOR UPDATE` in ascending version order (the activation job's order)."""
+        ...
+
+    async def announce(
+        self,
+        version_id: UUID,
+        *,
+        announced_at: datetime,
+        announced_by: UUID,
+        effective_at: datetime,
+        requires_reconsent: bool,
+    ) -> None: ...
