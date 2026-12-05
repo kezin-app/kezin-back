@@ -1,5 +1,5 @@
 """`ListMyEventsUseCase` with full-Protocol doubles (BRQ-08 S1 steps 1-3, A2, A3, A10, R1, R2,
-R5, AC1, AC2, AC3, AC10, AC12, AC13; Q-PLANS-1, Q-PLANS-2; D-18; D-PLN-1, D-PLN-40..47)."""
+R5, AC1, AC2, AC3, AC10, AC12, AC13; Q-PLANS-1, Q-PLANS-2; D-18; D-PLN-1, D-PLN-60..47)."""
 
 import asyncio
 from collections.abc import Mapping, Sequence

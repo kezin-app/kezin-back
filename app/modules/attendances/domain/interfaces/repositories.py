@@ -69,11 +69,27 @@ class AttendanceEventStateRepository(Protocol):
 
 class AttendanceRecordRepository(Protocol):
     async def insert_record(
-        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        method: AttendanceMethod,
+        created_by: UUID,
+        now: datetime,
     ) -> AttendanceRecord | None:
-        """Inserts a participant's active record with one method, created by the person
-        (`created_by` = `user_id`). None, and nothing written, when the person already has an
-        active record for the event (the unique (event_id, user_id) guard)."""
+        """Inserts a participant's active record with one method, `created_by` the actor (the
+        participant for qr, the Organizer for checkoff, staff for moderator). None, and nothing
+        written, when the person already has an active record for the event (the unique
+        (event_id, user_id) guard)."""
+        ...
+
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
+        """Soft-removes the active record (`removed_at` = `now`) and returns it as removed."""
+        ...
+
+    async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
+        """The event's records that are not removed, the author record included, in user id
+        order."""
         ...
 
     async def add_method(
@@ -90,7 +106,8 @@ class AttendanceRecordRepository(Protocol):
         ...
 
     async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
-        """Appends one immutable log row."""
+        """Appends one immutable log row. The log has no update or delete path (BRQ-13 R13);
+        `tests/attendances/infrastructure/test_correction_log_immutability.py` fails if one appears."""
         ...
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:

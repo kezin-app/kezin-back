@@ -51,6 +51,7 @@ def test_subscriber_listens_to_user_deleted_v2_and_is_registered() -> None:
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
         "plans.erase_items_on_user_deleted",
+        "plans.erase_reminders_on_user_deleted",
     ]
     assert registry.for_event("users.user.status_changed", 1) == ()
 

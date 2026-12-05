@@ -1,4 +1,4 @@
-"""The section split of My events (Q-PLANS-1; BRQ-08 S1, A3; D-PLN-41)."""
+"""The section split of My events (Q-PLANS-1; BRQ-08 S1, A3; D-PLN-61)."""
 
 from datetime import datetime, timedelta
 

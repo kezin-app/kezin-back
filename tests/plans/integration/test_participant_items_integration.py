@@ -48,6 +48,7 @@ from tests.plans.fakes import (
     FakeAccountReader,
     FakeEventReader,
     FakeMembershipReader,
+    InMemoryPlanReminderRepository,
     RecordingOutbox,
     make_event_facts,
 )
@@ -81,6 +82,7 @@ class _Projection:
             memberships_for=lambda _session: self.memberships,
             outbox_for=lambda _session: RecordingOutbox(),
             clock=lambda: NOW,
+            reminders_for=lambda _session: InMemoryPlanReminderRepository(),
         )
         self.subscribers = {
             (s.event_name, s.event_version): s for s in build_participations_subscribers(deps)

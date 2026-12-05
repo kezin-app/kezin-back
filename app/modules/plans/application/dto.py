@@ -18,7 +18,10 @@ from app.modules.plans.domain.enums import (
     PlanParticipationStatus,
     PlanSection,
 )
-from app.modules.plans.domain.interfaces.repositories import PlanItemRepository
+from app.modules.plans.domain.interfaces.repositories import (
+    PlanItemRepository,
+    PlanReminderRepository,
+)
 
 
 @dataclass(frozen=True)
@@ -34,6 +37,8 @@ class PlansDeps:
     memberships_for: Callable[[AsyncSession], EventMembershipReader]
     outbox_for: Callable[[AsyncSession], EventOutbox]
     clock: Clock
+    # Story 18-5: the reminder schedule.
+    reminders_for: Callable[[AsyncSession], PlanReminderRepository]
 
 
 # Story 18-4: the My events list (`plans_list_my_events`).
@@ -42,7 +47,7 @@ class PlansDeps:
 @dataclass(frozen=True)
 class MyEventsQuery:
     """The query of `plans_list_my_events`; `sorting_method` None means the section default
-    (upcoming ascending, past descending, D-PLN-40)."""
+    (upcoming ascending, past descending, D-PLN-60)."""
 
     section: PlanSection
     page_number: int

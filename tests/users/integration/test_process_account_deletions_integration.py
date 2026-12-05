@@ -352,6 +352,7 @@ def test_an_erased_account_frees_its_phone_for_a_new_registration(
             "invitations.erase_on_user_deleted",
             "media.erase_user_media",
             "plans.erase_items_on_user_deleted",
+            "plans.erase_reminders_on_user_deleted",
             "requests.erase_on_user_deleted",
         ]
     )

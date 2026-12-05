@@ -20,5 +20,5 @@ def section_of(
 
 def is_listed_in_past(role: PlanItemRole, relation: PlanItemRelation) -> bool:
     """Past holds organized events and participations (going); a request or a waitlist entry
-    that never became a participation has no past meaning (`plans.md` §2; D-PLN-41)."""
+    that never became a participation has no past meaning (`plans.md` §2; D-PLN-61)."""
     return role is PlanItemRole.ORGANIZER or relation is PlanItemRelation.GOING

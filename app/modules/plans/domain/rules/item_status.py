@@ -2,7 +2,7 @@
 page (BRQ-08 S1 steps 1-3, A10, R1, R2, AC1, AC2, AC10, AC13; Q-PLANS-2; D-18).
 
 Window constants mirror the owners' rules (participations `confirmation_window.py`, attendances
-`windows.py`); modules never import each other, so plans keeps its own copy (D-PLN-43).
+`windows.py`); modules never import each other, so plans keeps its own copy (D-PLN-63).
 """
 
 from datetime import datetime, timedelta
@@ -44,7 +44,7 @@ def upcoming_participant_status(
 ) -> PlanParticipationStatus:
     """The live relation wins; when participations reports none (the projection has not yet
     applied a leave or a close), the stored relation is shown while the item lasts, but the
-    caller treats it as not going: no chat entry, no action (D-PLN-42)."""
+    caller treats it as not going: no chat entry, no action (D-PLN-62)."""
     if live is not None and live in _LIVE_STATUS:
         return _LIVE_STATUS[live]
     return _STORED_STATUS.get(stored, PlanParticipationStatus.GOING)
@@ -67,7 +67,7 @@ def organizer_check_off(
 ) -> PlanOrganizerCheckOff | None:
     """Past organizer item: «Отметить, кто был» while the event is pending (until the evaluation
     at end + 24 h), then recorded or not recorded (R2, AC10). None for an event that never took
-    place as published (cancelled, draft, under review, hidden) (D-PLN-44)."""
+    place as published (cancelled, draft, under review, hidden) (D-PLN-64)."""
     if state not in _ORGANIZED_STATES:
         return None
     if recording is RecordingStatus.RECORDED:
@@ -82,7 +82,7 @@ def organizer_next_action(
 ) -> PlanNextAction:
     """check_off in [start, end + 24 h) over show_qr in [start - 1 h, end + 2 h] (D-18). As
     check_off covers the QR window from the start, show_qr is offered in [start - 1 h, start)
-    only; the event page still opens the QR (D-PLN-43). Only for a published event."""
+    only; the event page still opens the QR (D-PLN-63). Only for a published event."""
     if state != "published":
         return PlanNextAction.NONE
     if start_at <= now < end_at + CHECK_OFF_CLOSES_AFTER_END:
@@ -104,7 +104,7 @@ def participant_next_action(
 ) -> PlanNextAction:
     """scan_qr in the QR window without a record over confirm_attendance in the confirmation
     window [start - 24 h, start) with no or a reset confirmation (D-18); only for a going
-    participant of a published event (D-PLN-43)."""
+    participant of a published event (D-PLN-63)."""
     if state != "published" or not is_going:
         return PlanNextAction.NONE
     if not has_own_record and (
@@ -120,7 +120,7 @@ def participant_next_action(
 
 def may_open_chat(*, is_organizer: bool, is_going: bool, state: EventState) -> bool:
     """The chat entry is for the Organizer or a going participant of a published, completed or
-    cancelled event; never for waitlisted or pending (S1 step 3, A10, AC13; D-PLN-46)."""
+    cancelled event; never for waitlisted or pending (S1 step 3, A10, AC13; D-PLN-66)."""
     if state not in _CHAT_STATES:
         return False
     return is_organizer or is_going

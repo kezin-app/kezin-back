@@ -1,5 +1,5 @@
 """Statuses, check-off and next action of one item (BRQ-08 S1, A10, R1, R2, AC1, AC10, AC13;
-Q-PLANS-2; D-18; D-PLN-42..46)."""
+Q-PLANS-2; D-18; D-PLN-62..46)."""
 
 from datetime import timedelta
 
@@ -143,7 +143,7 @@ def test_chat_entry_eligibility() -> None:
 
 
 def test_the_window_copies_match_their_owners() -> None:
-    """Plans copies the owners' windows (D-PLN-43); this pins them together."""
+    """Plans copies the owners' windows (D-PLN-63); this pins them together."""
     from app.modules.attendances.domain.rules import windows
     from app.modules.participations.domain.rules import confirmation_window
     from app.modules.plans.domain.rules import item_status

@@ -371,6 +371,9 @@ from app.modules.plans.application.subscribers import build_plans_subscribers
 from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_item_repository import (
     SqlAlchemyPlanItemRepository,
 )
+from app.modules.plans.infrastructure.persistence.sqlalchemy_plan_reminder_repository import (
+    SqlAlchemyPlanReminderRepository,
+)
 from app.modules.reports.application.jobs import (
     close_answered_cases_job,
     dispatch_moderation_actions_job,
@@ -1411,6 +1414,7 @@ def build_plans_deps(events: EventRegistry) -> PlansDeps:
         memberships_for=event_membership_reader_for,
         outbox_for=lambda session: OutboxStore(session, events),
         clock=utc_now,
+        reminders_for=SqlAlchemyPlanReminderRepository,
     )
 
 

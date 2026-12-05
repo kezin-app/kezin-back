@@ -183,7 +183,7 @@ class SqlAlchemyPlanItemRepository:
 
 
 def _section_condition(section: PlanSection, now: datetime) -> ColumnElement[bool]:
-    """`domain/rules/sections.py` in SQL (Q-PLANS-1; D-PLN-41)."""
+    """`domain/rules/sections.py` in SQL (Q-PLANS-1; D-PLN-61)."""
     upcoming = and_(
         PlanItemModel.end_at > now,
         not_(and_(PlanItemModel.cancelled_at.is_not(None), PlanItemModel.start_at <= now)),
