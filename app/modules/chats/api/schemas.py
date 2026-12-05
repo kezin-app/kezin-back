@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.common.responses.event_ref import EventRef
+from app.common.responses.person_ref import PersonRef
 from app.modules.chats.application.dto import ChatViewDto
 from app.modules.chats.domain.enums import ChatMemberRole, ChatWriteBlockReason
 
@@ -57,3 +58,39 @@ class ChatResponse(BaseModel):
             unread_count=dto.unread_count,
             last_read_message_id=dto.last_read_message_id,
         )
+
+
+class ChatSendMessageRequest(BaseModel):
+    """The idempotency key travels in the Idempotency-Key header. Trace BRQ-09 S1, A4, A5."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Trimmed by the server; blank after trimming → CHAT_MESSAGE_INVALID_LENGTH.",
+    )
+
+
+class ChatUserMessage(BaseModel):
+    """A visible text message. Trace BRQ-09 S1, A11, R2, 4.7; MessageBubble."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["user"]
+    message_id: UUID
+    chat_id: UUID
+    author: PersonRef
+    author_is_organizer: bool
+    is_own: bool
+    text: str = Field(..., min_length=1, max_length=2000)
+    contains_link: bool
+    created_at: datetime
+
+
+class ChatSendMessageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_message_id: UUID
+    message: ChatUserMessage

@@ -358,6 +358,9 @@
   "admin_report_file_already_decided": "Шақыруларға шағымдар ісі бойынша шешім қабылданған",
   "chat_not_found": "Бұл чат қолжетімсіз",
   "chat_members_only": "Чат тек қатысушыларға қолжетімді",
+  "chat_read_only": "Чат тек оқуға арналған",
+  "chat_rate_limited": "Сіз хабарларды тым жиі жіберіп жатырсыз",
+  "chat_message_invalid_length": "Хабар 1-ден 2000 таңбаға дейін болуы керек",
   "app_config_version_order_invalid": "Ең төменгі нұсқа соңғы нұсқадан жоғары бола алмайды",
   "app_config_tile_url_invalid": "Тайлдар мекенжайы https:// арқылы басталып, {z}, {x} және {y} қамтуы керек және пайдаланушы идентификаторларын қамтымауы керек",
   "app_config_attribution_required": "Атрибуцияда «© OpenStreetMap contributors» болуы керек"

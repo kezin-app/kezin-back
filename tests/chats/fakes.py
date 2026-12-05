@@ -18,10 +18,14 @@ from app.common.contracts.event_membership import (
     UserEventRelation,
     ViewerRelation,
 )
+from app.common.contracts.people import PersonRefValue
 from app.common.events.envelope import DomainEvent
 from app.common.events.jobs import JobRequest
+from app.common.exceptions.base import DependencyUnavailableError
+from app.common.idempotency.entities import StoredResponse
 from app.modules.chats.domain.entities import Chat, ChatMessage, ChatReadMarker
-from app.modules.chats.domain.enums import ChatState
+from app.modules.chats.domain.enums import ChatState, MessageKind
+from app.modules.chats.domain.interfaces.stores import RealtimeFrame
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 
@@ -145,7 +149,7 @@ class InMemoryChatRepository:
         self.messages = [m for m in self.messages if m.chat_id != chat_id]
         self.content_deleted.append(chat_id)
 
-    async def get_chat(self, chat_id: UUID) -> Chat | None:
+    async def get_chat(self, chat_id: UUID, *, for_update: bool = False) -> Chat | None:
         return next((chat for chat in self.chats.values() if chat.id == chat_id), None)
 
     async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None:
@@ -162,6 +166,15 @@ class InMemoryChatRepository:
             UnreadQuery(chat_id, user_id, after, frozenset(excluded_author_ids))
         )
         return self.unread
+
+    async def list_author_message_times_since(
+        self, author_id: UUID, since: datetime
+    ) -> Sequence[datetime]:
+        return sorted(
+            m.created_at
+            for m in self.messages
+            if m.author_id == author_id and m.kind == MessageKind.USER and m.created_at > since
+        )
 
 
 @dataclass
@@ -253,3 +266,95 @@ def make_chat(**overrides: Any) -> Chat:
         created_at=NOW - timedelta(days=1),
     )
     return replace(chat, **overrides)
+
+
+@dataclass
+class FakeRealtimeStore:
+    """`ChatRealtimeStore`: `retry_at` answers the send limit; a `fail_*` flag raises
+    DEPENDENCY_UNAVAILABLE as Redis does; `log` records the call order."""
+
+    retry_at: datetime | None = None
+    present: set[UUID] = field(default_factory=set)
+    connected: set[UUID] = field(default_factory=set)
+    fail_rate: bool = False
+    fail_presence: bool = False
+    fail_publish: bool = False
+    published: list[RealtimeFrame] = field(default_factory=list)
+    rate_hits: list[UUID] = field(default_factory=list)
+    log: list[str] = field(default_factory=list)
+
+    async def hit_send_rate(
+        self, author_id: UUID, *, now: datetime, limit: int, window: timedelta, pause: timedelta
+    ) -> datetime | None:
+        self.log.append("rate")
+        if self.fail_rate:
+            raise DependencyUnavailableError("redis")
+        self.rate_hits.append(author_id)
+        return self.retry_at
+
+    async def list_present_user_ids(
+        self, chat_id: UUID, user_ids: Collection[UUID], *, now: datetime
+    ) -> frozenset[UUID]:
+        self.log.append("presence")
+        if self.fail_presence:
+            raise DependencyUnavailableError("redis")
+        return frozenset(user for user in user_ids if user in self.present)
+
+    async def list_connected_user_ids(self, user_ids: Collection[UUID]) -> frozenset[UUID]:
+        if self.fail_publish:
+            raise DependencyUnavailableError("redis")
+        return frozenset(user for user in user_ids if user in self.connected)
+
+    async def publish(self, frames: Sequence[RealtimeFrame]) -> None:
+        self.log.append("publish")
+        if self.fail_publish:
+            raise DependencyUnavailableError("redis")
+        self.published.extend(frames)
+
+
+@dataclass
+class FakePeople:
+    """`PersonReader` that knows every id it is asked for."""
+
+    async def get_person_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, PersonRefValue]:
+        return {
+            user_id: PersonRefValue(
+                user_id=user_id,
+                display_name=f"User {str(user_id)[:4]}",
+                avatar=None,
+                is_deleted=False,
+                is_commercial=False,
+            )
+            for user_id in user_ids
+        }
+
+    async def search_by_display_name(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[PersonRefValue], int]:
+        raise AssertionError("not read by chats")
+
+
+@dataclass
+class FakeUnitOfWork:
+    log: list[str]
+    commits: int = 0
+
+    async def commit(self) -> None:
+        self.commits += 1
+        self.log.append("commit")
+
+    async def rollback(self) -> None:
+        self.log.append("rollback")
+
+
+@dataclass
+class FakeCompletion:
+    """`IdempotencyCompletion` that keeps the recorded response."""
+
+    log: list[str]
+    recorded: StoredResponse | None = None
+
+    async def record(self, status_code: int, body: Any = None) -> StoredResponse:
+        self.log.append("record")
+        self.recorded = StoredResponse(status_code=status_code, body=body)
+        return self.recorded
