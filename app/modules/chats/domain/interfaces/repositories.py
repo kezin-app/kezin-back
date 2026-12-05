@@ -1,4 +1,4 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -32,8 +32,9 @@ class ChatRepository(Protocol):
         """Delete the read markers and the messages of the chat; the chat row stays."""
         ...
 
-    async def get_chat(self, chat_id: UUID) -> Chat | None:
-        """The chat with this id in any state, deleted included."""
+    async def get_chat(self, chat_id: UUID, *, for_update: bool = False) -> Chat | None:
+        """The chat with this id in any state, deleted included; `for_update` takes the per-chat
+        row lock."""
         ...
 
     async def get_read_marker(self, chat_id: UUID, user_id: UUID) -> ChatReadMarker | None: ...
@@ -48,3 +49,16 @@ class ChatRepository(Protocol):
         """Messages of the chat with `kind = user`, `status = sent`, another author not in
         `excluded_author_ids`, created strictly after `after` (all of them when `None`)."""
         ...
+
+    async def list_author_message_times_since(
+        self, author_id: UUID, since: datetime
+    ) -> Sequence[datetime]:
+        """`created_at` of the author's user messages in all chats strictly after `since`, oldest
+        first (`ix_chat_messages_author_created`; the rate-limit fallback, D-CHT-4)."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    async def commit(self) -> None: ...
+
+    async def rollback(self) -> None: ...

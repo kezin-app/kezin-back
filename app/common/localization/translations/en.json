@@ -459,6 +459,9 @@
   "admin_report_file_already_decided": "This invitation report file has already been decided",
   "chat_not_found": "This chat is not available",
   "chat_members_only": "Chat available to participants only",
+  "chat_read_only": "This chat is read-only",
+  "chat_rate_limited": "You're sending too fast",
+  "chat_message_invalid_length": "A message must be 1 to 2,000 characters long",
   "app_config_version_order_invalid": "The minimum version cannot be higher than the latest version",
   "app_config_tile_url_invalid": "The tile URL must be an https:// address with {z}, {x} and {y} and no user identifier",
   "app_config_attribution_required": "The attribution must include «© OpenStreetMap contributors»"
