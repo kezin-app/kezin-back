@@ -25,6 +25,7 @@ from app.modules.incidents.application.use_cases.get_authority_notice import (
 )
 from app.modules.incidents.application.use_cases.get_incident import GetIncidentUseCase
 from app.modules.incidents.application.use_cases.list_incidents import ListIncidentsUseCase
+from app.modules.incidents.application.use_cases.record_step import RecordStepUseCase
 from app.modules.incidents.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyIncidentRepository,
 )
@@ -73,6 +74,23 @@ def create_incident_use_case(
 
 
 CreateIncidentUseCaseDep = Annotated[CreateIncidentUseCase, Depends(create_incident_use_case)]
+
+
+def record_step_use_case(
+    session: AsyncSession = Depends(get_db),
+    people: PersonReader = Depends(get_person_reader),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RecordStepUseCase:
+    return RecordStepUseCase(
+        SqlAlchemyIncidentRepository(session),
+        people,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RecordStepUseCaseDep = Annotated[RecordStepUseCase, Depends(record_step_use_case)]
 
 
 def get_authority_notice_use_case(

@@ -288,9 +288,19 @@ from app.modules.events.public.organizer_event_stats_reader import (
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
 )
+from app.modules.incidents.application.jobs import (
+    erase_notice_recipients_job,
+    flag_deadlines_job,
+)
 from app.modules.incidents.domain.events import INCIDENTS_EVENTS
 from app.modules.incidents.infrastructure.integrations.logging_incident_notice_sender import (
     LoggingIncidentNoticeSender,
+)
+from app.modules.incidents.infrastructure.persistence.sqlalchemy_deadline_repository import (
+    SqlAlchemyIncidentDeadlineRepository,
+)
+from app.modules.incidents.infrastructure.persistence.sqlalchemy_notice_recipient_repository import (
+    SqlAlchemyNoticeRecipientRepository,
 )
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
@@ -1711,6 +1721,10 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             events_for=event_reader_for,
             unit_of_work_for=SqlAlchemyUnitOfWork,
         ),
+        flag_deadlines_job(
+            deadlines_for=SqlAlchemyIncidentDeadlineRepository, alerts=get_staff_alert_service()
+        ),
+        erase_notice_recipients_job(notices_for=SqlAlchemyNoticeRecipientRepository),
     )
 
 
@@ -1737,7 +1751,13 @@ def get_event_outbox(request: Request, session: AsyncSession = Depends(get_db)) 
 # Vendor ports (CAP-13). `*_PROVIDER` settings were checked at startup; modules depend on the
 # Protocols in `app/common/integrations` and receive the selected implementation here.
 def get_push_provider() -> PushProvider:
-    return build_push_provider(get_settings().push_provider)
+    settings = get_settings()
+    return build_push_provider(
+        settings.push_provider,
+        fcm_credentials_file=settings.fcm_credentials_file,
+        fcm_project_id=settings.fcm_project_id,
+        fcm_http_timeout_seconds=settings.fcm_http_timeout_seconds,
+    )
 
 
 def get_email_provider() -> EmailProvider:

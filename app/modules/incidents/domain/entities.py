@@ -122,3 +122,17 @@ class IncidentListFilter:
     """Filter of `admin_incidents_list_incidents`."""
 
     status: IncidentStatus | None
+
+
+@dataclass(frozen=True)
+class DeadlineCandidate:
+    """An incident the deadline job may flag: not closed, authority not notified, not assessed as
+    "not a personal-data breach", and a countdown flag still unset (incidents.md §7). Ids, the
+    number and times only: no incident text."""
+
+    id: UUID
+    incident_number: str
+    discovered_at: datetime
+    authority_due_at: datetime
+    alerted_75_at: datetime | None
+    overdue_alerted_at: datetime | None

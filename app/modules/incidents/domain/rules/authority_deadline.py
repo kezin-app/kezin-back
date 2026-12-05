@@ -5,6 +5,7 @@
 `WorkingDayCalendarReader`. Every flag is computed here from the server clock, never by a client.
 """
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
@@ -33,3 +34,40 @@ def is_authority_overdue(
     if classification is IncidentClassification.NOT_PERSONAL_DATA_BREACH:
         return False
     return now > authority_due_at
+
+
+# Staff alerts of the countdown (incidents.md §7; SPEC DEC-I3). Rendered by notifications.
+DEADLINE_75_ALERT_TYPE: Final = "incident_deadline_75"
+OVERDUE_ALERT_TYPE: Final = "incident_overdue"
+DEADLINE_ALERT_FRACTION: Final = 0.75
+
+
+def deadline_75_point(*, discovered_at: datetime, authority_due_at: datetime) -> datetime:
+    """75 % of the time from discovery to the authority deadline (incidents.md §7)."""
+    return discovered_at + (authority_due_at - discovered_at) * DEADLINE_ALERT_FRACTION
+
+
+@dataclass(frozen=True)
+class DeadlineMarks:
+    """Which countdown flags a run sets now. `overdue` implies `deadline_75` when the 75 % flag
+    is still unset: a late run sets both, and staff get the overdue alert only (D-INC-7-2)."""
+
+    deadline_75: bool
+    overdue: bool
+
+
+def deadline_marks(
+    *,
+    discovered_at: datetime,
+    authority_due_at: datetime,
+    alerted_75_at: datetime | None,
+    overdue_alerted_at: datetime | None,
+    now: datetime,
+) -> DeadlineMarks:
+    """The flags that are due and still unset. The caller has already excluded closed incidents,
+    notified authorities and `not_personal_data_breach` (DEC-I7)."""
+    overdue = overdue_alerted_at is None and now >= authority_due_at
+    reached_75 = now >= deadline_75_point(
+        discovered_at=discovered_at, authority_due_at=authority_due_at
+    )
+    return DeadlineMarks(deadline_75=alerted_75_at is None and reached_75, overdue=overdue)
