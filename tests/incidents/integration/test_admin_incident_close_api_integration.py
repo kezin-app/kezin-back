@@ -102,16 +102,22 @@ def _close(
     return client.post(f"{INCIDENTS}/{incident_id}/close", headers=headers, json=body)
 
 
-def _mark_users_notified(incident_id: str) -> None:
-    async def write(session: AsyncSession) -> None:
-        await session.execute(
-            update(IncidentModel)
-            .where(IncidentModel.id == UUID(incident_id))
-            .values(users_notified_at=datetime.now(UTC) - timedelta(minutes=8))
-        )
-        await session.commit()
-
-    run_db_operation(write)
+def _notify_users(client: TestClient, headers: dict[str, str], incident_id: str) -> None:
+    response = client.post(
+        f"{INCIDENTS}/{incident_id}/user-notices",
+        headers=headers,
+        json={
+            "audience": "listed_users",
+            "user_ids": [str(uuid4())],
+            "channels": ["in_app"],
+            "texts": {
+                "ru": "Текст уведомления",
+                "kk": "Хабарлама мәтіні",
+                "en": "Notice text",
+            },
+        },
+    )
+    assert response.status_code == 202, response.text
 
 
 def _row(incident_id: str) -> IncidentModel:
@@ -166,7 +172,7 @@ def _complete_breach(client: TestClient, headers: dict[str, str]) -> str:
     _step(client, headers, incident_id, "contain")
     _step(client, headers, incident_id, "assess", "personal_data_breach")
     _step(client, headers, incident_id, "notify_authority")
-    _mark_users_notified(incident_id)
+    _notify_users(client, headers, incident_id)
     _step(client, headers, incident_id, "remediate")
     return incident_id
 
@@ -265,7 +271,7 @@ def test_incomplete_closes_are_refused_and_write_nothing(client: TestClient) -> 
     _step(client, headers, breach_without_remediation, "contain")
     _step(client, headers, breach_without_remediation, "assess", "personal_data_breach")
     _step(client, headers, breach_without_remediation, "notify_authority")
-    _mark_users_notified(breach_without_remediation)
+    _notify_users(client, headers, breach_without_remediation)
 
     responses = {
         undetermined: _close(client, headers, undetermined, JUSTIFICATION),
