@@ -44,7 +44,7 @@ from app.modules.attendances.infrastructure.persistence.sqlalchemy_models import
     AttendanceCorrectionLogModel,
     AttendanceRecordModel,
 )
-from tests.attendances.fakes import FakeEventMembershipReader, FakeEventReader, make_event_facts
+from tests.attendances.fakes import FakeEventReader, FakeMembershipReader, make_event_facts
 from tests.integration_helpers import run_db_operation
 from tests.outbox_harness import OutboxHarness
 
@@ -226,7 +226,7 @@ def test_the_repositories_mark_once_list_due_rows_and_write_records() -> None:
     ) == (FUTURE, FUTURE, RecordingStatus.RECORDED, 4)
 
 
-def _jobs(reader: FakeEventReader, memberships: FakeEventMembershipReader) -> list[JobDefinition]:
+def _jobs(reader: FakeEventReader, memberships: FakeMembershipReader) -> list[JobDefinition]:
     registry = build_event_registry()
     deps: dict[str, Any] = {
         "states_for": SqlAlchemyAttendanceEventStateRepository,
@@ -244,7 +244,7 @@ def _jobs(reader: FakeEventReader, memberships: FakeEventMembershipReader) -> li
 async def _run_requests(
     settings: Any,
     reader: FakeEventReader,
-    memberships: FakeEventMembershipReader,
+    memberships: FakeMembershipReader,
     requests: Sequence[tuple[UUID, datetime, datetime]],
 ) -> tuple[list[Any], int]:
     """Requests the two timed jobs for each (event, start, end) the way the lifecycle subscribers
@@ -279,7 +279,7 @@ def test_the_worker_creates_the_author_record_and_evaluates_the_event(
     integration_settings: Any,
 ) -> None:
     event = make_event_facts(start_at=NOW - timedelta(days=3))
-    reader, memberships = FakeEventReader(event), FakeEventMembershipReader()
+    reader, memberships = FakeEventReader(event), FakeMembershipReader()
     memberships.confirmations[event.event_id] = 3
     participant = uuid4()
     _insert_state(event)
@@ -322,7 +322,7 @@ def test_a_moved_start_makes_the_old_jobs_no_ops(integration_settings: Any) -> N
     moved = replace(
         old, start_at=old.start_at + timedelta(hours=3), end_at=old.end_at + timedelta(hours=3)
     )
-    reader, memberships = FakeEventReader(moved), FakeEventMembershipReader()
+    reader, memberships = FakeEventReader(moved), FakeMembershipReader()
     _insert_state(old)
 
     events, dead = asyncio.run(
@@ -341,7 +341,7 @@ def test_a_moved_start_makes_the_old_jobs_no_ops(integration_settings: Any) -> N
 
 def test_a_cancelled_event_is_never_recorded_or_evaluated(integration_settings: Any) -> None:
     event = make_event_facts(start_at=NOW - timedelta(days=3))
-    reader, memberships = FakeEventReader(event), FakeEventMembershipReader()
+    reader, memberships = FakeEventReader(event), FakeMembershipReader()
     _insert_state(event)
 
     async def cancel(session: AsyncSession) -> None:
@@ -374,7 +374,7 @@ def test_the_sweep_repairs_missed_runs_and_skips_frozen_and_recent_events() -> N
     hidden = make_event_facts(start_at=FUTURE - timedelta(days=2), state="hidden")
     completed = make_event_facts(start_at=FUTURE - timedelta(days=3), state="completed")
     reader = FakeEventReader(missed, started, hidden, completed)
-    memberships = FakeEventMembershipReader()
+    memberships = FakeMembershipReader()
     memberships.confirmations[missed.event_id] = 2
     for event in (missed, started, hidden, completed):
         _insert_state(event)

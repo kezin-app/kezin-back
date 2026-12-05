@@ -42,3 +42,19 @@ class CorrectionLogEntry:
     created_at: datetime
     reason: str | None = None
     case_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceRecord:
+    """One Attendance Record (attendances.md §2): one active row per person per event, its
+    methods a set. No location (BRQ-06 4.9)."""
+
+    id: UUID
+    event_id: UUID
+    user_id: UUID
+    is_author: bool
+    methods: frozenset[AttendanceMethod]
+    created_at: datetime
+    created_by: UUID
+    removed_at: datetime | None
+    updated_at: datetime

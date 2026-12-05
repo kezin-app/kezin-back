@@ -4,7 +4,11 @@ from typing import Protocol
 from uuid import UUID
 
 from app.common.contracts.attendance_records import RecordingStatus
-from app.modules.attendances.domain.entities import AttendanceEventState, CorrectionLogEntry
+from app.modules.attendances.domain.entities import (
+    AttendanceEventState,
+    AttendanceRecord,
+    CorrectionLogEntry,
+)
 
 
 class AttendanceEventStateRepository(Protocol):
@@ -76,4 +80,13 @@ class AttendanceRecordRepository(Protocol):
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         """Users with an active record that is not the author record, in id order."""
+        ...
+
+    async def get_active(self, event_id: UUID, user_id: UUID) -> AttendanceRecord | None:
+        """The person's record for the event that is not removed."""
+        ...
+
+    async def count_active(self, event_id: UUID, *, include_author: bool) -> int:
+        """Records of the event that are not removed; the Organizer's author record counts only
+        with `include_author` (BRQ-06 R11)."""
         ...

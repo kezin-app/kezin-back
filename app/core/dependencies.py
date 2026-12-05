@@ -88,9 +88,6 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
-from app.modules.analytics.infrastructure.integrations.empty_attendance_metrics_reader import (
-    EmptyAttendanceMetricsReader,
-)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -111,6 +108,18 @@ from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_re
 )
 from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
     SqlAlchemyAttendanceEventStateRepository,
+)
+from app.modules.attendances.public.attendance_metrics_reader import (
+    AttendancesAttendanceMetricsReader,
+)
+from app.modules.attendances.public.attendance_record_reader import (
+    AttendancesAttendanceRecordReader,
+)
+from app.modules.attendances.public.attendance_stats_reader import (
+    AttendancesAttendanceStatsReader,
+)
+from app.modules.attendances.public.personal_data_export_reader import (
+    AttendancesPersonalDataExportReader,
 )
 from app.modules.audits.application.jobs import purge_access_log_job, verify_chain_job
 from app.modules.audits.application.subscribers import (
@@ -225,9 +234,6 @@ from app.modules.events.application.subscribers import (
     revert_moderation_action_subscriber,
 )
 from app.modules.events.domain.events import EVENTS_EVENTS
-from app.modules.events.infrastructure.integrations.no_attendance_record_reader import (
-    NoAttendanceRecordReader,
-)
 from app.modules.events.infrastructure.persistence.sqlalchemy_event_lifecycle_repository import (
     SqlAlchemyEventLifecycleRepository,
 )
@@ -442,9 +448,6 @@ from app.modules.users.application.subscribers import (
 )
 from app.modules.users.domain.events import USERS_EVENTS
 from app.modules.users.domain.interfaces.integrations import DataExportStorageSource
-from app.modules.users.infrastructure.integrations.empty_attendance_stats_reader import (
-    EmptyAttendanceStatsReader,
-)
 from app.modules.users.infrastructure.integrations.logging_staff_alert_sender import (
     LoggingStaffAlertSender,
 )
@@ -631,14 +634,18 @@ def get_reliability_reader(session: AsyncSession = Depends(get_db)) -> Reliabili
     return ParticipationsReliabilityReader(SqlAlchemyReliabilityRepository(session))
 
 
-def get_attendance_stats_reader() -> AttendanceStatsReader:
-    return EmptyAttendanceStatsReader()
+# Owner: attendances (epic 17). Consumers: users (profile stats), events (organizer block).
+def get_attendance_stats_reader(
+    session: AsyncSession = Depends(get_db),
+) -> AttendanceStatsReader:
+    return AttendancesAttendanceStatsReader(session)
 
 
-# Owner: attendances. Consumer: analytics (daily reconciliation). INTERIM (epic 22): the
-# attendances epic rebinds the port and deletes the adapter.
-def get_attendance_metrics_reader() -> AttendanceMetricsReader:
-    return EmptyAttendanceMetricsReader()
+# Owner: attendances (epic 17). Consumer: analytics (daily reconciliation and backfill).
+def get_attendance_metrics_reader(
+    session: AsyncSession = Depends(get_db),
+) -> AttendanceMetricsReader:
+    return AttendancesAttendanceMetricsReader(session)
 
 
 def get_media_reader(
@@ -778,8 +785,11 @@ def get_private_link_use_service() -> PrivateLinkUseService:
     return InvitationsPrivateLinkUseService(SqlAlchemyPrivateLinkRepository, event_reader_for)
 
 
-def get_attendance_record_reader() -> AttendanceRecordReader:
-    return NoAttendanceRecordReader()
+# Owner: attendances (epic 17). Consumers: events (organizer view), plans, notifications (N15).
+def get_attendance_record_reader(
+    session: AsyncSession = Depends(get_db),
+) -> AttendanceRecordReader:
+    return AttendancesAttendanceRecordReader(session)
 
 
 # Owner: participations (epic 15, `_ports.md` ScannerJoinService). Consumer: attendances (scanner
@@ -1269,7 +1279,9 @@ def get_worker_session_service(
 # `get_export_providers` in its own epic (events, participations, attendances, chats, reports);
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
-EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset({"events", "participations", "reports"})
+EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset(
+    {"events", "participations", "attendances", "reports"}
+)
 USERS_EXPORT_SECTION = "users"
 
 
@@ -1281,6 +1293,7 @@ def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
     return (
         EventsPersonalDataExportService(_own_session, SqlAlchemyEventRepository),
         ParticipationsPersonalDataExportReader(_own_session),
+        AttendancesPersonalDataExportReader(_own_session),
         ReportsPersonalDataExportReader(_own_session),
     )
 
@@ -1368,7 +1381,7 @@ def get_worker_identity_reader(session: AsyncSession) -> IdentityReader:
 # Owner: notifications (epic 20). The readers and providers its subscribers and jobs use, built
 # once per process; each reader is a factory over the session of the delivery or the job run.
 # `EventReader`, `EventMembershipReader` and `StaffCredentialReader` are the real readers;
-# `AttendanceRecordReader` answers through the owner's current binding.
+# `AttendanceRecordReader` is the attendances reader over the session of the delivery or job.
 def build_notification_deps(events: EventRegistry) -> NotificationDeps:
     return NotificationDeps(
         accounts_for=UsersAccountReader,
@@ -1377,7 +1390,7 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         ),
         events_for=get_worker_event_reader,
         memberships_for=event_membership_reader_for,
-        attendance_for=lambda session: get_attendance_record_reader(),
+        attendance_for=AttendancesAttendanceRecordReader,
         blocks_for=BlocksBlockReader,
         identities_for=get_worker_identity_reader,
         staff_credentials_for=lambda session: AuthStaffCredentialReader(

@@ -12,12 +12,13 @@ from app.modules.attendances.application.use_cases.evaluate_recording import (
     EvaluateRecordingUseCase,
 )
 from tests.attendances.fakes import (
-    FakeEventMembershipReader,
     FakeEventReader,
-    InMemoryAttendanceRecordRepository,
+    FakeMembershipReader,
     InMemoryEventStateRepository,
+    InMemoryRecordRepository,
     RecordingOutbox,
     make_event_facts,
+    make_record,
 )
 
 START = datetime(2027, 3, 1, 15, 0, tzinfo=UTC)
@@ -30,9 +31,9 @@ class _World:
         self.event = event
         self.now = now
         self.states = InMemoryEventStateRepository()
-        self.records = InMemoryAttendanceRecordRepository()
+        self.records = InMemoryRecordRepository()
         self.events = FakeEventReader(event)
-        self.memberships = FakeEventMembershipReader()
+        self.memberships = FakeMembershipReader()
         self.outbox = RecordingOutbox()
         asyncio.run(
             self.states.insert_if_absent(
@@ -68,8 +69,8 @@ def test_participant_records_make_the_event_recorded_with_the_confirmation_snaps
         )
     )
     first, second = sorted([uuid4(), uuid4()])
-    world.records.add_participant(world.event_id, second)
-    world.records.add_participant(world.event_id, first)
+    world.records.add(make_record(event_id=world.event_id, user_id=second))
+    world.records.add(make_record(event_id=world.event_id, user_id=first))
     world.memberships.confirmations[world.event_id] = 5
 
     assert world.run() is True
@@ -117,7 +118,7 @@ def test_the_author_record_alone_leaves_the_event_not_recorded() -> None:
 def test_a_second_run_is_a_no_op() -> None:
     world = _World(make_event_facts(start_at=START))
     world.run()
-    world.records.add_participant(world.event_id, uuid4())
+    world.records.add(make_record(event_id=world.event_id, user_id=uuid4()))
     world.now = DUE + timedelta(minutes=5)
 
     assert world.run() is False

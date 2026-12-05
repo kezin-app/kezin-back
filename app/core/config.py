@@ -96,6 +96,14 @@ def check_private_link_key(*, key: str, environment: str) -> None:
         )
 
 
+def check_attendance_qr_secret(*, key: str, environment: str) -> None:
+    if environment not in DEV_ONLY_ENVIRONMENTS and key.startswith(EXAMPLE_SECRET_PREFIX):
+        raise IntegrationSettingsError(
+            f"ATTENDANCE_QR_SECRET still holds the example value; set a random key when "
+            f"ENVIRONMENT is {environment!r}"
+        )
+
+
 def check_legal_operator(*, name: str, contact_email: str, environment: str) -> None:
     """The operator named in every legal document (BRQ-14 R5, D-E6-5): the local placeholders
     are refused outside development and test."""
@@ -259,6 +267,9 @@ class Settings(BaseSettings):
     auth_identifier_hmac_key: str = Field(min_length=32)
     # HMAC-SHA-256 key of the private-link token (invitations.md §2; never logged, never stored).
     private_link_hmac_key: str = Field(min_length=32)
+    # HMAC-SHA-256 key of the event QR check-in token (attendances.md §2, D-ATT-4; never logged,
+    # never stored; the token is derived on every read).
+    attendance_qr_secret: str = Field(min_length=32)
     # SMS auto-fill lines (Q-E2-6); each line is left out of the SMS while its setting is empty.
     sms_autofill_domain: str = ""
     sms_android_app_hash: str = ""
@@ -352,6 +363,7 @@ class Settings(BaseSettings):
             environment=self.environment,
         )
         check_private_link_key(key=self.private_link_hmac_key, environment=self.environment)
+        check_attendance_qr_secret(key=self.attendance_qr_secret, environment=self.environment)
         check_legal_operator(
             name=self.legal_operator_name,
             contact_email=self.legal_operator_contact_email,

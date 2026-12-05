@@ -1,14 +1,15 @@
 """In-memory doubles of the attendances tests (attendances-design.md "Interim and test doubles").
 They implement the full Protocols; they are test code, never adapters in `app/`."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal, NoReturn
+from typing import Literal
 from uuid import UUID, uuid4
 
 from app.common.contracts.attendance_records import RecordingStatus
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
+from app.common.contracts.event_join_rights import JoinRight
 from app.common.contracts.event_membership import (
     EventParticipationCounts,
     JoinAvailability,
@@ -19,7 +20,12 @@ from app.common.contracts.event_membership import (
 )
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
-from app.modules.attendances.domain.entities import AttendanceEventState, CorrectionLogEntry
+from app.modules.attendances.domain.entities import (
+    AttendanceEventState,
+    AttendanceRecord,
+    CorrectionLogEntry,
+)
+from app.modules.attendances.domain.enums import AttendanceMethod
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
 
@@ -33,12 +39,13 @@ def make_event_facts(
     duration: timedelta = timedelta(hours=2),
     cancelled_at: datetime | None = None,
     ever_published: bool = True,
+    type: Literal["public", "private"] = "public",
 ) -> EventFacts:
     start = start_at or datetime(2027, 3, 1, 15, 0, tzinfo=UTC)
     return EventFacts(
         event_id=event_id or uuid4(),
         organizer_id=organizer_id or uuid4(),
-        type="public",
+        type=type,
         state=state,
         title="Board games night",
         category_id=uuid4(),
@@ -222,70 +229,53 @@ class InMemoryEventStateRepository:
         return [row.event_id for row in sorted(due, key=lambda r: r.end_at)][:limit]
 
 
-class InMemoryAttendanceRecordRepository:
-    """`AttendanceRecordRepository` double: active records as (event_id, user_id) → is_author."""
+class FakeMembershipReader:
+    """`EventMembershipReader` double: going user ids and the other relations per event."""
 
     def __init__(self) -> None:
-        self.active: dict[tuple[UUID, UUID], bool] = {}
-        self.record_ids: dict[tuple[UUID, UUID], UUID] = {}
-        self.logs: list[CorrectionLogEntry] = []
-
-    def add_participant(self, event_id: UUID, user_id: UUID) -> None:
-        self.active[(event_id, user_id)] = False
-        self.record_ids[(event_id, user_id)] = uuid4()
-
-    async def insert_author_record(
-        self, *, event_id: UUID, organizer_id: UUID, now: datetime
-    ) -> UUID | None:
-        if (event_id, organizer_id) in self.active:
-            return None
-        self.active[(event_id, organizer_id)] = True
-        record_id = self.record_ids[(event_id, organizer_id)] = uuid4()
-        return record_id
-
-    async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
-        self.logs.append(entry)
-
-    async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
-        return sorted(
-            user_id
-            for (record_event_id, user_id), is_author in self.active.items()
-            if record_event_id == event_id and not is_author
-        )
-
-
-def _not_used(name: str) -> NoReturn:
-    raise AssertionError(f"EventMembershipReader.{name} is not used by the attendances jobs")
-
-
-class FakeEventMembershipReader:
-    """`EventMembershipReader` double; only `count_confirmations` answers, from `confirmations`."""
-
-    def __init__(self) -> None:
+        self.going: dict[UUID, list[UUID]] = {}
+        self.relations: dict[tuple[UUID, UUID], ViewerRelation] = {}
         self.confirmations: dict[UUID, int] = {}
 
+    def join(self, event_id: UUID, *user_ids: UUID) -> None:
+        self.going.setdefault(event_id, []).extend(user_ids)
+
+    def _relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
+        if user_id in self.going.get(event_id, []):
+            return ViewerRelation.GOING
+        return self.relations.get((event_id, user_id), ViewerRelation.NONE)
+
     async def is_joined(self, event_id: UUID, user_id: UUID) -> bool:
-        _not_used("is_joined")
+        return user_id in self.going.get(event_id, [])
 
     async def get_viewer_relation(self, event_id: UUID, user_id: UUID) -> ViewerRelation:
-        _not_used("get_viewer_relation")
+        return self._relation(event_id, user_id)
 
     async def get_user_relations(
         self, user_id: UUID, event_ids: Sequence[UUID]
     ) -> Mapping[UUID, UserEventRelation]:
-        _not_used("get_user_relations")
+        return {
+            event_id: UserEventRelation(
+                event_id=event_id,
+                relation=self._relation(event_id, user_id),
+                participation_id=None,
+                waitlist_position=None,
+                confirmation=None,
+            )
+            for event_id in event_ids
+        }
 
     async def list_joined_user_ids(self, event_id: UUID) -> Sequence[UUID]:
-        _not_used("list_joined_user_ids")
+        return list(self.going.get(event_id, []))
 
     async def list_waitlisted_user_ids(self, event_id: UUID) -> Sequence[UUID]:
-        _not_used("list_waitlisted_user_ids")
+        return []
 
     async def list_participants(self, event_id: UUID) -> Sequence[ParticipantFact]:
-        _not_used("list_participants")
+        return []
 
     async def count_joined(self, event_id: UUID) -> int:
-        _not_used("count_joined")
+        return len(self.going.get(event_id, []))
 
     async def count_confirmations(self, event_id: UUID) -> int:
         return self.confirmations.get(event_id, 0)
@@ -293,15 +283,126 @@ class FakeEventMembershipReader:
     async def get_counts(
         self, event_ids: Sequence[UUID]
     ) -> Mapping[UUID, EventParticipationCounts]:
-        _not_used("get_counts")
+        return {}
 
     async def count_user_active(self, user_id: UUID) -> UserActiveParticipationCounts:
-        _not_used("count_user_active")
+        return UserActiveParticipationCounts(going_count=0, waitlist_count=0, pending_count=0)
 
     async def get_going_counts_at_start(self, event_ids: Sequence[UUID]) -> Mapping[UUID, int]:
-        _not_used("get_going_counts_at_start")
+        return {}
 
     async def get_join_availability(
         self, event_ids: Sequence[UUID], viewer_id: UUID
     ) -> Mapping[UUID, JoinAvailability]:
-        _not_used("get_join_availability")
+        return {}
+
+
+class FakeBlockReader:
+    """`BlockReader` double: `pairs` holds (blocker, blocked)."""
+
+    def __init__(self) -> None:
+        self.pairs: set[tuple[UUID, UUID]] = set()
+
+    async def has_blocked(self, blocker_id: UUID, blocked_id: UUID) -> bool:
+        return (blocker_id, blocked_id) in self.pairs
+
+    async def has_blocked_batch(
+        self, pairs: Collection[tuple[UUID, UUID]]
+    ) -> frozenset[tuple[UUID, UUID]]:
+        return frozenset(pair for pair in pairs if pair in self.pairs)
+
+    async def get_blocker_ids(self, user_id: UUID) -> frozenset[UUID]:
+        return frozenset(blocker for blocker, blocked in self.pairs if blocked == user_id)
+
+    async def get_blocked_ids(self, user_id: UUID) -> frozenset[UUID]:
+        return frozenset(blocked for blocker, blocked in self.pairs if blocker == user_id)
+
+
+def make_record(
+    *,
+    event_id: UUID,
+    user_id: UUID,
+    methods: frozenset[AttendanceMethod] = frozenset({AttendanceMethod.QR}),
+    is_author: bool = False,
+    created_at: datetime | None = None,
+    removed_at: datetime | None = None,
+) -> AttendanceRecord:
+    at = created_at or datetime(2027, 3, 1, 15, 5, tzinfo=UTC)
+    return AttendanceRecord(
+        id=uuid4(),
+        event_id=event_id,
+        user_id=user_id,
+        is_author=is_author,
+        methods=methods,
+        created_at=at,
+        created_by=user_id,
+        removed_at=removed_at,
+        updated_at=at,
+    )
+
+
+class InMemoryRecordRepository:
+    """`AttendanceRecordRepository` double."""
+
+    def __init__(self, *records: AttendanceRecord) -> None:
+        self.records: list[AttendanceRecord] = list(records)
+        self.logs: list[CorrectionLogEntry] = []
+
+    def add(self, record: AttendanceRecord) -> AttendanceRecord:
+        self.records.append(record)
+        return record
+
+    async def get_active(self, event_id: UUID, user_id: UUID) -> AttendanceRecord | None:
+        return next(
+            (
+                r
+                for r in self.records
+                if r.event_id == event_id and r.user_id == user_id and r.removed_at is None
+            ),
+            None,
+        )
+
+    async def count_active(self, event_id: UUID, *, include_author: bool) -> int:
+        return sum(
+            1
+            for r in self.records
+            if r.event_id == event_id
+            and r.removed_at is None
+            and (include_author or not r.is_author)
+        )
+
+    async def insert_author_record(
+        self, *, event_id: UUID, organizer_id: UUID, now: datetime
+    ) -> UUID | None:
+        if await self.get_active(event_id, organizer_id) is not None:
+            return None
+        record = make_record(
+            event_id=event_id,
+            user_id=organizer_id,
+            methods=frozenset({AttendanceMethod.AUTHOR}),
+            is_author=True,
+            created_at=now,
+        )
+        return self.add(record).id
+
+    async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
+        self.logs.append(entry)
+
+    async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
+        return sorted(
+            r.user_id
+            for r in self.records
+            if r.event_id == event_id and r.removed_at is None and not r.is_author
+        )
+
+
+class FakeJoinRightReader:
+    """`EventJoinRightReader` double: `granted` holds (event_id, user_id) with a private link."""
+
+    def __init__(self) -> None:
+        self.granted: set[tuple[UUID, UUID]] = set()
+
+    async def get_join_right(self, event_id: UUID, user_id: UUID) -> JoinRight:
+        if (event_id, user_id) in self.granted:
+            return JoinRight(granted=True, via="private_link")
+        return JoinRight(granted=False, via=None)
