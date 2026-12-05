@@ -111,7 +111,7 @@ from app.modules.attendances.application.jobs import (
 )
 from app.modules.attendances.application.subscribers import event_lifecycle_subscribers
 from app.modules.attendances.domain.events import ATTENDANCES_EVENTS
-from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_record_repository import (  # noqa: E501
+from app.modules.attendances.infrastructure.persistence.sqlalchemy_attendance_record_repository import (
     SqlAlchemyAttendanceRecordRepository,
 )
 from app.modules.attendances.infrastructure.persistence.sqlalchemy_event_state_repository import (
@@ -337,6 +337,18 @@ from app.modules.notifications.domain.interfaces.integrations import PushTokenCi
 from app.modules.notifications.infrastructure.integrations.aes_gcm_push_token_cipher import (
     AesGcmPushTokenCipher,
 )
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_delivery_repository import (
+    SqlAlchemyDeliveryRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_notification_repository import (
+    SqlAlchemyNotificationRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_push_token_repository import (
+    SqlAlchemyPushTokenRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_setting_repository import (
+    SqlAlchemySettingRepository,
+)
 from app.modules.participations.application.jobs import (
     process_event_start_job,
     promote_waitlist_job,
@@ -350,7 +362,7 @@ from app.modules.participations.application.subscribers import (
     restriction_projection_subscribers,
 )
 from app.modules.participations.domain.events import PARTICIPATIONS_EVENTS
-from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (  # noqa: E501
+from app.modules.participations.infrastructure.persistence.sqlalchemy_reliability_repository import (
     SqlAlchemyReliabilityRepository,
 )
 from app.modules.participations.infrastructure.persistence.sqlalchemy_repositories import (
@@ -1452,6 +1464,10 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         email=get_email_provider(),
         clock=utc_now,
         push_token_cipher=get_push_token_cipher(),
+        notifications_for=SqlAlchemyNotificationRepository,
+        deliveries_for=SqlAlchemyDeliveryRepository,
+        push_tokens_for=SqlAlchemyPushTokenRepository,
+        settings_for=SqlAlchemySettingRepository,
     )
 
 

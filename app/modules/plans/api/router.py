@@ -5,8 +5,8 @@ from fastapi import APIRouter, Header, Query
 from app.common.localization.service import get_locale
 from app.common.pagination.schemas import SortingMethod
 from app.core.authentication import CurrentUserIdDep
-from app.modules.plans.api.dependencies import ListMyEventsUseCaseDep
-from app.modules.plans.api.schemas import PlanItemPageResponse
+from app.modules.plans.api.dependencies import GetBadgeUseCaseDep, ListMyEventsUseCaseDep
+from app.modules.plans.api.schemas import PlanBadgeResponse, PlanItemPageResponse
 from app.modules.plans.application.dto import MyEventsQuery
 from app.modules.plans.domain.enums import PlanSection
 
@@ -76,3 +76,21 @@ async def plans_list_my_events(
         sorting_method=sorting_method,
     )
     return PlanItemPageResponse.from_dto(await use_case.execute(user_id, query, get_locale()))
+
+
+@router.get(
+    "/plans/badge",
+    operation_id="plans_get_badge",
+    response_model=PlanBadgeResponse,
+    summary="Get the My events tab badge",
+)
+async def plans_get_badge(
+    user_id: CurrentUserIdDep,
+    use_case: GetBadgeUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+) -> PlanBadgeResponse:
+    """Total unread chat messages over the caller's chat-eligible events, blocked authors
+    excluded by chats; the client shows "99+" above 99. Trace: BRQ-08 R7, AC12; BRQ-09 R4."""
+    return PlanBadgeResponse.from_dto(await use_case.execute(user_id))

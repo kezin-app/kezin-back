@@ -181,6 +181,18 @@ class SqlAlchemyPlanItemRepository:
         ).scalars()
         return [item_from_model(model) for model in models], total
 
+    # Story 18-7: the My events tab badge.
+
+    async def list_all_for_user(self, user_id: UUID) -> Sequence[PlanItem]:
+        models = (
+            await self._session.execute(
+                select(PlanItemModel)
+                .where(PlanItemModel.user_id == user_id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        return [item_from_model(model) for model in models]
+
 
 def _section_condition(section: PlanSection, now: datetime) -> ColumnElement[bool]:
     """`domain/rules/sections.py` in SQL (Q-PLANS-1; D-PLN-61)."""
