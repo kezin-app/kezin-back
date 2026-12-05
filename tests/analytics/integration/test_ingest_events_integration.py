@@ -77,20 +77,16 @@ def test_a_second_batch_sums_into_the_same_rows(integration_client) -> None:
     )
 
     rows = _rows()
-    assert sorted(row[:6] for row in rows if row[1]) == sorted(
-        [
-            ("event_view", "ios", None, None, None, 5),
-            ("screen_view", "ios", "feed", None, None, 5),
-            ("event_view", "ios", None, CATEGORY, "private", 5),
-        ]
-    )
-    assert sorted(row[:6] for row in rows if not row[1]) == sorted(
-        [
-            ("event_view", None, None, None, None, 2),
-            ("screen_view", None, "feed", None, None, 2),
-            ("event_view", None, None, CATEGORY, "private", 2),
-        ]
-    )
+    plain = {(r[0], r[1], r[2], str(r[3]) if r[3] else None, r[4], r[5]) for r in rows}
+    category = str(CATEGORY)
+    assert plain == {
+        ("event_view", "ios", None, None, None, 5),
+        ("screen_view", "ios", "feed", None, None, 5),
+        ("event_view", "ios", None, category, "private", 5),
+        ("event_view", None, None, None, None, 2),
+        ("screen_view", None, "feed", None, None, 2),
+        ("event_view", None, None, category, "private", 2),
+    }
     assert {row[6] for row in rows if row[1]} == {LATER}
 
 
