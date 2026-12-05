@@ -64,17 +64,13 @@
   "event_delete_not_allowed": "A published event cannot be deleted; cancel it instead",
   "event_deleted": "The draft was deleted",
   "event_end_before_start": "The end must be later than the start",
-<<<<<<< HEAD
   "event_full": "There are no free seats",
-=======
   "event_hidden_pending_review": "Hidden pending review after an edit",
   "event_justification_age_appropriate_activity": "Activity suited to the age",
   "event_justification_comfort_and_trust_in_group": "Comfort and trust in the group",
   "event_justification_venue_or_legal_requirement": "Venue or legal requirement",
->>>>>>> origin/main
   "event_location_invalid": "Choose a place or enter an address, not both",
   "event_moderation_reason": "Decision of a moderator",
-  "event_unpublished_account_status": "Unpublished while the organizer's account is restricted",
   "event_not_cancellable": "This event cannot be cancelled",
   "event_not_deletable": "This event cannot be deleted",
   "event_not_editable": "This event can no longer be edited",
@@ -102,6 +98,7 @@
   "event_restriction_label_male": "Men only",
   "event_restriction_not_met": "You do not meet the requirements of this event",
   "event_start_in_past": "The start must be in the future",
+  "event_unpublished_account_status": "Unpublished while the organizer's account is restricted",
   "event_warning_place_closed_at_event_time": "The place is closed at this time",
   "event_warning_place_closed_for_season": "The place is closed for the season",
   "event_warning_start_within_60_minutes": "The event starts in under an hour, so no 24-hour reminder is sent",

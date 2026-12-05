@@ -64,17 +64,13 @@
   "event_delete_not_allowed": "Жарияланған іс-шараны жоюға болмайды, оны болдырмаңыз",
   "event_deleted": "Жоба жойылды",
   "event_end_before_start": "Аяқталу уақыты басталу уақытынан кейін болуы керек",
-<<<<<<< HEAD
   "event_full": "Бос орын жоқ",
-=======
   "event_hidden_pending_review": "Өзгертуден кейін тексеруге дейін жасырылды",
   "event_justification_age_appropriate_activity": "Жасқа сай іс-шара",
   "event_justification_comfort_and_trust_in_group": "Топтағы жайлылық пен сенім",
   "event_justification_venue_or_legal_requirement": "Орын немесе заң талабы",
->>>>>>> origin/main
   "event_location_invalid": "Орынды таңдаңыз немесе мекенжайды енгізіңіз, екеуін бірге емес",
   "event_moderation_reason": "Модератордың шешімі",
-  "event_unpublished_account_status": "Ұйымдастырушының аккаунты шектелген кезде жариялаудан алынды",
   "event_not_cancellable": "Бұл іс-шараны болдырмауға болмайды",
   "event_not_deletable": "Бұл іс-шараны жоюға болмайды",
   "event_not_editable": "Бұл іс-шараны енді өзгертуге болмайды",
@@ -102,6 +98,7 @@
   "event_restriction_label_male": "Тек ерлерге",
   "event_restriction_not_met": "Сіз бұл іс-шараның талаптарына сәйкес келмейсіз",
   "event_start_in_past": "Басталу уақыты болашақта болуы керек",
+  "event_unpublished_account_status": "Ұйымдастырушының аккаунты шектелген кезде жариялаудан алынды",
   "event_warning_place_closed_at_event_time": "Бұл уақытта орын жабық",
   "event_warning_place_closed_for_season": "Орын маусымға жабық",
   "event_warning_start_within_60_minutes": "Кездесуге бір сағаттан аз қалды, сондықтан 24 сағаттық еске салу жіберілмейді",

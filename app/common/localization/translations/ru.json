@@ -64,17 +64,13 @@
   "event_delete_not_allowed": "Опубликованное событие нельзя удалить, отмените его",
   "event_deleted": "Черновик удалён",
   "event_end_before_start": "Окончание должно быть позже начала",
-<<<<<<< HEAD
   "event_full": "Свободных мест нет",
-=======
   "event_hidden_pending_review": "Скрыто до проверки после изменения",
   "event_justification_age_appropriate_activity": "Занятие, подходящее по возрасту",
   "event_justification_comfort_and_trust_in_group": "Комфорт и доверие в группе",
   "event_justification_venue_or_legal_requirement": "Требование площадки или закона",
->>>>>>> origin/main
   "event_location_invalid": "Выберите место или укажите адрес, но не оба варианта",
   "event_moderation_reason": "Решение модератора",
-  "event_unpublished_account_status": "Снято с публикации, пока аккаунт организатора ограничен",
   "event_not_cancellable": "Это событие нельзя отменить",
   "event_not_deletable": "Это событие нельзя удалить",
   "event_not_editable": "Это событие больше нельзя изменить",
@@ -102,6 +98,7 @@
   "event_restriction_label_male": "Только для мужчин",
   "event_restriction_not_met": "Вы не подходите под условия этого события",
   "event_start_in_past": "Начало должно быть в будущем",
+  "event_unpublished_account_status": "Снято с публикации, пока аккаунт организатора ограничен",
   "event_warning_place_closed_at_event_time": "Место закрыто в это время",
   "event_warning_place_closed_for_season": "Место закрыто на сезон",
   "event_warning_start_within_60_minutes": "Встреча начинается меньше чем через час, поэтому напоминание за 24 часа не отправляется",
