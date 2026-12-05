@@ -2,12 +2,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.plans.domain.entities import PlanItem
-from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole
+from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole, PlanSection
 from app.modules.plans.infrastructure.persistence.sqlalchemy_models import PlanItemModel
 
 
@@ -137,3 +137,63 @@ class SqlAlchemyPlanItemRepository:
             .execution_options(synchronize_session=False)
         )
         return len(result.scalars().all())
+
+    # Story 18-4: the My events list.
+
+    async def list_for_user(
+        self,
+        user_id: UUID,
+        section: PlanSection,
+        now: datetime,
+        *,
+        descending: bool,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[PlanItem], int]:
+        condition = and_(PlanItemModel.user_id == user_id, _section_condition(section, now))
+        total = (
+            await self._session.execute(
+                select(func.count()).select_from(PlanItemModel).where(condition)
+            )
+        ).scalar_one()
+        order = (
+            (
+                PlanItemModel.start_at.desc(),
+                PlanItemModel.event_id.desc(),
+                PlanItemModel.role.desc(),
+            )
+            if descending
+            else (
+                PlanItemModel.start_at.asc(),
+                PlanItemModel.event_id.asc(),
+                PlanItemModel.role.asc(),
+            )
+        )
+        models = (
+            await self._session.execute(
+                select(PlanItemModel)
+                .where(condition)
+                .order_by(*order)
+                .offset(offset)
+                .limit(limit)
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        return [item_from_model(model) for model in models], total
+
+
+def _section_condition(section: PlanSection, now: datetime) -> ColumnElement[bool]:
+    """`domain/rules/sections.py` in SQL (Q-PLANS-1; D-PLN-41)."""
+    upcoming = and_(
+        PlanItemModel.end_at > now,
+        not_(and_(PlanItemModel.cancelled_at.is_not(None), PlanItemModel.start_at <= now)),
+    )
+    if section is PlanSection.UPCOMING:
+        return upcoming
+    return and_(
+        not_(upcoming),
+        or_(
+            PlanItemModel.role == PlanItemRole.ORGANIZER.value,
+            PlanItemModel.relation == PlanItemRelation.GOING.value,
+        ),
+    )
