@@ -157,7 +157,7 @@ def _open_requests(event_id: UUID) -> list[ColumnElement[bool]]:
     ]
 
 
-def _active_restriction(now: datetime) -> list[ColumnElement[bool]]:
+def active_restriction(now: datetime) -> list[ColumnElement[bool]]:
     return [
         ReliabilityRestrictionModel.status == RestrictionStatus.ACTIVE.value,
         or_(
@@ -436,7 +436,7 @@ class SqlAlchemyParticipationRepository:
     async def list_active_restrictions(self, user_id: UUID, now: datetime) -> Sequence[Restriction]:
         rows = await self._session.scalars(
             select(ReliabilityRestrictionModel).where(
-                ReliabilityRestrictionModel.user_id == user_id, *_active_restriction(now)
+                ReliabilityRestrictionModel.user_id == user_id, *active_restriction(now)
             )
         )
         return [to_restriction(model) for model in rows]
@@ -448,7 +448,7 @@ class SqlAlchemyParticipationRepository:
             return frozenset()
         rows = await self._session.scalars(
             select(ReliabilityRestrictionModel.user_id)
-            .where(ReliabilityRestrictionModel.user_id.in_(user_ids), *_active_restriction(now))
+            .where(ReliabilityRestrictionModel.user_id.in_(user_ids), *active_restriction(now))
             .distinct()
         )
         return frozenset(rows)

@@ -13,7 +13,6 @@ from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.organizer_event_stats import OrganizerEventStatsReader
 from app.common.contracts.participation_terms import ParticipationTermsService
-from app.common.contracts.reliability import ReliabilityReader
 from app.core import dependencies
 from app.modules.catalogs.public.catalog_reader import CatalogsCatalogReader
 
@@ -25,7 +24,6 @@ EVENTS_CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
     (dependencies.get_attendance_record_reader, AttendanceRecordReader, "attendances"),
 ]
 CONSUMED_PORT_BINDINGS: list[tuple[Callable[[], Any], type, str]] = [
-    (dependencies.get_reliability_reader, ReliabilityReader, "participations"),
     (dependencies.get_attendance_stats_reader, AttendanceStatsReader, "attendances"),
 ]
 

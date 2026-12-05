@@ -1,7 +1,4 @@
-"""Reliability port. Owner: participations. Consumer: users (own ReliabilityCard, staff view).
-
-Until the participations epic, users binds it to an interim adapter with no reliability data.
-"""
+"""Reliability port. Owner: participations. Consumer: users (own ReliabilityCard, staff view)."""
 
 from dataclasses import dataclass
 from datetime import datetime

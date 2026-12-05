@@ -10,6 +10,12 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.contracts.attendances_events import (
+    EVENT_EVALUATED,
+    EVENT_EVALUATED_VERSION,
+    RECORDING_CORRECTED,
+    RECORDING_CORRECTED_VERSION,
+)
 from app.common.contracts.blocks_events import BLOCK_CREATED, BLOCK_CREATED_VERSION
 from app.common.contracts.events_events import (
     EVENT_CANCELLED,
@@ -29,18 +35,26 @@ from app.common.events.subscriber import Subscriber
 from app.modules.participations.application.use_cases.close_cancelled_event import (
     CloseCancelledEventUseCase,
 )
+from app.modules.participations.application.use_cases.record_reliability_samples import (
+    RecordReliabilitySamplesUseCase,
+)
 from app.modules.participations.application.use_cases.reset_confirmations import (
     ResetConfirmationsUseCase,
 )
 from app.modules.participations.application.use_cases.withdraw_user import WithdrawUserUseCase
 from app.modules.participations.domain.enums import EndReason
-from app.modules.participations.domain.interfaces.repositories import ParticipationRepository
+from app.modules.participations.domain.interfaces.repositories import (
+    ParticipationRepository,
+    ReliabilityRepository,
+)
 
 logger = logging.getLogger(__name__)
 
 RESET_CONFIRMATIONS_SUBSCRIBER: Final = "participations.reset_confirmations_on_changed"
 CLOSE_ON_CANCELLED_SUBSCRIBER: Final = "participations.close_on_cancelled"
 WITHDRAW_BANNED_SUBSCRIBER: Final = "participations.withdraw_banned_user"
+SAMPLES_ON_EVALUATED_SUBSCRIBER: Final = "participations.reliability_samples_on_evaluated"
+SAMPLES_ON_CORRECTED_SUBSCRIBER: Final = "participations.reliability_samples_on_corrected"
 WITHDRAW_DELETED_SUBSCRIBER: Final = "participations.withdraw_deleted_user"
 WITHDRAW_BLOCKED_SUBSCRIBER: Final = "participations.withdraw_blocked_user"
 _BANNED: Final = "banned"
@@ -194,4 +208,60 @@ def account_and_block_subscribers(
         _WithdrawBannedSubscriber(participations_for, outbox_for),
         _WithdrawDeletedSubscriber(participations_for, outbox_for),
         _WithdrawBlockedSubscriber(participations_for, outbox_for),
+    )
+
+
+class _ReliabilitySamplesSubscriber(Subscriber):
+    """An attendances evaluation → reliability samples and recalculation requests (BRQ-02 S3
+    step 1). `at_field` names the payload's own time field."""
+
+    at_field: str
+
+    def __init__(
+        self,
+        reliability_for: Callable[[AsyncSession], ReliabilityRepository],
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._reliability_for = reliability_for
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        payload = event.payload
+        sampled = await RecordReliabilitySamplesUseCase(
+            self._reliability_for(session), self._outbox_for(session)
+        ).execute(
+            UUID(str(payload["event_id"])),
+            datetime.fromisoformat(str(payload["start_at"])),
+            str(payload["recording_status"]),
+            [UUID(str(user_id)) for user_id in payload["participant_user_ids"]],
+            datetime.fromisoformat(str(payload[self.at_field])),
+        )
+        logger.info(
+            "participations_reliability_sampled outbox_id=%s samples=%s", event.outbox_id, sampled
+        )
+
+
+class _SamplesOnEvaluatedSubscriber(_ReliabilitySamplesSubscriber):
+    name = SAMPLES_ON_EVALUATED_SUBSCRIBER
+    event_name = EVENT_EVALUATED
+    event_version = EVENT_EVALUATED_VERSION
+    at_field = "evaluated_at"
+
+
+class _SamplesOnCorrectedSubscriber(_ReliabilitySamplesSubscriber):
+    """A staff correction after the window rewrites the samples (BRQ-13 S7 step 4)."""
+
+    name = SAMPLES_ON_CORRECTED_SUBSCRIBER
+    event_name = RECORDING_CORRECTED
+    event_version = RECORDING_CORRECTED_VERSION
+    at_field = "corrected_at"
+
+
+def reliability_subscribers(
+    reliability_for: Callable[[AsyncSession], ReliabilityRepository],
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> tuple[Subscriber, ...]:
+    return (
+        _SamplesOnEvaluatedSubscriber(reliability_for, outbox_for),
+        _SamplesOnCorrectedSubscriber(reliability_for, outbox_for),
     )
