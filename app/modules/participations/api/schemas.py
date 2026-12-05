@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from app.common.localization.service import translate
 from app.common.pagination.schemas import PaginationMeta
+from app.common.responses.event_ref import EventRef
 from app.common.responses.participation_status import ParticipationStatus
 from app.common.responses.person_ref import PersonRef
 from app.modules.participations.application.dto import (
+    AdminParticipationItemDto,
+    AdminParticipationPageDto,
     JoinRequestItemDto,
     JoinRequestPageDto,
     MemberPageDto,
@@ -26,7 +29,11 @@ from app.modules.participations.application.dto import (
     WaitlistPageDto,
 )
 from app.modules.participations.domain.entities import Restriction
-from app.modules.participations.domain.enums import RestrictionSource
+from app.modules.participations.domain.enums import (
+    AdminParticipationKind,
+    EndReason,
+    RestrictionSource,
+)
 from app.modules.participations.domain.rules.reliability import RELIABILITY_THRESHOLD_PERCENT
 
 # Contract schemas of participations.yaml; class names match the component names.
@@ -405,3 +412,112 @@ class ParticipationReleaseResponse(BaseModel):
     @classmethod
     def from_dto(cls, dto: ReleaseDto) -> Self:
         return cls(released_count=dto.released_count, promoted_count=dto.promoted_count)
+
+
+class AdminParticipationStatus(StrEnum):
+    """Participation status for kind `participation`, Waitlist entry status for kind
+    `waitlist_entry` (participations.admin.yaml)."""
+
+    GOING = "going"
+    PENDING = "pending"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+    LEFT = "left"
+    WAITING = "waiting"
+    PROMOTED = "promoted"
+    CLOSED = "closed"
+
+
+class AdminParticipationJoinPath(StrEnum):
+    OPEN = "open"
+    APPROVAL = "approval"
+    SCANNER = "scanner"
+    WAITLIST_PROMOTION = "waitlist_promotion"
+    ORGANIZER_PROMOTION = "organizer_promotion"
+
+
+class AdminParticipationEndReason(StrEnum):
+    SELF = "self"
+    RELEASED = "released"
+    REMOVED_BY_MODERATION = "removed_by_moderation"
+    ACCOUNT_CLOSED = "account_closed"
+
+
+def _admin_end_reason(reason: EndReason | None) -> AdminParticipationEndReason | None:
+    """The stored `blocked` (BRQ-11 A9) is not in the admin contract enum: the Organizer ended
+    the participation, so staff see `released` (Decision D3 of story 15-12)."""
+    if reason is None:
+        return None
+    if reason is EndReason.BLOCKED:
+        return AdminParticipationEndReason.RELEASED
+    return AdminParticipationEndReason(reason.value)
+
+
+class AdminParticipationItem(BaseModel):
+    """Staff-only row: `late_withdrawal` and `via_reliability_restriction` never appear in a
+    `/v1` app schema (BRQ-02 R1, R4; BRQ-05 R9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    kind: AdminParticipationKind
+    event: EventRef
+    status: AdminParticipationStatus
+    # Inline nullable enums, as in participations.admin.yaml (`type: [string, 'null']`).
+    join_path: Annotated[
+        AdminParticipationJoinPath | None,
+        WithJsonSchema(
+            {
+                "type": ["string", "null"],
+                "enum": [*(path.value for path in AdminParticipationJoinPath), None],
+            }
+        ),
+    ]
+    confirmed: bool | None
+    late_withdrawal: bool
+    via_reliability_restriction: bool
+    end_reason: Annotated[
+        AdminParticipationEndReason | None,
+        WithJsonSchema(
+            {
+                "type": ["string", "null"],
+                "enum": [*(reason.value for reason in AdminParticipationEndReason), None],
+            }
+        ),
+    ]
+    created_at: datetime
+    joined_at: datetime | None
+    left_at: datetime | None
+
+    @classmethod
+    def from_dto(cls, dto: AdminParticipationItemDto) -> Self:
+        row = dto.row
+        return cls(
+            id=row.id,
+            kind=row.kind,
+            event=EventRef.from_value(dto.event),
+            status=AdminParticipationStatus(row.status),
+            join_path=AdminParticipationJoinPath(row.join_path.value) if row.join_path else None,
+            confirmed=row.confirmed,
+            late_withdrawal=row.late_withdrawal,
+            via_reliability_restriction=row.via_reliability_restriction,
+            end_reason=_admin_end_reason(row.end_reason),
+            created_at=row.created_at,
+            joined_at=row.joined_at,
+            left_at=row.left_at,
+        )
+
+
+class AdminParticipationPageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminParticipationItem]
+    pagination: PaginationMeta
+
+    @classmethod
+    def from_dto(cls, dto: AdminParticipationPageDto) -> Self:
+        return cls(
+            items=[AdminParticipationItem.from_dto(item) for item in dto.items],
+            pagination=dto.pagination,
+        )
