@@ -38,15 +38,23 @@ CONTRACT_SCHEMA_ENV = set -a; . ./$(EXAMPLE_ENV_FILE); set +a; ENVIRONMENT=test 
 # The Redis database index is allocated once per worktree in the repository's git directory and never
 # reused. SHARED_TEST_STACK=0 restores the worktree's own stack. The main checkout keeps its own stack.
 SHARED_TEST_STACK ?= $(if $(IS_LINKED_WORKTREE),1,0)
-SHARED_TEST_PROJECT = kezin-back-shared-test
-SHARED_POSTGRES_PORT ?= 15499
-SHARED_REDIS_PORT ?= 16499
-SHARED_S3_PORT ?= 18499
+# PostgreSQL runs from infra/test-postgres, built for the host's architecture: postgis/postgis is
+# amd64 only and runs several times slower under emulation on Apple Silicon.
+SHARED_TEST_PROJECT = kezin-back-test-native
+SHARED_POSTGRES_PORT ?= 15498
+SHARED_REDIS_PORT ?= 16498
+SHARED_S3_PORT ?= 18498
+SHARED_POSTGRES_IMAGE = kezin-test-postgres:19-3.7
+SHARED_POSTGRES_PLATFORM := linux/$(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+# Full integration suites (no TESTS) take a machine-wide lock, so only one runs at a time and
+# parallel sessions do not slow each other down. Scoped runs (TESTS=...) never wait.
+FULL_SUITE_LOCK_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-full-suite.lock
+FULL_SUITE_LOCK = $(if $(TESTS)$(CI),,echo "waiting for the full-suite lock ($(FULL_SUITE_LOCK_FILE))" >&2; lockf -k "$(FULL_SUITE_LOCK_FILE)")
 SHARED_TEST_NAME := $(shell echo "$(WORKTREE_SLUG)" | tr '-' '_' | cut -c1-40 | sed -e 's/_$$//')
 SHARED_REDIS_DB_FILE = $(abspath $(MAIN_CHECKOUT_DIR).git)/kezin-shared-test-redis-dbs
 # Line n of the file is the worktree that owns Redis database n.
 SHARED_REDIS_DB = $(shell f="$(SHARED_REDIS_DB_FILE)"; touch "$$f"; grep -qx "$(WORKTREE_SLUG)" "$$f" || echo "$(WORKTREE_SLUG)" >> "$$f"; grep -nx "$(WORKTREE_SLUG)" "$$f" | head -n 1 | cut -d: -f1)
-SHARED_COMPOSE = LOCAL_IMAGE=kezin-back:local POSTGRES_HOST_PORT=$(SHARED_POSTGRES_PORT) REDIS_HOST_PORT=$(SHARED_REDIS_PORT) S3_HOST_PORT=$(SHARED_S3_PORT) docker compose --project-name $(SHARED_TEST_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE) --file compose.shared-test.yml
+SHARED_COMPOSE = LOCAL_IMAGE=kezin-back:local SHARED_POSTGRES_IMAGE=$(SHARED_POSTGRES_IMAGE) SHARED_POSTGRES_PLATFORM=$(SHARED_POSTGRES_PLATFORM) POSTGRES_HOST_PORT=$(SHARED_POSTGRES_PORT) REDIS_HOST_PORT=$(SHARED_REDIS_PORT) S3_HOST_PORT=$(SHARED_S3_PORT) docker compose --project-name $(SHARED_TEST_PROJECT) --env-file $(DEV_ENV_FILE) --file $(STACK_COMPOSE_FILE) --file compose.shared-test.yml
 RUN_HOST ?= 127.0.0.1
 RUN_PORT ?= $(if $(IS_LINKED_WORKTREE),$(shell expr 18600 + $(WORKTREE_SLOT)),18001)
 SERVICE ?=
@@ -220,7 +228,7 @@ test-unit:
 	ENVIRONMENT=test $(PYTHON) -m pytest -m "not integration" $(TESTS)
 
 test-integration:
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration $(TESTS)
+	@$(FULL_SUITE_LOCK) env RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest -m integration $(TESTS)
 
 smoke-uvicorn:
 	@set -eu; \
@@ -256,6 +264,7 @@ test: test-unit
 
 test-up: check-docker check-env
 ifeq ($(SHARED_TEST_STACK),1)
+	@docker image inspect $(SHARED_POSTGRES_IMAGE) >/dev/null 2>&1 || docker build -t $(SHARED_POSTGRES_IMAGE) infra/test-postgres
 	$(SHARED_COMPOSE) up --detach --no-recreate --wait --wait-timeout 300 postgres redis s3
 	$(SHARED_COMPOSE) exec -T -e TEST_POSTGRES_DB=$(TEST_POSTGRES_DB) postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''$$TEST_POSTGRES_DB'\''" | grep -q 1 || createdb -U "$$POSTGRES_USER" "$$TEST_POSTGRES_DB"'
 	@set -a; . ./$(DEV_ENV_FILE); set +a; S3_ENDPOINT_URL=$(TEST_S3_ENDPOINT_URL) S3_TEST_BUCKET=$(TEST_S3_BUCKET) $(PYTHON) tool/local/s3_init.py
@@ -277,7 +286,7 @@ else
 endif
 
 test-all: test-up
-	RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
+	@$(FULL_SUITE_LOCK) env RUN_INTEGRATION_TESTS=1 ENVIRONMENT=test $(TEST_ENV) $(PYTHON) -m pytest
 
 structure-check:
 	$(PYTHON) tool/ci/module_structure.py
