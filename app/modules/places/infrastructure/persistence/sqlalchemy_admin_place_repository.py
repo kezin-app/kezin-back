@@ -253,6 +253,23 @@ class SqlAlchemyAdminPlaceRepository:
         self._add_children(place_id, draft)
         await self._session.flush()
 
+    async def set_state(
+        self,
+        place_id: UUID,
+        *,
+        state: str,
+        archived_at: datetime | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        model = await self._session.get(PlaceModel, place_id)
+        assert model is not None  # locked by the caller
+        model.state = state
+        model.archived_at = archived_at
+        model.updated_by = staff_id
+        model.updated_at = now
+        await self._session.flush()
+
     def _add_children(self, place_id: UUID, draft: PlaceDraft) -> None:
         for exception in draft.hours_exceptions:
             self._session.add(

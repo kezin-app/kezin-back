@@ -626,3 +626,9 @@ class AdminPlaceUpsertRequest(BaseModel):
 
 def _text_map(value: AdminPlaceText | None) -> dict[str, str | None] | None:
     return value.model_dump() if value is not None else None
+
+
+class AdminPlaceReasonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=5, max_length=1000)

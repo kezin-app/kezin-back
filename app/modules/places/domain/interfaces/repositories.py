@@ -118,6 +118,18 @@ class AdminPlaceRepository(Protocol):
         the row and commits."""
         ...
 
+    async def set_state(
+        self,
+        place_id: UUID,
+        *,
+        state: str,
+        archived_at: datetime | None,
+        staff_id: UUID,
+        now: datetime,
+    ) -> None:
+        """Change only `state`, `archived_at`, `updated_by` and `updated_at` of a locked row."""
+        ...
+
 
 class UnitOfWork(Protocol):
     async def commit(self) -> None: ...

@@ -9,14 +9,17 @@ from app.common.authorization.enums import StaffRole
 from app.common.pagination.schemas import PaginationParams
 from app.core.authentication import require_staff_roles
 from app.modules.places.api.dependencies import (
+    ArchivePlaceUseCaseDep,
     CreatePlaceUseCaseDep,
     GetAdminPlaceUseCaseDep,
     ListAdminPlacesUseCaseDep,
+    RestorePlaceUseCaseDep,
     UpdatePlaceUseCaseDep,
 )
 from app.modules.places.api.schemas import (
     AdminPlaceKind,
     AdminPlacePageResponse,
+    AdminPlaceReasonRequest,
     AdminPlaceResponse,
     AdminPlaceState,
     AdminPlaceUpsertRequest,
@@ -138,3 +141,40 @@ async def admin_places_update_place(
     with `hours_changed`; existing events keep their address (BRQ-04 A20).
     Roles: super_admin, admin, moderator."""
     return AdminPlaceResponse.from_dto(await use_case.execute(staff, place_id, body.to_command()))
+
+
+@router.post(
+    "/{place_id}/archive",
+    operation_id="admin_places_archive_place",
+    response_model=AdminPlaceResponse,
+    summary="Archive a place (remove it from the picker).",
+)
+async def admin_places_archive_place(
+    place_id: Annotated[UUID, Path()],
+    body: AdminPlaceReasonRequest,
+    staff: PlaceWriterDep,
+    use_case: ArchivePlaceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminPlaceResponse:
+    """The place disappears from `places_list_places`; existing events keep their address and
+    place card (BRQ-04 A20). Emits `places.place.archived`. Roles: super_admin, admin,
+    moderator."""
+    return AdminPlaceResponse.from_dto(await use_case.execute(staff, place_id, body.reason))
+
+
+@router.post(
+    "/{place_id}/restore",
+    operation_id="admin_places_restore_place",
+    response_model=AdminPlaceResponse,
+    summary="Return an archived place to the picker.",
+)
+async def admin_places_restore_place(
+    place_id: Annotated[UUID, Path()],
+    body: AdminPlaceReasonRequest,
+    staff: PlaceWriterDep,
+    use_case: RestorePlaceUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminPlaceResponse:
+    """archived -> active (Decision D-13). Emits `places.place.updated`. Roles: super_admin,
+    admin, moderator."""
+    return AdminPlaceResponse.from_dto(await use_case.execute(staff, place_id, body.reason))
