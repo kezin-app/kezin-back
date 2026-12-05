@@ -4,7 +4,9 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.common.pagination.schemas import SortingMethod
 from app.modules.participations.domain.entities import (
+    AdminParticipationRow,
     Confirmation,
     EventCounter,
     Participation,
@@ -13,6 +15,7 @@ from app.modules.participations.domain.entities import (
     WaitingEntry,
 )
 from app.modules.participations.domain.enums import (
+    AdminParticipationKind,
     ConfirmationSource,
     Decision,
     EndReason,
@@ -265,6 +268,21 @@ class ReliabilityRepository(Protocol):
     async def lift_restriction(
         self, decision_id: UUID, *, lift_reason: LiftReason, lifted_at: datetime
     ) -> Restriction | None: ...  # None when no active row of the decision exists
+
+
+class AdminParticipationRepository(Protocol):
+    """Read side of `admin_participations_list_participations` (staff only)."""
+
+    async def list_user_page(
+        self,
+        user_id: UUID,
+        kind: AdminParticipationKind | None,
+        *,
+        sort_key: str,
+        sorting_method: SortingMethod,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[AdminParticipationRow], int]: ...  # rows, total
 
 
 class UnitOfWork(Protocol):

@@ -78,3 +78,10 @@ class LiftReason(StrEnum):
     MODERATOR_LIFTED = "moderator_lifted"
     METRIC_RECOVERED = "metric_recovered"
     EXPIRED = "expired"
+
+
+class AdminParticipationKind(StrEnum):
+    """The row kind of `admin_participations_list_participations` (participations.admin.yaml)."""
+
+    PARTICIPATION = "participation"
+    WAITLIST_ENTRY = "waitlist_entry"

@@ -17,8 +17,9 @@ from app.modules.reports.domain.entities import (
     NewAutomatedDecision,
     NewCase,
     NewModerationAction,
+    StopWordRecord,
 )
-from app.modules.reports.domain.enums import LiftReason
+from app.modules.reports.domain.enums import LiftReason, StopWordChange
 
 CASE_CREATED: Final = "reports.case.created"
 CASE_CREATED_VERSION: Final = 1
@@ -260,6 +261,23 @@ def age_check_expired_event(action: ModerationActionRecord, *, expired_at: datet
     )
 
 
+def age_check_confirmed_event(
+    action: ModerationActionRecord, *, confirmed_at: datetime
+) -> DomainEvent:
+    """`reports.age_check.confirmed` v1: a moderator confirmed the suspected minor (BRQ-13 A7;
+    admin-surface CR 12). Users starts the `under_age` deletion, as for `expired`."""
+    return DomainEvent(
+        name=AGE_CHECK_CONFIRMED,
+        version=AGE_CHECK_CONFIRMED_VERSION,
+        aggregate_id=action.id,
+        payload={
+            "action_id": action.id,
+            "user_id": action.subject_user_id,
+            "confirmed_at": confirmed_at,
+        },
+    )
+
+
 def automated_decision_applied_event(decision: NewAutomatedDecision) -> DomainEvent:
     """`reports.automated_decision.applied` v1: a measure was recorded (reports.md §6.1).
 
@@ -302,5 +320,27 @@ def automated_decision_lifted_event(
             "subject_id": decision.subject_id,
             "lift_reason": lift_reason.value,
             "lifted_at": lifted_at,
+        },
+    )
+
+
+def stop_word_changed_event(
+    word: StopWordRecord, *, change: StopWordChange, actor_staff_id: UUID, occurred_at: datetime
+) -> DomainEvent:
+    """`reports.stop_word.changed` v1: a moderator added, updated or archived a term
+    (reports.md §6.1). Only reports reloads its screening cache from it; the audit entry is
+    written by the use case (admin-surface CR 14)."""
+    return DomainEvent(
+        name=STOP_WORD_CHANGED,
+        version=STOP_WORD_CHANGED_VERSION,
+        aggregate_id=word.id,
+        payload={
+            "stop_word_id": word.id,
+            "change": change.value,
+            "term": word.term,
+            "language": word.language.value,
+            "severity": word.severity.value,
+            "actor_staff_id": actor_staff_id,
+            "occurred_at": occurred_at,
         },
     )

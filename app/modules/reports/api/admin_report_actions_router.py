@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, status
@@ -12,6 +12,8 @@ from app.modules.reports.api.dependencies import (
     CreateAdminActionUseCaseDep,
     GetAdminActionUseCaseDep,
     ListAdminActionsUseCaseDep,
+    ListAdminAutomatedDecisionsUseCaseDep,
+    ResolveAgeCheckUseCaseDep,
 )
 from app.modules.reports.api.schemas import (
     AdminReportActionCreateRequest,
@@ -20,10 +22,13 @@ from app.modules.reports.api.schemas import (
     AdminReportActionStatus,
     AdminReportActionTargetType,
     AdminReportActionType,
+    AdminReportAgeCheckRequest,
+    AdminReportAutomatedDecisionPageResponse,
     admin_report_action_page_response,
+    admin_report_automated_decision_page_response,
 )
-from app.modules.reports.domain.entities import AdminActionFilter
-from app.modules.reports.domain.enums import ActionType, TargetType
+from app.modules.reports.domain.entities import AdminActionFilter, AdminAutomatedDecisionFilter
+from app.modules.reports.domain.enums import ActionType, AutomatedDecisionStatus, TargetType
 
 router = APIRouter(prefix="/admin/reports", tags=["admin_reports"])
 
@@ -119,3 +124,53 @@ async def admin_reports_get_action(
     """Read-only: actions have no edit or delete operation (R6, AC6). Roles: super_admin,
     admin, moderator, support (read-only)."""
     return AdminReportActionResponse.from_dto(await use_case.execute(moderation_action_id))
+
+
+@router.post(
+    "/actions/{moderation_action_id}/age-check",
+    operation_id="admin_reports_resolve_age_check",
+    response_model=AdminReportActionResponse,
+    summary="Resolve the age check of a suspected-minor suspension.",
+)
+async def admin_reports_resolve_age_check(
+    moderation_action_id: Annotated[UUID, Path()],
+    body: AdminReportAgeCheckRequest,
+    staff: ActionWriterDep,
+    use_case: ResolveAgeCheckUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminReportActionResponse:
+    """`refuted` (the person proved 18+) writes a `restore` reverting the suspension;
+    `confirmed_minor` ends the check and users deletes the account (`under_age`). Without a
+    decision the job expires the check at 7 days (A7). Roles: super_admin, admin, moderator."""
+    return AdminReportActionResponse.from_dto(
+        await use_case.execute(staff, moderation_action_id, body.to_command())
+    )
+
+
+@router.get(
+    "/automated-decisions",
+    operation_id="admin_reports_list_automated_decisions",
+    response_model=AdminReportAutomatedDecisionPageResponse,
+    summary="Automated decisions of a user (Approval-only joining, invitation cooldown, auto-hide).",
+)
+async def admin_reports_list_automated_decisions(
+    staff: ActionReaderDep,
+    use_case: ListAdminAutomatedDecisionsUseCaseDep,
+    params: Annotated[PaginationParams, Depends(admin_paging("applied_at"))],
+    user_id: Annotated[UUID | None, Query()] = None,
+    status: Annotated[Literal["applied", "lifted"] | None, Query()] = None,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminReportAutomatedDecisionPageResponse:
+    """Lifting one is `admin_reports_create_action` with `lift_automated_decision`. Roles:
+    super_admin, admin, moderator, support (read-only). Sort keys: `applied_at` (default)."""
+    page = await use_case.execute(
+        AdminAutomatedDecisionFilter(
+            user_id=user_id,
+            status=None if status is None else AutomatedDecisionStatus(status),
+        ),
+        offset=(params.page_number - 1) * params.limit,
+        limit=params.limit,
+        sort_key=params.sort_key,
+        sorting_method=params.sorting_method,
+    )
+    return admin_report_automated_decision_page_response(page, params)

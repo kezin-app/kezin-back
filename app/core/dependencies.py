@@ -547,6 +547,11 @@ def get_legal_document_version_reader(
 _STOP_WORD_CACHE = MemoryStopWordCache()
 
 
+# Owner: reports. The admin stop-word edits drop the list of the process that made them.
+def get_stop_word_cache() -> MemoryStopWordCache:
+    return _STOP_WORD_CACHE
+
+
 # Owner: reports. Consumers: users (display names), events (titles, descriptions, captions).
 def get_text_screening_service(
     session: AsyncSession = Depends(get_db),
