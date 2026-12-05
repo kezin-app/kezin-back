@@ -126,8 +126,10 @@ class _ExportProvider:
         return {}
 
 
-def test_the_events_participations_attendances_and_reports_export_providers_are_bound() -> None:
-    modules = {"events", "participations", "attendances", "reports"}
+def test_the_events_participations_attendances_reports_and_chats_export_providers_are_bound() -> (
+    None
+):
+    modules = {"events", "participations", "attendances", "reports", "chats"}
     assert dependencies.EXPECTED_EXPORT_MODULES == frozenset(modules)
     assert sorted(p.module for p in dependencies.get_export_providers()) == sorted(modules)
     assert set(dependencies.build_export_providers()) == modules
@@ -170,11 +172,11 @@ def test_api_and_worker_refuse_to_start_without_an_expected_export_provider(
     monkeypatch.setattr(dependencies, "get_export_providers", lambda: ())
 
     with pytest.raises(
-        dependencies.ExportProviderRegistryError, match="bound for: attendances, events"
+        dependencies.ExportProviderRegistryError, match="bound for: attendances, chats, events"
     ):
         create_app()
     with pytest.raises(
-        dependencies.ExportProviderRegistryError, match="bound for: attendances, events"
+        dependencies.ExportProviderRegistryError, match="bound for: attendances, chats, events"
     ):
         build_runtime(get_settings())
 

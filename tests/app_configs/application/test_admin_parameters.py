@@ -253,3 +253,20 @@ def test_the_list_passes_the_paging_arguments_through() -> None:
     assert page.pagination.total_items == 2
     assert page.pagination.has_next is True
     assert log.steps == []
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, FLAG, _command()))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_parameter_rollback_failed" in caplog.text

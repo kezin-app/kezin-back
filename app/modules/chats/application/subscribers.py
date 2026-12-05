@@ -12,7 +12,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.after_commit import register_after_commit
-from app.common.contracts import events_events
+from app.common.contracts import events_events, users_events
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_membership import EventMembershipReader
@@ -38,6 +38,9 @@ from app.modules.chats.application.use_cases.create_or_resume_chat import (
     CreateOrResumeChatUseCase,
 )
 from app.modules.chats.application.use_cases.delete_chat import DeleteChatUseCase
+from app.modules.chats.application.use_cases.erase_user_chat_data import (
+    EraseUserChatDataUseCase,
+)
 from app.modules.chats.application.use_cases.freeze_chat import FreezeChatUseCase
 from app.modules.chats.application.use_cases.update_chat_end import UpdateChatEndUseCase
 from app.modules.chats.domain.interfaces.repositories import (
@@ -56,6 +59,8 @@ CANCEL_ON_CANCELLED_SUBSCRIBER: Final = "chats.cancel_on_event_cancelled"
 DELETE_ON_DATA_PURGED_SUBSCRIBER: Final = "chats.delete_on_event_data_purged"
 APPLY_MESSAGE_MODERATION_SUBSCRIBER: Final = "chats.apply_message_moderation"
 REVERT_MESSAGE_MODERATION_SUBSCRIBER: Final = "chats.revert_message_moderation"
+ERASE_ON_USER_DELETED_SUBSCRIBER: Final = "chats.erase_on_user_deleted"
+RELEASE_ON_HOLD_RELEASED_SUBSCRIBER: Final = "chats.release_on_legal_hold_released"
 
 ChatsFor = Callable[[AsyncSession], ChatRepository]
 EventsFor = Callable[[AsyncSession], EventReader]
@@ -275,4 +280,48 @@ def chat_lifecycle_subscribers(
         _FreezeOnUnpublishedSubscriber(chats_for, events_for),
         _CancelOnCancelledSubscriber(chats_for),
         _DeleteOnDataPurgedSubscriber(chats_for),
+    )
+
+
+class _EraseOnUserDeletedSubscriber(Subscriber):
+    """`users.user.deleted` v2: the user's read markers go; messages stay (D-CHT-1)."""
+
+    name = ERASE_ON_USER_DELETED_SUBSCRIBER
+    event_name = users_events.USER_DELETED
+    event_version = users_events.USER_DELETED_VERSION
+
+    def __init__(self, chats_for: ChatsFor) -> None:
+        self._chats_for = chats_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        await EraseUserChatDataUseCase(self._chats_for(session)).erase(
+            _uuid(p["user_id"]), p.get("held_scopes", [])
+        )
+
+
+class _ReleaseOnHoldReleasedSubscriber(Subscriber):
+    """`users.legal_hold.released` v1 for module chats: no stored change (D-CHT-1)."""
+
+    name = RELEASE_ON_HOLD_RELEASED_SUBSCRIBER
+    event_name = users_events.LEGAL_HOLD_RELEASED
+    event_version = users_events.LEGAL_HOLD_RELEASED_VERSION
+
+    def __init__(self, chats_for: ChatsFor) -> None:
+        self._chats_for = chats_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        p = event.payload
+        await EraseUserChatDataUseCase(self._chats_for(session)).release(
+            _uuid(p["user_id"]),
+            str(p.get("module", "")),
+            [_uuid(object_id) for object_id in p.get("object_ids", [])],
+        )
+
+
+def erasure_subscribers(chats_for: ChatsFor) -> tuple[Subscriber, ...]:
+    """Erasure and held scopes (CAP-11; BRQ-09 A11; BRQ-02 S5.3, A8; AD-4)."""
+    return (
+        _EraseOnUserDeletedSubscriber(chats_for),
+        _ReleaseOnHoldReleasedSubscriber(chats_for),
     )

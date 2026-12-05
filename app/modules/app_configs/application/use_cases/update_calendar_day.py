@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Any
 
@@ -13,6 +14,8 @@ from app.modules.app_configs.domain.interfaces.repositories import (
     UnitOfWork,
 )
 
+logger = logging.getLogger(__name__)
+
 AUDIT_ACTION = "app_configs.calendar_day.updated"
 AUDIT_MODULE = "app_configs"
 AUDIT_OBJECT_TYPE = "calendar_day"
@@ -26,14 +29,15 @@ class UpdateCalendarDayUseCase:
     """`admin_app_configs_update_calendar_day` (app_configs.admin.yaml; BRQ-13 R2, AC2, AC11,
     R6; BRQ-02 R7; D-29).
 
-    Roles: super_admin, admin. Order: read the clock once, lock the day's row `FOR UPDATE` when
-    it exists, insert or replace the row with `updated_by` = the staff id and `updated_at` = the
-    clock read, audit `app_configs.calendar_day.updated` with the day and before (`None` for a
-    new row) and after last, commit. A row equal to the Monday-Friday default is still stored.
-    Deadlines already stored elsewhere are not recomputed (D-29); deadlines computed afterwards
-    read the new row. A concurrent first insert of the same day resolves by `ON CONFLICT DO
-    UPDATE` (last writer wins; both are audited, the loser with `before` = `None`). Any failure
-    rolls back, the lock and the audit entry included.
+    Roles: super_admin, admin. Order: read the clock once, lock the day (and its row `FOR
+    UPDATE` when it exists), insert or replace the row with `updated_by` = the staff id and
+    `updated_at` = the clock read, audit `app_configs.calendar_day.updated` with the day and
+    before (`None` for a new row) and after last, commit. A row equal to the Monday-Friday default
+    is still stored. Deadlines already stored elsewhere are not recomputed (D-29); deadlines
+    computed afterwards read the new row. The day lock also covers a day with no row yet, so two
+    concurrent first saves of one day run one after the other: the second waits for the first to
+    commit and audits the first one's row as `before`. Any failure rolls back, the lock and the
+    audit entry included.
     """
 
     def __init__(
@@ -80,6 +84,10 @@ class UpdateCalendarDayUseCase:
             )
             await self._unit_of_work.commit()
         except BaseException:
-            await self._unit_of_work.rollback()
+            try:
+                await self._unit_of_work.rollback()
+            except Exception:
+                # Logged, never raised: the caller sees the error that failed the write.
+                logger.exception("app_configs_calendar_day_rollback_failed")
             raise
         return after

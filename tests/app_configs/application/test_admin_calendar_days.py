@@ -57,7 +57,14 @@ class _Calendar:
             "offset": offset,
             "limit": limit,
         }
-        rows = sorted(self.rows.values(), key=lambda row: row.day)
+        rows = sorted(
+            (
+                row
+                for row in self.rows.values()
+                if (first is None or row.day >= first) and (last is None or row.day <= last)
+            ),
+            key=lambda row: row.day,
+        )
         return rows[offset : offset + limit], len(rows)
 
     async def lock(self, day: date) -> AdminCalendarDayRecord | None:
@@ -230,3 +237,38 @@ def test_the_list_passes_the_bounds_and_paging_arguments_through() -> None:
     assert page.items == ()
     assert page.pagination.total_items == 1
     assert log.steps == []
+
+
+def test_a_bounded_list_returns_only_the_rows_within_the_bounds() -> None:
+    log = _Log()
+    rows = {
+        day: AdminCalendarDayRecord(day, False, None, EARLIER)
+        for day in (date(2026, 2, 27), HOLIDAY, date(2026, 3, 14), date(2026, 4, 1))
+    }
+    calendar = _Calendar(log, rows)
+    request = PaginationParams(
+        page_number=1, limit=20, sorting_method=SortingMethod.ASC, sort_key="day"
+    )
+    day_filter = CalendarDayFilter(first=date(2026, 3, 1), last=date(2026, 3, 31))
+
+    page = asyncio.run(ListCalendarDaysUseCase(calendar).execute(day_filter, request))
+
+    assert [item.day for item in page.items] == [HOLIDAY, date(2026, 3, 14)]
+    assert page.pagination.total_items == 2
+
+
+def test_a_failing_rollback_is_logged_and_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def failing_rollback(self: _UnitOfWork) -> None:
+        self.log.steps.append("rollback")
+        raise ConnectionError("synthetic rollback failure")
+
+    monkeypatch.setattr(_UnitOfWork, "rollback", failing_rollback)
+    use_case, log, *_ = _use_case(audit_fails=True)
+
+    with pytest.raises(RuntimeError, match="audit insert failed"):
+        asyncio.run(use_case.execute(STAFF, NEW_DAY, UpdateCalendarDayCommand(False, None)))
+
+    assert log.steps[-1] == "rollback"
+    assert "app_configs_calendar_day_rollback_failed" in caplog.text

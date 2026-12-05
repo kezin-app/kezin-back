@@ -51,8 +51,9 @@ class AdminAppVersionRepository(Protocol):
         key other than `platform`."""
         ...
 
-    async def lock_version(self, platform: str) -> AdminAppVersionRecord | None:
-        """The platform's row, locked `FOR UPDATE` until the transaction ends."""
+    async def lock_version(self, platform: str) -> AdminAppVersionRecord:
+        """The platform's row, locked `FOR UPDATE` until the transaction ends. A missing row is a
+        defect (the seed guarantees the three rows) and raises `LookupError`."""
         ...
 
     async def update_version(
@@ -145,7 +146,9 @@ class AdminCalendarDayRepository(Protocol):
 
     async def lock(self, day: date) -> AdminCalendarDayRecord | None:
         """The day's row, locked `FOR UPDATE` until the transaction ends; `None` when the day has
-        no row (nothing is locked then)."""
+        no row. The day itself is locked too (a transaction-scoped advisory lock taken first), so
+        two transactions writing the same day, its first insert included, run one after the
+        other."""
         ...
 
     async def upsert(

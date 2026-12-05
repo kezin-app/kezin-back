@@ -42,7 +42,7 @@ from app.common.contracts.event_join_rights import EventJoinRightReader, Private
 from app.common.contracts.event_membership import EventMembershipReader
 from app.common.contracts.feed_preferences import FeedPreferencesReader
 from app.common.contracts.identity import IdentityReader, RegistrationIdentityService
-from app.common.contracts.incidents_events import INCIDENTS_EVENTS
+from app.common.contracts.incident_notices import IncidentNoticeService
 from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.legal_documents import (
     LEGAL_DOCUMENTS_EVENTS,
@@ -88,7 +88,7 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis, get_worker_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
-from app.modules.analytics.application.jobs import count_kz_users_job
+from app.modules.analytics.application.jobs import count_kz_users_job, recalculate_metrics_job
 from app.modules.analytics.application.subscribers.attend import attend_subscribers
 from app.modules.analytics.application.subscribers.metrics import metrics_subscribers
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (  # noqa: E501
@@ -99,6 +99,9 @@ from app.modules.analytics.infrastructure.persistence.sqlalchemy_event_metric_re
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_kz_count_repository import (
     SqlAlchemyKzCountRepository,
+)
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_metrics_state_repository import (
+    SqlAlchemyMetricsStateRepository,
 )
 from app.modules.analytics.infrastructure.persistence.sqlalchemy_weekly_metric_repository import (
     SqlAlchemyWeeklyMetricRepository,
@@ -232,6 +235,7 @@ from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import (
     ModerationDeps,
     chat_lifecycle_subscribers,
+    erasure_subscribers,
     message_moderation_subscribers,
 )
 from app.modules.chats.domain.events import CHATS_EVENTS
@@ -252,6 +256,7 @@ from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.chats.public.message_moderation_target_reader import (
     ChatsMessageModerationTargetReader,
 )
+from app.modules.chats.public.personal_data_export_reader import ChatsPersonalDataExportReader
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -282,6 +287,10 @@ from app.modules.events.public.organizer_event_stats_reader import (
 )
 from app.modules.events.public.personal_data_export_service import (
     EventsPersonalDataExportService,
+)
+from app.modules.incidents.domain.events import INCIDENTS_EVENTS
+from app.modules.incidents.infrastructure.integrations.logging_incident_notice_sender import (
+    LoggingIncidentNoticeSender,
 )
 from app.modules.invitations.application.jobs import expire_links_at_start_job
 from app.modules.invitations.application.subscribers import (
@@ -914,6 +923,15 @@ def get_staff_alert_service() -> StaffAlertService:
     return LoggingStaffAlertSender()
 
 
+# Incident notice port (BRQ-13 S5 step 3, AC11; incidents story 23-1). Owner: notifications
+# (epic 20), whose service is not built yet. Bound to the `INTERIM (epic 23)` adapter in the
+# incidents module: it counts the recipients and delivers nothing (SPEC gate G-NOTICE).
+# Notifications rebinds the port here and deletes the adapter. Writing port on the caller's
+# session.
+def get_incident_notice_service() -> IncidentNoticeService:
+    return LoggingIncidentNoticeSender(accounts_for=UsersAccountReader)
+
+
 # Ports reports consumes from the other owners (reports-design.md, story 10-2): events (epic 14)
 # `event` and `photo` targets, chats (epic 19) `message` target and `ChatMessageReader`,
 # invitations (epic 16) `invitation` target and `InvitationAdminReader`, media (epic 8)
@@ -1344,6 +1362,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *metrics_subscribers(
             SqlAlchemyEventMetricRepository, SqlAlchemyWeeklyMetricRepository, event_reader_for
         ),
+        *erasure_subscribers(SqlAlchemyChatRepository),
     )
 
 
@@ -1369,7 +1388,7 @@ def get_worker_session_service(
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
 EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset(
-    {"events", "participations", "attendances", "reports"}
+    {"events", "participations", "attendances", "reports", "chats"}
 )
 USERS_EXPORT_SECTION = "users"
 
@@ -1384,6 +1403,7 @@ def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
         ParticipationsPersonalDataExportReader(_own_session),
         AttendancesPersonalDataExportReader(_own_session),
         ReportsPersonalDataExportReader(_own_session),
+        ChatsPersonalDataExportReader(_own_session),
     )
 
 
@@ -1682,6 +1702,14 @@ def build_module_jobs() -> tuple[JobDefinition, ...]:
             readers_for=AuthActiveUserCountReader,
             unit_of_work_for=SqlAlchemyUnitOfWork,
             alerts=get_staff_alert_service(),
+        ),
+        recalculate_metrics_job(
+            readers_for=AttendancesAttendanceMetricsReader,
+            event_metrics_for=SqlAlchemyEventMetricRepository,
+            weekly_metrics_for=SqlAlchemyWeeklyMetricRepository,
+            state_for=SqlAlchemyMetricsStateRepository,
+            events_for=event_reader_for,
+            unit_of_work_for=SqlAlchemyUnitOfWork,
         ),
     )
 
