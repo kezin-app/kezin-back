@@ -1,11 +1,10 @@
 import asyncio
-from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
 
 from app.modules.analytics.application.use_cases.ingest_events import IngestEventsUseCase
-from app.modules.analytics.domain.entities import CounterIncrement, CounterOccurrence
+from app.modules.analytics.domain.entities import CounterOccurrence, DailyCounterKey
 from app.modules.analytics.domain.enums import CounterName, CounterPlatform
 from app.modules.analytics.domain.exceptions import AnalyticsBatchInvalidError
 
@@ -15,12 +14,15 @@ HOUR = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
 
 class CountersFake:
     def __init__(self) -> None:
-        self.calls: list[tuple[list[CounterIncrement], datetime]] = []
+        self.calls: list[tuple[DailyCounterKey, int, datetime]] = []
 
-    async def add_counts(
-        self, increments: Sequence[CounterIncrement], *, updated_at: datetime
-    ) -> None:
-        self.calls.append((list(increments), updated_at))
+    async def add(self, key: DailyCounterKey, amount: int, *, now: datetime) -> None:
+        self.calls.append((key, amount, now))
+
+    async def subtract_if_possible(
+        self, key: DailyCounterKey, amount: int, *, now: datetime
+    ) -> bool:
+        raise AssertionError("not used")
 
 
 class UnitOfWorkFake:
@@ -50,11 +52,14 @@ def test_a_valid_batch_is_added_once_and_committed() -> None:
         )
     )
 
-    [(increments, updated_at)] = counters.calls
-    assert [(i.key.name, i.key.platform, i.count) for i in increments] == [
-        (CounterName.JOIN, CounterPlatform.ANDROID, 4)
-    ]
-    assert updated_at == NOW
+    [(key, amount, now)] = counters.calls
+    assert (key.name, key.platform, key.app_version, amount) == (
+        CounterName.JOIN,
+        "android",
+        "2.0.0",
+        4,
+    )
+    assert now == NOW
     assert unit_of_work.commits == 1
 
 

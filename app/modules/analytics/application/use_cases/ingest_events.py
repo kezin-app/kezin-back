@@ -3,7 +3,10 @@ from collections.abc import Sequence
 from app.common.clock import Clock, utc_now
 from app.modules.analytics.domain.entities import CounterOccurrence
 from app.modules.analytics.domain.enums import CounterPlatform
-from app.modules.analytics.domain.interfaces.repositories import CounterRepository, UnitOfWork
+from app.modules.analytics.domain.interfaces.repositories import (
+    DailyCounterRepository,
+    UnitOfWork,
+)
 from app.modules.analytics.domain.rules.ingest_batch import aggregate_batch
 
 
@@ -17,7 +20,7 @@ class IngestEventsUseCase:
 
     def __init__(
         self,
-        counters: CounterRepository,
+        counters: DailyCounterRepository,
         unit_of_work: UnitOfWork,
         clock: Clock = utc_now,
     ) -> None:
@@ -34,5 +37,7 @@ class IngestEventsUseCase:
     ) -> None:
         now = self._clock()
         increments = aggregate_batch(items, platform=platform, app_version=app_version, now=now)
-        await self._counters.add_counts(increments, updated_at=now)
+        # One upsert per key in sorted order: concurrent batches lock rows in the same order.
+        for increment in increments:
+            await self._counters.add(increment.key, increment.count, now=now)
         await self._unit_of_work.commit()

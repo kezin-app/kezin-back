@@ -12,8 +12,8 @@ from app.modules.analytics.domain.rules.ingest_batch import INGEST_LIMIT, INGEST
 from app.modules.analytics.infrastructure.integrations.memory_batch_rate_gate import (
     MemoryBatchRateGate,
 )
-from app.modules.analytics.infrastructure.persistence.sqlalchemy_counter_repository import (
-    SqlAlchemyCounterRepository,
+from app.modules.analytics.infrastructure.persistence.sqlalchemy_daily_counter_repository import (
+    SqlAlchemyDailyCounterRepository,
 )
 
 # One gate per process: the contract counts batches in memory and never stores them (D-26).
@@ -39,7 +39,9 @@ async def ingest_rate_limit(
 
 
 def ingest_events_use_case(session: AsyncSession = Depends(get_db)) -> IngestEventsUseCase:
-    return IngestEventsUseCase(SqlAlchemyCounterRepository(session), SqlAlchemyUnitOfWork(session))
+    return IngestEventsUseCase(
+        SqlAlchemyDailyCounterRepository(session), SqlAlchemyUnitOfWork(session)
+    )
 
 
 IngestEventsUseCaseDep = Annotated[IngestEventsUseCase, Depends(ingest_events_use_case)]

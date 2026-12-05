@@ -5,7 +5,11 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.modules.analytics.domain.entities import CounterIncrement, CounterKey, CounterOccurrence
+from app.modules.analytics.domain.entities import (
+    CounterIncrement,
+    CounterOccurrence,
+    DailyCounterKey,
+)
 from app.modules.analytics.domain.enums import CounterName, CounterPlatform
 from app.modules.analytics.domain.exceptions import AnalyticsBatchInvalidError
 
@@ -24,6 +28,20 @@ def current_hour(now: datetime) -> datetime:
 
 def almaty_day(hour: datetime) -> date:
     return hour.astimezone(ALMATY).date()
+
+
+def counter_sort_key(key: DailyCounterKey) -> tuple[str, ...]:
+    """A total order over keys with nullable dimensions (nulls as the index's coalesce values), so
+    concurrent writers lock the counter rows in the same order and cannot deadlock."""
+    return (
+        key.day.isoformat(),
+        key.name.value,
+        key.platform or "",
+        key.app_version or "",
+        key.screen or "",
+        str(key.category_id) if key.category_id else "",
+        key.event_type or "",
+    )
 
 
 def validate_occurrence(index: int, item: CounterOccurrence, now: datetime) -> None:
@@ -49,7 +67,8 @@ def aggregate_batch(
     app_version: str | None,
     now: datetime,
 ) -> list[CounterIncrement]:
-    """Validate the whole batch, then sum counts per counter row, sorted by `CounterKey.sort_key`.
+    """Validate the whole batch, then sum counts per counter row, sorted by
+    `counter_sort_key`.
 
     `attend` never comes from a client (Q-ANALYTICS-1).
     """
@@ -61,19 +80,19 @@ def aggregate_batch(
         if item.name is CounterName.ATTEND:
             raise AnalyticsBatchInvalidError(f"events.{index}.name")
         validate_occurrence(index, item, now)
-    totals: dict[CounterKey, int] = {}
+    totals: dict[DailyCounterKey, int] = {}
     for item in items:
-        key = CounterKey(
+        key = DailyCounterKey(
             day=almaty_day(item.hour),
             name=item.name,
-            platform=platform,
+            platform=platform.value if platform else None,
             app_version=app_version,
             screen=item.screen,
             category_id=item.category_id,
-            event_type=item.event_type,
+            event_type=item.event_type.value if item.event_type else None,
         )
         totals[key] = totals.get(key, 0) + item.count
     return [
         CounterIncrement(key=key, count=count)
-        for key, count in sorted(totals.items(), key=lambda entry: entry[0].sort_key())
+        for key, count in sorted(totals.items(), key=lambda entry: counter_sort_key(entry[0]))
     ]

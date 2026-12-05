@@ -3,23 +3,33 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventReader
 from app.common.contracts.event_join_rights import EventJoinRightReader
 from app.common.contracts.event_membership import EventMembershipReader
+from app.common.contracts.open_matters import OpenMattersReader
 from app.common.contracts.people import PersonReader
 from app.common.contracts.scanner_join import ScannerJoinService
 from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
 from app.core.dependencies import (
+    get_admin_audit_context,
     get_block_reader,
     get_event_join_right_reader,
     get_event_membership_reader,
     get_event_outbox,
     get_event_reader,
+    get_open_matters_reader,
     get_person_reader,
     get_scanner_join_service,
+)
+from app.modules.attendances.application.use_cases.create_correction import (
+    CreateCorrectionUseCase,
+)
+from app.modules.attendances.application.use_cases.get_event_attendance import (
+    GetEventAttendanceUseCase,
 )
 from app.modules.attendances.application.use_cases.get_my_attendance import (
     GetMyAttendanceUseCase,
@@ -148,3 +158,46 @@ def get_submit_check_off_use_case(
 
 
 SubmitCheckOffUseCaseDep = Annotated[SubmitCheckOffUseCase, Depends(get_submit_check_off_use_case)]
+
+
+def get_event_attendance_use_case(
+    states: SqlAlchemyAttendanceEventStateRepository = Depends(get_event_state_repository),
+    records: SqlAlchemyAttendanceRecordRepository = Depends(get_record_repository),
+    events: EventReader = Depends(get_event_reader),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    people: PersonReader = Depends(get_person_reader),
+) -> GetEventAttendanceUseCase:
+    return GetEventAttendanceUseCase(states, records, events, memberships, people)
+
+
+GetEventAttendanceUseCaseDep = Annotated[
+    GetEventAttendanceUseCase, Depends(get_event_attendance_use_case)
+]
+
+
+def get_create_correction_use_case(
+    session: AsyncSession = Depends(get_db),
+    events: EventReader = Depends(get_event_reader),
+    memberships: EventMembershipReader = Depends(get_event_membership_reader),
+    people: PersonReader = Depends(get_person_reader),
+    open_matters: OpenMattersReader = Depends(get_open_matters_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> CreateCorrectionUseCase:
+    return CreateCorrectionUseCase(
+        SqlAlchemyAttendanceEventStateRepository(session),
+        SqlAlchemyAttendanceRecordRepository(session),
+        events,
+        memberships,
+        people,
+        open_matters,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+CreateCorrectionUseCaseDep = Annotated[
+    CreateCorrectionUseCase, Depends(get_create_correction_use_case)
+]

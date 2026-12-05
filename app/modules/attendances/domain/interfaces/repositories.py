@@ -8,6 +8,7 @@ from app.modules.attendances.domain.entities import (
     AttendanceEventState,
     AttendanceRecord,
     CorrectionLogEntry,
+    LoggedCorrection,
 )
 from app.modules.attendances.domain.enums import AttendanceMethod
 
@@ -53,6 +54,13 @@ class AttendanceEventStateRepository(Protocol):
         """Stores the evaluation once (`evaluated_at` null); an evaluated row is left as it is."""
         ...
 
+    async def set_recording_status(
+        self, event_id: UUID, *, recording_status: RecordingStatus, now: datetime
+    ) -> None:
+        """Stores the status a staff correction recomputed (BRQ-13 A21); the caller holds the
+        row lock."""
+        ...
+
     async def list_author_record_due(
         self, *, start_from: datetime, start_to: datetime, limit: int
     ) -> Sequence[UUID]:
@@ -83,8 +91,9 @@ class AttendanceRecordRepository(Protocol):
         (event_id, user_id) guard)."""
         ...
 
-    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord:
-        """Soft-removes the active record (`removed_at` = `now`) and returns it as removed."""
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord | None:
+        """Soft-removes the active record (`removed_at` = `now`) and returns it as removed. None,
+        and nothing written, when the record is unknown or already removed."""
         ...
 
     async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
@@ -108,6 +117,10 @@ class AttendanceRecordRepository(Protocol):
     async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
         """Appends one immutable log row. The log has no update or delete path (BRQ-13 R13);
         `tests/attendances/infrastructure/test_correction_log_immutability.py` fails if one appears."""
+        ...
+
+    async def list_correction_logs(self, event_id: UUID) -> Sequence[LoggedCorrection]:
+        """Every log row of the event, oldest first (`created_at`, then id). Read only."""
         ...
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:

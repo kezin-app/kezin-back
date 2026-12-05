@@ -3,11 +3,16 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.admin.audit import AdminAuditContext
 from app.common.events.outbox import EventOutbox
 from app.core.config import get_settings
 from app.core.database import SqlAlchemyUnitOfWork, get_db
-from app.core.dependencies import get_event_outbox
+from app.core.dependencies import get_admin_audit_context, get_event_outbox
 from app.core.storage import ObjectStorage, get_object_storage
+from app.modules.media.application.use_cases.admin_complete_upload import (
+    AdminCompleteUploadUseCase,
+)
+from app.modules.media.application.use_cases.admin_create_upload import AdminCreateUploadUseCase
 from app.modules.media.application.use_cases.complete_upload import CompleteUploadUseCase
 from app.modules.media.application.use_cases.create_upload import CreateUploadUseCase
 from app.modules.media.application.use_cases.delete_media import DeleteMediaUseCase
@@ -115,3 +120,36 @@ def delete_media_use_case(
 
 
 DeleteMediaUseCaseDep = Annotated[DeleteMediaUseCase, Depends(delete_media_use_case)]
+
+
+def admin_create_upload_use_case(
+    session: AsyncSession = Depends(get_db),
+    storage: ObjectStorage = Depends(get_object_storage),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> AdminCreateUploadUseCase:
+    return AdminCreateUploadUseCase(
+        SqlAlchemyMediaObjectRepository(session),
+        S3UploadUrlSigner(storage),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+        get_settings().media_staging_prefix,
+    )
+
+
+AdminCreateUploadUseCaseDep = Annotated[
+    AdminCreateUploadUseCase, Depends(admin_create_upload_use_case)
+]
+
+
+def admin_complete_upload_use_case(
+    session: AsyncSession = Depends(get_db),
+    complete: CompleteUploadUseCase = Depends(complete_upload_use_case),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> AdminCompleteUploadUseCase:
+    return AdminCompleteUploadUseCase(complete, audit, session)
+
+
+AdminCompleteUploadUseCaseDep = Annotated[
+    AdminCompleteUploadUseCase, Depends(admin_complete_upload_use_case)
+]

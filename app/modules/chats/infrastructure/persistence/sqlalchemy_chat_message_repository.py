@@ -43,7 +43,8 @@ def _visible(
     return statement
 
 
-def _served_columns() -> Select[Any]:
+def served_message_columns() -> Select[Any]:
+    """The message columns with the text a member may see (`None` for a removed message)."""
     return select(
         ChatMessageModel.id,
         ChatMessageModel.chat_id,
@@ -58,7 +59,7 @@ def _served_columns() -> Select[Any]:
     )
 
 
-def _served_message(row: Row[Any]) -> ChatMessage:
+def served_message(row: Row[Any]) -> ChatMessage:
     return ChatMessage(
         id=row.id,
         chat_id=row.chat_id,
@@ -90,7 +91,7 @@ class SqlAlchemyChatMessageRepository:
         offset: int,
         limit: int,
     ) -> Sequence[ChatMessage]:
-        statement = _visible(_served_columns(), chat_id, excluded_author_ids, before, after)
+        statement = _visible(served_message_columns(), chat_id, excluded_author_ids, before, after)
         # `id` breaks a tie only if two rows ever shared a time, so the order stays total.
         if newest_first:
             statement = statement.order_by(
@@ -101,16 +102,16 @@ class SqlAlchemyChatMessageRepository:
                 ChatMessageModel.created_at.asc(), ChatMessageModel.id.asc()
             )
         rows = (await self._session.execute(statement.offset(offset).limit(limit))).all()
-        return [_served_message(row) for row in rows]
+        return [served_message(row) for row in rows]
 
     async def get_visible_message(
         self, chat_id: UUID, message_id: UUID, *, excluded_author_ids: Collection[UUID]
     ) -> ChatMessage | None:
-        statement = _visible(_served_columns(), chat_id, excluded_author_ids, None, None).where(
-            ChatMessageModel.id == message_id
-        )
+        statement = _visible(
+            served_message_columns(), chat_id, excluded_author_ids, None, None
+        ).where(ChatMessageModel.id == message_id)
         row = (await self._session.execute(statement)).one_or_none()
-        return None if row is None else _served_message(row)
+        return None if row is None else served_message(row)
 
     async def count_visible_messages(
         self,

@@ -1,16 +1,12 @@
-"""Events plans emits that notifications consumes. Owner: plans. Consumer: notifications.
+"""Names and versions of the plans events other modules subscribe to (`_events.md`).
+Owner: plans. Consumer: notifications.
 
-INTERIM: the plans epic does not exist yet, so the events notifications subscribes to
-(`_events.md`) are declared here as consumed-event placeholders, as `participations_events.py`
-does; nothing emits them yet. The owner epic takes the declaration over into its own module and
-deletes this file.
+Plans declares and emits them in `app/modules/plans/domain/events.py` (story 18-6) and registers
+them there; a unit test compares the two. The constants live here so a consumer subscribes
+without importing the plans module.
 """
 
 from typing import Final
 
-from app.common.events.envelope import EventDefinition
-
 REMINDER_DUE: Final = "plans.reminder.due"
 REMINDER_DUE_VERSION: Final = 1
-
-PLANS_EVENTS: Final = (EventDefinition(REMINDER_DUE, REMINDER_DUE_VERSION),)

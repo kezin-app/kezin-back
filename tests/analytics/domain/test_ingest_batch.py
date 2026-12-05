@@ -6,7 +6,11 @@ import pytest
 from app.modules.analytics.domain.entities import CounterOccurrence
 from app.modules.analytics.domain.enums import CounterName, CounterPlatform, EventType
 from app.modules.analytics.domain.exceptions import AnalyticsBatchInvalidError
-from app.modules.analytics.domain.rules.ingest_batch import aggregate_batch, almaty_day
+from app.modules.analytics.domain.rules.ingest_batch import (
+    aggregate_batch,
+    almaty_day,
+    counter_sort_key,
+)
 
 NOW = datetime(2026, 12, 5, 10, 37, 12, tzinfo=UTC)
 HOUR = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
@@ -72,7 +76,7 @@ def test_increments_are_sorted_by_key_with_null_dimensions_first() -> None:
         _item(CounterName.SCREEN_VIEW, screen="event_detail"),
     )
 
-    keys = [i.key.sort_key() for i in increments]
+    keys = [counter_sort_key(i.key) for i in increments]
     assert keys == sorted(keys)
     assert [i.key.screen for i in increments if i.key.name is CounterName.SCREEN_VIEW] == [
         "event_detail",
