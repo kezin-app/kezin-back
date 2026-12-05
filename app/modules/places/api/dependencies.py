@@ -22,11 +22,13 @@ from app.core.dependencies import (
     get_media_reader,
     get_person_reader,
 )
+from app.modules.places.application.use_cases.archive_place import ArchivePlaceUseCase
 from app.modules.places.application.use_cases.create_place import CreatePlaceUseCase
 from app.modules.places.application.use_cases.get_admin_place import GetAdminPlaceUseCase
 from app.modules.places.application.use_cases.get_place import GetPlaceUseCase
 from app.modules.places.application.use_cases.list_admin_places import ListAdminPlacesUseCase
 from app.modules.places.application.use_cases.list_places import ListPlacesUseCase
+from app.modules.places.application.use_cases.restore_place import RestorePlaceUseCase
 from app.modules.places.application.use_cases.update_place import UpdatePlaceUseCase
 from app.modules.places.infrastructure.persistence.sqlalchemy_admin_place_repository import (
     SqlAlchemyAdminPlaceRepository,
@@ -194,3 +196,55 @@ def update_place_use_case(
 
 
 UpdatePlaceUseCaseDep = Annotated[UpdatePlaceUseCase, Depends(update_place_use_case)]
+
+
+def archive_place_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+    media: MediaReader = Depends(get_media_reader),
+    people: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> ArchivePlaceUseCase:
+    return ArchivePlaceUseCase(
+        SqlAlchemyPlaceRepository(session),
+        SqlAlchemyAdminPlaceRepository(session),
+        catalogs,
+        activity,
+        media,
+        people,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+ArchivePlaceUseCaseDep = Annotated[ArchivePlaceUseCase, Depends(archive_place_use_case)]
+
+
+def restore_place_use_case(
+    session: AsyncSession = Depends(get_db),
+    catalogs: CatalogReader = Depends(get_catalog_reader),
+    activity: EventActivityReader = Depends(get_event_activity_reader),
+    media: MediaReader = Depends(get_media_reader),
+    people: PersonReader = Depends(get_person_reader),
+    outbox: EventOutbox = Depends(get_event_outbox),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RestorePlaceUseCase:
+    return RestorePlaceUseCase(
+        SqlAlchemyPlaceRepository(session),
+        SqlAlchemyAdminPlaceRepository(session),
+        catalogs,
+        activity,
+        media,
+        people,
+        outbox,
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RestorePlaceUseCaseDep = Annotated[RestorePlaceUseCase, Depends(restore_place_use_case)]

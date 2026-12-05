@@ -1,4 +1,4 @@
-"""`admin_places_create_place` and `admin_places_update_place` through the real app and the migrated tables (story 11-6): a venue
+"""`admin_places_create_place`, `_update_place`, `_archive_place` and `_restore_place` through the real app and the migrated tables (story 11-6): a venue
 and a nature place are stored with their children, the district comes from the point, the audit
 entry is written and the refusals leave nothing behind."""
 
@@ -216,3 +216,34 @@ def test_an_archived_place_cannot_be_edited(client: TestClient) -> None:
 
     assert_error_response(archived, status=409, error_code="PLACE_ARCHIVED")
     assert_error_response(unknown, status=404, error_code="PLACE_NOT_FOUND")
+
+
+def test_an_archived_place_leaves_the_app_list_stays_readable_and_comes_back(
+    client: TestClient,
+) -> None:
+    _, headers = _staff(client, "moderator")
+    created = client.post("/v1/admin/places", headers=headers, json=_body()).json()
+    place_id = created["place_id"]
+    reason = {"reason": "Closed for renovation"}
+
+    archived = client.post(f"/v1/admin/places/{place_id}/archive", headers=headers, json=reason)
+    again = client.post(f"/v1/admin/places/{place_id}/archive", headers=headers, json=reason)
+    listed = client.get("/v1/places", params={"q": created["names"]["ru"][-8:]})
+    detail = client.get(f"/v1/places/{place_id}")
+    restored = client.post(f"/v1/admin/places/{place_id}/restore", headers=headers, json=reason)
+    not_archived = client.post(f"/v1/admin/places/{place_id}/restore", headers=headers, json=reason)
+
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["state"] == "archived"
+    assert archived.json()["archived_at"] is not None
+    assert_error_response(again, status=409, error_code="PLACE_ARCHIVED")
+    assert listed.json()["items"] == []
+    assert detail.json()["state"] == "archived"
+    assert restored.status_code == 200, restored.text
+    assert (restored.json()["state"], restored.json()["archived_at"]) == ("active", None)
+    assert_error_response(not_archived, status=409, error_code="PLACE_NOT_ARCHIVED")
+    events = _place_events(UUID(place_id))
+    assert [event.name for event in events] == ["places.place.archived", "places.place.updated"]
+    assert events[1].payload["changed_fields"] == ["state"]
+    audits = [entry.action for entry in _audits(UUID(place_id))]
+    assert audits == ["places.place.create", "places.place.archive", "places.place.restore"]
