@@ -20,6 +20,7 @@ from app.common.contracts.event_membership import (
     UserEventRelation,
     ViewerRelation,
 )
+from app.common.contracts.people import PersonRefValue
 from app.common.contracts.scanner_join import (
     ScannerJoinCheck,
     ScannerJoinRefusal,
@@ -31,6 +32,7 @@ from app.modules.attendances.domain.entities import (
     AttendanceEventState,
     AttendanceRecord,
     CorrectionLogEntry,
+    LoggedCorrection,
 )
 from app.modules.attendances.domain.enums import AttendanceMethod
 
@@ -211,6 +213,13 @@ class InMemoryEventStateRepository:
                 updated_at=now,
             )
 
+    async def set_recording_status(
+        self, event_id: UUID, *, recording_status: RecordingStatus, now: datetime
+    ) -> None:
+        self.rows[event_id] = replace(
+            self.rows[event_id], recording_status=recording_status, updated_at=now
+        )
+
     async def list_author_record_due(
         self, *, start_from: datetime, start_to: datetime, limit: int
     ) -> Sequence[UUID]:
@@ -333,6 +342,7 @@ def make_record(
     is_author: bool = False,
     created_at: datetime | None = None,
     removed_at: datetime | None = None,
+    created_by: UUID | None = None,
 ) -> AttendanceRecord:
     at = created_at or datetime(2027, 3, 1, 15, 5, tzinfo=UTC)
     return AttendanceRecord(
@@ -342,7 +352,7 @@ def make_record(
         is_author=is_author,
         methods=methods,
         created_at=at,
-        created_by=user_id,
+        created_by=created_by or user_id,
         removed_at=removed_at,
         updated_at=at,
     )
@@ -354,6 +364,7 @@ class InMemoryRecordRepository:
     def __init__(self, *records: AttendanceRecord) -> None:
         self.records: list[AttendanceRecord] = list(records)
         self.logs: list[CorrectionLogEntry] = []
+        self.log_ids: list[UUID] = []
 
     def add(self, record: AttendanceRecord) -> AttendanceRecord:
         self.records.append(record)
@@ -379,14 +390,41 @@ class InMemoryRecordRepository:
         )
 
     async def insert_record(
-        self, *, event_id: UUID, user_id: UUID, method: AttendanceMethod, now: datetime
+        self,
+        *,
+        event_id: UUID,
+        user_id: UUID,
+        method: AttendanceMethod,
+        created_by: UUID,
+        now: datetime,
     ) -> AttendanceRecord | None:
         if await self.get_active(event_id, user_id) is not None:
             return None
         return self.add(
             make_record(
-                event_id=event_id, user_id=user_id, methods=frozenset({method}), created_at=now
+                event_id=event_id,
+                user_id=user_id,
+                methods=frozenset({method}),
+                created_at=now,
+                created_by=created_by,
             )
+        )
+
+    async def remove_record(self, record_id: UUID, *, now: datetime) -> AttendanceRecord | None:
+        index = next(
+            (i for i, r in enumerate(self.records) if r.id == record_id and r.removed_at is None),
+            None,
+        )
+        if index is None:
+            return None
+        removed = replace(self.records[index], removed_at=now, updated_at=now)
+        self.records[index] = removed
+        return removed
+
+    async def list_active(self, event_id: UUID) -> Sequence[AttendanceRecord]:
+        return sorted(
+            (r for r in self.records if r.event_id == event_id and r.removed_at is None),
+            key=lambda r: r.user_id,
         )
 
     async def add_method(
@@ -415,6 +453,17 @@ class InMemoryRecordRepository:
 
     async def add_correction_log(self, entry: CorrectionLogEntry) -> None:
         self.logs.append(entry)
+        self.log_ids.append(uuid4())
+
+    async def list_correction_logs(self, event_id: UUID) -> Sequence[LoggedCorrection]:
+        return [
+            LoggedCorrection(id=log_id, entry=entry)
+            for log_id, entry in sorted(
+                zip(self.log_ids, self.logs, strict=True),
+                key=lambda pair: (pair[1].created_at, list(AttendanceMethod).index(pair[1].method)),
+            )
+            if entry.event_id == event_id
+        ]
 
     async def list_participant_user_ids(self, event_id: UUID) -> Sequence[UUID]:
         return sorted(
@@ -457,3 +506,32 @@ class FakeJoinRightReader:
         if (event_id, user_id) in self.granted:
             return JoinRight(granted=True, via="private_link")
         return JoinRight(granted=False, via=None)
+
+
+class FakePersonReader:
+    """`PersonReader` double: `names` maps a user id to a display name; unknown ids are absent."""
+
+    def __init__(self) -> None:
+        self.names: dict[UUID, str] = {}
+
+    def name(self, user_id: UUID, display_name: str) -> UUID:
+        self.names[user_id] = display_name
+        return user_id
+
+    async def get_person_refs(self, user_ids: Collection[UUID]) -> Mapping[UUID, PersonRefValue]:
+        return {
+            user_id: PersonRefValue(
+                user_id=user_id,
+                display_name=self.names[user_id],
+                avatar=None,
+                is_deleted=False,
+                is_commercial=False,
+            )
+            for user_id in user_ids
+            if user_id in self.names
+        }
+
+    async def search_by_display_name(
+        self, query: str, offset: int, limit: int
+    ) -> tuple[Sequence[PersonRefValue], int]:
+        return [], 0

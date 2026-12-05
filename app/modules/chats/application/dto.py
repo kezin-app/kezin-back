@@ -6,12 +6,14 @@ from uuid import UUID
 from app.common.contracts.event_facts import EventRefValue
 from app.common.contracts.people import PersonRefValue
 from app.common.pagination.schemas import PaginationMeta
+from app.modules.chats.domain.entities import Chat
 from app.modules.chats.domain.enums import (
     ChatMemberRole,
     ChatState,
     ChatWriteBlockReason,
     SystemEvent,
 )
+from app.modules.chats.domain.rules.message_moderation import MessageModerationKind
 
 
 @dataclass(frozen=True)
@@ -126,3 +128,25 @@ class ChatMessagePageDto:
 
     items: tuple[ChatMessageDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True)
+class ClosedChatDto:
+    """A chat the closing job made read-only, with its members at that time (Organizer and going
+    participants), who are told after the commit (story 19-7)."""
+
+    chat: Chat
+    member_ids: tuple[UUID, ...]
+
+
+@dataclass(frozen=True)
+class MessageModerationCommand:
+    """One `reports.moderation_action.applied` or, with `restores`, `.reverted` on a message;
+    `action` is then the reverted action. `at` is the action's `occurred_at`."""
+
+    action_id: UUID
+    message_id: UUID
+    action: MessageModerationKind
+    restores: bool
+    case_id: UUID | None
+    at: datetime

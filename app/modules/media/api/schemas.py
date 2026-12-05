@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -93,7 +93,7 @@ class MediaUploadResponse(BaseModel):
     upload_expires_at: datetime
 
     @classmethod
-    def from_dto(cls, dto: UploadReservationDto) -> MediaUploadResponse:
+    def from_dto(cls, dto: UploadReservationDto) -> Self:
         return cls(
             media_id=dto.media_id,
             upload_url=dto.upload_url,
@@ -111,3 +111,46 @@ class MediaAltTextRequest(BaseModel):
         max_length=120,
         description="Trimmed; empty or null clears it. Trace BRQ-02 R12.",
     )
+
+
+# Contract schemas of media.admin.yaml.
+
+
+class AdminMediaUploadRequest(BaseModel):
+    """A place photo to reserve. The type and the upper size limit are checked by the use case so
+    the answer is `MEDIA_UNSUPPORTED_FORMAT` or `MEDIA_TOO_LARGE`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: Literal["place_photo"]
+    content_type: str
+    size_bytes: int = Field(..., ge=1, description="At most 10 MB. Trace BRQ-13 S6, D-24.")
+
+    def to_command(self) -> CreateUploadCommand:
+        return CreateUploadCommand(
+            purpose=ImagePurpose.PLACE_PHOTO,
+            content_type=self.content_type,
+            size_bytes=self.size_bytes,
+        )
+
+
+class AdminMediaUploadResponse(MediaUploadResponse):
+    pass
+
+
+class AdminMediaObjectResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: UUID
+    status: MediaStatus
+    rejection_reason: RejectionReasonValue | None
+    image: MediaImage | None
+
+    @classmethod
+    def from_dto(cls, dto: MediaObjectDto) -> AdminMediaObjectResponse:
+        return cls(
+            media_id=dto.media_id,
+            status=dto.status,
+            rejection_reason=None if dto.rejection_reason is None else dto.rejection_reason.value,
+            image=None if dto.image is None else MediaImage.from_value(dto.image),
+        )

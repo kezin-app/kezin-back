@@ -12,6 +12,11 @@ class NotificationTypeLockedError(ApplicationError):
         )
 
 
+class PushTokenKeyUnknownError(ValueError):
+    """A stored token names a key the process does not hold: a configuration fault, never a
+    sign that the token itself is invalid."""
+
+
 class PushTokenInvalidError(ApplicationError):
     """The FCM registration token is malformed. Registration runs in the background, so the
     client shows nothing; the token never reaches the details or the log."""
@@ -20,3 +25,13 @@ class PushTokenInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("PUSH_TOKEN_INVALID")
+
+
+class NotificationNotFoundError(ApplicationError):
+    """The id is not a live item of the caller: unknown, another user's, expired or dropped
+    (BRQ-10 S3, R6). The app opens the target anyway, so the client shows nothing."""
+
+    presentation = ErrorPresentation.SILENT
+
+    def __init__(self) -> None:
+        super().__init__("NOTIFICATION_NOT_FOUND")

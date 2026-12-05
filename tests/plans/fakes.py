@@ -14,6 +14,8 @@ from app.common.contracts.accounts import (
     NotificationProfile,
     StaffRole,
 )
+from app.common.contracts.attendance_records import RecordingStatus
+from app.common.contracts.chat_unread import ChatState, ChatUnreadInfo
 from app.common.contracts.event_facts import EventFacts, EventViewerSummary
 from app.common.contracts.event_membership import (
     EventParticipationCounts,
@@ -25,8 +27,15 @@ from app.common.contracts.event_membership import (
 )
 from app.common.events.envelope import DomainEvent, EventEnvelope
 from app.common.events.jobs import JobRequest
-from app.modules.plans.domain.entities import PlanItem
-from app.modules.plans.domain.enums import PlanItemRelation, PlanItemRole
+from app.modules.plans.domain.entities import PlanItem, PlanReminder
+from app.modules.plans.domain.enums import (
+    PlanItemRelation,
+    PlanItemRole,
+    PlanSection,
+    ReminderKind,
+    ReminderStatus,
+)
+from app.modules.plans.domain.rules.sections import is_listed_in_past, section_of
 
 EventState = Literal["draft", "under_review", "published", "hidden", "cancelled", "completed"]
 NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
@@ -345,3 +354,201 @@ class InMemoryPlanItemRepository:
         for key in keys:
             del self.rows[key]
         return len(keys)
+
+    # Story 18-4: the My events list.
+
+    async def list_for_user(
+        self,
+        user_id: UUID,
+        section: PlanSection,
+        now: datetime,
+        *,
+        descending: bool,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[PlanItem], int]:
+        matching = [
+            item
+            for item in self.rows.values()
+            if item.user_id == user_id
+            and section_of(
+                now, start_at=item.start_at, end_at=item.end_at, cancelled_at=item.cancelled_at
+            )
+            is section
+            and (section is PlanSection.UPCOMING or is_listed_in_past(item.role, item.relation))
+        ]
+        matching.sort(
+            key=lambda item: (item.start_at, str(item.event_id), item.role.value),
+            reverse=descending,
+        )
+        return matching[offset : offset + limit], len(matching)
+
+    # Story 18-7: the My events tab badge.
+
+    async def list_all_for_user(self, user_id: UUID) -> Sequence[PlanItem]:
+        return [item for item in self.rows.values() if item.user_id == user_id]
+
+
+class FakeAttendanceRecordReader:
+    """`AttendanceRecordReader` double: `statuses` per event (missing = pending) and `records`,
+    the (user, event) pairs with a participant record. `calls` counts each method's calls."""
+
+    def __init__(self) -> None:
+        self.statuses: dict[UUID, RecordingStatus] = {}
+        self.records: set[tuple[UUID, UUID]] = set()
+        self.calls: list[tuple[str, tuple[UUID, ...]]] = []
+
+    async def has_participant_record(self, event_id: UUID) -> bool:
+        return any(event == event_id for _, event in self.records)
+
+    async def get_recording_statuses(
+        self, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, RecordingStatus]:
+        self.calls.append(("get_recording_statuses", tuple(event_ids)))
+        return {i: self.statuses.get(i, RecordingStatus.PENDING) for i in event_ids}
+
+    async def get_user_records(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, bool]:
+        self.calls.append(("get_user_records", tuple(event_ids)))
+        return {i: (user_id, i) in self.records for i in event_ids}
+
+
+class FakeChatUnreadReader:
+    """`ChatUnreadReader` double: `chats` holds the chat of an event; `calls` keeps the event ids
+    of every call."""
+
+    def __init__(self) -> None:
+        self.chats: dict[UUID, ChatUnreadInfo] = {}
+        self.calls: list[tuple[UUID, ...]] = []
+
+    def add(
+        self, event_id: UUID, *, unread: int = 0, state: ChatState = ChatState.OPEN
+    ) -> ChatUnreadInfo:
+        info = ChatUnreadInfo(event_id=event_id, chat_id=uuid4(), state=state, unread_count=unread)
+        self.chats[event_id] = info
+        return info
+
+    async def get_unread(
+        self, user_id: UUID, event_ids: Sequence[UUID]
+    ) -> Mapping[UUID, ChatUnreadInfo]:
+        self.calls.append(tuple(event_ids))
+        return {i: self.chats[i] for i in event_ids if i in self.chats}
+
+
+# Story 18-5: reminder scheduling.
+
+
+def make_reminder(
+    *,
+    user_id: UUID | None = None,
+    event_id: UUID | None = None,
+    kind: ReminderKind = ReminderKind.R24,
+    fire_at: datetime | None = None,
+    status: ReminderStatus = ReminderStatus.SCHEDULED,
+    created_at: datetime = NOW,
+) -> PlanReminder:
+    return PlanReminder(
+        id=uuid4(),
+        user_id=user_id or uuid4(),
+        event_id=event_id or uuid4(),
+        kind=kind,
+        fire_at=fire_at or NOW + timedelta(days=1),
+        status=status,
+        job_id=None,
+        rescheduled_at=None,
+        sent_at=NOW if status is ReminderStatus.SENT else None,
+        cancelled_at=NOW if status is ReminderStatus.CANCELLED else None,
+        created_at=created_at,
+    )
+
+
+class InMemoryPlanReminderRepository:
+    """`PlanReminderRepository` double keyed by id; `locked` records the (user, event) pairs read
+    for update."""
+
+    def __init__(self, *reminders: PlanReminder) -> None:
+        self.rows: dict[UUID, PlanReminder] = {reminder.id: reminder for reminder in reminders}
+        self.locked: list[tuple[UUID, UUID]] = []
+
+    def of(self, user_id: UUID, event_id: UUID) -> list[PlanReminder]:
+        return [
+            row for row in self.rows.values() if (row.user_id, row.event_id) == (user_id, event_id)
+        ]
+
+    async def list_by_user_event(
+        self, user_id: UUID, event_id: UUID, *, for_update: bool = False
+    ) -> Sequence[PlanReminder]:
+        if for_update:
+            self.locked.append((user_id, event_id))
+        return sorted(self.of(user_id, event_id), key=lambda row: (row.created_at, str(row.id)))
+
+    async def add(self, reminder: PlanReminder) -> None:
+        if any(
+            row.status is ReminderStatus.SCHEDULED
+            and reminder.status is ReminderStatus.SCHEDULED
+            and (row.user_id, row.event_id, row.kind)
+            == (reminder.user_id, reminder.event_id, reminder.kind)
+            for row in self.rows.values()
+        ):
+            raise AssertionError("a second scheduled reminder of one user, event and kind")
+        self.rows[reminder.id] = reminder
+
+    async def reschedule(
+        self, reminder_id: UUID, fire_at: datetime, rescheduled_at: datetime
+    ) -> bool:
+        row = self.rows.get(reminder_id)
+        if row is None or row.status is not ReminderStatus.SCHEDULED:
+            return False
+        self.rows[reminder_id] = replace(row, fire_at=fire_at, rescheduled_at=rescheduled_at)
+        return True
+
+    async def cancel(self, reminder_ids: Sequence[UUID], cancelled_at: datetime) -> int:
+        changed = 0
+        for reminder_id in reminder_ids:
+            row = self.rows.get(reminder_id)
+            if row is not None and row.status is ReminderStatus.SCHEDULED:
+                self.rows[reminder_id] = replace(
+                    row, status=ReminderStatus.CANCELLED, cancelled_at=cancelled_at
+                )
+                changed += 1
+        return changed
+
+    async def cancel_by_event(self, event_id: UUID, cancelled_at: datetime) -> int:
+        return await self.cancel(
+            [row.id for row in self.rows.values() if row.event_id == event_id], cancelled_at
+        )
+
+    async def delete_by_user(self, user_id: UUID) -> int:
+        ids = [row.id for row in self.rows.values() if row.user_id == user_id]
+        for reminder_id in ids:
+            del self.rows[reminder_id]
+        return len(ids)
+
+    # Story 18-6: the send job and the sweep.
+
+    async def get(self, reminder_id: UUID, *, for_update: bool = False) -> PlanReminder | None:
+        row = self.rows.get(reminder_id)
+        if for_update and row is not None:
+            self.locked.append((row.user_id, row.event_id))
+        return row
+
+    async def mark_sent(self, reminder_id: UUID, sent_at: datetime) -> bool:
+        row = self.rows.get(reminder_id)
+        if row is None or row.status is not ReminderStatus.SCHEDULED:
+            return False
+        self.rows[reminder_id] = replace(row, status=ReminderStatus.SENT, sent_at=sent_at)
+        return True
+
+    async def cancel_overdue(self, fire_before: datetime, cancelled_at: datetime) -> int:
+        return await self.cancel(
+            [row.id for row in self.rows.values() if row.fire_at < fire_before], cancelled_at
+        )
+
+    async def list_due(self, now: datetime, limit: int) -> Sequence[PlanReminder]:
+        due = [
+            row
+            for row in self.rows.values()
+            if row.status is ReminderStatus.SCHEDULED and row.fire_at <= now
+        ]
+        return sorted(due, key=lambda row: (row.fire_at, str(row.id)))[:limit]

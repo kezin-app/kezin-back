@@ -25,16 +25,16 @@ async def load_attendance_event(
     events: EventReader,
     states: AttendanceEventStateRepository,
     event_id: UUID,
-    user_id: UUID,
+    user_id: UUID | None,
 ) -> AttendanceEvent:
-    """The event of an Organizer-only attendance operation, checked in this order:
-    EVENT_NOT_FOUND, NOT_EVENT_ORGANIZER, then ATTENDANCE_NOT_AVAILABLE when the event is not
-    published or completed, is cancelled, or has no attendance state yet. The times are the live
-    ones of `EventReader`."""
+    """The event of an attendance operation, checked in this order: EVENT_NOT_FOUND,
+    NOT_EVENT_ORGANIZER (Organizer operations; staff pass `user_id = None` and skip it), then
+    ATTENDANCE_NOT_AVAILABLE when the event is not published or completed, is cancelled, or has
+    no attendance state yet. The times are the live ones of `EventReader`."""
     facts = await events.get_event(event_id)
     if facts is None:
         raise EventNotFoundError
-    if facts.organizer_id != user_id:
+    if user_id is not None and facts.organizer_id != user_id:
         raise NotEventOrganizerError
     if facts.state not in _ATTENDANCE_EVENT_STATES or facts.cancelled_at is not None:
         raise AttendanceNotAvailableError

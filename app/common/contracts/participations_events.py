@@ -41,3 +41,9 @@ PARTICIPATIONS_EVENTS: Final = (
     EventDefinition(WAITLIST_PROMOTED, WAITLIST_PROMOTED_VERSION),
     EventDefinition(WAITLIST_CLOSED, WAITLIST_CLOSED_VERSION),
 )
+
+# Emitted by participations (`participations.process_event_start`), consumed by analytics (Fill
+# Rate, BRQ-06 R9). Declared and registered by participations in its own `domain/events.py`; the
+# name and version live here too so analytics subscribes without importing participations.
+EVENT_START_SNAPSHOTTED: Final = "participations.event.start_snapshotted"
+EVENT_START_SNAPSHOTTED_VERSION: Final = 1

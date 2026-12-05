@@ -7,14 +7,12 @@ from app.modules.attendances.application.dto import SummaryDto
 from app.modules.attendances.application.operations.load_attendance_event_operation import (
     load_attendance_event,
 )
+from app.modules.attendances.application.operations.summarize_attendance_operation import (
+    summarize_attendance,
+)
 from app.modules.attendances.domain.interfaces.repositories import (
     AttendanceEventStateRepository,
     AttendanceRecordRepository,
-)
-from app.modules.attendances.domain.rules.windows import (
-    check_off_closes_at,
-    check_off_opens_at,
-    check_off_phase,
 )
 
 
@@ -45,12 +43,6 @@ class GetSummaryUseCase:
     async def execute(self, user_id: UUID, event_id: UUID) -> SummaryDto:
         now = self._clock()
         event = await load_attendance_event(self._events, self._states, event_id, user_id)
-        start_at, end_at = event.facts.start_at, event.facts.end_at
-        return SummaryDto(
-            marked_count=await self._records.count_active(event_id, include_author=True),
-            total_count=await self._memberships.count_joined(event_id) + 1,
-            phase=check_off_phase(now, start_at=start_at, end_at=end_at),
-            check_off_opens_at=check_off_opens_at(start_at),
-            check_off_closes_at=check_off_closes_at(end_at),
-            recording_status=event.state.recording_status,
+        return await summarize_attendance(
+            self._records, self._memberships, event.facts, event.state.recording_status, now
         )
