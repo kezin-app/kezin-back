@@ -41,6 +41,9 @@ from app.modules.reports.api.admin_report_actions_router import (
 )
 from app.modules.reports.api.admin_report_cases_router import router as admin_report_cases_router
 from app.modules.reports.api.admin_report_queue_router import router as admin_report_queue_router
+from app.modules.reports.api.admin_report_stop_words_router import (
+    router as admin_report_stop_words_router,
+)
 from app.modules.reports.api.router import appeals_router as appeals_router
 from app.modules.reports.api.router import router as reports_router
 from app.modules.requests.api.router import router as requests_router
@@ -126,6 +129,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_report_queue_router)
     api_router.include_router(admin_report_cases_router)
     api_router.include_router(admin_report_actions_router)
+    api_router.include_router(admin_report_stop_words_router)
     api_router.include_router(events_router)
     api_router.include_router(invitations_router)
     api_router.include_router(attendances_router)

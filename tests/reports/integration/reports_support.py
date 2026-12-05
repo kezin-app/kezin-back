@@ -235,7 +235,9 @@ def seed_decision(user_id: UUID, **columns: Any) -> UUID:
     return decision_id
 
 
-def seed_stop_word(term: str, *, severity: str = "clear", language: str = "ru") -> UUID:
+def seed_stop_word(
+    term: str, *, severity: str = "clear", language: str = "ru", added_by: UUID | None = None
+) -> UUID:
     from app.modules.reports.domain.rules.stop_words import normalize_text
     from app.modules.reports.infrastructure.persistence.sqlalchemy_models import StopWordModel
 
@@ -249,7 +251,7 @@ def seed_stop_word(term: str, *, severity: str = "clear", language: str = "ru") 
                 normalized_term=normalize_text(term),
                 language=language,
                 severity=severity,
-                added_by_staff_id=uuid4(),
+                added_by_staff_id=added_by or uuid4(),
             )
         )
         await session.commit()
