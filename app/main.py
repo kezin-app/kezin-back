@@ -47,6 +47,9 @@ from app.modules.incidents.api.admin_incident_authority_notice_router import (
 from app.modules.incidents.api.admin_incident_steps_router import (
     router as admin_incident_steps_router,
 )
+from app.modules.incidents.api.admin_incident_user_notices_router import (
+    router as admin_incident_user_notices_router,
+)
 from app.modules.incidents.api.admin_incidents_router import router as admin_incidents_router
 from app.modules.invitations.api.router import router as invitations_router
 from app.modules.legal_documents.api.admin_legal_documents_router import (
@@ -182,6 +185,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_incidents_router)
     api_router.include_router(admin_incident_steps_router)
     api_router.include_router(admin_incident_authority_notice_router)
+    api_router.include_router(admin_incident_user_notices_router)
     application.include_router(api_router)
     validate_idempotency_scopes(application.routes)
     validate_moderation_target_readers()

@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.common.pagination.schemas import PaginationMeta, PaginationParams
+from app.modules.incidents.domain.entities import NoticeTexts
 from app.modules.incidents.domain.enums import (
     IncidentClassification,
     IncidentStatus,
@@ -34,6 +35,17 @@ class RecordStepCommand:
     note: str | None
     evidence_ref: str | None
     classification: IncidentClassification | None
+
+
+@dataclass(frozen=True)
+class NotifyUsersCommand:
+    """`AdminIncidentUserNoticeRequest`. `user_ids` and `channels` have no duplicates;
+    `user_ids` is empty for `all_active_users`."""
+
+    audience: NoticeAudience
+    user_ids: tuple[UUID, ...]
+    channels: tuple[NoticeChannel, ...]
+    texts: NoticeTexts
 
 
 @dataclass(frozen=True)
