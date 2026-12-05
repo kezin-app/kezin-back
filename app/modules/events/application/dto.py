@@ -403,6 +403,28 @@ class ModerationRevertCommand:
 
 
 @dataclass(frozen=True)
+class OwnerStatusCommand:
+    """The fields of `users.user.status_changed` v2 events acts on (`_lifecycle.md` T13)."""
+
+    user_id: UUID
+    status: str
+    previous_status: str
+    cause: str
+    case_id: UUID | None
+
+
+@dataclass(frozen=True)
+class ParticipationEndedCommand:
+    """The fields of `participations.participation.ended` v1 events counts for BRQ-04 A8."""
+
+    event_id: UUID
+    end_reason: str
+    was_confirmed: bool
+    after_organizer_change: bool
+    ended_at: datetime
+
+
+@dataclass(frozen=True)
 class TransitionActor:
     kind: ActorKind
     actor_id: UUID | None

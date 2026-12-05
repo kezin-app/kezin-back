@@ -8,21 +8,43 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.participation_terms import ParticipationTermsService
+from app.common.contracts.participations_events import (
+    PARTICIPATION_ENDED,
+    PARTICIPATION_ENDED_VERSION,
+)
 from app.common.contracts.reports_events import (
     MODERATION_ACTION_APPLIED,
     MODERATION_ACTION_APPLIED_VERSION,
     MODERATION_ACTION_REVERTED,
     MODERATION_ACTION_REVERTED_VERSION,
 )
+from app.common.contracts.users_events import (
+    USER_DELETION_REQUESTED,
+    USER_DELETION_REQUESTED_VERSION,
+    USER_STATUS_CHANGED,
+    USER_STATUS_CHANGED_VERSION,
+)
 from app.common.events.envelope import EventEnvelope
 from app.common.events.outbox import EventOutbox
 from app.common.events.subscriber import Subscriber
+from app.modules.events.application.mappers.account_event_mapper import (
+    parse_deletion_requested,
+    parse_participation_ended,
+    parse_status_changed,
+)
 from app.modules.events.application.mappers.moderation_event_mapper import (
     parse_applied,
     parse_reverted,
 )
 from app.modules.events.application.use_cases.apply_moderation_action import (
     ApplyModerationActionUseCase,
+)
+from app.modules.events.application.use_cases.apply_owner_status import ApplyOwnerStatusUseCase
+from app.modules.events.application.use_cases.cancel_events_of_deleted_user import (
+    CancelEventsOfDeletedUserUseCase,
+)
+from app.modules.events.application.use_cases.count_leave_after_change import (
+    CountLeaveAfterChangeUseCase,
 )
 from app.modules.events.application.use_cases.revert_moderation_action import (
     RevertModerationActionUseCase,
@@ -33,6 +55,9 @@ logger = logging.getLogger(__name__)
 
 APPLY_MODERATION_ACTION_SUBSCRIBER: Final = "events.apply_moderation_action"
 REVERT_MODERATION_ACTION_SUBSCRIBER: Final = "events.revert_moderation_action"
+APPLY_OWNER_STATUS_SUBSCRIBER: Final = "events.apply_owner_status"
+CANCEL_EVENTS_OF_DELETED_USER_SUBSCRIBER: Final = "events.cancel_events_of_deleted_user"
+COUNT_LEAVE_AFTER_CHANGE_SUBSCRIBER: Final = "events.count_leave_after_change"
 
 
 class _ApplyModerationActionSubscriber(Subscriber):
@@ -93,6 +118,74 @@ class _RevertModerationActionSubscriber(Subscriber):
         logger.info("events_moderation_reverted outbox_id=%s resumed=%s", event.outbox_id, resumed)
 
 
+class _ApplyOwnerStatusSubscriber(Subscriber):
+    """`users.user.status_changed`: unpublish on a suspension or a ban, resume after a reverted
+    moderation (`_lifecycle.md` T13; BRQ-13 A6, A7, A10)."""
+
+    name = APPLY_OWNER_STATUS_SUBSCRIBER
+    event_name = USER_STATUS_CHANGED
+    event_version = USER_STATUS_CHANGED_VERSION
+
+    def __init__(
+        self,
+        events_for: Callable[[AsyncSession], EventLifecycleRepository],
+        terms: ParticipationTermsService,
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._events_for = events_for
+        self._terms = terms
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        changed = await ApplyOwnerStatusUseCase(
+            self._events_for(session), self._terms, self._outbox_for(session), session
+        ).execute(parse_status_changed(event.payload))
+        logger.info("events_owner_status_handled outbox_id=%s changed=%s", event.outbox_id, changed)
+
+
+class _CancelEventsOfDeletedUserSubscriber(Subscriber):
+    """`users.user.deletion_requested`: cancel the user's future events (BRQ-02 S5.1, AC8)."""
+
+    name = CANCEL_EVENTS_OF_DELETED_USER_SUBSCRIBER
+    event_name = USER_DELETION_REQUESTED
+    event_version = USER_DELETION_REQUESTED_VERSION
+
+    def __init__(
+        self,
+        events_for: Callable[[AsyncSession], EventLifecycleRepository],
+        terms: ParticipationTermsService,
+        outbox_for: Callable[[AsyncSession], EventOutbox],
+    ) -> None:
+        self._events_for = events_for
+        self._terms = terms
+        self._outbox_for = outbox_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        cancelled = await CancelEventsOfDeletedUserUseCase(
+            self._events_for(session), self._terms, self._outbox_for(session), session
+        ).execute(parse_deletion_requested(event.payload))
+        logger.info(
+            "events_deleted_user_handled outbox_id=%s cancelled=%s", event.outbox_id, cancelled
+        )
+
+
+class _CountLeaveAfterChangeSubscriber(Subscriber):
+    """`participations.participation.ended`: leaves after a material change (BRQ-04 A8)."""
+
+    name = COUNT_LEAVE_AFTER_CHANGE_SUBSCRIBER
+    event_name = PARTICIPATION_ENDED
+    event_version = PARTICIPATION_ENDED_VERSION
+
+    def __init__(self, events_for: Callable[[AsyncSession], EventLifecycleRepository]) -> None:
+        self._events_for = events_for
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        counted = await CountLeaveAfterChangeUseCase(self._events_for(session)).execute(
+            parse_participation_ended(event.payload)
+        )
+        logger.info("events_leave_counted outbox_id=%s counted=%s", event.outbox_id, counted)
+
+
 def apply_moderation_action_subscriber(
     events_for: Callable[[AsyncSession], EventLifecycleRepository],
     terms: ParticipationTermsService,
@@ -107,3 +200,25 @@ def revert_moderation_action_subscriber(
     outbox_for: Callable[[AsyncSession], EventOutbox],
 ) -> Subscriber:
     return _RevertModerationActionSubscriber(events_for, terms, outbox_for)
+
+
+def apply_owner_status_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+    terms: ParticipationTermsService,
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> Subscriber:
+    return _ApplyOwnerStatusSubscriber(events_for, terms, outbox_for)
+
+
+def cancel_events_of_deleted_user_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+    terms: ParticipationTermsService,
+    outbox_for: Callable[[AsyncSession], EventOutbox],
+) -> Subscriber:
+    return _CancelEventsOfDeletedUserSubscriber(events_for, terms, outbox_for)
+
+
+def count_leave_after_change_subscriber(
+    events_for: Callable[[AsyncSession], EventLifecycleRepository],
+) -> Subscriber:
+    return _CountLeaveAfterChangeSubscriber(events_for)

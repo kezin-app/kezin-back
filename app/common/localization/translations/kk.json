@@ -66,6 +66,7 @@
   "event_justification_venue_or_legal_requirement": "Орын немесе заң талабы",
   "event_location_invalid": "Орынды таңдаңыз немесе мекенжайды енгізіңіз, екеуін бірге емес",
   "event_moderation_reason": "Модератордың шешімі",
+  "event_unpublished_account_status": "Ұйымдастырушының аккаунты шектелген кезде жариялаудан алынды",
   "event_not_cancellable": "Бұл іс-шараны болдырмауға болмайды",
   "event_not_deletable": "Бұл іс-шараны жоюға болмайды",
   "event_not_editable": "Бұл іс-шараны енді өзгертуге болмайды",
