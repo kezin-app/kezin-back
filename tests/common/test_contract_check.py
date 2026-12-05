@@ -20,6 +20,7 @@ from tool.contracts.contract_check import (
     operations,
     path_template,
     plan_comparison,
+    plan_websockets,
     prune,
     render_report,
     unused_skips,
@@ -29,6 +30,7 @@ from tool.contracts.contract_exclusions import (
     EXCLUDED_OPERATIONS,
     ROOT_OPERATIONS,
     SKIPPED_OPERATIONS,
+    WEBSOCKET_OPERATIONS,
 )
 from tool.contracts.sync_contract import sync_contract
 
@@ -339,6 +341,8 @@ def _patch_loaders(monkeypatch: pytest.MonkeyPatch, served: dict[str, Any]) -> N
     monkeypatch.setattr(contract_check, "load_contract", contract_schema)
     monkeypatch.setattr(contract_check, "require_contract_copy", contract_schema)
     monkeypatch.setattr(contract_check, "served_schema", lambda: served)
+    # The synthetic contract has no WebSocket operation; the chat socket is covered below.
+    monkeypatch.setattr(contract_check, "served_websocket_paths", lambda: None)
 
 
 def test_main_check_returns_0_on_a_passing_report(
@@ -578,3 +582,62 @@ def test_schema_files_are_readable_by_the_container_user(
         contract_check.os.umask(previous_umask)
 
     assert sorted(modes.values()) == [0o644, 0o644, 0o755]
+
+
+WEBSOCKET_CONTRACT: dict[str, Any] = {
+    "openapi": "3.1.0",
+    "paths": {"/v1/chats/ws": {"get": {"operationId": "chats_connect_socket"}}},
+}
+
+
+def test_websocket_operations_hold_only_the_chat_socket() -> None:
+    assert WEBSOCKET_OPERATIONS == (("GET", "/v1/chats/ws"),)
+    assert ("GET", "/v1/chats/ws") not in SKIPPED_OPERATIONS
+
+
+def test_a_served_websocket_route_is_compared_with_the_contract_get() -> None:
+    plan = plan_websockets(WEBSOCKET_CONTRACT, ["/v1/chats/ws"])
+
+    assert plan.passed
+    assert _described(plan.compared) == ["GET /v1/chats/ws"]
+
+
+def test_a_websocket_route_the_contract_lacks_fails() -> None:
+    plan = plan_websockets(WEBSOCKET_CONTRACT, ["/v1/chats/ws", "/v1/other/ws"])
+
+    assert not plan.passed
+    assert _described(plan.unplanned) == ["GET /v1/other/ws"]
+
+
+def test_a_websocket_route_missing_from_the_declared_list_fails() -> None:
+    plan = plan_websockets(WEBSOCKET_CONTRACT, ["/v1/chats/ws"], declared=())
+
+    assert not plan.passed
+    assert _described(plan.undeclared) == ["GET /v1/chats/ws"]
+
+
+def test_a_declared_websocket_route_the_application_does_not_serve_fails() -> None:
+    plan = plan_websockets(WEBSOCKET_CONTRACT, [])
+
+    assert not plan.passed
+    assert _described(plan.not_served) == ["GET /v1/chats/ws"]
+
+
+def test_the_report_lists_the_websocket_comparison_and_fails_on_a_gap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(contract_check, "run_oasdiff", lambda *arguments: None)
+
+    report = contract_check.check_contract(
+        WEBSOCKET_CONTRACT, {"openapi": "3.1.0", "paths": {}}, (), websocket_paths=[]
+    )
+
+    assert not report.passed
+    assert (
+        "WEBSOCKET_OPERATIONS entries the application does not serve:"
+        in render_report(report).splitlines()
+    )
+
+
+def test_the_application_serves_exactly_the_declared_websocket_routes() -> None:
+    assert contract_check.served_websocket_paths() == ["/v1/chats/ws"]

@@ -45,3 +45,12 @@ class ChatMessageNotFoundError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("CHAT_MESSAGE_NOT_FOUND")
+
+
+class ChatSocketRefusedError(Exception):
+    """The chat socket must close with `close_code` (4401, 4403 or 4429; chats.yaml
+    `chats_connect_socket`). Not an HTTP error: the socket was already accepted."""
+
+    def __init__(self, close_code: int) -> None:
+        self.close_code = close_code
+        super().__init__(close_code)
