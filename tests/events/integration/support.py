@@ -216,7 +216,12 @@ def outbox_rows(event_id: str) -> list[tuple[str, dict[str, Any]]]:
             .where(OutboxEventModel.payload["event_id"].astext == event_id)
             .order_by(OutboxEventModel.aggregate_seq)
         )
-        return [(row.name, dict(row.payload)) for row in rows.scalars()]
+        # Job requests (participations' start job and promotion) are not events of the event.
+        return [
+            (row.name, dict(row.payload))
+            for row in rows.scalars()
+            if not row.name.startswith("job:")
+        ]
 
     return run_db_operation(query)
 

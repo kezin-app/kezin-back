@@ -15,6 +15,7 @@ from app.modules.participations.domain.enums import (
     ConfirmationSource,
     Decision,
     EndReason,
+    ExpiryReason,
     JoinPath,
     OverrideAction,
     WaitlistStatus,
@@ -164,6 +165,45 @@ class ParticipationRepository(Protocol):
     async def close_waiting_entry(
         self, entry_id: UUID, status: WaitlistStatus, now: datetime
     ) -> None: ...  # waiting -> promoted | left
+
+    # Event terms (`ParticipationTermsService`, the start job and the events reactions). The
+    # counter columns below are written only here (AD-3, AD-16); none touches `going_count`.
+
+    async def add_counter(self, counter: EventCounter) -> None: ...
+
+    async def update_counter_terms(
+        self,
+        event_id: UUID,
+        *,
+        capacity: int,
+        start_at: datetime,
+        end_at: datetime,
+        material_change_at: datetime | None,
+    ) -> None: ...  # a None material change keeps the stored one
+
+    async def set_counter_joinable(self, event_id: UUID, joinable: bool) -> None: ...
+
+    async def mark_counter_cancelled(self, event_id: UUID, now: datetime) -> None: ...
+
+    async def mark_start_processed(
+        self, event_id: UUID, *, going_count_at_start: int, now: datetime
+    ) -> None: ...
+
+    async def list_start_due(self, now: datetime, limit: int) -> Sequence[UUID]: ...
+
+    # started, not processed, not cancelled
+
+    async def expire_pending_requests(
+        self, event_id: UUID, reason: ExpiryReason, now: datetime
+    ) -> Sequence[Participation]: ...  # pending -> expired, approved-while-full ones included
+
+    async def close_waiting_entries(
+        self, event_id: UUID, reason: ExpiryReason, now: datetime
+    ) -> Sequence[WaitingEntry]: ...  # waiting -> closed, in queue order
+
+    async def reset_confirmations(
+        self, event_id: UUID, now: datetime
+    ) -> Sequence[UUID]: ...  # confirmed -> reset for going participants; their user ids
 
 
 class UnitOfWork(Protocol):

@@ -26,8 +26,9 @@ from app.common.contracts.participations_events import (
     WAITLIST_PROMOTED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
+from app.common.events.jobs import JobRequest
 from app.modules.participations.domain.entities import Confirmation, Participation, WaitingEntry
-from app.modules.participations.domain.enums import JoinPath
+from app.modules.participations.domain.enums import ExpiryReason, JoinPath
 
 WAITLIST_JOINED: Final = "participations.waitlist.joined"
 WAITLIST_LEFT: Final = "participations.waitlist.left"
@@ -39,6 +40,21 @@ EVENT_START_SNAPSHOTTED: Final = "participations.event.start_snapshotted"
 
 # Job requested through the outbox by every use case that frees a seat (`participations.md` §7).
 PROMOTE_WAITLIST_JOB_NAME: Final = "participations.promote_waitlist"
+# Requested only by `apply_event_terms`, scheduled at the event start; the sweep is its safety net.
+PROCESS_EVENT_START_JOB_NAME: Final = "participations.process_event_start"
+SWEEP_EVENT_STARTS_JOB_NAME: Final = "participations.sweep_event_starts"
+
+
+def process_event_start_request(event_id: UUID, start_at: datetime) -> JobRequest:
+    """The start job at `start_at`. The lock names the start, so a moved start queues a new run
+    and the run of the old start is a no-op at fire time (`participations.md` §7)."""
+    return JobRequest(
+        job_name=PROCESS_EVENT_START_JOB_NAME,
+        args={"event_id": event_id, "start_at": start_at},
+        schedule_at=start_at,
+        queueing_lock=f"{PROCESS_EVENT_START_JOB_NAME}:{event_id}:{start_at.isoformat()}",
+    )
+
 
 RESTRICTION_APPLIED_VERSION: Final = 2
 RESTRICTION_LIFTED_VERSION: Final = 2
@@ -243,5 +259,72 @@ def confirmation_confirmed_event(
             "user_id": participation.user_id,
             "source": confirmation.source,
             "confirmed_at": confirmation.confirmed_at,
+        },
+    )
+
+
+def join_request_expired_event(
+    request: Participation, *, reason: ExpiryReason, expired_at: datetime
+) -> DomainEvent:
+    return DomainEvent(
+        name=JOIN_REQUEST_EXPIRED,
+        aggregate_id=request.id,
+        payload={
+            "request_id": request.id,
+            "event_id": request.event_id,
+            "requester_id": request.user_id,
+            "reason": reason.value,
+            "expired_at": expired_at,
+        },
+    )
+
+
+def waitlist_closed_event(
+    entry: WaitingEntry, *, reason: ExpiryReason, closed_at: datetime
+) -> DomainEvent:
+    """`request_id` is set for the priority entry of a request approved while full
+    (Q-PARTICIPATIONS-4); requests maps it to `expired`."""
+    return DomainEvent(
+        name=WAITLIST_CLOSED,
+        version=WAITLIST_CLOSED_VERSION,
+        aggregate_id=entry.id,
+        payload={
+            "waitlist_entry_id": entry.id,
+            "request_id": entry.participation_id,
+            "event_id": entry.event_id,
+            "user_id": entry.user_id,
+            "reason": reason.value,
+            "closed_at": closed_at,
+        },
+    )
+
+
+def confirmation_reset_event(
+    event_id: UUID, user_ids: tuple[UUID, ...], *, reset_at: datetime
+) -> DomainEvent:
+    return DomainEvent(
+        name=CONFIRMATION_RESET,
+        aggregate_id=event_id,
+        payload={"event_id": event_id, "user_ids": list(user_ids), "reset_at": reset_at},
+    )
+
+
+def event_start_snapshotted_event(
+    event_id: UUID,
+    *,
+    going_count: int,
+    confirmed_count: int,
+    capacity: int,
+    snapshotted_at: datetime,
+) -> DomainEvent:
+    return DomainEvent(
+        name=EVENT_START_SNAPSHOTTED,
+        aggregate_id=event_id,
+        payload={
+            "event_id": event_id,
+            "going_count": going_count,
+            "confirmed_count": confirmed_count,
+            "capacity": capacity,
+            "snapshotted_at": snapshotted_at,
         },
     )

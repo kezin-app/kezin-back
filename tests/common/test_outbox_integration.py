@@ -935,6 +935,10 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         PURGE_ACCESS_LOG_JOB_NAME: PURGE_ACCESS_LOG_CRON,
         VERIFY_CHAIN_JOB_NAME: VERIFY_CHAIN_CRON,
         AUTO_APPROVE_OVERDUE_REVIEWS_JOB_NAME: AUTO_APPROVE_OVERDUE_REVIEWS_CRON,
+        "events.emit_started": "* * * * *",
+        "events.complete_finished": "*/5 * * * *",
+        "requests.purge_completed": "0 23 * * *",
+        "participations.sweep_event_starts": "* * * * *",
     }
     assert PURGE_IDEMPOTENCY_KEYS_JOB_NAME in runtime.job_app.tasks
     assert PURGE_ACTIVITY_DAYS_JOB_NAME in runtime.job_app.tasks

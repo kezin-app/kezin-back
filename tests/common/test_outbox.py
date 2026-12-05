@@ -329,6 +329,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.withhold_on_block_created",
         "invitations.request_link_expiry_on_changed",
         "invitations.request_link_expiry_on_published",
+        "participations.close_on_cancelled",
+        "participations.reset_confirmations_on_changed",
         "auth.erase_deleted_user",
         "reports.apply_event_hidden",
         "reports.apply_event_moderation_rejected",
@@ -402,7 +404,9 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "media.purge_orphans",
         "media.purge_removed",
         "media.restrict_file",
+        "participations.process_event_start",
         "participations.promote_waitlist",
+        "participations.sweep_event_starts",
         "platform.purge_idempotency_keys",
         "reports.close_answered_cases",
         "reports.dispatch_moderation_actions",
@@ -446,6 +450,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "events.emit_started",
         "events.complete_finished",
         "participations.promote_waitlist",
+        "participations.process_event_start",
+        "participations.sweep_event_starts",
     ]
 
 
