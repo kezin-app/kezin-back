@@ -77,6 +77,15 @@ PLACES_TABLES = {
     "place_categories",
 }
 REQUESTS_TABLES = {"requests", "request_timeline_entries"}
+ANALYTICS_TABLES = {
+    "analytics_daily_counters",
+    "analytics_event_metrics",
+    "analytics_weekly_metrics",
+    "analytics_metrics_state",
+    "analytics_kz_daily_counts",
+    "analytics_kz_monthly_counts",
+    "analytics_threshold_alerts",
+}
 INVITATIONS_TABLES = {
     "private_links",
     "private_link_redemptions",
@@ -99,6 +108,7 @@ MODEL_TABLES = (
     | PLACES_TABLES
     | INVITATIONS_TABLES
     | REQUESTS_TABLES
+    | ANALYTICS_TABLES
 )
 MIGRATED_TABLES = MODEL_TABLES | PROCRASTINATE_TABLES
 
@@ -133,7 +143,10 @@ _KEY_CONSTRAINT_NAMES = """
           'block',
           'places', 'place_hours_exceptions', 'place_photos', 'place_categories',
           'private_links', 'private_link_redemptions', 'invitations', 'invitation_cooldowns',
-          'requests', 'request_timeline_entries'
+          'requests', 'request_timeline_entries',
+          'analytics_daily_counters', 'analytics_event_metrics', 'analytics_weekly_metrics',
+          'analytics_metrics_state', 'analytics_kz_daily_counts', 'analytics_kz_monthly_counts',
+          'analytics_threshold_alerts'
       )
 """
 _KEY_CONSTRAINT_NAMES_OF_RETIRED_TABLES = """
@@ -397,6 +410,23 @@ def test_requests_downgrade_drops_the_two_tables_and_allows_a_new_upgrade(
     command.upgrade(config, "head")
 
     assert REQUESTS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+
+
+def test_analytics_downgrade_drops_the_seven_tables_and_seeds_the_state_row_again(
+    empty_database_url: str,
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "0031_analytics_schema")
+    assert ANALYTICS_TABLES <= set(_query(empty_database_url, _PUBLIC_TABLES))
+    assert _query(empty_database_url, "SELECT id FROM analytics_metrics_state") == [1]
+
+    command.downgrade(config, "0030_requests_schema")
+
+    assert ANALYTICS_TABLES.isdisjoint(_query(empty_database_url, _PUBLIC_TABLES))
+
+    command.upgrade(config, "head")
+
+    assert _query(empty_database_url, "SELECT id FROM analytics_metrics_state") == [1]
 
 
 def test_integration_database_is_migrated_to_head_without_drift(

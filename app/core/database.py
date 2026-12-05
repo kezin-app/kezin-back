@@ -88,6 +88,7 @@ async def get_db(request: Request) -> AsyncGenerator[AsyncSession]:
 def load_model_metadata() -> None:
     import app.common.idempotency.models  # noqa: F401
     import app.core.outbox.models  # noqa: F401
+    import app.modules.analytics.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.app_configs.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.audits.infrastructure.persistence.sqlalchemy_models  # noqa: F401
     import app.modules.auth.infrastructure.persistence.sqlalchemy_models  # noqa: F401

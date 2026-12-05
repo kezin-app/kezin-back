@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from app.common.exceptions.registry import ContractErrorCode, ErrorRegistry, ErrorRegistryError
+from app.modules.analytics.api.errors import ERROR_STATUS as ANALYTICS_ERROR_STATUS
 from app.modules.app_configs.api.errors import ERROR_STATUS as APP_CONFIGS_ERROR_STATUS
 from app.modules.audits.api.errors import ERROR_STATUS as AUDITS_ERROR_STATUS
 from app.modules.auth.api.errors import ERROR_STATUS as AUTH_ERROR_STATUS
@@ -26,6 +27,7 @@ CONTRACT_ERROR_REGISTRY_PATH = (
 )
 
 MODULE_ERROR_STATUS: Mapping[str, Mapping[str, int]] = {
+    "analytics": ANALYTICS_ERROR_STATUS,
     "app_configs": APP_CONFIGS_ERROR_STATUS,
     "audits": AUDITS_ERROR_STATUS,
     "auth": AUTH_ERROR_STATUS,

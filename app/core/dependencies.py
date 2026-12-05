@@ -18,6 +18,7 @@ from app.common.contracts.account_merge import AccountMergeService
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.active_users import ActiveUserCountReader
 from app.common.contracts.app_config import AppConfigReader
+from app.common.contracts.attendance_metrics import AttendanceMetricsReader
 from app.common.contracts.attendance_records import AttendanceRecordReader
 from app.common.contracts.attendance_stats import AttendanceStatsReader
 from app.common.contracts.audit import AuditService
@@ -83,6 +84,9 @@ from app.core.outbox.store import OutboxStore
 from app.core.redis import WorkerAccessStateStore, get_redis
 from app.core.security import get_identifier_hasher
 from app.core.storage import ObjectStorage, WorkerObjectStorage, get_object_storage
+from app.modules.analytics.infrastructure.integrations.empty_attendance_metrics_reader import (
+    EmptyAttendanceMetricsReader,
+)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
     SqlAlchemyAppParameterRepository,
     SqlAlchemyWorkingCalendarRepository,
@@ -543,6 +547,12 @@ def get_reliability_reader() -> ReliabilityReader:
 
 def get_attendance_stats_reader() -> AttendanceStatsReader:
     return EmptyAttendanceStatsReader()
+
+
+# Owner: attendances. Consumer: analytics (daily reconciliation). INTERIM (epic 22): the
+# attendances epic rebinds the port and deletes the adapter.
+def get_attendance_metrics_reader() -> AttendanceMetricsReader:
+    return EmptyAttendanceMetricsReader()
 
 
 def get_media_reader(
