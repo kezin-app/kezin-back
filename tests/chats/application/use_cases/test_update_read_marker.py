@@ -21,6 +21,7 @@ from app.modules.chats.domain.exceptions import (
 )
 from tests.chats.fakes import (
     NOW,
+    FakeAccounts,
     FakeBlocks,
     FakeMembership,
     FakeOutbox,
@@ -59,6 +60,7 @@ class _World:
     blocks: FakeBlocks = field(default_factory=FakeBlocks)
     outbox: FakeOutbox = field(default_factory=FakeOutbox)
     realtime: FakeRealtimeStore = field(default_factory=FakeRealtimeStore)
+    accounts: FakeAccounts = field(default_factory=FakeAccounts)
 
     def __post_init__(self) -> None:
         self.chats.add(self.chat)
@@ -79,6 +81,7 @@ class _World:
             self.realtime,
             self.outbox,
             self.unit_of_work,
+            self.accounts,
             clock=lambda: NOW + timedelta(hours=1),
         )
 
@@ -268,3 +271,28 @@ def test_a_redis_failure_after_commit_keeps_the_marker(caplog: pytest.LogCapture
     assert result.last_read_message_id == message.id
     assert world.log == ["commit"]
     assert "chat_read_marker_publish_failed" in caplog.text
+
+
+def test_an_erased_account_never_recreates_a_marker() -> None:
+    world = _World()
+    message = world.message(1)
+    world.accounts.erased.add(world.member)
+
+    with pytest.raises(ChatMembersOnlyError):
+        world.mark(message.id)
+
+    assert world.chats.markers == {}
+    assert world.outbox.events == []
+    assert world.log == []
+    assert world.realtime.published == []
+
+
+def test_an_erased_account_is_asked_only_when_the_marker_would_move() -> None:
+    world = _World()
+    message = world.message(1)
+    world.mark(message.id)
+    world.accounts.erased.add(world.member)
+
+    result = world.mark(message.id)
+
+    assert result.last_read_message_id == message.id

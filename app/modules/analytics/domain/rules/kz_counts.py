@@ -10,8 +10,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from app.modules.analytics.domain.exceptions import AnalyticsRangeInvalidError
-
 ANALYTICS_TIME_ZONE: Final = ZoneInfo("Asia/Almaty")
 # Days before yesterday that a run fills when they have no row (auth keeps 35 days).
 CATCH_UP_DAYS: Final = 7
@@ -24,10 +22,9 @@ VIEWS_PER_SESSION: Final = 3
 ALERT_THRESHOLD: Final = 80_000
 ROLLING_AVERAGE_ROWS: Final = 30
 ALERT_INTERVAL: Final = timedelta(days=30)
-# The regulator dashboard: averages over the last 6 complete months (Q-ANALYTICS-6), lists and
-# exports over at most 400 days (analytics.md §8), the only list sort key.
+# The regulator dashboard: averages over the last 6 complete months (Q-ANALYTICS-6) and the only
+# sort key of the daily list. Its ranges follow `metrics_query.metrics_period`.
 SUMMARY_MONTHS: Final = 6
-MAX_RANGE_DAYS: Final = 400
 DAILY_COUNT_SORT_KEY: Final = "day"
 
 _CENTS: Final = Decimal("0.01")
@@ -126,9 +123,3 @@ def shift_month(month: str, months: int) -> str:
     year, number = (int(part) for part in month.split("-"))
     index = year * 12 + number - 1 + months
     return f"{index // 12:04d}-{index % 12 + 1:02d}"
-
-
-def check_range(first: date, last: date) -> None:
-    """`to` before `from`, or more than `MAX_RANGE_DAYS` after it, is `ANALYTICS_RANGE_INVALID`."""
-    if last < first or (last - first).days > MAX_RANGE_DAYS:
-        raise AnalyticsRangeInvalidError(first, last)

@@ -235,6 +235,7 @@ from app.modules.chats.application.jobs import close_chats_job
 from app.modules.chats.application.subscribers import (
     ModerationDeps,
     chat_lifecycle_subscribers,
+    erasure_subscribers,
     message_moderation_subscribers,
 )
 from app.modules.chats.domain.events import CHATS_EVENTS
@@ -255,6 +256,7 @@ from app.modules.chats.public.chat_unread_reader import ChatsChatUnreadReader
 from app.modules.chats.public.message_moderation_target_reader import (
     ChatsMessageModerationTargetReader,
 )
+from app.modules.chats.public.personal_data_export_reader import ChatsPersonalDataExportReader
 from app.modules.events.application.jobs import (
     auto_approve_overdue_reviews_job,
     complete_finished_job,
@@ -1347,6 +1349,7 @@ def build_subscribers() -> tuple[Subscriber, ...]:
         *metrics_subscribers(
             SqlAlchemyEventMetricRepository, SqlAlchemyWeeklyMetricRepository, event_reader_for
         ),
+        *erasure_subscribers(SqlAlchemyChatRepository),
     )
 
 
@@ -1372,7 +1375,7 @@ def get_worker_session_service(
 # the API and the worker refuse to start while an expected module has no provider. The users
 # section is written by users itself, so no provider may be named `users`.
 EXPECTED_EXPORT_MODULES: frozenset[str] = frozenset(
-    {"events", "participations", "attendances", "reports"}
+    {"events", "participations", "attendances", "reports", "chats"}
 )
 USERS_EXPORT_SECTION = "users"
 
@@ -1387,6 +1390,7 @@ def get_export_providers() -> tuple[PersonalDataExportProvider, ...]:
         ParticipationsPersonalDataExportReader(_own_session),
         AttendancesPersonalDataExportReader(_own_session),
         ReportsPersonalDataExportReader(_own_session),
+        ChatsPersonalDataExportReader(_own_session),
     )
 
 

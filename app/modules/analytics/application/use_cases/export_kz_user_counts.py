@@ -7,7 +7,7 @@ from app.common.authorization.entities import StaffPrincipal
 from app.common.contracts.audit import AuditAccessInput
 from app.modules.analytics.application.mappers.kz_count_csv_mapper import kz_count_csv
 from app.modules.analytics.domain.interfaces.repositories import KzCountRepository, UnitOfWork
-from app.modules.analytics.domain.rules.kz_counts import check_range
+from app.modules.analytics.domain.rules.metrics_query import metrics_period
 
 EXPORT_OBJECT_TYPE = "analytics_kz_user_counts"
 
@@ -36,7 +36,7 @@ class ExportKzUserCountsUseCase:
         self._unit_of_work = unit_of_work
 
     async def execute(self, principal: StaffPrincipal, first: date, last: date) -> str:
-        check_range(first, last)
+        metrics_period(first, last)
         try:
             await self._audit.service.record_access(
                 self._session,

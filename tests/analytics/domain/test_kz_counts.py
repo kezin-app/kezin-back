@@ -3,14 +3,11 @@ from decimal import Decimal
 
 import pytest
 
-from app.modules.analytics.domain.exceptions import AnalyticsRangeInvalidError
 from app.modules.analytics.domain.rules.kz_counts import (
     ALERT_THRESHOLD,
-    MAX_RANGE_DAYS,
     analytics_day,
     average_count,
     catch_up_range,
-    check_range,
     days_to_count,
     guest_estimate,
     is_alert_due,
@@ -120,12 +117,3 @@ def test_the_threshold_is_exceeded_only_above_80000() -> None:
     assert is_threshold_exceeded(None) is False
     assert is_threshold_exceeded(Decimal(ALERT_THRESHOLD)) is False
     assert is_threshold_exceeded(Decimal("80000.01")) is True
-
-
-def test_a_range_is_up_to_400_days_with_the_end_not_before_the_start() -> None:
-    check_range(date(2026, 1, 1), date(2026, 1, 1))
-    check_range(date(2026, 1, 1), date(2026, 1, 1) + timedelta(days=MAX_RANGE_DAYS))
-    with pytest.raises(AnalyticsRangeInvalidError):
-        check_range(date(2026, 1, 2), date(2026, 1, 1))
-    with pytest.raises(AnalyticsRangeInvalidError):
-        check_range(date(2026, 1, 1), date(2026, 1, 1) + timedelta(days=MAX_RANGE_DAYS + 1))

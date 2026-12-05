@@ -7,9 +7,14 @@ from uuid import UUID
 from app.modules.analytics.domain.entities import (
     DailyCounterKey,
     EventMetric,
+    EventMetricFilter,
     KzDailyCount,
+    MetricsOrder,
+    MetricsPeriod,
+    MetricsWindow,
     StoredKzDailyCount,
     WeekEventCounts,
+    WeeklyMetric,
 )
 
 
@@ -35,6 +40,14 @@ class EventMetricRepository(Protocol):
         """The counts of every event of one week, whatever its recording status."""
         ...
 
+    async def list_metrics(
+        self, filters: EventMetricFilter, order: MetricsOrder, window: MetricsWindow
+    ) -> tuple[list[EventMetric], int]:
+        """The rows whose `start_at` falls on a day of the period (Asia/Almaty) and that match
+        every given filter, in `order` (nulls last, then `event_id`), cut to `window`; and the
+        number of matching rows. `order.sort_key` is one of `EVENT_SORT_KEYS`."""
+        ...
+
 
 class WeeklyMetricRepository(Protocol):
     """`analytics_weekly_metrics`: Weekly Attended Participations per Monday (analytics.md §2.3)."""
@@ -52,6 +65,13 @@ class WeeklyMetricRepository(Protocol):
         self, week_start: date, weekly_attended_participations: int, now: datetime
     ) -> None:
         """Insert the week or overwrite its value and `updated_at`."""
+        ...
+
+    async def list_weeks(
+        self, period: MetricsPeriod, order: MetricsOrder, window: MetricsWindow
+    ) -> tuple[list[WeeklyMetric], int]:
+        """The weeks whose Monday falls in the period, in `order` (`week_start`), cut to
+        `window`; and the number of such weeks."""
         ...
 
 
@@ -134,6 +154,10 @@ class MetricsStateRepository(Protocol):
     """`analytics_metrics_state`: the single row of the last reconciliation (analytics.md §2.4)."""
 
     async def set_last_recalculated_at(self, at: datetime) -> None: ...
+
+    async def get_last_recalculated_at(self) -> datetime | None:
+        """`None` when the metrics were never reconciled (no row, or a null value)."""
+        ...
 
 
 class UnitOfWork(Protocol):

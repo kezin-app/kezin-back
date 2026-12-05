@@ -5,7 +5,8 @@ from app.common.pagination.schemas import BaseListRequest, SortingMethod
 from app.common.pagination.utils import pagination_offset
 from app.modules.analytics.application.dto import KzDailyCountPage
 from app.modules.analytics.domain.interfaces.repositories import KzCountRepository
-from app.modules.analytics.domain.rules.kz_counts import DAILY_COUNT_SORT_KEY, check_range
+from app.modules.analytics.domain.rules.kz_counts import DAILY_COUNT_SORT_KEY
+from app.modules.analytics.domain.rules.metrics_query import metrics_period
 
 
 class ListKzUserCountsUseCase:
@@ -21,7 +22,7 @@ class ListKzUserCountsUseCase:
         self._counts = counts
 
     async def execute(self, first: date, last: date, request: BaseListRequest) -> KzDailyCountPage:
-        check_range(first, last)
+        metrics_period(first, last)
         if request.sort_key != DAILY_COUNT_SORT_KEY:
             raise InvalidSortKeyError(request.sort_key, [DAILY_COUNT_SORT_KEY])
         items = await self._counts.list_daily_page(

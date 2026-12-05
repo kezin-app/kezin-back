@@ -5,6 +5,7 @@ exist yet; the subscribers and registries are the ones the worker composes.
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -41,11 +42,15 @@ pytestmark = pytest.mark.integration
 
 
 def _harness(settings: Any) -> OutboxHarness:
+    # The jobs are registered without their cron: on start the worker would defer any periodic
+    # job whose tick passed less than procrastinate's `max_delay` ago, so the `*/15` erasure job
+    # (`users.process_account_deletions`) would erase a `deletion_requested` account mid-test
+    # whenever the run starts within 10 minutes after a quarter hour.
     return OutboxHarness(
         settings,
         events=build_event_registry(),
         subscribers=build_subscribers(),
-        jobs=build_module_jobs(),
+        jobs=[replace(job, cron=None) for job in build_module_jobs()],
     )
 
 
