@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -22,6 +22,7 @@ from app.modules.notifications.domain.enums import (
 )
 from app.modules.notifications.domain.rules.params import NotificationParams
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
+    NotificationCheckOffScheduleModel,
     NotificationModel,
 )
 
@@ -310,3 +311,39 @@ class SqlAlchemyNotificationRepository:
             .values(read_at=now, updated_at=now)
         )
         return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+    # Account reactions (story 20-7).
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(_Model).where(_Model.user_id == user_id).returning(_Model.id)
+        )
+        return len(result.all())
+
+    async def delete_for_user_by_status(
+        self,
+        user_id: UUID,
+        types: Collection[NotificationType],
+        statuses: Collection[DeliveryStatus],
+    ) -> int:
+        if not types or not statuses:
+            return 0
+        result = await self._session.execute(
+            delete(_Model)
+            .where(
+                _Model.user_id == user_id,
+                _Model.type.in_([item.value for item in types]),
+                _Model.delivery_status.in_([item.value for item in statuses]),
+            )
+            .returning(_Model.id)
+        )
+        return len(result.all())
+
+    async def delete_check_off_schedules(self, organizer_id: UUID) -> int:
+        schedule = NotificationCheckOffScheduleModel
+        result = await self._session.execute(
+            delete(schedule)
+            .where(schedule.organizer_id == organizer_id)
+            .returning(schedule.event_id)
+        )
+        return len(result.all())
