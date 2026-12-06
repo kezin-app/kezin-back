@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -6,7 +6,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.domain.entities import DeviceToken, DueDelivery
-from app.modules.notifications.domain.enums import AttemptStatus, PushPermission
+from app.modules.notifications.domain.enums import (
+    AttemptStatus,
+    NotificationType,
+    PushPermission,
+)
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
     NotificationDeliveryModel,
     NotificationModel,
@@ -86,6 +90,7 @@ class SqlAlchemyDeliveryRepository:
                     token_ciphertext=token.token_ciphertext,
                     language=device_language(token.language),
                     permission=PushPermission(token.permission),
+                    session_id=token.session_id,
                 ),
                 notification=notification_record(notification),
             )
@@ -131,3 +136,23 @@ class SqlAlchemyDeliveryRepository:
         for notification_id, status in rows:
             statuses[notification_id].append(AttemptStatus(status))
         return statuses
+
+    async def abandon_failed_for_user(
+        self, user_id: UUID, types: Collection[NotificationType]
+    ) -> int:
+        if not types:
+            return 0
+        notification_ids = select(NotificationModel.id).where(
+            NotificationModel.user_id == user_id,
+            NotificationModel.type.in_([item.value for item in types]),
+        )
+        result = await self._session.execute(
+            update(_Model)
+            .where(
+                _Model.notification_id.in_(notification_ids),
+                _Model.status == AttemptStatus.FAILED.value,
+            )
+            .values(status=AttemptStatus.ABANDONED.value, next_attempt_at=None)
+            .returning(_Model.id)
+        )
+        return len(result.all())
