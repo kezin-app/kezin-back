@@ -12,7 +12,7 @@ from app.common.contracts.blocks import BlockReader
 from app.common.contracts.event_facts import EventFacts, EventReader
 from app.common.events.jobs import JobRequest
 from app.common.events.outbox import EventOutbox
-from app.modules.notifications.application.dto import NotificationCreation
+from app.modules.notifications.application.dto import CreationPorts
 from app.modules.notifications.domain.entities import (
     MergeCandidate,
     NewNotification,
@@ -178,8 +178,8 @@ def creation(
     blocked: Collection[tuple[UUID, UUID]] = (),
     erased: Collection[UUID] = (),
     statuses: Mapping[UUID, AccountStatus] | None = None,
-) -> NotificationCreation:
-    return NotificationCreation(
+) -> CreationPorts:
+    return CreationPorts(
         cast(NotificationRepository, notifications),
         cast(SettingRepository, Settings(disabled)),
         cast(AccountReader, Accounts(statuses or dict.fromkeys(users, "active"), erased)),

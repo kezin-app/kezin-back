@@ -9,8 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.events.envelope import EventEnvelope
 from app.common.events.subscriber import Subscriber
-from app.modules.notifications.application.dto import NotificationDeps
-from app.modules.notifications.application.subscribers._creation import creation_for
+from app.modules.notifications.application.dto import NotificationDeps, creation_ports
 from app.modules.notifications.application.use_cases.notify_invitation import (
     NotifyInvitationUseCase,
 )
@@ -41,7 +40,7 @@ class _InvitationSentSubscriber(Subscriber):
         deps = self._deps
         payload = event.payload
         await NotifyInvitationUseCase(
-            creation_for(deps, session), deps.events_for(session)
+            creation_ports(deps, session), deps.events_for(session)
         ).execute(
             source_outbox_id=event.outbox_id,
             event_id=UUID(str(payload["event_id"])),

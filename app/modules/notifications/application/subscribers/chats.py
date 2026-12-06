@@ -15,8 +15,7 @@ from app.common.contracts.chats_events import (
 )
 from app.common.events.envelope import EventEnvelope
 from app.common.events.subscriber import Subscriber
-from app.modules.notifications.application.dto import NotificationDeps
-from app.modules.notifications.application.subscribers._creation import creation_for
+from app.modules.notifications.application.dto import NotificationDeps, creation_ports
 from app.modules.notifications.application.use_cases.mark_chat_notifications_read import (
     MarkChatNotificationsReadUseCase,
 )
@@ -46,7 +45,7 @@ class _MessageSentSubscriber(Subscriber):
         deps = self._deps
         payload = event.payload
         await NotifyChatMessageUseCase(
-            creation_for(deps, session), deps.events_for(session)
+            creation_ports(deps, session), deps.events_for(session)
         ).execute(
             source_outbox_id=event.outbox_id,
             chat_id=UUID(str(payload["chat_id"])),

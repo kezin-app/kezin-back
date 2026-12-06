@@ -23,6 +23,10 @@ EVENT_REVIEW_DECLINED: Final = "events.event.review_declined"
 EVENT_REVIEW_DECLINED_VERSION: Final = 1
 EVENT_DELETED: Final = "events.event.deleted"
 EVENT_DELETED_VERSION: Final = 1
+EVENT_PLACE_HOURS_CONFLICT_DETECTED: Final = "events.event.place_hours_conflict_detected"
+EVENT_PLACE_HOURS_CONFLICT_DETECTED_VERSION: Final = 1
+EVENT_PHOTO_REMOVED: Final = "events.event.photo_removed"
+EVENT_PHOTO_REMOVED_VERSION: Final = 1
 MODERATION_ACTION_REJECTED: Final = "events.moderation_action.rejected"
 MODERATION_ACTION_REJECTED_VERSION: Final = 1
 # Reserved: declared by events, never emitted in the MVP (Decision Q-EVENTS-8).

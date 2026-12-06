@@ -3,7 +3,7 @@ from typing import Final
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventReader
-from app.modules.notifications.application.dto import NotificationCreation, NotificationDraft
+from app.modules.notifications.application.dto import CreationPorts, NotificationDraft
 from app.modules.notifications.application.operations.create_notification_operation import (
     create_notification,
 )
@@ -35,7 +35,7 @@ class NotifyPlanReminderUseCase:
     The params builder drops both for a private event, so its address never reaches a row or a
     push (R4; Decision Q-NOTIFICATIONS-11). Neither type is held at night (A7)."""
 
-    def __init__(self, creation: NotificationCreation, events: EventReader) -> None:
+    def __init__(self, creation: CreationPorts, events: EventReader) -> None:
         self._creation = creation
         self._events = events
 
@@ -56,7 +56,6 @@ class NotifyPlanReminderUseCase:
         }
         if notification_type is NotificationType.REMINDER_2H:
             params |= {PLACE_NAME: facts.place_name, MEETING_POINT: facts.meeting_point_text}
-        creation = self._creation
         return await create_notification(
             NotificationDraft(
                 recipient_ids=(user_id,),
@@ -69,10 +68,5 @@ class NotifyPlanReminderUseCase:
                 event_id=event_id,
                 event_title=facts.title,
             ),
-            notifications=creation.notifications,
-            settings=creation.settings,
-            accounts=creation.accounts,
-            blocks=creation.blocks,
-            outbox=creation.outbox,
-            clock=creation.clock,
+            **self._creation.kwargs(),
         )

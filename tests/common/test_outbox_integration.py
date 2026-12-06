@@ -108,6 +108,7 @@ from tests.outbox_harness import (
     RECORD_JOB,
     OutboxHarness,
     RecordingSubscriber,
+    record_job_effect,
 )
 
 pytestmark = pytest.mark.integration
@@ -1377,3 +1378,30 @@ def test_worker_keeps_dispatching_after_a_failed_batch(
     assert [record.getMessage() for record in failures] == [
         "outbox_dispatch_failed dependency=postgresql"
     ]
+
+
+def _cron_job() -> JobDefinition:
+    return JobDefinition(name="tests.cron", handler=record_job_effect, cron="* * * * *")
+
+
+def test_harness_does_not_defer_periodic_jobs_on_start(outbox_settings: Any) -> None:
+    async def scenario() -> None:
+        async with OutboxHarness(outbox_settings, jobs=[_cron_job()]) as harness:
+            await harness.run_for(0.5)
+
+            assert await harness.effects() == []
+
+    asyncio.run(scenario())
+
+
+def test_harness_keeps_the_cron_of_a_job_when_periodic_is_requested(
+    outbox_settings: Any,
+) -> None:
+    async def scenario() -> None:
+        async with OutboxHarness(outbox_settings, jobs=[_cron_job()], periodic=True) as harness:
+            assert {
+                task.task.name
+                for task in harness.runtime.job_app.periodic_registry.periodic_tasks.values()
+            } == {"tests.cron"}
+
+    asyncio.run(scenario())

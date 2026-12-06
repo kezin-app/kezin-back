@@ -3685,7 +3685,9 @@ paths:
 
         Errors: ADMIN_REPORT_FILE_NOT_FOUND (404), ADMIN_REPORT_FILE_ALREADY_DECIDED (409),
 
-        ADMIN_REPORT_RULE_REQUIRED (422), ADMIN_REPORT_DURATION_INVALID (422), FORBIDDEN (403).
+        ADMIN_REPORT_RULE_REQUIRED (422), ADMIN_REPORT_DURATION_INVALID (422),
+
+        ADMIN_REPORT_TEMPLATE_NOT_FOUND (422), FORBIDDEN (403).
 
         Trace: BRQ-13 S9 steps 3–5, R15, A24, A25, AC20, AC21, 4.6 invitation report file;
 
@@ -4967,17 +4969,18 @@ paths:
       - reports
       summary: Appeal a reply, a moderation decision or an automated decision
       description: 'Creates an appeal: a new case of category R15 linked to what is appealed, with its
-        own case number and its own 20-calendar-day `due_at` (R3). Subjects: `case_reply` — the reporter
-        appeals the reply to their case within 14 days of the reply (S2 step 3; the original case becomes
-        Appealed); `moderation_decision` — the affected user appeals a moderation action within 14 days
-        of the notice (A12, BRQ-02 A16; a permanent ban for S1 can be appealed once); `automated_decision`
-        — the affected user objects to an active automated decision; the case also gets `review_due_at`
-        = filing time + 3 working days on the official Kazakhstan calendar (S4, AC9: filed Friday → due
-        the following Wednesday). The description is optional context (20–1 000 characters when given);
-        up to 3 evidence images. One appeal per subject. The appeal appears in My requests (via outbox).
-        Callable by a suspended or banned account for its own decisions (Decision Q-REPORTS-6, DECISIONS.md).
-        A11: a question about how a recommendation was formed is filed as an ordinary R15 report on target
-        `platform` (`reports_create_report`), not here.
+        own case number and its own 20-calendar-day `due_at` (R3). An appeal case carries the target type
+        `platform`; what is appealed is linked through `appeal_of_case_id`, `appeal_of_action_id` or `appeal_of_automated_decision_id`.
+        Subjects: `case_reply` — the reporter appeals the reply to their case within 14 days of the reply
+        (S2 step 3; the original case becomes Appealed); `moderation_decision` — the affected user appeals
+        a moderation action within 14 days of the notice (A12, BRQ-02 A16; a permanent ban for S1 can
+        be appealed once); `automated_decision` — the affected user objects to an active automated decision;
+        the case also gets `review_due_at` = filing time + 3 working days on the official Kazakhstan calendar
+        (S4, AC9: filed Friday → due the following Wednesday). The description is optional context (20–1
+        000 characters when given); up to 3 evidence images. One appeal per subject. The appeal appears
+        in My requests (via outbox). Callable by a suspended or banned account for its own decisions (Decision
+        Q-REPORTS-6, DECISIONS.md). A11: a question about how a recommendation was formed is filed as
+        an ordinary R15 report on target `platform` (`reports_create_report`), not here.
 
         Errors: REPORT_APPEAL_SUBJECT_NOT_FOUND (404), REPORT_APPEAL_WINDOW_CLOSED (409), REPORT_APPEAL_ALREADY_FILED
         (409), REPORT_APPEAL_NOT_ALLOWED (409), REPORT_EVIDENCE_INVALID (422), IDEMPOTENCY_KEY_REUSED
@@ -16167,7 +16170,8 @@ components:
         setup_url:
           type: string
           format: uri
-          description: One-time password setup link; shown once, only its hash is stored.
+          description: One-time password setup link `<admin origin>/#/sign-in/password-setup?token=<setup
+            token>`; shown once, only its hash is stored.
         expires_at:
           type: string
           format: date-time
@@ -23314,9 +23318,9 @@ components:
           - download_export
           - open_reply
           - appeal
-          description: cancel_join_request → participations cancel operation with refs.participation_id;
-            download_export → GET /v1/users/me/data-exports/{refs.export_id}/download; open_reply → the
-            reports case detail (reasoned reply) with refs.case_id; appeal → reports appeal operation
+          description: cancel_join_request → participations cancel operation with refs.event_id (refs.participation_id
+            is null); download_export → GET /v1/users/me/data-exports/{refs.export_id}/download; open_reply
+            → the reports case detail (reasoned reply) with refs.case_id; appeal → reports appeal operation
             with refs.case_id or refs.decision_id. Trace BRQ-02 S8.4.
         available_until:
           type:

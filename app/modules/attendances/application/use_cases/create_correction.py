@@ -84,7 +84,7 @@ class CreateCorrectionUseCase:
        `attendances.recording.corrected` with the confirmations snapshot.
     10. The audit entry, last; one commit. Any failure, the audit write included, rolls the
         whole correction back.
-    The answer is the updated tab, read after the commit.
+    The answer is the updated tab, read before the commit in the same unit of work.
     """
 
     def __init__(
@@ -119,20 +119,23 @@ class CreateCorrectionUseCase:
         now = self._clock()
         try:
             await self._correct(principal, event_id, command, now)
+            # The tab is read in the same unit of work (the uncommitted writes are visible), so
+            # a failed read rolls back instead of answering 500 for a saved correction.
+            event = await load_attendance_event(self._events, self._states, event_id, None)
+            tab = await load_staff_attendance(
+                self._records,
+                self._memberships,
+                self._people,
+                event.facts,
+                event.state,
+                principal.role,
+                now,
+            )
             await self._unit_of_work.commit()
         except BaseException:
             await self._unit_of_work.rollback()
             raise
-        event = await load_attendance_event(self._events, self._states, event_id, None)
-        return await load_staff_attendance(
-            self._records,
-            self._memberships,
-            self._people,
-            event.facts,
-            event.state,
-            principal.role,
-            now,
-        )
+        return tab
 
     async def _correct(
         self, principal: StaffPrincipal, event_id: UUID, command: CorrectionCommand, now: datetime

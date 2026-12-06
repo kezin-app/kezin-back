@@ -1892,12 +1892,22 @@ def admin_report_stop_word_page_response(
     return AdminReportStopWordPageResponse(items=built.items, pagination=built.pagination)
 
 
+def _strip_term(value: Any) -> Any:
+    """The length limits apply to the trimmed term (the use case stores it trimmed)."""
+    return value.strip() if isinstance(value, str) else value
+
+
 class AdminReportStopWordCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     term: str = Field(..., min_length=1, max_length=100)
     language: AdminReportStopWordLanguage
     severity: AdminReportStopWordSeverity
+
+    @field_validator("term", mode="before")
+    @classmethod
+    def _trim_term(cls, value: Any) -> Any:
+        return _strip_term(value)
 
     def to_command(self) -> CreateStopWordCommand:
         return CreateStopWordCommand(
@@ -1922,6 +1932,11 @@ class AdminReportStopWordUpdateRequest(BaseModel):
         if value is None:
             raise ValueError("value must not be null")
         return value
+
+    @field_validator("term", mode="before")
+    @classmethod
+    def _trim_term(cls, value: Any) -> Any:
+        return _strip_term(value)
 
     @model_validator(mode="after")
     def _any_field(self) -> AdminReportStopWordUpdateRequest:

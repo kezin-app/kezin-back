@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from app.common.contracts.event_facts import EventReader
-from app.modules.notifications.application.dto import NotificationCreation, NotificationDraft
+from app.modules.notifications.application.dto import CreationPorts, NotificationDraft
 from app.modules.notifications.application.operations.create_notification_operation import (
     create_notification,
 )
@@ -20,7 +20,7 @@ class NotifyChatMessageUseCase:
     read of the chat. No author is named; the preview is cut to 60 characters by the params
     builder; N9 stays out of the badge and is held at night."""
 
-    def __init__(self, creation: NotificationCreation, events: EventReader) -> None:
+    def __init__(self, creation: CreationPorts, events: EventReader) -> None:
         self._creation = creation
         self._events = events
 
@@ -41,7 +41,6 @@ class NotifyChatMessageUseCase:
         if facts is None:
             logger.warning("chat_event_missing", extra={"event_id": str(event_id)})
             return []
-        creation = self._creation
         return await create_notification(
             NotificationDraft(
                 recipient_ids=recipients,
@@ -57,10 +56,5 @@ class NotifyChatMessageUseCase:
                 event_title=facts.title,
                 author_id=author_id,
             ),
-            notifications=creation.notifications,
-            settings=creation.settings,
-            accounts=creation.accounts,
-            blocks=creation.blocks,
-            outbox=creation.outbox,
-            clock=creation.clock,
+            **self._creation.kwargs(),
         )

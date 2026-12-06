@@ -10,8 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.contracts.plans_events import REMINDER_DUE, REMINDER_DUE_VERSION
 from app.common.events.envelope import EventEnvelope
 from app.common.events.subscriber import Subscriber
-from app.modules.notifications.application.dto import NotificationDeps
-from app.modules.notifications.application.subscribers._creation import creation_for
+from app.modules.notifications.application.dto import NotificationDeps, creation_ports
 from app.modules.notifications.application.use_cases.notify_plan_reminder import (
     NotifyPlanReminderUseCase,
 )
@@ -37,7 +36,7 @@ class _ReminderDueSubscriber(Subscriber):
         deps = self._deps
         payload = event.payload
         await NotifyPlanReminderUseCase(
-            creation_for(deps, session), deps.events_for(session)
+            creation_ports(deps, session), deps.events_for(session)
         ).execute(
             source_outbox_id=event.outbox_id,
             user_id=UUID(str(payload["user_id"])),
