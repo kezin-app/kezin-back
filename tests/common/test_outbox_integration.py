@@ -951,6 +951,8 @@ def test_worker_declares_the_purge_jobs_as_daily_periodic_jobs(outbox_settings: 
         "attendances.sweep": "*/5 * * * *",
         "notifications.retry_deliveries": "* * * * *",
         "notifications.release_quiet_hours": "* * * * *",
+        "notifications.fire_check_off_reminders": "* * * * *",
+        "notifications.send_marketing_recommendations": "0 6 * * 1",
         "notifications.purge_expired": "0 22 * * *",
         "notifications.purge_stale_staff_push_tokens": "15 22 * * *",
         "chats.close_chats": "* * * * *",
