@@ -1,6 +1,4 @@
 from fastapi import Request
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 
 from app.common.clock import utc_now
 from app.common.rate_limit.dependency import GuestRateLimit, guest_rate_limit_dependency
@@ -8,10 +6,6 @@ from app.common.rate_limit.hashing import IdentifierHasher
 from app.common.rate_limit.store import RedisRollingWindowCounter, RollingWindowCounter
 from app.core.config import get_settings
 from app.core.redis import get_redis
-
-# Template in-memory IP limiter; no route uses it since the template e-mail sign-in was retired
-# (story 2-9). Contract guest operations use `guest_rate_limit` below.
-limiter = Limiter(key_func=get_remote_address)
 
 
 def get_identifier_hasher() -> IdentifierHasher:

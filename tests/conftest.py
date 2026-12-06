@@ -294,11 +294,9 @@ def integration_client(
     _integration_application: Any,
     integration_stores: None,
 ) -> Generator[TestClient]:
-    from app.core.security import limiter
     from tests.integration_helpers import stub_storage_without_s3_store
 
     application = _integration_application
-    limiter.reset()
     # Tests override dependencies, replace app.state items and add routes through `client.app`;
     # each test starts from the application as create_app() built it.
     dependency_overrides = dict(application.dependency_overrides)

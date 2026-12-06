@@ -362,10 +362,11 @@ def test_an_unknown_google_identity_gets_a_registration_token(providers: Provide
     assert (body["outcome"], body["identity_kind"]) == ("registration_required", "google")
 
 
-def test_google_with_the_ios_client_id_on_the_web_is_invalid(providers: Providers) -> None:
+def test_google_with_a_foreign_client_id_is_invalid(providers: Providers) -> None:
     providers.seed_account("google")
+    token = providers.google_token("web", aud="synthetic-foreign.apps.googleusercontent.com")
 
-    response = providers.sign_in_with_google(providers.google_token("ios"), platform="web")
+    response = providers.sign_in_with_google(token, platform="web")
 
     assert_error_response(response, status=400, error_code="PROVIDER_TOKEN_INVALID")
 

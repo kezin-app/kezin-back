@@ -46,7 +46,7 @@ def _headers(client: TestClient, staff: Staff) -> dict[str, str]:
 
 
 def _token_of(setup_url: str) -> str:
-    return parse_qs(urlparse(setup_url).query)["token"][0]
+    return parse_qs(urlparse(urlparse(setup_url).fragment).query)["token"][0]
 
 
 def _user(user_id: UUID) -> UserModel:
@@ -168,7 +168,9 @@ def test_a_created_account_is_invited_and_its_link_sets_the_password(client: Tes
         "invited",
         "mira.staff@example.com",
     )
-    assert body["setup"]["setup_url"].startswith("https://admin.example.test/setup-password?token=")
+    assert body["setup"]["setup_url"].startswith(
+        "https://admin.example.test/#/sign-in/password-setup?token="
+    )
     stored = _user(UUID(body["account"]["user_id"]))
     assert (stored.role, stored.status, stored.display_name) == (
         "moderator",
