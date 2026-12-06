@@ -276,3 +276,19 @@ class StaffAlertInboxRepository(Protocol):
         """Insert the member's read row unless there is one: the stored `read_at` and whether
         this call wrote it (False when a concurrent request was first)."""
         ...
+
+
+class CheckOffScheduleRepository(Protocol):
+    """`notification_check_off_schedules` (N15) on one SQLAlchemy session; never commits."""
+
+    async def arm(
+        self, event_id: UUID, *, organizer_id: UUID, fire_at: datetime, now: datetime
+    ) -> None:
+        """Insert the schedule of the event or move an open one: a `scheduled` or `skipped` row
+        becomes `scheduled` at `fire_at`. A `sent` or `cancelled` row is left as it is (N15 goes
+        once per event, R9; a cancelled event never comes back)."""
+        ...
+
+    async def cancel(self, event_id: UUID, *, now: datetime) -> None:
+        """A `scheduled` or `skipped` row becomes `cancelled`; no row is a no-op."""
+        ...
