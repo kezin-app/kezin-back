@@ -142,6 +142,7 @@ services:
     environment:
       DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
       S3_DOMAIN_NAME: ${S3_DOMAIN_NAME:-s3.localhost}
+      ADMIN_DOMAIN_NAME: ${ADMIN_DOMAIN_NAME:-admin.invalid}
       NGINX_SSL_CERTIFICATE: ${NGINX_SSL_CERTIFICATE:-/etc/nginx/self-signed/fullchain.pem}
       NGINX_SSL_CERTIFICATE_KEY: ${NGINX_SSL_CERTIFICATE_KEY:-/etc/nginx/self-signed/privkey.pem}
     command:
@@ -157,13 +158,14 @@ services:
             -out "$${NGINX_SSL_CERTIFICATE}" \
             -subj "/CN=$${DOMAIN_NAME}"
         fi
-        envsubst '$${DOMAIN_NAME} $${S3_DOMAIN_NAME} $${NGINX_SSL_CERTIFICATE} $${NGINX_SSL_CERTIFICATE_KEY}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
+        envsubst '$${DOMAIN_NAME} $${S3_DOMAIN_NAME} $${ADMIN_DOMAIN_NAME}$${NGINX_SSL_CERTIFICATE} $${NGINX_SSL_CERTIFICATE_KEY}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
         nginx -g 'daemon off;'
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./admin:/usr/share/nginx/admin:ro
       - certbot_www:/var/www/certbot:ro
       - letsencrypt:/etc/letsencrypt
       - nginx_logs:/var/log/nginx

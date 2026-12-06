@@ -49,11 +49,13 @@ jobs:
         env:
           ADMIN_APP_BASE_URL: ${{ vars.DEV_ADMIN_APP_BASE_URL }}
           CORS_ALLOWED_ORIGINS: ${{ vars.DEV_CORS_ALLOWED_ORIGINS }}
+          CORS_ALLOW_CREDENTIALS: ${{ vars.DEV_CORS_ALLOW_CREDENTIALS }}
         run: |
           set -euo pipefail
           git archive --format=tar.gz --output="${RUNNER_TEMP}/source.tar.gz" HEAD
           {
             printf 'CORS_ALLOWED_ORIGINS=%s\n' "${CORS_ALLOWED_ORIGINS}"
+            printf 'CORS_ALLOW_CREDENTIALS=%s\n' "${CORS_ALLOW_CREDENTIALS}"
             printf 'ADMIN_APP_BASE_URL=%s\n' "${ADMIN_APP_BASE_URL}"
           } >"${RUNNER_TEMP}/settings.env"
 
