@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -61,5 +61,25 @@ def test_revoking_a_session_that_is_not_an_active_one_of_the_caller_is_not_found
 
     assert world.row(world.foreign.id).revoked_at is None
     assert world.outbox.events == []
+    assert world.unit_of_work.commits == 0
+    assert world.unit_of_work.rollbacks == 1
+
+
+def test_a_session_revoked_between_the_read_and_the_update_is_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World()
+    other = world.sessions[1]
+
+    async def revoked_concurrently(*_args: object, **_kwargs: object) -> list[UUID]:
+        return []
+
+    monkeypatch.setattr(world.repository, "revoke_sessions", revoked_concurrently)
+
+    with pytest.raises(SessionNotFoundError):
+        world.revoke(other.id)
+
+    assert world.outbox.events == []
+    assert world.access_state.marked_revoked == []
     assert world.unit_of_work.commits == 0
     assert world.unit_of_work.rollbacks == 1
