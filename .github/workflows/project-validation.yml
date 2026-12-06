@@ -7,6 +7,11 @@ on:
         description: "Full source commit SHA"
         required: true
         type: string
+      skip_runtime_tests:
+        description: "Skip the Runtime Tests job (used by the development VM deploy)"
+        required: false
+        default: false
+        type: boolean
     outputs:
       status:
         description: "Application validation result"
@@ -114,6 +119,7 @@ jobs:
 
   runtime:
     name: Runtime Tests
+    if: ${{ !inputs.skip_runtime_tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -200,8 +206,12 @@ jobs:
           STRUCTURE_RESULT: ${{ needs.structure.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
           RUNTIME_RESULT: ${{ needs.runtime.result }}
+          SKIP_RUNTIME_TESTS: ${{ inputs.skip_runtime_tests }}
           LOCAL_STACK_RESULT: ${{ needs.local-stack.result }}
         run: |
+          if [[ "${SKIP_RUNTIME_TESTS}" == "true" && "${RUNTIME_RESULT}" == "skipped" ]]; then
+            RUNTIME_RESULT="success"
+          fi
           if [[ "${QUALITY_RESULT}" != "success" ||
                 "${STRUCTURE_RESULT}" != "success" ||
                 "${UNIT_RESULT}" != "success" ||

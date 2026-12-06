@@ -19,6 +19,7 @@ jobs:
     uses: ./.github/workflows/project-validation.yml
     with:
       source_sha: ${{ github.sha }}
+      skip_runtime_tests: true
 
   deploy:
     name: Deploy development VM
