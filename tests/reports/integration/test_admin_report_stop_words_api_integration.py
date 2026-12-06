@@ -179,6 +179,29 @@ def test_a_moderator_adds_tunes_and_archives_a_term_and_screening_follows_at_onc
     ]
 
 
+def test_the_term_length_limit_applies_after_trimming(
+    integration_client: TestClient, fresh_cache: MemoryStopWordCache
+) -> None:
+    marker = _marker()
+    headers = _headers(integration_client, Staff("moderator"))
+    term = marker + "x" * (100 - len(marker))
+
+    created = integration_client.post(
+        WORDS,
+        json={"term": f"  {term}  ", "language": "en", "severity": "clear"},
+        headers=headers,
+    )
+    too_long = integration_client.post(
+        WORDS,
+        json={"term": term + "y", "language": "en", "severity": "clear"},
+        headers=headers,
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["term"] == term
+    assert too_long.status_code == 422
+
+
 def test_a_renamed_term_screens_by_its_new_text_only(
     integration_client: TestClient, fresh_cache: MemoryStopWordCache
 ) -> None:

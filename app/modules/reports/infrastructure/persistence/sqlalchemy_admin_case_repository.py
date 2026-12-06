@@ -296,6 +296,13 @@ class SqlAlchemyAdminCaseRepository:
             appeal_of_automated_decision_id=model.appeal_of_automated_decision_id,
         )
 
+    async def get_group_id(self, case_id: UUID) -> UUID | None:
+        return (
+            await self._session.execute(
+                select(ReportCaseModel.group_id).where(ReportCaseModel.id == case_id)
+            )
+        ).scalar_one_or_none()
+
     async def apply_triage(
         self,
         case_id: UUID,

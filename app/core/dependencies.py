@@ -377,6 +377,9 @@ from app.modules.notifications.domain.interfaces.integrations import PushTokenCi
 from app.modules.notifications.infrastructure.integrations.aes_gcm_push_token_cipher import (
     AesGcmPushTokenCipher,
 )
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_check_off_schedule_repository import (
+    SqlAlchemyCheckOffScheduleRepository,
+)
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_delivery_repository import (
     SqlAlchemyDeliveryRepository,
 )
@@ -1573,6 +1576,7 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         settings_for=SqlAlchemySettingRepository,
         staff_alerts_for=SqlAlchemyStaffAlertRepository,
         staff_push_tokens_for=SqlAlchemyStaffPushTokenRepository,
+        check_off_schedules_for=SqlAlchemyCheckOffScheduleRepository,
     )
 
 

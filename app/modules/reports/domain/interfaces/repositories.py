@@ -431,6 +431,10 @@ class AdminCaseRepository(Protocol):
 
     async def lock_case(self, case_id: UUID) -> AdminCaseState | None: ...
 
+    async def get_group_id(self, case_id: UUID) -> UUID | None:
+        """The group id of the case without locking it; `None` for no group or no such case."""
+        ...
+
     async def apply_triage(
         self,
         case_id: UUID,

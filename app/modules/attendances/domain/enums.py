@@ -17,6 +17,13 @@ class CorrectionActorKind(StrEnum):
     SYSTEM = "system"
 
 
+class ActorKind(StrEnum):
+    """Who removed a record, as `attendances.record.removed` spells it (`_events.md`)."""
+
+    ORGANIZER = "organizer"
+    STAFF = "staff"
+
+
 class CorrectionAction(StrEnum):
     ADD = "add"
     REMOVE = "remove"
