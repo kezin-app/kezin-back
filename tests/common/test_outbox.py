@@ -457,6 +457,11 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.alert_age_review_queued",
         "notifications.alert_incident_registered",
         "notifications.alert_emergency_activity",
+        "notifications.notify_case_received",
+        "notifications.notify_case_status",
+        "notifications.notify_moderation_decision",
+        "notifications.notify_automated_decision_applied",
+        "notifications.notify_automated_decision_lifted",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",

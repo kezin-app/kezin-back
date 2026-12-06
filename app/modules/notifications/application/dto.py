@@ -161,3 +161,17 @@ class StaffAlertPageDto:
     items: tuple[StaffAlertDto, ...]
     unread_count: int
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class GuestCaseEmail:
+    """The e-mail a guest complaint's status change sends (story 20-10; BRQ-11 A1): the case
+    number and the N10 variant only. The address is read from the event, used once and never
+    logged or stored."""
+
+    address: str
+    case_number: str
+    variant: NotificationVariant
+
+    def __repr__(self) -> str:
+        return f"GuestCaseEmail(case_number={self.case_number}, variant={self.variant})"
