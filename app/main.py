@@ -64,6 +64,9 @@ from app.modules.media.api.router import router as media_router
 from app.modules.notifications.api.admin_staff_alerts_router import (
     router as admin_staff_alerts_router,
 )
+from app.modules.notifications.api.admin_staff_push_tokens_router import (
+    router as admin_staff_push_tokens_router,
+)
 from app.modules.notifications.api.router import router as notifications_router
 from app.modules.participations.api.admin_participations_router import (
     router as admin_participations_router,
@@ -183,6 +186,7 @@ def create_app() -> FastAPI:
     api_router.include_router(admin_participations_router)
     api_router.include_router(notifications_router)
     api_router.include_router(admin_staff_alerts_router)
+    api_router.include_router(admin_staff_push_tokens_router)
     api_router.include_router(chats_router)
     api_router.include_router(plans_router)
     api_router.include_router(analytics_router)

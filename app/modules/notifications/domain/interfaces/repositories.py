@@ -14,7 +14,9 @@ from app.modules.notifications.domain.entities import (
     SettingSwitch,
     StaffAlertInboxItem,
     StaffAlertRecord,
+    StaffBrowserToken,
     StoredPushToken,
+    StoredStaffPushToken,
 )
 from app.modules.notifications.domain.enums import (
     AttemptStatus,
@@ -262,6 +264,50 @@ class StaffAlertRepository(Protocol):
         ...
 
     async def mark_email_sent(self, alert_id: UUID, *, now: datetime) -> None: ...
+
+    async def get(self, alert_id: UUID) -> StaffAlertRecord | None:
+        """The alert without a lock, or None when it is gone (story 20-14 web push)."""
+        ...
+
+
+class StaffPushTokenRepository(Protocol):
+    """`notification_staff_push_tokens` on one SQLAlchemy session; never commits. Never reads or
+    returns the token value (story 20-14; Decision D-35)."""
+
+    async def save_for_session(
+        self,
+        *,
+        user_id: UUID,
+        session_id: UUID,
+        language: str,
+        token_ciphertext: bytes,
+        token_hash: str,
+        now: datetime,
+    ) -> StoredStaffPushToken:
+        """Upsert the staff session's single token. A row of another session (and so possibly of
+        another staff member) holding the same `token_hash` is deleted first: the browser's token
+        moves to this session."""
+        ...
+
+    async def delete_for_session(self, session_id: UUID) -> UUID | None:
+        """Delete the session's token; its id, or None when there was none."""
+        ...
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Delete every token of the user; returns the count."""
+        ...
+
+    async def list_for_users(self, user_ids: Collection[UUID]) -> list[StaffBrowserToken]:
+        """Every token of these users with its ciphertext, oldest first (web push only)."""
+        ...
+
+    async def delete_by_id(self, token_id: UUID) -> None:
+        """Delete a token FCM rejected (`UNREGISTERED` / `INVALID_ARGUMENT`)."""
+        ...
+
+    async def delete_not_updated_since(self, cutoff: datetime) -> int:
+        """Delete tokens whose `updated_at` is before `cutoff`; returns the count."""
+        ...
 
 
 class UnitOfWork(Protocol):

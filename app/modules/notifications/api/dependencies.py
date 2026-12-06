@@ -14,6 +14,9 @@ from app.core.dependencies import (
 from app.modules.notifications.application.use_cases.delete_push_token import (
     DeletePushTokenUseCase,
 )
+from app.modules.notifications.application.use_cases.delete_staff_push_token import (
+    DeleteStaffPushTokenUseCase,
+)
 from app.modules.notifications.application.use_cases.get_settings import GetSettingsUseCase
 from app.modules.notifications.application.use_cases.get_unread_count import (
     GetUnreadCountUseCase,
@@ -34,6 +37,9 @@ from app.modules.notifications.application.use_cases.mark_staff_alert_read impor
 from app.modules.notifications.application.use_cases.register_push_token import (
     RegisterPushTokenUseCase,
 )
+from app.modules.notifications.application.use_cases.register_staff_push_token import (
+    RegisterStaffPushTokenUseCase,
+)
 from app.modules.notifications.application.use_cases.update_settings import UpdateSettingsUseCase
 from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
 from app.modules.notifications.infrastructure.integrations.sha256_push_token_hasher import (
@@ -50,6 +56,9 @@ from app.modules.notifications.infrastructure.persistence.sqlalchemy_setting_rep
 )
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_staff_alert_inbox_repository import (
     SqlAlchemyStaffAlertInboxRepository,
+)
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_staff_push_token_repository import (
+    SqlAlchemyStaffPushTokenRepository,
 )
 
 
@@ -157,4 +166,41 @@ def mark_staff_alert_read_use_case(
 
 MarkStaffAlertReadUseCaseDep = Annotated[
     MarkStaffAlertReadUseCase, Depends(mark_staff_alert_read_use_case)
+]
+
+
+def register_staff_push_token_use_case(
+    session: AsyncSession = Depends(get_db),
+    cipher: PushTokenCipher = Depends(get_push_token_cipher),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> RegisterStaffPushTokenUseCase:
+    return RegisterStaffPushTokenUseCase(
+        SqlAlchemyStaffPushTokenRepository(session),
+        cipher,
+        Sha256PushTokenHasher(),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+RegisterStaffPushTokenUseCaseDep = Annotated[
+    RegisterStaffPushTokenUseCase, Depends(register_staff_push_token_use_case)
+]
+
+
+def delete_staff_push_token_use_case(
+    session: AsyncSession = Depends(get_db),
+    audit: AdminAuditContext = Depends(get_admin_audit_context),
+) -> DeleteStaffPushTokenUseCase:
+    return DeleteStaffPushTokenUseCase(
+        SqlAlchemyStaffPushTokenRepository(session),
+        audit,
+        session,
+        SqlAlchemyUnitOfWork(session),
+    )
+
+
+DeleteStaffPushTokenUseCaseDep = Annotated[
+    DeleteStaffPushTokenUseCase, Depends(delete_staff_push_token_use_case)
 ]
