@@ -118,11 +118,17 @@ class OutboxHarness:
         subscribers: Iterable[Subscriber] = (),
         jobs: Iterable[JobDefinition] = (RECORD_JOB,),
         events: EventRegistry = TEST_EVENTS,
+        periodic: bool = False,
         **options: Any,
     ) -> None:
         self.events = events
         self.subscribers = SubscriberRegistry.build(subscribers, events)
-        self.jobs = JobRegistry.build(jobs)
+        # A test starts its jobs itself (`defer_job_now`). The worker would otherwise defer, on
+        # start, every periodic job whose tick passed less than procrastinate's `max_delay`
+        # (10 minutes) ago, and again at each tick during the run: an unrelated job would run
+        # in the middle of a test, on a clock set to that tick, whenever the run starts shortly
+        # after a quarter hour or a minute boundary. `periodic=True` keeps the cron.
+        self.jobs = JobRegistry.build(job if periodic else replace(job, cron=None) for job in jobs)
         self._engine = create_engine(
             settings.database_url_async,
             connect_timeout=settings.database_connect_timeout,
