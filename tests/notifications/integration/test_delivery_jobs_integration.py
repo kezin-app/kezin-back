@@ -266,6 +266,70 @@ async def test_held_types_wait_for_the_release_which_requests_their_dispatch(
 
 
 @_async_test
+async def test_a_held_n9_read_before_the_release_is_not_pushed_but_stays_in_the_center(
+    integration_session_maker: SessionMaker,
+) -> None:
+    maker = integration_session_maker
+    deps = _deps(RecordingPush())
+    user_id = await seed_active_user(maker)
+    chat_id = uuid4()
+    draft = _draft(
+        [user_id],
+        type=NotificationType.CHAT_MESSAGE,
+        variant=None,
+        params={},
+        target=NotificationTarget(type=NotificationTargetType.CHAT, chat_id=chat_id),
+        event_id=None,
+    )
+
+    async with maker() as session:
+        [read_id] = await _create(session, deps, draft, NIGHT)
+        [unread_id] = await _create(
+            session,
+            deps,
+            replace(
+                draft,
+                source_outbox_id=uuid4(),
+                target=NotificationTarget(type=NotificationTargetType.CHAT, chat_id=uuid4()),
+            ),
+            NIGHT,
+        )
+        await session.commit()
+    async with maker() as session:
+        marked = await deps.notifications_for(session).mark_chat_read(
+            user_id, chat_id, now=NIGHT + timedelta(minutes=5)
+        )
+        await session.commit()
+    assert marked == 1
+
+    release_time = datetime(2026, 12, 6, 3, 0, tzinfo=UTC)
+    push = RecordingPush()
+    await _run_job(maker, _job(_deps(push, release_time), "notifications.release_quiet_hours"))
+
+    read = await _notification(maker, read_id)
+    assert read is not None and read.read_at is not None
+    assert read.delivery_status == "not_delivered" and read.held_until is None
+    assert read.not_delivered_reason is None
+    unread = await _notification(maker, unread_id)
+    assert unread is not None and unread.read_at is None
+    assert unread.delivery_status == "pending" and unread.held_until is None
+    assert await _dispatch_requests(maker) == 1
+    requested = await _scalar(
+        maker, "SELECT payload FROM outbox_events WHERE name = :name", name=DISPATCH_REQUEST
+    )
+    assert str(unread_id) in str(requested) and str(read_id) not in str(requested)
+
+    async with maker() as session:
+        items = await deps.notifications_for(session).list_center_page(
+            user_id, now=release_time, newest_first=True, offset=0, limit=10
+        )
+    by_id = {item.id: item for item in items}
+    assert set(by_id) == {read_id, unread_id}
+    assert by_id[read_id].is_read and not by_id[unread_id].is_read
+    assert push.sent == []
+
+
+@_async_test
 async def test_an_event_change_merges_within_ten_minutes_and_turns_unread(
     integration_session_maker: SessionMaker,
 ) -> None:

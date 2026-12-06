@@ -157,6 +157,7 @@ class NotificationRecord:
     target: NotificationTarget
     delivery_status: DeliveryStatus
     held_until: datetime | None
+    read_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -46,6 +46,7 @@ def notification_record(model: NotificationModel) -> NotificationRecord:
         ),
         delivery_status=DeliveryStatus(model.delivery_status),
         held_until=model.held_until,
+        read_at=model.read_at,
     )
 
 
