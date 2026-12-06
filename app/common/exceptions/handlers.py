@@ -1,6 +1,5 @@
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
@@ -8,7 +7,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from redis.exceptions import RedisError
-from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -93,29 +91,6 @@ def _validation_field_errors(raw_errors: Sequence[Any]) -> list[FieldError]:
 
 def _rejected_detail_keys(error: ValidationError) -> list[str]:
     return sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
-
-
-def _rate_limit_retry_at(request: Request, exc: RateLimitExceeded) -> datetime:
-    """End of the exceeded window; falls back to now plus the limit's window."""
-    window_seconds = exc.limit.limit.get_expiry() if exc.limit is not None else 0
-    fallback = datetime.now(UTC) + timedelta(seconds=window_seconds)
-    limiter = getattr(request.app.state, "limiter", None) if "app" in request.scope else None
-    view_rate_limit = getattr(request.state, "view_rate_limit", None)
-    if limiter is None or not view_rate_limit:
-        return fallback
-    try:
-        limit, limit_args = view_rate_limit
-        reset_time = limiter.limiter.get_window_stats(limit, *limit_args)[0]
-        return datetime.fromtimestamp(float(reset_time), UTC)
-    except Exception:
-        logger.warning(
-            "rate_limit_window_unavailable method=%s path=%s request_id=%s",
-            request.method,
-            request.url.path,
-            get_request_id(),
-            exc_info=True,
-        )
-        return fallback
 
 
 class ErrorBoundary:
@@ -267,20 +242,6 @@ class ErrorBoundary:
             context={"field_errors": field_errors},
         )
 
-    async def rate_limit_error(self, request: Request, exc: Exception) -> JSONResponse:
-        assert isinstance(exc, RateLimitExceeded)
-        logger.info(
-            "rate_limit_exceeded method=%s path=%s limit=%s request_id=%s",
-            request.method,
-            request.url.path,
-            exc.detail,
-            get_request_id(),
-        )
-        return self.error_response(
-            "RATE_LIMITED",
-            context={"retry_at": _rate_limit_retry_at(request, exc)},
-        )
-
     async def idempotent_replay(self, request: Request, exc: Exception) -> Response:
         assert isinstance(exc, IdempotentReplay)
         logger.info(
@@ -325,7 +286,6 @@ class ErrorBoundary:
 def register_exception_handlers(app: FastAPI, registry: ErrorRegistry) -> ErrorBoundary:
     boundary = ErrorBoundary(registry)
     app.add_exception_handler(ApplicationError, boundary.application_error)
-    app.add_exception_handler(RateLimitExceeded, boundary.rate_limit_error)
     app.add_exception_handler(IdempotentReplay, boundary.idempotent_replay)
     app.add_exception_handler(StarletteHTTPException, boundary.http_error)
     app.add_exception_handler(RequestValidationError, boundary.validation_error)

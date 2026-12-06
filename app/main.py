@@ -17,7 +17,6 @@ from app.core.error_registry import build_error_registry
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.middleware import configure_openapi, register_middlewares
-from app.core.security import limiter
 from app.core.storage import open_object_storage
 from app.modules.analytics.api.admin_funnel_router import router as admin_funnel_router
 from app.modules.analytics.api.admin_metrics_router import router as admin_metrics_router
@@ -129,7 +128,6 @@ def create_app() -> FastAPI:
         description=settings.app_description,
         lifespan=lifespan,
     )
-    application.state.limiter = limiter
     event_registry = build_event_registry()
     application.state.event_registry = event_registry
     application.state.subscriber_registry = build_subscriber_registry(event_registry)

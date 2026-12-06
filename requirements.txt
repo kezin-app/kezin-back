@@ -9,7 +9,6 @@ msgpack==1.2.4
 typing-extensions==4.16.0
 pyjwt[crypto]==2.15.1
 bcrypt==5.0.0
-slowapi==0.1.10
 mypy==2.4.1
 ruff==0.17.6
 Babel==2.18.0
