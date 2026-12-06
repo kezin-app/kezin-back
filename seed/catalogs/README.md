@@ -19,7 +19,7 @@ match `^[a-z0-9]+(-[a-z0-9]+)*$`, are at most 64 characters and never change onc
 | `city.json` | one object: `slug`, `names`, `center` `[lon, lat]`, `bbox` `[min_lon, min_lat, max_lon, max_lat]`, `is_default`, `osm_relation_id` |
 | `districts.geojson` | `FeatureCollection` of 8 features; `properties`: `slug`, `names`, `center` `[lon, lat]` (inside the boundary), `position`, `osm_relation_id`; `geometry`: `MultiPolygon` (RFC 7946 orientation) |
 | `languages.json` | list of `{code, position, names}` for every `SpokenLanguage` value (`ru`, `kk`, `en`, `other`), positions kk, ru, en, other |
-| `categories.json` | list of `{slug, position, names}`; empty until the product owner supplies the categories |
+| `categories.json` | list of `{slug, position, names}`; 16 starter categories drafted for development, to be confirmed by the product owner (Q-E4-1) |
 | `SOURCES.md` | data origin and licence |
 
 ## Loading in the catalogs migration

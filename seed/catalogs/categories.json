@@ -1,1 +1,82 @@
-[]
+[
+  {
+    "slug": "sports",
+    "position": 0,
+    "names": {"ru": "Спорт", "kk": "Спорт", "en": "Sports"}
+  },
+  {
+    "slug": "outdoors",
+    "position": 1,
+    "names": {"ru": "Походы и природа", "kk": "Серуен және табиғат", "en": "Outdoors and hiking"}
+  },
+  {
+    "slug": "board-games",
+    "position": 2,
+    "names": {"ru": "Настольные игры", "kk": "Үстел ойындары", "en": "Board games"}
+  },
+  {
+    "slug": "music",
+    "position": 3,
+    "names": {"ru": "Музыка", "kk": "Музыка", "en": "Music"}
+  },
+  {
+    "slug": "art",
+    "position": 4,
+    "names": {"ru": "Искусство и творчество", "kk": "Өнер және шығармашылық", "en": "Art and creativity"}
+  },
+  {
+    "slug": "film-and-theatre",
+    "position": 5,
+    "names": {"ru": "Кино и театр", "kk": "Кино және театр", "en": "Film and theatre"}
+  },
+  {
+    "slug": "books",
+    "position": 6,
+    "names": {"ru": "Книги", "kk": "Кітаптар", "en": "Books"}
+  },
+  {
+    "slug": "languages",
+    "position": 7,
+    "names": {"ru": "Языки", "kk": "Тілдер", "en": "Languages"}
+  },
+  {
+    "slug": "tech",
+    "position": 8,
+    "names": {"ru": "Технологии", "kk": "Технологиялар", "en": "Tech"}
+  },
+  {
+    "slug": "business",
+    "position": 9,
+    "names": {"ru": "Бизнес и карьера", "kk": "Бизнес және мансап", "en": "Business and career"}
+  },
+  {
+    "slug": "learning",
+    "position": 10,
+    "names": {"ru": "Обучение и мастер-классы", "kk": "Оқу және шеберлік сабақтары", "en": "Learning and workshops"}
+  },
+  {
+    "slug": "food-and-coffee",
+    "position": 11,
+    "names": {"ru": "Еда и кофе", "kk": "Тағам және кофе", "en": "Food and coffee"}
+  },
+  {
+    "slug": "wellness",
+    "position": 12,
+    "names": {"ru": "Здоровье и самочувствие", "kk": "Денсаулық және сергектік", "en": "Health and wellness"}
+  },
+  {
+    "slug": "travel",
+    "position": 13,
+    "names": {"ru": "Путешествия", "kk": "Саяхат", "en": "Travel"}
+  },
+  {
+    "slug": "volunteering",
+    "position": 14,
+    "names": {"ru": "Волонтёрство", "kk": "Еріктілік", "en": "Volunteering"}
+  },
+  {
+    "slug": "other",
+    "position": 15,
+    "names": {"ru": "Другое", "kk": "Басқа", "en": "Other"}
+  }
+]

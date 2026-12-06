@@ -1,6 +1,6 @@
 """app_configs seed
 
-Story 5-1: first-day configuration rows. Three version rows (1.0.0, no store URL: staff set
+Story 5-1: first-day configuration rows. Three version rows (latest 1.0.0, minimum 0.0.0, no store URL: staff set
 both before the first store release), the OpenStreetMap development tile row, the pilot
 pre-review parameter, the empty maintenance row and the fixed-date holidays of 2026 and 2027
 from `seed/app_configs/working_calendar.json`. Idempotent (`ON CONFLICT DO NOTHING`).
@@ -71,7 +71,7 @@ def upgrade() -> None:
     _insert_ignoring_conflicts(
         _versions,
         [
-            {"platform": platform, "latest_version": "1.0.0", "minimum_version": "1.0.0"}
+            {"platform": platform, "latest_version": "1.0.0", "minimum_version": "0.0.0"}
             for platform in ("ios", "android", "web")
         ],
     )

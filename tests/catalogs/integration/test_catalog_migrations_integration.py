@@ -292,9 +292,9 @@ def test_the_categories_revision_loads_inserts_and_removes_the_rows_of_its_file(
         json.dumps(
             [
                 {
-                    "slug": "board-games",
+                    "slug": "chess",
                     "position": 2,
-                    "names": {"ru": "Игры", "kk": "Ойын", "en": "Games"},
+                    "names": {"ru": "Шахматы", "kk": "Шахмат", "en": "Chess"},
                 },
                 {
                     "slug": "hiking",
@@ -312,16 +312,21 @@ def test_the_categories_revision_loads_inserts_and_removes_the_rows_of_its_file(
         "FROM catalog_categories WHERE slug = 'hiking'"
     )
 
+    count = "SELECT count(*) FROM catalog_categories"
+    [seeded_count] = _run(migrated_database_url, count)
     asyncio.run(_apply(migrated_database_url, module.upgrade))
     asyncio.run(_apply(migrated_database_url, module.upgrade))
     try:
-        assert _run(migrated_database_url, "SELECT count(*) FROM catalog_categories") == [2]
+        assert _run(migrated_database_url, count) == [seeded_count + 2]
         expected_id = uuid5(NAMESPACE_URL, "kezin:catalogs:category:hiking")
         assert _run(migrated_database_url, row) == [f"{expected_id}|Походы|Жорық|Hiking|1|active"]
         asyncio.run(_apply(migrated_database_url, module.downgrade))
-        assert _run(migrated_database_url, "SELECT count(*) FROM catalog_categories") == [0]
+        assert _run(migrated_database_url, count) == [seeded_count]
     finally:
-        _run(migrated_database_url, "DELETE FROM catalog_categories")
+        _run(
+            migrated_database_url,
+            "DELETE FROM catalog_categories WHERE slug IN ('chess', 'hiking')",
+        )
 
 
 def _categories_revision() -> Any:

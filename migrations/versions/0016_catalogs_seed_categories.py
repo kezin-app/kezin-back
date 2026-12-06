@@ -1,7 +1,7 @@
 """catalogs seed categories
 
-Loads `seed/catalogs/categories.json` into `catalog_categories` (D-E4-2). The file is empty until
-the product owner supplies the categories (Q-E4-1), so today the revision inserts nothing. Ids
+Loads `seed/catalogs/categories.json` into `catalog_categories` (D-E4-2). The file holds a starter
+list of 16 categories until the product owner confirms them (Q-E4-1). Ids
 are uuid5 of `kezin:catalogs:category:<slug>` (D-E4-1); rows are keyed by slug and inserted with
 `ON CONFLICT DO NOTHING`. The downgrade deletes the rows of the file by slug.
 
