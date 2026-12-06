@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import TypedDict
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ from app.modules.notifications.domain.entities import (
 from app.modules.notifications.domain.enums import NotificationType, NotificationVariant
 from app.modules.notifications.domain.interfaces.integrations import PushTokenCipher
 from app.modules.notifications.domain.interfaces.repositories import (
+    CheckOffScheduleRepository,
     DeliveryRepository,
     NotificationRepository,
     PushTokenRepository,
@@ -67,6 +69,8 @@ class NotificationDeps:
     settings_for: Callable[[AsyncSession], SettingRepository]
     # Story 20-12: staff alerts (e-mail job, alert subscribers).
     staff_alerts_for: Callable[[AsyncSession], StaffAlertRepository]
+    # Story 20-8: the N15 schedules armed and cancelled by the event reactions.
+    check_off_schedules_for: Callable[[AsyncSession], CheckOffScheduleRepository]
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,3 +179,48 @@ class GuestCaseEmail:
 
     def __repr__(self) -> str:
         return f"GuestCaseEmail(case_number={self.case_number}, variant={self.variant})"
+
+
+class CreationKwargs(TypedDict):
+    """The keyword arguments of `create_notification` that come from the session's ports."""
+
+    notifications: NotificationRepository
+    settings: SettingRepository
+    accounts: AccountReader
+    blocks: BlockReader
+    outbox: EventOutbox
+    clock: Clock
+
+
+@dataclass(frozen=True, slots=True)
+class CreationPorts:
+    """What the creation pipeline needs on one session (story 20-8): the use cases of the event
+    and join reactions pass it on as `create_notification(draft, **ports.kwargs())`."""
+
+    notifications: NotificationRepository
+    settings: SettingRepository
+    accounts: AccountReader
+    blocks: BlockReader
+    outbox: EventOutbox
+    clock: Clock
+
+    def kwargs(self) -> CreationKwargs:
+        return CreationKwargs(
+            notifications=self.notifications,
+            settings=self.settings,
+            accounts=self.accounts,
+            blocks=self.blocks,
+            outbox=self.outbox,
+            clock=self.clock,
+        )
+
+
+def creation_ports(deps: NotificationDeps, session: AsyncSession) -> CreationPorts:
+    return CreationPorts(
+        notifications=deps.notifications_for(session),
+        settings=deps.settings_for(session),
+        accounts=deps.accounts_for(session),
+        blocks=deps.blocks_for(session),
+        outbox=deps.outbox_for(session),
+        clock=deps.clock,
+    )
