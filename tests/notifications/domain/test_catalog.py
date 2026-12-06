@@ -67,9 +67,20 @@ def test_push_actions() -> None:
             "suspended",
             False,
         ),
+        (NotificationType.DECISION_APPLIED, NotificationVariant.APPLIED, "suspended", True),
+        (NotificationType.DECISION_APPLIED, NotificationVariant.APPLIED, "banned", True),
+        (NotificationType.DECISION_APPLIED, NotificationVariant.LIFTED, "active", True),
+        (
+            NotificationType.DECISION_APPLIED,
+            NotificationVariant.APPLIED,
+            "deletion_requested",
+            False,
+        ),
+        (NotificationType.DECISION_APPLIED, NotificationVariant.APPLIED, "deleted", False),
+        (NotificationType.CASE_UPDATE, NotificationVariant.ANSWERED, "banned", False),
     ],
 )
-def test_only_active_accounts_are_recipients_except_for_deletion_confirmed(
+def test_only_active_accounts_are_recipients_except_for_deletion_confirmed_and_n11(
     notification_type: NotificationType,
     variant: NotificationVariant,
     status: str,

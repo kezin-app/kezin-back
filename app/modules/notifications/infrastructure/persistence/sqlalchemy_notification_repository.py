@@ -300,6 +300,19 @@ class SqlAlchemyNotificationRepository:
             .values(read_at=now, updated_at=now)
         )
 
+    async def mark_chat_read(self, user_id: UUID, chat_id: UUID, *, now: datetime) -> int:
+        result = await self._session.execute(
+            update(_Model)
+            .where(
+                *_live(user_id, now),
+                _Model.type == NotificationType.CHAT_MESSAGE.value,
+                _Model.target_chat_id == chat_id,
+                _Model.read_at.is_(None),
+            )
+            .values(read_at=now, updated_at=now)
+        )
+        return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
     # Account reactions (story 20-7).
 
     async def delete_for_user(self, user_id: UUID) -> int:

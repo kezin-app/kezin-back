@@ -123,15 +123,23 @@ def push_actions(notification_type: NotificationType) -> tuple[NotificationPushA
     return ()
 
 
+# N11 tells a user about a measure, and a suspension or a ban is the measure: users may already
+# have derived the new status when the item is created (D-NTF-10-3).
+RESTRICTED_STATUSES: Final = frozenset({"suspended", "banned"})
+
+
 def accepts_recipient_status(
     notification_type: NotificationType, variant: NotificationVariant | None, status: str
 ) -> bool:
     """Only `active` accounts get notification rows (`notifications.md` §2), except N13
     "deletion confirmed": the deletion request that triggers it has already made the account
-    `deletion_requested` (BRQ-10 4.2; D-NTF-7-1). The push stays for `active` accounts only:
-    the same request revokes every session and so removes every device token (BRQ-10 4.7)."""
+    `deletion_requested` (BRQ-10 4.2; D-NTF-7-1), and N11, which also reaches a suspended or
+    banned account (D-NTF-10-3). The push stays for `active` accounts only: the same request
+    revokes every session and so removes every device token (BRQ-10 4.7)."""
     if status == "active":
         return True
+    if notification_type is T.DECISION_APPLIED:
+        return status in RESTRICTED_STATUSES
     return (
         status == "deletion_requested"
         and notification_type is T.ACCOUNT_SECURITY
