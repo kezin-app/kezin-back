@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
@@ -40,6 +41,7 @@ class _Notifications:
         self._held = held
         self.released: list[UUID] = []
         self.deleted: list[UUID] = []
+        self.outcomes: list[tuple[UUID, DeliveryStatus, object]] = []
 
     async def lock_due_held(self, now: datetime, limit: int) -> list[NotificationRecord]:
         return self._held
@@ -49,6 +51,11 @@ class _Notifications:
 
     async def delete(self, notification_id: UUID) -> None:
         self.deleted.append(notification_id)
+
+    async def set_outcome(
+        self, notification_id: UUID, status: DeliveryStatus, reason: object, *, now: datetime
+    ) -> None:
+        self.outcomes.append((notification_id, status, reason))
 
 
 class _Attendance:
@@ -85,3 +92,22 @@ def test_held_items_are_released_and_dispatched_and_a_marked_n15_is_dropped() ->
     assert notifications.deleted == [marked.id]
     assert [job.args["notification_id"] for job in outbox.jobs] == [str(chat.id), str(reminder.id)]
     assert {job.job_name for job in outbox.jobs} == {"notifications.dispatch"}
+
+
+def test_a_held_item_read_before_the_release_is_settled_without_a_dispatch() -> None:
+    read = replace(_held(NotificationType.CHAT_MESSAGE), read_at=RELEASE)
+    unread = _held(NotificationType.CHAT_MESSAGE)
+    notifications, outbox = _Notifications([read, unread]), _Outbox()
+
+    asyncio.run(
+        ReleaseQuietHoursUseCase(
+            cast(NotificationRepository, notifications),
+            cast(AttendanceRecordReader, _Attendance()),
+            cast(EventOutbox, outbox),
+            lambda: RELEASE,
+        ).execute()
+    )
+
+    assert notifications.released == [read.id, unread.id]
+    assert notifications.outcomes == [(read.id, DeliveryStatus.NOT_DELIVERED, None)]
+    assert [job.args["notification_id"] for job in outbox.jobs] == [str(unread.id)]
