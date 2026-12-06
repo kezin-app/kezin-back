@@ -129,6 +129,9 @@ if [[ ! -e "${app_directory}/admin/current" ]]; then
   ln -sfn releases/placeholder "${app_directory}/admin/current"
 fi
 
+install -m 0644 "${script_directory}/docker-compose.yml" "${app_directory}/docker-compose.yml"
+install -m 0644 "${script_directory}/nginx/default.conf.template" "${app_directory}/nginx/default.conf.template"
+
 if [[ -f "${env_file}" ]]; then
   merge_new_example_keys
 else
