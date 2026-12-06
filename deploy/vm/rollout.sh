@@ -35,7 +35,7 @@ read_settings() {
   local key value
   while IFS='=' read -r key value; do
     case "${key}" in
-      CORS_ALLOWED_ORIGINS | ADMIN_APP_BASE_URL)
+      CORS_ALLOWED_ORIGINS | CORS_ALLOW_CREDENTIALS | ADMIN_APP_BASE_URL)
         [[ "${value}" =~ ^[A-Za-z0-9:/.,_-]*$ ]] || {
           echo "${key} contains unsupported characters." >&2
           exit 1

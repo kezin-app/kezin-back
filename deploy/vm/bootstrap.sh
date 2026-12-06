@@ -98,6 +98,7 @@ create_env_file() {
   upsert_env "DEV_OTP_CODE" "$(printf '%06d' "$((10#$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') % 1000000))")"
   upsert_env "DOMAIN_NAME" "_"
   upsert_env "S3_DOMAIN_NAME" "s3.invalid"
+  upsert_env "ADMIN_DOMAIN_NAME" "admin.invalid"
   upsert_env "NGINX_SSL_CERTIFICATE" "/etc/nginx/self-signed/fullchain.pem"
   upsert_env "NGINX_SSL_CERTIFICATE_KEY" "/etc/nginx/self-signed/privkey.pem"
   upsert_env "S3_PUBLIC_ENDPOINT_URL" "http://127.0.0.1:8333"
@@ -121,8 +122,12 @@ fi
 install_compose_plugin
 
 install -d -m 0750 "${app_directory}/nginx"
-install -m 0644 "${script_directory}/docker-compose.yml" "${app_directory}/docker-compose.yml"
-install -m 0644 "${script_directory}/nginx/default.conf.template" "${app_directory}/nginx/default.conf.template"
+install -d -m 0755 "${app_directory}/admin/releases/placeholder"
+if [[ ! -e "${app_directory}/admin/current" ]]; then
+  printf '<!doctype html><title>Kezin admin</title><p>The admin has not been deployed yet.</p>\n' \
+    >"${app_directory}/admin/releases/placeholder/index.html"
+  ln -sfn releases/placeholder "${app_directory}/admin/current"
+fi
 
 if [[ -f "${env_file}" ]]; then
   merge_new_example_keys
@@ -132,6 +137,9 @@ fi
 
 if [[ -n "${CORS_ALLOWED_ORIGINS:-}" ]]; then
   upsert_env "CORS_ALLOWED_ORIGINS" "${CORS_ALLOWED_ORIGINS}"
+fi
+if [[ -n "${CORS_ALLOW_CREDENTIALS:-}" ]]; then
+  upsert_env "CORS_ALLOW_CREDENTIALS" "${CORS_ALLOW_CREDENTIALS}"
 fi
 if [[ -n "${ADMIN_APP_BASE_URL:-}" ]]; then
   upsert_env "ADMIN_APP_BASE_URL" "${ADMIN_APP_BASE_URL}"

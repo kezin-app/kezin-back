@@ -18,6 +18,10 @@ Files: `deploy/vm/` (`docker-compose.yml`, `nginx/`, `bootstrap.sh`, `rollout.sh
 Two A records to the VM IP, for example `dev-api.example.com` and `dev-s3.example.com`. The second name
 serves presigned upload URLs; both share one certificate. A free name works (DuckDNS, `nip.io`).
 
+For the admin web add a third record, `dev-admin.example.com`. The staff refresh cookie is `SameSite=Strict`,
+so the admin and the API must be on the same site: use subdomains of one domain you own. Names under a
+public suffix such as `duckdns.org` or `nip.io` are different sites, and staff sign-in will not stay open.
+
 ## 3. GitHub
 
 Environment `development` with:
@@ -28,7 +32,8 @@ Environment `development` with:
 | secret | `VM_USER` | SSH user |
 | secret | `VM_SSH_PRIVATE_KEY` | private key of the deploy key pair |
 | secret | `VM_SSH_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <VM_IP>`, checked against the host fingerprint |
-| variable | `DEV_CORS_ALLOWED_ORIGINS` | optional, comma-separated origins of the admin web |
+| variable | `DEV_CORS_ALLOWED_ORIGINS` | optional, comma-separated origins of the admin web, e.g. `https://dev-admin.example.com` |
+| variable | `DEV_CORS_ALLOW_CREDENTIALS` | `true` when the admin web is used (the staff refresh cookie needs it) |
 | variable | `DEV_ADMIN_APP_BASE_URL` | optional, https URL of the admin web |
 | variable | `DEV_DEPLOY_HEALTH_URL` | optional, `https://dev-api.example.com/health` |
 
@@ -54,13 +59,40 @@ Anyone with the code can sign in as any phone number: keep the server URL and th
 After DNS resolves to the VM, once:
 
 ```bash
-sudo bash /opt/kezin-back-development/src/deploy/vm/enable_https.sh dev-api.example.com dev-s3.example.com you@example.com
+sudo bash /opt/kezin-back-development/src/deploy/vm/enable_https.sh dev-api.example.com dev-s3.example.com you@example.com dev-admin.example.com
 ```
 
-It issues one Let's Encrypt certificate for both names, sets `S3_PUBLIC_ENDPOINT_URL`, restarts the
+The fourth argument (the admin domain) is optional; run the script again with it later to add the admin
+name to the certificate. It issues one Let's Encrypt certificate for all names, sets `S3_PUBLIC_ENDPOINT_URL`, restarts the
 stack and installs daily renewal.
 
-## 6. Operations
+## 6. Admin web
+
+nginx serves the admin from `/opt/kezin-back-development/admin/current`, a symlink to
+`admin/releases/<sha>`; the last three releases are kept. The Flutter workflow `Admin Deploy to VM` in
+`kezin-front` (`.github/workflows/admin-deploy-vm.yml`) builds `apps/admin_app`, uploads it over SSH and
+switches the link. Run it from the Actions tab or push a tag `admin-vm-dev-<n>`. Its `development`
+environment has the same four SSH secrets as above and:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| variable | `ADMIN_VM_API_URL` | `https://dev-api.example.com` (no path) |
+| variable | `ADMIN_VM_PUBLIC_URL` | optional, `https://dev-admin.example.com`, checked after the deploy |
+
+Order: deploy the backend, run `enable_https.sh` with the admin domain, set `DEV_ADMIN_APP_BASE_URL`,
+`DEV_CORS_ALLOWED_ORIGINS` and `DEV_CORS_ALLOW_CREDENTIALS`, deploy the backend again so `.env` picks them
+up, then run the admin workflow. The first staff account:
+
+```bash
+cd /opt/kezin-back-development
+sudo docker compose run --rm -v ./src/tool:/app/tool:ro app \
+  python -m tool.local.create_first_super_admin --email you@example.com
+```
+
+The image does not ship `tool/`, so the command mounts it from the uploaded source (as `s3-init` does). It prints a one-time link that
+opens `<ADMIN_APP_BASE_URL>/setup-password?token=...`.
+
+## 7. Operations
 
 ```bash
 cd /opt/kezin-back-development
