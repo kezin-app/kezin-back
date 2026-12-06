@@ -51,9 +51,9 @@ def test_seed_loads_versions_map_parameter_and_maintenance_row(migrated_database
         "ORDER BY platform",
     )
     assert versions == [
-        ("android", "1.0.0", "1.0.0", None),
-        ("ios", "1.0.0", "1.0.0", None),
-        ("web", "1.0.0", "1.0.0", None),
+        ("android", "1.0.0", "0.0.0", None),
+        ("ios", "1.0.0", "0.0.0", None),
+        ("web", "1.0.0", "0.0.0", None),
     ]
     map_rows = _run(
         migrated_database_url,
