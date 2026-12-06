@@ -21,6 +21,8 @@ DISPATCH_JOB_NAME: Final = "notifications.dispatch"
 RETRY_DELIVERIES_JOB_NAME: Final = "notifications.retry_deliveries"
 RELEASE_QUIET_HOURS_JOB_NAME: Final = "notifications.release_quiet_hours"
 PURGE_EXPIRED_JOB_NAME: Final = "notifications.purge_expired"
+# Dispatch arg: the session whose device the push skips (story 20-7, N13).
+EXCLUDED_SESSION_ARG: Final = "excluded_session_id"
 
 RETRY_DELAYS: Final = (timedelta(minutes=1), timedelta(minutes=4), timedelta(minutes=10))
 MAX_ATTEMPTS: Final = len(RETRY_DELAYS) + 1

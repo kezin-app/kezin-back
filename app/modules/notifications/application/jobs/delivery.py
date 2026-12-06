@@ -20,6 +20,7 @@ from app.modules.notifications.application.use_cases.retry_deliveries import (
 )
 from app.modules.notifications.domain.rules.delivery import (
     DISPATCH_JOB_NAME,
+    EXCLUDED_SESSION_ARG,
     RELEASE_QUIET_HOURS_JOB_NAME,
     RETRY_DELIVERIES_JOB_NAME,
 )
@@ -32,7 +33,8 @@ def build_delivery_jobs(deps: NotificationDeps) -> tuple[JobDefinition, ...]:
 
 
 def dispatch_job(deps: NotificationDeps) -> JobDefinition:
-    """On request from the creation pipeline or the release; args `notification_id`."""
+    """On request from the creation pipeline or the release; args `notification_id` and, for
+    N13, `excluded_session_id` (story 20-7)."""
 
     async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
         await DispatchNotificationUseCase(
@@ -43,7 +45,10 @@ def dispatch_job(deps: NotificationDeps) -> JobDefinition:
             deps.push,
             deps.push_token_cipher,
             deps.clock,
-        ).execute(UUID(str(args["notification_id"])))
+        ).execute(
+            UUID(str(args["notification_id"])),
+            _optional_uuid(args.get(EXCLUDED_SESSION_ARG)),
+        )
 
     return JobDefinition(name=DISPATCH_JOB_NAME, handler=run)
 
@@ -72,3 +77,7 @@ def release_quiet_hours_job(deps: NotificationDeps) -> JobDefinition:
         ).execute()
 
     return JobDefinition(name=RELEASE_QUIET_HOURS_JOB_NAME, handler=run, cron=EVERY_MINUTE)
+
+
+def _optional_uuid(value: object) -> UUID | None:
+    return None if value is None else UUID(str(value))

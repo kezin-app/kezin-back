@@ -2,7 +2,7 @@ from collections.abc import Collection, Mapping
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,3 +70,11 @@ class SqlAlchemySettingRepository:
             )
         )
         return frozenset(rows.scalars())
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(NotificationSettingModel)
+            .where(NotificationSettingModel.user_id == user_id)
+            .returning(NotificationSettingModel.type)
+        )
+        return len(result.all())

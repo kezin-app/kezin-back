@@ -48,9 +48,12 @@ class DispatchNotificationUseCase:
         self._cipher = cipher
         self._clock = clock
 
-    async def execute(self, notification_id: UUID) -> DeliveryStatus | None:
+    async def execute(
+        self, notification_id: UUID, excluded_session_id: UUID | None = None
+    ) -> DeliveryStatus | None:
         """The new delivery status, or None when the notification no longer needs a push
-        (gone, dropped, held, already pushed, or its user is no longer active)."""
+        (gone, dropped, held, already pushed, or its user is no longer active). The device of
+        `excluded_session_id` gets no push (story 20-7)."""
         record = await self._notifications.lock(notification_id)
         if record is None or record.delivery_status is not DeliveryStatus.PENDING:
             return None
@@ -58,7 +61,11 @@ class DispatchNotificationUseCase:
         if summary is None or summary.status != "active":
             return None
         now = self._clock()
-        devices = await self._tokens.list_devices(record.user_id)
+        devices = [
+            device
+            for device in await self._tokens.list_devices(record.user_id)
+            if device.session_id != excluded_session_id
+        ]
         usable = [device for device in devices if device.permission is not PushPermission.DENIED]
         if not usable:
             return await self._settle(
