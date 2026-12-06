@@ -148,3 +148,16 @@ class StaffAlertPageDto:
     items: tuple[StaffAlertDto, ...]
     unread_count: int
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class NotificationCreation:
+    """The repositories, readers and clock one reaction passes to `create_notification`, on the
+    session of one delivery (story 20-9). Never commits."""
+
+    notifications: NotificationRepository
+    settings: SettingRepository
+    accounts: AccountReader
+    blocks: BlockReader
+    outbox: EventOutbox
+    clock: Clock

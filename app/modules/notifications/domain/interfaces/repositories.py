@@ -169,6 +169,11 @@ class NotificationRepository(Protocol):
         """Set `read_at` of every unread live item of the user, N9 included (D-20)."""
         ...
 
+    async def mark_chat_read(self, user_id: UUID, chat_id: UUID, *, now: datetime) -> int:
+        """Set `read_at` of the user's unread live N9 items of one chat (story 20-9, D-20);
+        returns how many were marked."""
+        ...
+
 
 class DeliveryRepository(Protocol):
     """`notification_deliveries` on one SQLAlchemy session; never commits."""
