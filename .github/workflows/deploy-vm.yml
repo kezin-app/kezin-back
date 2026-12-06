@@ -1,0 +1,89 @@
+name: Deploy Backend to VM
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "vm-dev-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vm-development
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Application Validation
+    uses: ./.github/workflows/project-validation.yml
+    with:
+      source_sha: ${{ github.sha }}
+
+  deploy:
+    name: Deploy development VM
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: development
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Prepare SSH
+        env:
+          VM_SSH_KNOWN_HOSTS: ${{ secrets.VM_SSH_KNOWN_HOSTS }}
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "${VM_SSH_PRIVATE_KEY}" >~/.ssh/deploy_key
+          chmod 0600 ~/.ssh/deploy_key
+          printf '%s\n' "${VM_SSH_KNOWN_HOSTS}" >~/.ssh/known_hosts
+          chmod 0644 ~/.ssh/known_hosts
+
+      - name: Package source and settings
+        env:
+          ADMIN_APP_BASE_URL: ${{ vars.DEV_ADMIN_APP_BASE_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.DEV_CORS_ALLOWED_ORIGINS }}
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz --output="${RUNNER_TEMP}/source.tar.gz" HEAD
+          {
+            printf 'CORS_ALLOWED_ORIGINS=%s\n' "${CORS_ALLOWED_ORIGINS}"
+            printf 'ADMIN_APP_BASE_URL=%s\n' "${ADMIN_APP_BASE_URL}"
+          } >"${RUNNER_TEMP}/settings.env"
+
+      - name: Roll out
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA}"
+          remote="${VM_USER}@${VM_HOST}"
+          ssh_options=(-i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          scp "${ssh_options[@]}" \
+            "${RUNNER_TEMP}/source.tar.gz" \
+            "${RUNNER_TEMP}/settings.env" \
+            deploy/vm/rollout.sh \
+            "${remote}:/tmp/"
+          # shellcheck disable=SC2029
+          ssh "${ssh_options[@]}" "${remote}" \
+            "sudo bash /tmp/rollout.sh deploy ${sha} /tmp/source.tar.gz /tmp/settings.env; status=\$?; rm -f /tmp/rollout.sh; exit \${status}"
+
+      - name: Check public health
+        env:
+          DEPLOY_HEALTH_URL: ${{ vars.DEV_DEPLOY_HEALTH_URL }}
+        run: |
+          set -euo pipefail
+          [[ -n "${DEPLOY_HEALTH_URL}" ]] || {
+            echo "DEV_DEPLOY_HEALTH_URL is not set; skipping the public check."
+            exit 0
+          }
+          curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-connrefused \
+            "${DEPLOY_HEALTH_URL}"
+
