@@ -25,12 +25,22 @@ def test_google_accepts_both_issuers_with_the_platform_audience(platform: str, i
     assert identity.email == "synthetic.user@gmail.example"
 
 
-def test_google_refuses_the_audience_of_another_platform() -> None:
+def test_google_accepts_the_web_audience_of_an_android_token_issued_to_the_android_client() -> None:
     verifier = google_verifier(LocalProvider(KID))
+    claims = google_claims(
+        "android", aud=GOOGLE_CLIENT_IDS["web"], azp=GOOGLE_CLIENT_IDS["android"]
+    )
 
-    token = sign(google_claims("ios"), kid=KID)
+    identity = asyncio.run(verifier.verify(sign(claims, kid=KID), platform="android"))
 
-    assert invalid_reason(verifier.verify(token, platform="web")) == "audience"
+    assert identity.subject == "109876543210987654321"
+
+
+def test_google_refuses_an_audience_that_is_not_one_of_the_app_clients() -> None:
+    verifier = google_verifier(LocalProvider(KID))
+    claims = google_claims("android", aud="synthetic-foreign.apps.googleusercontent.com")
+
+    assert invalid_reason(verifier.verify(sign(claims, kid=KID), platform="android")) == "audience"
 
 
 @pytest.mark.parametrize(

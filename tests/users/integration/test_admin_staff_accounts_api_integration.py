@@ -168,7 +168,9 @@ def test_a_created_account_is_invited_and_its_link_sets_the_password(client: Tes
         "invited",
         "mira.staff@example.com",
     )
-    assert body["setup"]["setup_url"].startswith("https://admin.example.test/#/sign-in/password-setup?token=")
+    assert body["setup"]["setup_url"].startswith(
+        "https://admin.example.test/#/sign-in/password-setup?token="
+    )
     stored = _user(UUID(body["account"]["user_id"]))
     assert (stored.role, stored.status, stored.display_name) == (
         "moderator",
