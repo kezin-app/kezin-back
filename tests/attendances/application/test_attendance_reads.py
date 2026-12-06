@@ -36,7 +36,7 @@ from tests.attendances.fakes import (
 
 START = datetime(2027, 3, 1, 15, 0, tzinfo=UTC)
 END = START + timedelta(hours=2)
-KEY = "synthetic-attendance-qr-secret-of-32-bytes"
+SIGNER_SEED = "synthetic-attendance-qr-secret-of-32-bytes"
 
 
 class World:
@@ -50,7 +50,7 @@ class World:
         self.memberships = FakeMembershipReader()
         self.blocks = FakeBlockReader()
         self.join_rights = FakeJoinRightReader()
-        self.signer = HmacQrTokenSigner(KEY)
+        self.signer = HmacQrTokenSigner(SIGNER_SEED)
         asyncio.run(
             self.states.insert_if_absent(
                 event_id=self.event.event_id,

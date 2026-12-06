@@ -5,3 +5,6 @@ FROM postgres:19
 RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-19-postgis-3 postgresql-19-postgis-3-scripts \
     && rm -rf /var/lib/apt/lists/*
+
+# The base entrypoint also runs fine as the postgres user (initdb needs no root).
+USER postgres

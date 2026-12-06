@@ -1,3 +1,7 @@
 # False positives: RAW_NONCE is a synthetic nonce in the Apple token verifier tests, not a key.
 fd78da6ddb0c46ce6cf6cd53480128856d17c0a7:tests/auth/infrastructure/test_provider_token_verifiers.py:generic-api-key:126
 f176750534c53f0e64e82d0a7e336ec9555af894:tests/auth/infrastructure/test_apple_identity_token_verifier.py:generic-api-key:59
+# False positives in history: KEY was a synthetic QR signer constant in the attendance tests (renamed since).
+253d981cf80dec9cc9adfc300e47ba3058a8909d:tests/attendances/application/test_submit_scan.py:generic-api-key:43
+a1ee9ea012883391ffe89ee8f0379ec7cc7abdd5:tests/attendances/infrastructure/test_hmac_qr_token_signer.py:generic-api-key:20
+a1ee9ea012883391ffe89ee8f0379ec7cc7abdd5:tests/attendances/application/test_attendance_reads.py:generic-api-key:38

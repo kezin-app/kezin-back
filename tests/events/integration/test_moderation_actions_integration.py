@@ -142,7 +142,7 @@ async def _outbox(engine: Any, event_id: UUID) -> list[tuple[str, dict[str, Any]
         rows = await session.execute(
             select(OutboxEventModel)
             .where(OutboxEventModel.payload["event_id"].astext == str(event_id))
-            .order_by(OutboxEventModel.aggregate_seq)
+            .order_by(OutboxEventModel.occurred_at, OutboxEventModel.aggregate_seq)
         )
         # Job requests (participations' start job and promotion) are not events of the event.
         return [
