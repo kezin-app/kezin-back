@@ -23,10 +23,8 @@ from app.modules.attendances.domain.enums import (
     StaffReadOnlyReason,
 )
 from app.modules.attendances.domain.interfaces.repositories import AttendanceRecordRepository
+from app.modules.attendances.domain.rules.correcting_roles import CORRECTING_ROLES
 from app.modules.attendances.domain.rules.windows import correction_open, correction_opens_at
-
-# Roles that may correct records (attendances.admin.yaml; support reads only).
-CORRECTING_ROLES = frozenset({StaffRole.SUPER_ADMIN, StaffRole.ADMIN, StaffRole.MODERATOR})
 
 
 async def load_staff_attendance(

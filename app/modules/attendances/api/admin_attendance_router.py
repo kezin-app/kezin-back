@@ -14,9 +14,7 @@ from app.modules.attendances.api.schemas import (
     AdminAttendanceCorrectionRequest,
     AdminAttendanceResponse,
 )
-from app.modules.attendances.application.operations.load_staff_attendance_operation import (
-    CORRECTING_ROLES,
-)
+from app.modules.attendances.domain.rules.correcting_roles import CORRECTING_ROLES
 
 router = APIRouter(prefix="/admin/events/{event_id}/attendance", tags=["admin_attendances"])
 
