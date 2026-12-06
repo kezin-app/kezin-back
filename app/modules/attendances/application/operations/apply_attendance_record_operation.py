@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -45,6 +46,7 @@ async def apply_attendance_record(
     outbox: EventOutbox,
     command: RecordMethodCommand,
     now: datetime,
+    known: Mapping[UUID, AttendanceRecord] | None = None,
 ) -> AppliedRecord:
     """Creates the person's record with `method` or merges `method` into it (BRQ-06 R4, 4.7: one
     record per person per event, its methods a set). The caller holds the event's
@@ -52,9 +54,15 @@ async def apply_attendance_record(
 
     A new record writes a log row (action add) and emits `attendances.record.created`. A merge
     writes a log row and emits nothing: the record already exists, so analytics must not count a
-    second attendance (D-ATT-17). A method already present writes nothing.
+    second attendance (D-ATT-17). A method already present writes nothing. `known` is the
+    caller's already loaded active records by user id (absent means no record), which spares
+    one read per person.
     """
-    existing = await records.get_active(command.event_id, command.user_id)
+    existing = (
+        known.get(command.user_id)
+        if known is not None
+        else await records.get_active(command.event_id, command.user_id)
+    )
     if existing is not None and command.method in existing.methods:
         return AppliedRecord(existing, RecordChange.UNCHANGED)
     if existing is None:

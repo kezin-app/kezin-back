@@ -41,6 +41,16 @@ class AttendanceEventStateModel(Base):
         ),
         Index("ix_attendance_event_states_status_end", "recording_status", "end_at"),
         Index("ix_attendance_event_states_organizer_status", "organizer_id", "recording_status"),
+        Index(
+            "ix_attendance_event_states_author_due",
+            "start_at",
+            postgresql_where=text("author_record_created_at IS NULL AND cancelled_at IS NULL"),
+        ),
+        Index(
+            "ix_attendance_event_states_evaluation_due",
+            "end_at",
+            postgresql_where=text("evaluated_at IS NULL AND cancelled_at IS NULL"),
+        ),
     )
 
     event_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)

@@ -18,7 +18,7 @@ from app.common.contracts.attendances_events import (
     RECORDING_CORRECTED_VERSION,
 )
 from app.common.events.envelope import DomainEvent, EventDefinition
-from app.modules.attendances.domain.enums import AttendanceMethod
+from app.modules.attendances.domain.enums import ActorKind, AttendanceMethod
 from app.modules.attendances.domain.rules.method_spelling import public_method_name
 
 ATTENDANCES_EVENTS: Final = (
@@ -87,7 +87,7 @@ def record_removed_event(
     event_id: UUID,
     user_id: UUID,
     is_author: bool,
-    actor_kind: str,
+    actor_kind: ActorKind,
     removed_at: datetime,
 ) -> DomainEvent:
     """`attendances.record.removed` v1; `actor_kind` is `organizer` or `staff`

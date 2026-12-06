@@ -84,6 +84,13 @@ class ReplyToAdminCaseUseCase:
         now = self._clock()
         check_bad_faith(command.outcome, command.is_bad_faith)
         try:
+            # Every reply that fans out locks the group's open cases, the requested one included,
+            # in id order before anything else, so two replies on members of one group queue up
+            # instead of deadlocking (the invitation-file decision takes the file lock first and
+            # then the same id order).
+            group_id = await self._cases.get_group_id(case_id)
+            if command.apply_to_group and group_id is not None:
+                await self._cases.open_member_case_ids(group_id)
             case = await self._cases.lock_case(case_id)
             if case is None:
                 raise ReportCaseNotFoundError
