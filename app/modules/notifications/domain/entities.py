@@ -273,3 +273,13 @@ class StaffBrowserToken:
 
     def __repr__(self) -> str:
         return f"StaffBrowserToken(id={self.id}, user_id={self.user_id}, language={self.language})"
+
+
+@dataclass(frozen=True, slots=True)
+class DueCheckOff:
+    """A `scheduled` N15 schedule whose `fire_at` has passed, locked for the fire-time check
+    (story 20-11)."""
+
+    event_id: UUID
+    organizer_id: UUID
+    fire_at: datetime

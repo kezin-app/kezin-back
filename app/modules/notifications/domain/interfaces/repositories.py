@@ -6,6 +6,7 @@ from uuid import UUID
 from app.modules.notifications.domain.entities import (
     CenterItem,
     DeviceToken,
+    DueCheckOff,
     DueDelivery,
     MergeCandidate,
     NewNotification,
@@ -204,6 +205,15 @@ class NotificationRepository(Protocol):
         events; returns the count."""
         ...
 
+    # Weekly marketing run (story 20-11).
+
+    async def count_marketing_since(
+        self, user_ids: Collection[UUID], since: datetime
+    ) -> Mapping[UUID, int]:
+        """How many marketing rows each user got at or after `since` (the rolling 7-day cap,
+        AC8); a user with none is absent."""
+        ...
+
 
 class DeliveryRepository(Protocol):
     """`notification_deliveries` on one SQLAlchemy session; never commits."""
@@ -378,4 +388,21 @@ class CheckOffScheduleRepository(Protocol):
 
     async def cancel(self, event_id: UUID, *, now: datetime) -> None:
         """A `scheduled` or `skipped` row becomes `cancelled`; no row is a no-op."""
+        ...
+
+    async def lock_due(self, now: datetime, limit: int) -> list[DueCheckOff]:
+        """`scheduled` rows with `fire_at <= now`, oldest first, locked for update and skipping
+        rows locked elsewhere (story 20-11)."""
+        ...
+
+    async def rearm(self, event_id: UUID, *, fire_at: datetime, now: datetime) -> None:
+        """Move a `scheduled` row to a later `fire_at` (the event end moved later)."""
+        ...
+
+    async def mark_sent(self, event_id: UUID, *, notification_id: UUID, now: datetime) -> None:
+        """A `scheduled` row becomes `sent` and keeps the id of its N15."""
+        ...
+
+    async def mark_skipped(self, event_id: UUID, *, now: datetime) -> None:
+        """A `scheduled` row becomes `skipped` (A11); a later publish or change re-arms it."""
         ...

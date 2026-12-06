@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -20,6 +20,7 @@ from app.modules.notifications.domain.enums import (
     NotificationType,
     NotificationVariant,
 )
+from app.modules.notifications.domain.rules.catalog import MARKETING_TYPES
 from app.modules.notifications.domain.rules.params import NotificationParams
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_models import (
     NotificationCheckOffScheduleModel,
@@ -348,3 +349,19 @@ class SqlAlchemyNotificationRepository:
             .returning(schedule.event_id)
         )
         return len(result.all())
+
+    async def count_marketing_since(
+        self, user_ids: Collection[UUID], since: datetime
+    ) -> Mapping[UUID, int]:
+        if not user_ids:
+            return {}
+        rows = await self._session.execute(
+            select(_Model.user_id, func.count())
+            .where(
+                _Model.user_id.in_(set(user_ids)),
+                _Model.type.in_([item.value for item in MARKETING_TYPES]),
+                _Model.created_at >= since,
+            )
+            .group_by(_Model.user_id)
+        )
+        return {user_id: count for user_id, count in rows.all()}
