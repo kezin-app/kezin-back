@@ -121,7 +121,9 @@ AcceptLanguageHeader = Annotated[
 async def auth_request_sms_code(
     body: AuthSmsCodeRequest,
     use_case: RequestSmsCodeUseCaseDep,
+    app_version: AppVersionHeader = None,
     client_instance: ClientInstanceHeader = None,
+    client_platform: ClientPlatformHeader = None,
 ) -> AuthSmsCodeResponse:
     """Guest-callable (`security: []`); the SMS text is in the Accept-Language language."""
     return AuthSmsCodeResponse.from_dto(await use_case.execute(body.phone, client_instance))

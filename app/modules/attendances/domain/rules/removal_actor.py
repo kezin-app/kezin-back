@@ -1,15 +1,15 @@
 """Who removed a record, as `attendances.record.removed` spells it (`_events.md`: organizer or
 staff). The log keeps its own actor kinds (`organizer`, `moderator`)."""
 
-from app.modules.attendances.domain.enums import CorrectionActorKind
+from app.modules.attendances.domain.enums import ActorKind, CorrectionActorKind
 
 _EVENT_ACTOR_KINDS = {
-    CorrectionActorKind.ORGANIZER: "organizer",
-    CorrectionActorKind.MODERATOR: "staff",
+    CorrectionActorKind.ORGANIZER: ActorKind.ORGANIZER,
+    CorrectionActorKind.MODERATOR: ActorKind.STAFF,
 }
 
 
-def removal_event_actor_kind(actor_kind: CorrectionActorKind) -> str:
+def removal_event_actor_kind(actor_kind: CorrectionActorKind) -> ActorKind:
     """Only the Organizer (inside the window) and staff (after it) remove records; any other
     actor is a programming error."""
     try:

@@ -237,6 +237,9 @@ async def events_publish_event(
     event_id: UUID,
     user_id: CurrentUserIdDep,
     use_case: PublishEventUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
 ) -> EventPublishResponse:
     """Resubmits a draft a moderator returned: the same checks, screening and routing as create.
     An ever-published draft is a resume, refused after the start. Errors: EVENT_NOT_FOUND (404),
@@ -340,6 +343,9 @@ async def events_update_event(
     body: EventUpdateRequest,
     user_id: CurrentUserIdDep,
     use_case: UpdateEventUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
 ) -> EventUpdateResponse:
     """Edits the sent fields of an event before its start. Capacity cannot go below the joined
     count and a restriction cannot be added or tightened once someone joined; changed text is
@@ -363,6 +369,9 @@ async def events_cancel_event(
     body: EventCancelRequest,
     user_id: CurrentUserIdDep,
     use_case: CancelEventUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
 ) -> EventCancelResponse:
     """Cancels an event from review, published, or an ever-published draft, before its end. A
     reason is mandatory (`other` needs text). Joining closes in the same transaction and joined and

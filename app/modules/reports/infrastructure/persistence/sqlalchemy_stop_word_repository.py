@@ -187,7 +187,9 @@ class SqlAlchemyStopWordRepository:
 
 def _raise_duplicate_or_reraise(error: IntegrityError) -> NoReturn:
     """The active-term unique index means a concurrent twin; any other violation is a bug."""
-    if _ACTIVE_TERM_INDEX in str(error.orig):
+    # asyncpg's `UniqueViolationError` is the cause of the DBAPI wrapper SQLAlchemy raises.
+    driver_error = getattr(error.orig, "__cause__", None)
+    if getattr(driver_error, "constraint_name", None) == _ACTIVE_TERM_INDEX:
         raise AdminReportStopWordDuplicateError() from error
     raise error
 
