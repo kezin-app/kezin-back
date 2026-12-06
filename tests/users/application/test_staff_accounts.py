@@ -172,7 +172,7 @@ def test_creating_an_account_returns_it_invited_with_the_one_time_link() -> None
     assert created.account.account_state == "invited"
     assert created.account.email == "new.staff@example.com"
     assert (
-        created.setup.setup_url == "https://admin.example.test/setup-password?token=synthetic-token"
+        created.setup.setup_url == "https://admin.example.test/#/sign-in/password-setup?token=synthetic-token"
     )
     [entry] = rig.audit.actions
     assert entry.action == "users.staff_account.created"

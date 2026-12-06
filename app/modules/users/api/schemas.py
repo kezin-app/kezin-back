@@ -1292,7 +1292,11 @@ class AdminStaffSetupLinkResponse(BaseModel):
     setup_url: str = Field(
         ...,
         json_schema_extra={"format": "uri"},
-        description="One-time password setup link; shown once, only its hash is stored.",
+        description=(
+            "One-time password setup link "
+            "`<admin origin>/#/sign-in/password-setup?token=<setup token>`; "
+            "shown once, only its hash is stored."
+        ),
     )
     expires_at: datetime
 

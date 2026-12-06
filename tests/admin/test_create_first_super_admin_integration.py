@@ -91,7 +91,7 @@ def test_the_first_super_admin_sets_a_password_from_the_link_and_signs_in(
 ) -> None:
     (created,) = _run_command(integration_settings, [FOUNDER])
 
-    assert created.setup_url.startswith(f"{BASE_URL}/setup-password?token=")
+    assert created.setup_url.startswith(f"{BASE_URL}/#/sign-in/password-setup?token=")
     assert _staff_rows() == [("super_admin", "founder@example.com", False)]
     setup = integration_client.post(
         "/v1/admin/auth/password-setup", json={"setup_token": _token(created), "password": PASSWORD}

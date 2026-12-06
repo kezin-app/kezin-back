@@ -39,7 +39,7 @@ TOKEN = "synthetic-token_-AZaz09"
 
 def test_setup_link_is_the_base_the_path_and_the_token() -> None:
     assert SetupLinkBuilder("https://admin.example.test/").build(TOKEN) == (
-        f"https://admin.example.test/setup-password?token={TOKEN}"
+        f"https://admin.example.test/#/sign-in/password-setup?token={TOKEN}"
     )
 
 
