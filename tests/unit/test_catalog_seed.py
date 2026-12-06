@@ -69,8 +69,7 @@ def test_committed_dataset_passes_with_counts(capsys: pytest.CaptureFixture[str]
     assert main([str(SEED_DIR)]) == 0
 
     output = capsys.readouterr().out
-    assert "1 city, 8 districts, 4 languages, 0 categories" in output
-    assert "categories are pending" in output
+    assert "1 city, 8 districts, 4 languages, 16 categories" in output
 
 
 def test_committed_dataset_stays_reviewable() -> None:
