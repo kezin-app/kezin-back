@@ -7,7 +7,6 @@ from app.modules.events.domain.entities import (
     AdminEventSearch,
     Event,
     EventChange,
-    EventMembershipFacts,
     EventPhoto,
     EventReadRecord,
     EventStateTransition,
@@ -21,12 +20,6 @@ from app.modules.events.domain.enums import EventState, SavedSortKey
 
 
 class EventRepository(Protocol):
-    async def get_membership_facts(
-        self, event_ids: Sequence[UUID]
-    ) -> Mapping[UUID, EventMembershipFacts]:
-        """The facts of the events that exist and are not deleted; unknown ids are absent."""
-        ...
-
     async def get_event(self, event_id: UUID) -> Event | None:
         """One event that is not deleted, whatever its state."""
         ...
