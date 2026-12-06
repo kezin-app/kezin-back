@@ -332,7 +332,9 @@ async def test_a_hide_an_unpublish_and_a_photo_removal_reach_the_right_people(
     )
     await world.run_worker()
 
-    assert [item.variant for item in await world.notifications(joined)] == [
+    # The worker handles the hide and the unpublish independently, so their creation order is not
+    # part of the contract: compare the set of variants.
+    assert sorted(item.variant for item in await world.notifications(joined)) == [
         "no_longer_available",
         "unpublished",
     ]

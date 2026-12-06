@@ -40,7 +40,7 @@ from tests.attendances.fakes import (
 
 START = datetime(2027, 3, 1, 15, 0, tzinfo=UTC)
 END = START + timedelta(hours=2)
-KEY = "synthetic-attendance-qr-secret-of-32-bytes"
+SIGNER_SEED = "synthetic-attendance-qr-secret-of-32-bytes"
 
 
 class RecordingCompletion:
@@ -74,7 +74,7 @@ class World:
         self.records = InMemoryRecordRepository()
         self.memberships = FakeMembershipReader()
         self.scanner_join = FakeScannerJoinService()
-        self.signer = HmacQrTokenSigner(KEY)
+        self.signer = HmacQrTokenSigner(SIGNER_SEED)
         self.outbox = RecordingOutbox()
         self.completion = RecordingCompletion()
         self.unit_of_work = CountingUnitOfWork()
