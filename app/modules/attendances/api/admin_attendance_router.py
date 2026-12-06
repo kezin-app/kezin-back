@@ -14,6 +14,9 @@ from app.modules.attendances.api.schemas import (
     AdminAttendanceCorrectionRequest,
     AdminAttendanceResponse,
 )
+from app.modules.attendances.application.operations.load_staff_attendance_operation import (
+    CORRECTING_ROLES,
+)
 
 router = APIRouter(prefix="/admin/events/{event_id}/attendance", tags=["admin_attendances"])
 
@@ -35,7 +38,7 @@ AttendanceReaderDep = Annotated[
 ]
 AttendanceCorrectorDep = Annotated[
     StaffPrincipal,
-    Depends(require_staff_roles(StaffRole.SUPER_ADMIN, StaffRole.ADMIN, StaffRole.MODERATOR)),
+    Depends(require_staff_roles(*CORRECTING_ROLES)),
 ]
 
 

@@ -541,6 +541,28 @@ def test_a_failing_audit_write_rolls_the_whole_correction_back() -> None:
     assert "commit" not in world.steps.steps
 
 
+def test_a_failing_tab_read_rolls_back_instead_of_failing_a_saved_correction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World()
+    ann = world.going("Ann")
+
+    async def failing_tab(*_args: Any, **_kwargs: Any) -> StaffAttendanceDto:
+        raise RuntimeError("tab read failed")
+
+    monkeypatch.setattr(
+        "app.modules.attendances.application.use_cases.create_correction.load_staff_attendance",
+        failing_tab,
+    )
+
+    with pytest.raises(RuntimeError):
+        world.correct(ADD, ann)
+
+    # The tab is read before the commit, so nothing is committed when the read fails.
+    assert world.steps.steps[-1] == "rollback"
+    assert "commit" not in world.steps.steps
+
+
 def test_refusals_are_checked_in_contract_order() -> None:
     """Window, then reason, then case link, then the Organizer, then participation."""
     inside = World(END + timedelta(hours=1))

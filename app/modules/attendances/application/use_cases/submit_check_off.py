@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -105,13 +106,13 @@ class SubmitCheckOffUseCase:
             going | records.keys()
         ):
             raise AttendanceUserNotParticipantError
-        removals = [records[uid] for uid in sorted(set(command.unmark_user_ids)) if uid in records]
+        removals = [records[uid] for uid in sorted(command.unmark_user_ids) if uid in records]
         if not command.confirm_qr_removal and any(
             AttendanceMethod.QR in record.methods for record in removals
         ):
             raise AttendanceQrRemovalConfirmationRequiredError
         await self._remove(removals, user_id, now)
-        await self._mark(sorted(set(command.mark_user_ids)), event_id, user_id, now)
+        await self._mark(sorted(command.mark_user_ids), records, event_id, user_id, now)
         summary = await summarize_attendance(
             self._records, self._memberships, event.facts, locked.recording_status, now
         )
@@ -132,7 +133,12 @@ class SubmitCheckOffUseCase:
             )
 
     async def _mark(
-        self, user_ids: list[UUID], event_id: UUID, organizer_id: UUID, now: datetime
+        self,
+        user_ids: list[UUID],
+        records: Mapping[UUID, AttendanceRecord],
+        event_id: UUID,
+        organizer_id: UUID,
+        now: datetime,
     ) -> None:
         for marked in user_ids:
             await apply_attendance_record(
@@ -146,4 +152,5 @@ class SubmitCheckOffUseCase:
                     actor_kind=CorrectionActorKind.ORGANIZER,
                 ),
                 now,
+                records,
             )
