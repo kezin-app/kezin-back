@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -54,10 +55,17 @@ def _record(status: DeliveryStatus = DeliveryStatus.PENDING) -> NotificationReco
 
 
 def _device(
-    token: str, language: DeviceLanguage = "ru", permission: PushPermission = PushPermission.GRANTED
+    token: str,
+    language: DeviceLanguage = "ru",
+    permission: PushPermission = PushPermission.GRANTED,
+    session_id: UUID | None = None,
 ) -> DeviceToken:
     return DeviceToken(
-        id=uuid4(), token_ciphertext=token.encode(), language=language, permission=permission
+        id=uuid4(),
+        token_ciphertext=token.encode(),
+        language=language,
+        permission=permission,
+        session_id=session_id or uuid4(),
     )
 
 
@@ -157,6 +165,7 @@ def _dispatch(
     *,
     push: Push | None = None,
     accounts: Accounts | None = None,
+    excluded_session_id: UUID | None = None,
 ) -> tuple[DeliveryStatus | None, Notifications, Deliveries, Tokens, Push]:
     notifications, deliveries, tokens = Notifications(record), Deliveries(), Tokens(devices)
     push = push or Push()
@@ -169,7 +178,7 @@ def _dispatch(
             cast(PushProvider, push),
             cast(PushTokenCipher, Cipher()),
             lambda: NOW,
-        ).execute(record.id if record else uuid4())
+        ).execute(record.id if record else uuid4(), excluded_session_id)
     )
     return status, notifications, deliveries, tokens, push
 
@@ -296,3 +305,49 @@ def test_a_token_under_an_unknown_key_is_kept_and_retried() -> None:
     [failed] = deliveries.added
     assert failed["status"] is AttemptStatus.FAILED
     assert failed["last_error_code"] == "token_key_unknown"
+
+
+def _security_record(variant: NotificationVariant) -> NotificationRecord:
+    return replace(_record(), type=NotificationType.ACCOUNT_SECURITY, variant=variant, params={})
+
+
+def test_the_device_of_the_excluded_session_gets_no_push() -> None:
+    new_session = uuid4()
+    new_device = _device("token-new", session_id=new_session)
+    old_device = _device("token-old")
+
+    status, _, deliveries, _, push = _dispatch(
+        _security_record(NotificationVariant.NEW_SIGN_IN),
+        [new_device, old_device],
+        excluded_session_id=new_session,
+    )
+
+    assert status is DeliveryStatus.DELIVERED
+    assert [item.device_tokens for item in push.sent] == [("token-old",)]
+    assert [item["push_token_id"] for item in deliveries.added] == [old_device.id]
+
+
+def test_only_the_excluded_device_means_no_token() -> None:
+    session_id = uuid4()
+
+    status, notifications, _, _, push = _dispatch(
+        _security_record(NotificationVariant.NEW_SIGN_IN),
+        [_device("token", session_id=session_id)],
+        excluded_session_id=session_id,
+    )
+
+    assert status is DeliveryStatus.NOT_DELIVERED
+    assert notifications.outcomes == [(DeliveryStatus.NOT_DELIVERED, NotDeliveredReason.NO_TOKEN)]
+    assert push.sent == []
+
+
+@pytest.mark.parametrize(
+    "variant", [NotificationVariant.DELETION_CONFIRMED, NotificationVariant.SIGNED_OUT_ELSEWHERE]
+)
+def test_an_account_pending_deletion_gets_no_push(variant: NotificationVariant) -> None:
+    status, _, _, _, push = _dispatch(
+        _security_record(variant), [_device("token")], accounts=Accounts("deletion_requested")
+    )
+
+    assert status is None
+    assert push.sent == []

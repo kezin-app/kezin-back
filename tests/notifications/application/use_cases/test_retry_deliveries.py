@@ -58,7 +58,11 @@ def _due(
         attempt_count=attempt_count,
         first_try_at=FIRST_TRY,
         device=DeviceToken(
-            id=uuid4(), token_ciphertext=token.encode(), language="en", permission=permission
+            id=uuid4(),
+            token_ciphertext=token.encode(),
+            language="en",
+            permission=permission,
+            session_id=uuid4(),
         ),
         notification=record or _record(),
     )

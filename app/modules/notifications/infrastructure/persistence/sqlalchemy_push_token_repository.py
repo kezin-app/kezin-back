@@ -90,7 +90,13 @@ class SqlAlchemyPushTokenRepository:
 
     async def list_devices(self, user_id: UUID) -> list[DeviceToken]:
         rows = await self._session.execute(
-            select(_Model.id, _Model.token_ciphertext, _Model.language, _Model.permission)
+            select(
+                _Model.id,
+                _Model.token_ciphertext,
+                _Model.language,
+                _Model.permission,
+                _Model.session_id,
+            )
             .where(_Model.user_id == user_id)
             .order_by(_Model.created_at, _Model.id)
         )
@@ -100,9 +106,16 @@ class SqlAlchemyPushTokenRepository:
                 token_ciphertext=row.token_ciphertext,
                 language=device_language(row.language),
                 permission=PushPermission(row.permission),
+                session_id=row.session_id,
             )
             for row in rows
         ]
 
     async def delete_by_id(self, token_id: UUID) -> None:
         await self._session.execute(delete(_Model).where(_Model.id == token_id))
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        result = await self._session.execute(
+            delete(_Model).where(_Model.user_id == user_id).returning(_Model.id)
+        )
+        return len(result.all())

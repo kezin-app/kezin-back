@@ -88,7 +88,9 @@ class NotificationDraft:
 
     `params` are raw values for the whitelist builder; `is_private_event` drops location texts.
     `author_id` is the chat author (N9) or invitation sender (N12) whose blockers get nothing
-    (BRQ-10 A4). N4 drafts with an `event_id` merge within 10 minutes (A3)."""
+    (BRQ-10 A4). N4 drafts with an `event_id` merge within 10 minutes (A3).
+    `excluded_session_id` is the device session the push skips: N13 is about that session
+    (story 20-7)."""
 
     recipient_ids: Sequence[UUID]
     type: NotificationType
@@ -100,6 +102,7 @@ class NotificationDraft:
     event_id: UUID | None = None
     event_title: str | None = None
     author_id: UUID | None = None
+    excluded_session_id: UUID | None = None
 
 
 class DeviceSendResult(StrEnum):
@@ -132,6 +135,16 @@ class CenterPageDto:
 
     items: tuple[CenterItemDto, ...]
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class ErasedUserData:
+    """What an erasure or a merge removed for one user (story 20-7)."""
+
+    push_tokens: int
+    settings: int
+    notifications: int
+    check_off_schedules: int
 
 
 @dataclass(frozen=True, slots=True)
