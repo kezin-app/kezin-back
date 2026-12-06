@@ -1,12 +1,13 @@
 """The one-time password setup link of a staff account (DEC-C5, BRQ-13 4.3).
 
-The link is `<ADMIN_APP_BASE_URL>/setup-password?token=<token>`. The caller shows it once and
-never logs it or stores it.
+The link is `<ADMIN_APP_BASE_URL>/#/sign-in/password-setup?token=<token>`, the route of the admin
+app (hash URL: the token never reaches a server request or a `Referer`). The caller shows it once
+and never logs it or stores it.
 """
 
 from urllib.parse import quote
 
-SETUP_PATH = "setup-password"
+SETUP_PATH = "#/sign-in/password-setup"
 
 
 class AdminAppBaseUrlMissingError(RuntimeError):

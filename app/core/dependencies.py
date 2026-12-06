@@ -395,6 +395,9 @@ from app.modules.notifications.infrastructure.persistence.sqlalchemy_setting_rep
 from app.modules.notifications.infrastructure.persistence.sqlalchemy_staff_alert_repository import (
     SqlAlchemyStaffAlertRepository,
 )
+from app.modules.notifications.infrastructure.persistence.sqlalchemy_staff_push_token_repository import (
+    SqlAlchemyStaffPushTokenRepository,
+)
 from app.modules.notifications.public.incident_notice_service import (
     NotificationsIncidentNoticeService,
 )
@@ -1572,6 +1575,7 @@ def build_notification_deps(events: EventRegistry) -> NotificationDeps:
         push_tokens_for=SqlAlchemyPushTokenRepository,
         settings_for=SqlAlchemySettingRepository,
         staff_alerts_for=SqlAlchemyStaffAlertRepository,
+        staff_push_tokens_for=SqlAlchemyStaffPushTokenRepository,
         check_off_schedules_for=SqlAlchemyCheckOffScheduleRepository,
     )
 

@@ -221,7 +221,7 @@ def parse_notifications_token_keys(value: str, environment: str) -> tuple[tuple[
 
 def _resolve_environment() -> str:
     environment = os.environ.get("ENVIRONMENT")
-    if environment is None:
+    if environment is None or not environment.strip():
         raise RuntimeError("ENVIRONMENT must be set")
     return environment
 
@@ -338,24 +338,11 @@ class Settings(BaseSettings):
     google_ios_client_id: str
     google_android_client_id: str
     google_web_client_id: str
-    otp_expire_seconds: int
-    otp_max_attempts: int
     dev_otp_code: str | None
     legal_operator_name: str = LEGAL_OPERATOR_NAME_PLACEHOLDER
     legal_operator_contact_email: str = LEGAL_OPERATOR_EMAIL_PLACEHOLDER
     incident_operator_name: str = INCIDENT_OPERATOR_NAME_PLACEHOLDER
     incident_operator_contact: str = INCIDENT_OPERATOR_CONTACT_PLACEHOLDER
-    otp_email_enabled: bool
-    smtp_host: str | None
-    smtp_port: int
-    smtp_username: str | None
-    smtp_password: str | None
-    smtp_sender_email: str | None
-    smtp_sender_name: str
-    smtp_use_tls: bool
-    smtp_use_ssl: bool
-    rate_limit_login: str
-    rate_limit_verify: str
     app_title: str
     app_description: str
     health_status: str

@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from app.common.exceptions.base import DependencyUnavailableError
+from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.modules.legal_documents.domain.entities import CurrentVersionRecord
 from app.modules.legal_documents.public.legal_document_version_reader import (
     LegalDocumentsVersionReader,
@@ -70,13 +70,13 @@ def test_current_versions_are_keyed_by_type() -> None:
     assert versions["privacy_policy"].title == "privacy_policy title"
 
 
-def test_one_current_version_and_an_unknown_type_raises() -> None:
+def test_one_current_version_and_a_type_without_a_published_version_fails_typed() -> None:
     reader = LegalDocumentsVersionReader(
         RepositoryFake({"privacy_policy": _record("privacy_policy")})
     )
 
     assert asyncio.run(reader.get_current_version("privacy_policy")).version == "1.0"
-    with pytest.raises(LookupError):
+    with pytest.raises(InvalidDependencyStateError):
         asyncio.run(reader.get_current_version("community_rules"))
 
 
@@ -111,3 +111,15 @@ def test_a_database_failure_fails_closed() -> None:
     ):
         with pytest.raises(DependencyUnavailableError):
             asyncio.run(call)
+
+
+def test_a_missing_organizer_terms_version_is_a_503_not_a_lookup_error() -> None:
+    reader = LegalDocumentsVersionReader(
+        RepositoryFake({"privacy_policy": _record("privacy_policy")})
+    )
+
+    with pytest.raises(InvalidDependencyStateError) as raised:
+        asyncio.run(reader.get_current_versions(["privacy_policy", "organizer_terms"], "ru"))
+
+    assert raised.value.dependency == "legal_documents"
+    assert raised.value.code == "DEPENDENCY_UNAVAILABLE"

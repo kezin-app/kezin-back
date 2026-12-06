@@ -3,7 +3,8 @@ A22, R9; BRQ-14 S2.3, A3, AC6; BRQ-10 A8).
 
 The current version is the stored `effective` row (never computed from `effective_at`). The text
 is in the requested language, else in `ru`. A type with no effective version is a defect (the seed
-guarantees one) and raises `LookupError`. A database failure fails closed with
+guarantees one) and raises `InvalidDependencyStateError` (503 `DEPENDENCY_UNAVAILABLE`), not a bare
+`LookupError` that would surface as a 500. A database failure fails closed with
 `DEPENDENCY_UNAVAILABLE`; the reader never answers with default figures.
 """
 
@@ -13,12 +14,13 @@ from typing import TypeVar, cast, get_args
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.contracts.legal_documents import LegalDocumentType, LegalDocumentVersion
-from app.common.exceptions.base import DependencyUnavailableError
+from app.common.exceptions.base import DependencyUnavailableError, InvalidDependencyStateError
 from app.modules.legal_documents.domain.entities import CurrentVersionRecord
 from app.modules.legal_documents.domain.interfaces.repositories import LegalDocumentRepository
 from app.modules.legal_documents.domain.rules.versions import latest_version
 
 _DEPENDENCY = "database"
+_DEPENDENCY_NAME = "legal_documents"
 _DOCUMENT_TYPES: frozenset[str] = frozenset(get_args(LegalDocumentType))
 _T = TypeVar("_T")
 
@@ -39,7 +41,7 @@ class LegalDocumentsVersionReader:
         records = await _guarded(self._repository.list_current(document_types, language))
         missing = sorted(set(document_types) - set(records))
         if missing:
-            raise LookupError(f"no effective legal document version for {', '.join(missing)}")
+            raise InvalidDependencyStateError(_DEPENDENCY_NAME)
         return {document_type: _to_version(record) for document_type, record in records.items()}
 
     async def get_reconsent_baselines(

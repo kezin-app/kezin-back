@@ -34,7 +34,6 @@ markers = [
     "integration: tests that use real app wiring, database, ORM, or infrastructure",
 ]
 filterwarnings = [
-    "ignore:'asyncio\\.iscoroutinefunction' is deprecated:DeprecationWarning:slowapi\\.extension",
     "ignore:Message\\.token is deprecated:DeprecationWarning",
 ]
 

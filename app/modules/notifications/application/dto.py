@@ -37,6 +37,7 @@ from app.modules.notifications.domain.interfaces.repositories import (
     PushTokenRepository,
     SettingRepository,
     StaffAlertRepository,
+    StaffPushTokenRepository,
 )
 from app.modules.notifications.domain.rules.params import RawParamValue
 
@@ -69,6 +70,8 @@ class NotificationDeps:
     settings_for: Callable[[AsyncSession], SettingRepository]
     # Story 20-12: staff alerts (e-mail job, alert subscribers).
     staff_alerts_for: Callable[[AsyncSession], StaffAlertRepository]
+    # Story 20-14: staff web-push tokens.
+    staff_push_tokens_for: Callable[[AsyncSession], StaffPushTokenRepository]
     # Story 20-8: the N15 schedules armed and cancelled by the event reactions.
     check_off_schedules_for: Callable[[AsyncSession], CheckOffScheduleRepository]
 
@@ -165,6 +168,20 @@ class StaffAlertPageDto:
     items: tuple[StaffAlertDto, ...]
     unread_count: int
     pagination: PaginationMeta
+
+
+@dataclass(frozen=True, slots=True)
+class GuestCaseEmail:
+    """The e-mail a guest complaint's status change sends (story 20-10; BRQ-11 A1): the case
+    number and the N10 variant only. The address is read from the event, used once and never
+    logged or stored."""
+
+    address: str
+    case_number: str
+    variant: NotificationVariant
+
+    def __repr__(self) -> str:
+        return f"GuestCaseEmail(case_number={self.case_number}, variant={self.variant})"
 
 
 class CreationKwargs(TypedDict):

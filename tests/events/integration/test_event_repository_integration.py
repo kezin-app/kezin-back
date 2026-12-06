@@ -15,8 +15,6 @@ from app.modules.events.domain.enums import (
     CancelReasonCode,
     EventLanguage,
     EventState,
-    EventType,
-    JoinPolicy,
     RestrictionGender,
     RestrictionJustification,
     SkillLevel,
@@ -37,47 +35,6 @@ def _async_test(test: Callable[..., Coroutine[Any, Any, None]]) -> Callable[...,
         asyncio.run(test(*args, **kwargs))
 
     return run
-
-
-@_async_test
-async def test_the_membership_facts_are_the_columns_of_existing_events(
-    integration_session_maker: SessionMaker,
-) -> None:
-    organizer_id = uuid4()
-    async with integration_session_maker() as session:
-        event = await seed_event(
-            session,
-            organizer_id=organizer_id,
-            capacity=6,
-            join_policy=JoinPolicy.APPROVAL,
-            audience=EventType.PRIVATE,
-        )
-        facts = await SqlAlchemyEventRepository(session).get_membership_facts([event.id, uuid4()])
-        await session.rollback()
-
-    assert set(facts) == {event.id}
-    fact = facts[event.id]
-    assert fact.organizer_id == organizer_id
-    assert (fact.state, fact.capacity, fact.join_policy) == (
-        EventState.PUBLISHED,
-        6,
-        JoinPolicy.APPROVAL,
-    )
-
-
-@_async_test
-async def test_a_deleted_event_has_no_facts_and_no_ids_give_nothing(
-    integration_session_maker: SessionMaker,
-) -> None:
-    async with integration_session_maker() as session:
-        event = await seed_event(
-            session, state=EventState.DRAFT, ever_published=False, deleted_at=utc_now()
-        )
-        repository = SqlAlchemyEventRepository(session)
-
-        assert await repository.get_membership_facts([event.id]) == {}
-        assert await repository.get_membership_facts([]) == {}
-        await session.rollback()
 
 
 @_async_test

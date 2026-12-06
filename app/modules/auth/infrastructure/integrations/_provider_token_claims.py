@@ -29,7 +29,7 @@ async def verified_claims(
     *,
     provider: str,
     keys: CachedJwks,
-    audience: str,
+    audience: str | list[str],
     issuer: str | Container[str],
 ) -> dict[str, Any]:
     try:

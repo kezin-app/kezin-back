@@ -147,19 +147,6 @@ class EventSave:
     created_at: datetime
 
 
-@dataclass(frozen=True, slots=True)
-class EventMembershipFacts:
-    """The columns of one event the membership interim adapter reads: who organizes it, whether
-    it is open to joins by state and start, how many seats it has and how joining works."""
-
-    event_id: UUID
-    organizer_id: UUID
-    state: EventState
-    start_at: datetime
-    capacity: int
-    join_policy: JoinPolicy
-
-
 class StateColumns(TypedDict, total=False):
     """The columns a state change may write next to `state` and `updated_at`."""
 

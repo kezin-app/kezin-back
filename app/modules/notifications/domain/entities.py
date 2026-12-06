@@ -220,7 +220,8 @@ class NewStaffAlert:
 
 @dataclass(frozen=True, slots=True)
 class StaffAlertRecord:
-    """What the e-mail job re-reads of one staff alert (story 20-12)."""
+    """What the e-mail job (story 20-12) and the web-push job (story 20-14) re-read of one staff
+    alert."""
 
     id: UUID
     alert_type: StaffAlertType
@@ -228,6 +229,9 @@ class StaffAlertRecord:
     recipient_user_id: UUID | None
     params: dict[str, str]
     email_sent_at: datetime | None
+    # Story 20-14: the linked object the web push carries (BRQ-13 R7).
+    object_type: str | None = None
+    object_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,3 +246,29 @@ class StaffAlertInboxItem:
     params: dict[str, str]
     created_at: datetime
     read_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredStaffPushToken:
+    """A stored staff web-push token without its value (`notification_staff_push_tokens`,
+    Decision D-35; story 20-14)."""
+
+    id: UUID
+    user_id: UUID
+    session_id: UUID
+    language: DeviceLanguage
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class StaffBrowserToken:
+    """A stored staff web-push token with its ciphertext, for the web push only; never logged."""
+
+    id: UUID
+    user_id: UUID
+    token_ciphertext: bytes
+    language: DeviceLanguage
+
+    def __repr__(self) -> str:
+        return f"StaffBrowserToken(id={self.id}, user_id={self.user_id}, language={self.language})"
