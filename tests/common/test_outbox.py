@@ -449,6 +449,8 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.alert_age_review_queued",
         "notifications.alert_incident_registered",
         "notifications.alert_emergency_activity",
+        "notifications.remove_staff_push_token_on_session_revoked",
+        "notifications.remove_staff_push_tokens_on_user_deleted",
     }
     assert [item.name for item in subscribers.for_event("users.user.deleted", 2)] == [
         "auth.erase_deleted_user",
@@ -456,6 +458,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "invitations.erase_on_user_deleted",
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
+        "notifications.remove_staff_push_tokens_on_user_deleted",
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
         "chats.erase_on_user_deleted",
@@ -490,6 +493,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.deliver_incident_notice_batch",
         "notifications.dispatch",
         "notifications.purge_expired",
+        "notifications.purge_stale_staff_push_tokens",
         "notifications.release_quiet_hours",
         "notifications.retry_deliveries",
         "notifications.send_staff_alert_email",
@@ -550,6 +554,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.retry_deliveries",
         "notifications.release_quiet_hours",
         "notifications.purge_expired",
+        "notifications.purge_stale_staff_push_tokens",
         "notifications.send_staff_alert_email",
         "notifications.deliver_incident_notice_batch",
         "notifications.send_staff_web_push",

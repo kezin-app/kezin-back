@@ -14,7 +14,11 @@ from app.modules.notifications.application.dto import (
     StaffAlertDto,
     StaffAlertPageDto,
 )
-from app.modules.notifications.domain.entities import SettingRow, StoredPushToken
+from app.modules.notifications.domain.entities import (
+    SettingRow,
+    StoredPushToken,
+    StoredStaffPushToken,
+)
 from app.modules.notifications.domain.enums import (
     NotificationTargetType,
     NotificationType,
@@ -283,3 +287,28 @@ class AdminStaffAlertPageResponse(BaseModel):
             unread_count=dto.unread_count,
             pagination=dto.pagination,
         )
+
+
+class AdminStaffPushTokenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    token: str = Field(
+        ...,
+        min_length=MIN_TOKEN_LENGTH,
+        max_length=MAX_TOKEN_LENGTH,
+        description="FCM web-push registration token of this browser (Firebase JS SDK `getToken`).",
+        repr=False,
+    )
+
+
+class AdminStaffPushTokenResponse(BaseModel):
+    """The token itself is never returned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: Language
+    updated_at: datetime
+
+    @classmethod
+    def from_entity(cls, token: StoredStaffPushToken) -> AdminStaffPushTokenResponse:
+        return cls(language=token.language, updated_at=token.updated_at)

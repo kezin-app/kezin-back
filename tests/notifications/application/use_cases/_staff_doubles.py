@@ -51,7 +51,12 @@ class StaffAlerts:
             recipient_user_id=row.recipient_user_id,
             params=row.params,
             email_sent_at=self.email_sent.get(alert_id),
+            object_type=row.object_type,
+            object_id=row.object_id,
         )
+
+    async def get(self, alert_id: UUID) -> StaffAlertRecord | None:
+        return await self.lock(alert_id)
 
     async def mark_email_sent(self, alert_id: UUID, *, now: datetime) -> None:
         self.email_sent[alert_id] = now

@@ -50,6 +50,7 @@ def test_subscriber_listens_to_user_deleted_v2_and_is_registered() -> None:
         "invitations.erase_on_user_deleted",
         "requests.erase_on_user_deleted",
         "blocks.remove_user_blocks",
+        "notifications.remove_staff_push_tokens_on_user_deleted",
         "plans.erase_items_on_user_deleted",
         "plans.erase_reminders_on_user_deleted",
         "chats.erase_on_user_deleted",

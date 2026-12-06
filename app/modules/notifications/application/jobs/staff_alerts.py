@@ -1,6 +1,5 @@
 """Staff alert and incident notice jobs (story 20-12). All run on request only (no cron)."""
 
-import logging
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
@@ -15,6 +14,9 @@ from app.modules.notifications.application.use_cases.deliver_incident_notice_bat
 from app.modules.notifications.application.use_cases.send_staff_alert_email import (
     SendStaffAlertEmailUseCase,
 )
+from app.modules.notifications.application.use_cases.send_staff_web_push import (
+    SendStaffWebPushUseCase,
+)
 from app.modules.notifications.domain.rules.incident_notices import (
     DELIVER_INCIDENT_NOTICE_BATCH_JOB_NAME,
 )
@@ -23,14 +25,12 @@ from app.modules.notifications.domain.rules.staff_alerts import (
     SEND_STAFF_WEB_PUSH_JOB_NAME,
 )
 
-logger = logging.getLogger(__name__)
-
 
 def build_staff_alerts_jobs(deps: NotificationDeps) -> tuple[JobDefinition, ...]:
     return (
         send_staff_alert_email_job(deps),
         deliver_incident_notice_batch_job(deps),
-        send_staff_web_push_job(),
+        send_staff_web_push_job(deps),
     )
 
 
@@ -72,13 +72,17 @@ def deliver_incident_notice_batch_job(deps: NotificationDeps) -> JobDefinition:
     return JobDefinition(name=DELIVER_INCIDENT_NOTICE_BATCH_JOB_NAME, handler=run)
 
 
-def send_staff_web_push_job() -> JobDefinition:
-    """Placeholder handler of the `case_deadline_80` web push (D-NTF-12-5): story 20-14 owns the
-    staff push tokens and replaces this handler with the sender. Until then no staff token can
-    exist, so the request is accepted, logged at WARNING and dropped (an unregistered job name
-    would be dead-lettered by the dispatcher); the e-mail of the alert still goes out."""
+def send_staff_web_push_job(deps: NotificationDeps) -> JobDefinition:
+    """On request from a new `case_deadline_80` alert; args `alert_id` (story 20-14)."""
 
     async def run(session: AsyncSession, args: Mapping[str, Any]) -> None:
-        logger.warning("staff_web_push_not_built alert_id=%s", args.get("alert_id"))
+        await SendStaffWebPushUseCase(
+            deps.staff_alerts_for(session),
+            deps.staff_push_tokens_for(session),
+            deps.accounts_for(session),
+            deps.staff_credentials_for(session),
+            deps.push,
+            deps.push_token_cipher,
+        ).execute(UUID(str(args["alert_id"])))
 
     return JobDefinition(name=SEND_STAFF_WEB_PUSH_JOB_NAME, handler=run)
