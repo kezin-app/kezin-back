@@ -123,6 +123,22 @@ def push_actions(notification_type: NotificationType) -> tuple[NotificationPushA
     return ()
 
 
+def accepts_recipient_status(
+    notification_type: NotificationType, variant: NotificationVariant | None, status: str
+) -> bool:
+    """Only `active` accounts get notification rows (`notifications.md` §2), except N13
+    "deletion confirmed": the deletion request that triggers it has already made the account
+    `deletion_requested` (BRQ-10 4.2; D-NTF-7-1). The push stays for `active` accounts only:
+    the same request revokes every session and so removes every device token (BRQ-10 4.7)."""
+    if status == "active":
+        return True
+    return (
+        status == "deletion_requested"
+        and notification_type is T.ACCOUNT_SECURITY
+        and variant is V.DELETION_CONFIRMED
+    )
+
+
 def is_allowed_variant(
     notification_type: NotificationType, variant: NotificationVariant | None
 ) -> bool:

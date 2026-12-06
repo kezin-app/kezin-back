@@ -45,6 +45,10 @@ class SettingRepository(Protocol):
         """The users among `user_ids` who switched `notification_type` off (A2)."""
         ...
 
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Delete every switch of the user (erasure, merge; story 20-7); returns the count."""
+        ...
+
 
 class PushTokenRepository(Protocol):
     """`notification_push_tokens` on one SQLAlchemy session; never commits. Never reads or
@@ -77,6 +81,10 @@ class PushTokenRepository(Protocol):
 
     async def delete_by_id(self, token_id: UUID) -> None:
         """Delete a token the provider rejected; its deliveries go with it (FK cascade)."""
+        ...
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Delete every token of the user (erasure, merge; story 20-7); returns the count."""
         ...
 
 
@@ -169,6 +177,26 @@ class NotificationRepository(Protocol):
         """Set `read_at` of every unread live item of the user, N9 included (D-20)."""
         ...
 
+    # Account reactions (story 20-7).
+
+    async def delete_for_user(self, user_id: UUID) -> int:
+        """Delete every row of the user, deliveries included (FK cascade); returns the count."""
+        ...
+
+    async def delete_for_user_by_status(
+        self,
+        user_id: UUID,
+        types: Collection[NotificationType],
+        statuses: Collection[DeliveryStatus],
+    ) -> int:
+        """Delete the user's rows of `types` in one of `statuses`; returns the count."""
+        ...
+
+    async def delete_check_off_schedules(self, organizer_id: UUID) -> int:
+        """Delete the N15 schedules (`notification_check_off_schedules`) of the organizer's
+        events; returns the count."""
+        ...
+
 
 class DeliveryRepository(Protocol):
     """`notification_deliveries` on one SQLAlchemy session; never commits."""
@@ -188,6 +216,14 @@ class DeliveryRepository(Protocol):
 
     async def abandon_failed(self, notification_id: UUID) -> None:
         """Retire the retries of an earlier push of this notification (a merged N4 re-push)."""
+        ...
+
+    async def abandon_failed_for_user(
+        self, user_id: UUID, types: Collection[NotificationType]
+    ) -> int:
+        """Retire the due retries of the user's notifications of `types` (story 20-7: a C5
+        withdrawal stops marketing retries of an item another device already got); returns
+        the count."""
         ...
 
     async def lock_due(self, now: datetime, limit: int) -> list[DueDelivery]:

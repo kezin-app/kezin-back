@@ -400,3 +400,56 @@ def test_a_param_or_variant_outside_the_whitelist_is_a_programming_error(
 
 def test_no_recipient_left_reads_nothing_more() -> None:
     assert _run(_draft([]), accounts=_Accounts({})) == []
+
+
+def test_deletion_confirmed_reaches_an_account_pending_deletion_and_nothing_else_does() -> None:
+    user = uuid4()
+    accounts = _Accounts({user: "deletion_requested"})
+    security = {"type": T.ACCOUNT_SECURITY, "params": {}, "event_id": None, "event_title": None}
+
+    created = _run(_draft([user], variant=V.DELETION_CONFIRMED, **security), accounts=accounts)
+    skipped = _run(_draft([user], variant=V.SIGNED_OUT_ELSEWHERE, **security), accounts=accounts)
+
+    assert len(created) == 1
+    assert skipped == []
+
+
+def test_an_erased_account_gets_no_deletion_confirmed() -> None:
+    user = uuid4()
+
+    created = _run(
+        _draft(
+            [user],
+            type=T.ACCOUNT_SECURITY,
+            variant=V.DELETION_CONFIRMED,
+            params={},
+            event_id=None,
+            event_title=None,
+        ),
+        accounts=_Accounts({user: "deleted"}, erased=[user]),
+    )
+
+    assert created == []
+
+
+def test_the_excluded_session_travels_with_the_dispatch_request() -> None:
+    session_id, outbox = uuid4(), _Outbox()
+
+    [notification_id] = _run(
+        _draft(
+            [uuid4()],
+            type=T.ACCOUNT_SECURITY,
+            variant=V.NEW_SIGN_IN,
+            params={"platform": "ios"},
+            event_id=None,
+            event_title=None,
+            excluded_session_id=session_id,
+        ),
+        outbox=outbox,
+    )
+
+    [job] = outbox.jobs
+    assert job.args == {
+        "notification_id": str(notification_id),
+        "excluded_session_id": str(session_id),
+    }
