@@ -83,7 +83,7 @@ def _staff_rows() -> list[tuple[str, str, bool]]:
 
 
 def _token(created: CreatedStaff) -> str:
-    return parse_qs(urlparse(created.setup_url).query)["token"][0]
+    return parse_qs(urlparse(urlparse(created.setup_url).fragment).query)["token"][0]
 
 
 def test_the_first_super_admin_sets_a_password_from_the_link_and_signs_in(

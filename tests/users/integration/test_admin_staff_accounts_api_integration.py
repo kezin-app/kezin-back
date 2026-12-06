@@ -46,7 +46,7 @@ def _headers(client: TestClient, staff: Staff) -> dict[str, str]:
 
 
 def _token_of(setup_url: str) -> str:
-    return parse_qs(urlparse(setup_url).query)["token"][0]
+    return parse_qs(urlparse(urlparse(setup_url).fragment).query)["token"][0]
 
 
 def _user(user_id: UUID) -> UserModel:
