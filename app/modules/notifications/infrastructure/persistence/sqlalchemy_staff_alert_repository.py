@@ -48,18 +48,28 @@ class SqlAlchemyStaffAlertRepository:
                 select(_Model).where(_Model.id == alert_id).with_for_update()
             )
         ).scalar_one_or_none()
-        if model is None:
-            return None
-        return StaffAlertRecord(
-            id=model.id,
-            alert_type=StaffAlertType(model.alert_type),
-            roles=cast(tuple[StaffRole, ...], tuple(model.roles)),
-            recipient_user_id=model.recipient_user_id,
-            params={str(key): str(value) for key, value in model.params.items()},
-            email_sent_at=model.email_sent_at,
-        )
+        return None if model is None else _record(model)
+
+    async def get(self, alert_id: UUID) -> StaffAlertRecord | None:
+        model = (
+            await self._session.execute(select(_Model).where(_Model.id == alert_id))
+        ).scalar_one_or_none()
+        return None if model is None else _record(model)
 
     async def mark_email_sent(self, alert_id: UUID, *, now: datetime) -> None:
         await self._session.execute(
             update(_Model).where(_Model.id == alert_id).values(email_sent_at=now)
         )
+
+
+def _record(model: NotificationStaffAlertModel) -> StaffAlertRecord:
+    return StaffAlertRecord(
+        id=model.id,
+        alert_type=StaffAlertType(model.alert_type),
+        roles=cast(tuple[StaffRole, ...], tuple(model.roles)),
+        recipient_user_id=model.recipient_user_id,
+        params={str(key): str(value) for key, value in model.params.items()},
+        email_sent_at=model.email_sent_at,
+        object_type=model.object_type,
+        object_id=model.object_id,
+    )

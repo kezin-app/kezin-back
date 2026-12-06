@@ -50,22 +50,8 @@ MOCK_ENVIRONMENT = {
     "GOOGLE_IOS_CLIENT_ID": "synthetic-ios.apps.googleusercontent.com",
     "GOOGLE_ANDROID_CLIENT_ID": "synthetic-android.apps.googleusercontent.com",
     "GOOGLE_WEB_CLIENT_ID": "synthetic-web.apps.googleusercontent.com",
-    # Settings of the retired template e-mail sign-in, still set by the deploy workflow; the SMS
-    # code rules are constants. DEV_OTP_CODE is the dev SMS code.
-    "OTP_EXPIRE_SECONDS": "600",
-    "OTP_MAX_ATTEMPTS": "5",
+    # The SMS code rules are constants. DEV_OTP_CODE is the dev SMS code.
     "DEV_OTP_CODE": "000000",
-    "OTP_EMAIL_ENABLED": "false",
-    "SMTP_HOST": "",
-    "SMTP_PORT": "587",
-    "SMTP_USERNAME": "",
-    "SMTP_PASSWORD": "",
-    "SMTP_SENDER_EMAIL": "",
-    "SMTP_SENDER_NAME": "Mock Backend",
-    "SMTP_USE_TLS": "true",
-    "SMTP_USE_SSL": "false",
-    "RATE_LIMIT_LOGIN": "1000/minute",
-    "RATE_LIMIT_VERIFY": "1000/minute",
     "APP_TITLE": "Mock Mobile App API",
     "APP_DESCRIPTION": "In-process settings for automated tests.",
     "HEALTH_STATUS": "ok",

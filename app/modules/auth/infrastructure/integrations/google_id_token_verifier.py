@@ -12,7 +12,12 @@ GOOGLE_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 
 
 class GoogleIdTokenVerifier:
-    """Google ID tokens: `aud` is the OAuth client id of the request's platform (R16)."""
+    """Google ID tokens (R16): `aud` is one of the app's own OAuth client ids (web, android, ios).
+
+    The app passes the web client id as `serverClientId`, so a token from the Android app carries
+    the web client id as `aud` and its own client id as `azp`; Google's guidance is to accept the
+    set of the app's own client ids. The request's platform must still have a configured id.
+    """
 
     provider = "google"
 
@@ -21,19 +26,18 @@ class GoogleIdTokenVerifier:
         self._client_ids = dict(client_ids)
 
     async def verify(self, id_token: str, *, platform: str) -> VerifiedProviderIdentity:
-        client_id = self._client_ids.get(platform)
-        if not client_id:
+        if not self._client_ids.get(platform):
             raise ProviderUnavailableError(provider=self.provider, reason="not_configured")
+        allowed = sorted({value for value in self._client_ids.values() if value})
         claims = await verified_claims(
             id_token,
             provider=self.provider,
             keys=self._keys,
-            audience=client_id,
+            audience=allowed,
             issuer=GOOGLE_ISSUERS,
         )
         # `azp`, when present, is the client the token was issued to: one of Kezin's clients.
         azp = claims.get("azp")
-        allowed = {value for value in self._client_ids.values() if value}
         if azp is not None and (not isinstance(azp, str) or azp not in allowed):
             raise ProviderTokenInvalidError(provider=self.provider, reason="authorized_party")
         return verified_identity(claims)

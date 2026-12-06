@@ -226,7 +226,7 @@ dev: up
 
 prod: check-docker
 	docker build -t $(LOCAL_IMAGE) .
-	set -a; . $(PROD_ENV_FILE); set +a; APP_ENV_FILE=$(PROD_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) docker compose up -d
+	set -a; . $(PROD_ENV_FILE); set +a; APP_ENV_FILE=$(PROD_ENV_FILE) CONTAINER_IMAGE=$(LOCAL_IMAGE) docker compose --project-name kezin-back-prod up -d
 
 run: check-env
 	$(STACK_HOST_ENV) $(PYTHON) -m uvicorn main:app --host $(RUN_HOST) --port $(RUN_PORT) --reload
