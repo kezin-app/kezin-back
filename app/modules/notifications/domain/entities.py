@@ -167,6 +167,8 @@ class DeviceToken:
     token_ciphertext: bytes
     language: DeviceLanguage
     permission: PushPermission
+    # The auth session the token is bound to (story 20-7: N13 skips the session it is about).
+    session_id: UUID
 
     def __repr__(self) -> str:
         return f"DeviceToken(id={self.id}, language={self.language}, permission={self.permission})"
