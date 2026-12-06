@@ -25,7 +25,8 @@ server {
 
     access_log /var/log/nginx/access.log;
     error_log /var/log/nginx/error.log;
-    client_max_body_size 6m;
+    # Above the app limit (MAX_REQUEST_BODY_BYTES, 6 MiB) so the app answers PAYLOAD_TOO_LARGE.
+    client_max_body_size 7m;
 
     # Anonymous analytics ingest (BRQ-14 R10, D-26): the client address is never logged.
     location = /v1/analytics/events {

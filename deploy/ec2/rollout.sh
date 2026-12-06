@@ -42,7 +42,7 @@ internal_health() {
   cd "${app_directory}"
   for _ in $(seq 1 30); do
     if docker compose exec -T app python -c \
-      "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"; then
+      "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"; then
       return 0
     fi
     sleep 2

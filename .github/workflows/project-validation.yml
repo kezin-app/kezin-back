@@ -126,7 +126,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d mobile_app_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d mobile_app_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -158,6 +158,27 @@ jobs:
       - name: Run runtime checks
         run: make PYTHON=python runtime-check
 
+  local-stack:
+    name: Local Stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Start the local stack
+        run: make up
+
+      - name: Check readiness
+        run: curl --fail --silent --show-error "http://127.0.0.1:18000/health/ready"
+
+      - name: Stop the local stack
+        if: always()
+        run: make reset
+
   application-gate:
     name: Application Gate
     if: always()
@@ -166,6 +187,7 @@ jobs:
       - structure
       - unit
       - runtime
+      - local-stack
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -178,11 +200,13 @@ jobs:
           STRUCTURE_RESULT: ${{ needs.structure.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
           RUNTIME_RESULT: ${{ needs.runtime.result }}
+          LOCAL_STACK_RESULT: ${{ needs.local-stack.result }}
         run: |
           if [[ "${QUALITY_RESULT}" != "success" ||
                 "${STRUCTURE_RESULT}" != "success" ||
                 "${UNIT_RESULT}" != "success" ||
-                "${RUNTIME_RESULT}" != "success" ]]; then
+                "${RUNTIME_RESULT}" != "success" ||
+                "${LOCAL_STACK_RESULT}" != "success" ]]; then
             echo "::error::Application checks did not all succeed."
             exit 1
           fi
