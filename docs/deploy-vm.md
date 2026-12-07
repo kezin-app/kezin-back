@@ -107,3 +107,22 @@ Notes:
   `.env` to change it. A new major version needs a dump and restore.
 - A rollback does not undo migrations; keep migrations backward compatible for one release.
 - Data lives in Docker volumes on the VM. Back up `postgres_data` and `s3_data` before relying on them.
+
+## Demo data
+
+`tool/local/seed_demo_data.py` fills a development server with users, places and events through the
+API. It runs from your machine, needs `DEV_OTP_CODE` and a staff account, and refuses a host that is
+not `localhost` or `dev-*`. It turns `events.pilot_pre_review_enabled` off while it creates events and
+on again afterwards. A rerun reuses the same users, places and events.
+
+```bash
+python3 tool/local/seed_demo_data.py --api-url https://dev-api.bakberdi.dev --admin-email <staff e-mail>
+```
+
+For a new staff account, add `--setup-link '<link>'`; the password you type becomes its password
+(at least 12 characters). The first super admin is created on the VM:
+
+```bash
+cd /opt/kezin-back-development
+sudo docker compose run --rm -v ./src/tool:/app/tool:ro app python -m tool.local.create_first_super_admin --email <staff e-mail>
+```
