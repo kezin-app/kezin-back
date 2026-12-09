@@ -297,6 +297,8 @@ def test_a_short_root_cause_or_an_extra_field_is_a_validation_error(client: Test
     responses = [
         _close(client, headers, incident_id, JUSTIFICATION, root_cause="abc"),
         _close(client, headers, incident_id, JUSTIFICATION, fix=""),
+        _close(client, headers, incident_id, JUSTIFICATION, root_cause="      "),
+        _close(client, headers, incident_id, JUSTIFICATION, fix=" \t\n  "),
         _close(client, headers, incident_id, JUSTIFICATION, closed_at="2026-12-01T00:00:00Z"),
     ]
 

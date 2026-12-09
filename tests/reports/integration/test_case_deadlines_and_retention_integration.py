@@ -68,7 +68,10 @@ def _staff_alerts() -> list[NotificationStaffAlertModel]:
 
 def test_a_case_gets_its_80_percent_mark_and_later_its_overdue_mark_once(
     integration_settings: Any,
+    integration_stores: None,
 ) -> None:
+    # The job flags every case and the alert check reads every staff alert, so the tables must
+    # not hold the cases and alerts an earlier test left behind.
     now = datetime.now(UTC)
     reporter = uuid4()
     early = seed_case(

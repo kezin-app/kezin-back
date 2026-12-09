@@ -104,3 +104,10 @@ def test_unstorable_text_is_a_validation_error(
 )
 def test_storable_and_absent_texts_pass(schema: type[BaseModel], body: dict[str, Any]) -> None:
     schema.model_validate(body)
+
+
+@pytest.mark.parametrize("field", ["root_cause", "fix"])
+@pytest.mark.parametrize("blank", ["     ", " \t\n  "])
+def test_a_close_text_of_only_whitespace_is_a_validation_error(field: str, blank: str) -> None:
+    with pytest.raises(ValidationError):
+        AdminIncidentCloseRequest.model_validate(_close(**{field: blank}))
