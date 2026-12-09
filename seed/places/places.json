@@ -10,6 +10,7 @@
     },
     "short_description": {
       "ru": "Горное плато между Малым и Большим Алматинскими ущельями, один из самых популярных однодневных маршрутов.",
+      "kk": "Кіші және Үлкен Алматы шатқалдарының арасындағы тау үстірті, ең танымал бір күндік маршруттардың бірі.",
       "en": "A mountain plateau between the Small and Big Almaty gorges, one of the most popular day hikes."
     },
     "address": "Иле-Алатауский национальный парк, урочище Кок-Жайляу",
@@ -24,12 +25,14 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
     },
     "how_to_get": {
       "ru": "Тропа начинается у остановки «Ак Булак» (бывший «Просвещенец») по дороге на Медеу.",
+      "kk": "Соқпақ Медеуге баратын жолдағы «Ақ бұлақ» (бұрынғы «Просвещенец») аялдамасынан басталады.",
       "en": "The trail starts at the Ak Bulak bus stop (formerly Prosveshchenets) on the road to Medeu."
     }
   },
@@ -44,6 +47,7 @@
     },
     "short_description": {
       "ru": "Три скальных выступа на гребне над Кок-Жайляу с видом на город и пик Кумбель.",
+      "kk": "Көк Жайлаудың үстіндегі жотадағы үш жартас; қала мен Құмбел шыңына көрініс ашылады.",
       "en": "Three rock towers on the ridge above Kok Zhailau with views of the city and Kumbel peak."
     },
     "address": "Иле-Алатауский национальный парк, над плато Кок-Жайляу",
@@ -57,10 +61,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -78,6 +84,7 @@
     },
     "short_description": {
       "ru": "Вершина высотой около 3200 м над Кок-Жайляу; маршрут на целый день.",
+      "kk": "Көк Жайлаудың үстіндегі биіктігі шамамен 3200 м шың; маршрут толық бір күнге созылады.",
       "en": "A summit of about 3,200 m above Kok Zhailau; a full-day route."
     },
     "address": "Иле-Алатауский национальный парк, хребет Кумбель",
@@ -91,10 +98,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -112,6 +121,7 @@
     },
     "short_description": {
       "ru": "Урочище с высокогорным катком на высоте около 1700 м; отсюда начинаются многие маршруты.",
+      "kk": "Шамамен 1700 м биіктіктегі биік таулы мұз айдыны бар шатқал; көптеген маршруттар осы жерден басталады.",
       "en": "A mountain valley with the high-altitude ice rink at about 1,700 m; many routes start here."
     },
     "address": "Малое Алматинское ущелье, ул. Керей-Жанибек хандар, 465",
@@ -127,12 +137,14 @@
       "season_text": null,
       "entry_text": {
         "ru": "Каток работает по сеансам в зимний сезон, вход на каток платный.",
+        "kk": "Мұз айдыны қысқы маусымда сеанстар бойынша жұмыс істейді, мұз айдынына кіру ақылы.",
         "en": "The ice rink runs in sessions during the winter season; rink entry is paid."
       },
       "pass_required": false
     },
     "how_to_get": {
       "ru": "Автобус № 12 от пересечения проспекта Достык и проспекта Абая.",
+      "kk": "Достық даңғылы мен Абай даңғылының қиылысынан № 12 автобус.",
       "en": "Bus 12 from the corner of Dostyk Avenue and Abay Avenue."
     }
   },
@@ -147,6 +159,7 @@
     },
     "short_description": {
       "ru": "Лестница из 842 ступеней на гребень селезащитной плотины над катком.",
+      "kk": "Мұз айдынының үстіндегі селден қорғау бөгетінің басына шығатын 842 баспалдақ.",
       "en": "A staircase of 842 steps to the top of the mudflow dam above the ice rink."
     },
     "address": "Малое Алматинское ущелье, селезащитная плотина Медеу",
@@ -176,6 +189,7 @@
     },
     "short_description": {
       "ru": "Горный курорт на высоте 2260 м: лыжи и сноуборд зимой, прогулки и треккинг летом.",
+      "kk": "2260 м биіктіктегі тау курорты: қыста шаңғы мен сноуборд, жазда серуен мен треккинг.",
       "en": "A mountain resort at 2,260 m: skiing and snowboarding in winter, walks and trekking in summer."
     },
     "address": "Малое Алматинское ущелье, горный курорт Шымбулак",
@@ -191,12 +205,14 @@
       "season_text": null,
       "entry_text": {
         "ru": "Подъём по канатной дороге и подъёмники платные.",
+        "kk": "Аспалы жол мен көтергіштер ақылы.",
         "en": "The gondola and the lifts are paid."
       },
       "pass_required": false
     },
     "how_to_get": {
       "ru": "Канатная дорога от Медеу или пешком по дороге (около 4 км).",
+      "kk": "Медеуден аспалы жолмен немесе жолмен жаяу (шамамен 4 км).",
       "en": "The gondola from Medeu, or on foot along the road (about 4 km)."
     }
   },
@@ -211,6 +227,7 @@
     },
     "short_description": {
       "ru": "Маршрут вверх по долине от Шымбулака к моренам и ледникам Туюк-Су.",
+      "kk": "Шымбұлақтан аңғар бойымен Тұйықсу мореналары мен мұздықтарына апаратын маршрут.",
       "en": "A route up the valley from Shymbulak to the moraines and glaciers of Tuyuksu."
     },
     "address": "Иле-Алатауский национальный парк, выше Шымбулака",
@@ -224,10 +241,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -245,6 +264,7 @@
     },
     "short_description": {
       "ru": "Ближайший к городу ледник; тропа идёт от Шымбулака через Талгарский перевал.",
+      "kk": "Қалаға ең жақын мұздық; соқпақ Шымбұлақтан Талғар асуы арқылы өтеді.",
       "en": "The glacier closest to the city; the trail goes from Shymbulak over the Talgar pass."
     },
     "address": "Иле-Алатауский национальный парк, выше Шымбулака",
@@ -258,10 +278,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -279,6 +301,7 @@
     },
     "short_description": {
       "ru": "Небольшие моренные озёра по пути на пик Титова.",
+      "kk": "Титов шыңына баратын жолдағы шағын мореналық көлдер.",
       "en": "Small moraine lakes on the way to Titov peak."
     },
     "address": "Иле-Алатауский национальный парк, выше Шымбулака",
@@ -292,10 +315,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -313,6 +338,7 @@
     },
     "short_description": {
       "ru": "Вершина высотой около 3050 м с круговой панорамой; популярный маршрут на день от Медеу.",
+      "kk": "Айналаға панорама ашылатын биіктігі шамамен 3050 м шың; Медеуден бір күндік танымал маршрут.",
       "en": "A summit of about 3,050 m with an all-round panorama; a popular day route from Medeu."
     },
     "address": "Иле-Алатауский национальный парк, хребет Кимасар",
@@ -326,10 +352,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -347,6 +375,7 @@
     },
     "short_description": {
       "ru": "Вершина высотой около 3010 м, названная в честь альпиниста Анатолия Букреева.",
+      "kk": "Альпинист Анатолий Букреевтің құрметіне аталған биіктігі шамамен 3010 м шың.",
       "en": "A summit of about 3,010 m named after the mountaineer Anatoli Boukreev."
     },
     "address": "Иле-Алатауский национальный парк, над Бутаковским ущельем",
@@ -360,10 +389,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -381,6 +412,7 @@
     },
     "short_description": {
       "ru": "Короткое ущелье рядом с Медеу; тропа ведёт к перевалу и дальше на пик Фурманова.",
+      "kk": "Медеудің жанындағы қысқа шатқал; соқпақ асуға, одан әрі Фурманов шыңына апарады.",
       "en": "A short gorge next to Medeu; the trail leads to the pass and on to Furmanov peak."
     },
     "address": "Малое Алматинское ущелье, рядом с Медеу",
@@ -395,6 +427,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -412,6 +445,7 @@
     },
     "short_description": {
       "ru": "Лёгкий лесной маршрут к водопаду в Бутаковском ущелье.",
+      "kk": "Бутаковка шатқалындағы сарқырамаға апаратын жеңіл орман маршруты.",
       "en": "An easy forest route to the waterfall in the Butakovka gorge."
     },
     "address": "Иле-Алатауский национальный парк, Бутаковское ущелье",
@@ -426,6 +460,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -443,6 +478,7 @@
     },
     "short_description": {
       "ru": "Высокогорное озеро на высоте около 2500 м с бирюзовой водой.",
+      "kk": "Шамамен 2500 м биіктіктегі көгілдір сулы биік таулы көл.",
       "en": "A high-mountain lake at about 2,500 m with turquoise water."
     },
     "address": "Иле-Алатауский национальный парк, Большое Алматинское ущелье",
@@ -458,6 +494,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор. Пограничная зона: возьмите удостоверение личности.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады. Шекара аймағы: жеке басын куәландыратын құжатты ала жүріңіз.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post. Border zone: bring an identity document."
       },
       "pass_required": true
@@ -475,6 +512,7 @@
     },
     "short_description": {
       "ru": "Пирамидальная вершина высотой около 3680 м над Большим Алматинским озером.",
+      "kk": "Үлкен Алматы көлінің үстіндегі биіктігі шамамен 3680 м пирамида тәрізді шың.",
       "en": "A pyramid-shaped summit of about 3,680 m above Big Almaty Lake."
     },
     "address": "Иле-Алатауский национальный парк, над Большим Алматинским озером",
@@ -488,10 +526,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор. Пограничная зона: возьмите удостоверение личности.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады. Шекара аймағы: жеке басын куәландыратын құжатты ала жүріңіз.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post. Border zone: bring an identity document."
       },
       "pass_required": true
@@ -509,6 +549,7 @@
     },
     "short_description": {
       "ru": "Обсерватория на высоте около 2700 м выше озера, с видом на ущелье.",
+      "kk": "Көлден жоғары, шамамен 2700 м биіктіктегі обсерватория; шатқалға көрініс ашылады.",
       "en": "An observatory at about 2,700 m above the lake, with a view over the gorge."
     },
     "address": "Большое Алматинское ущелье, выше Большого Алматинского озера",
@@ -524,6 +565,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор. Пограничная зона: возьмите удостоверение личности.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады. Шекара аймағы: жеке басын куәландыратын құжатты ала жүріңіз.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post. Border zone: bring an identity document."
       },
       "pass_required": true
@@ -541,6 +583,7 @@
     },
     "short_description": {
       "ru": "Научная станция на перевале высотой около 3300 м над Большим Алматинским озером.",
+      "kk": "Үлкен Алматы көлінің үстіндегі шамамен 3300 м биіктіктегі асуда орналасқан ғылыми станция.",
       "en": "A research station on a pass at about 3,300 m above Big Almaty Lake."
     },
     "address": "Большое Алматинское ущелье, перевал Жусалы-Кезень",
@@ -555,10 +598,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор. Пограничная зона: возьмите удостоверение личности.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады. Шекара аймағы: жеке басын куәландыратын құжатты ала жүріңіз.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post. Border zone: bring an identity document."
       },
       "pass_required": true
@@ -576,6 +621,7 @@
     },
     "short_description": {
       "ru": "Лесное ущелье с визит-центром и короткими тропами к водопадам.",
+      "kk": "Визит-орталығы және сарқырамаларға апаратын қысқа соқпақтары бар орманды шатқал.",
       "en": "A forest gorge with a visitor centre and short trails to waterfalls."
     },
     "address": "Иле-Алатауский национальный парк, Большое Алматинское ущелье",
@@ -590,6 +636,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -607,6 +654,7 @@
     },
     "short_description": {
       "ru": "Ущелье с тёплыми источниками и тропами вдоль реки Проходной.",
+      "kk": "Жылы бұлақтары және Проходная өзенінің бойындағы соқпақтары бар шатқал.",
       "en": "A gorge with warm springs and trails along the Prokhodnaya river."
     },
     "address": "Иле-Алатауский национальный парк, Алма-Арасан",
@@ -621,12 +669,14 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
     },
     "how_to_get": {
       "ru": "Автобус № 28 от парка Первого Президента до конечной остановки.",
+      "kk": "Тұңғыш Президент саябағынан соңғы аялдамаға дейін № 28 автобус.",
       "en": "Bus 28 from the First President's Park to the last stop."
     }
   },
@@ -641,6 +691,7 @@
     },
     "short_description": {
       "ru": "Длинное ущелье выше Алма-Арасана, маршруты к высокогорным перевалам.",
+      "kk": "Алма-Арасаннан жоғары орналасқан ұзын шатқал; биік таулы асуларға апаратын маршруттар.",
       "en": "A long gorge above Alma-Arasan with routes to high passes."
     },
     "address": "Иле-Алатауский национальный парк, выше Алма-Арасана",
@@ -654,10 +705,12 @@
     "access": {
       "season_text": {
         "ru": "Летом и в начале осени — пеший маршрут; зимой и весной нужны снаряжение и опыт.",
+        "kk": "Жазда және күздің басында — жаяу маршрут; қыста және көктемде жабдық пен тәжірибе қажет.",
         "en": "A walking route in summer and early autumn; in winter and spring it needs equipment and experience."
       },
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -675,6 +728,7 @@
     },
     "short_description": {
       "ru": "Тихое ущелье на западе города с лесными тропами.",
+      "kk": "Қаланың батысындағы орман соқпақтары бар тыныш шатқал.",
       "en": "A quiet gorge in the west of the city with forest trails."
     },
     "address": "Иле-Алатауский национальный парк, Каргалинское ущелье",
@@ -689,6 +743,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -706,6 +761,7 @@
     },
     "short_description": {
       "ru": "Ущелье на западе от города; тропа ведёт к Аксайскому скиту.",
+      "kk": "Қаланың батысындағы шатқал; соқпақ Ақсай скитіне апарады.",
       "en": "A gorge west of the city; the trail leads to the Aksai hermitage."
     },
     "address": "Иле-Алатауский национальный парк, Аксайское ущелье",
@@ -720,6 +776,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Территория Иле-Алатауского национального парка: на экопосту взимается экологический сбор.",
+        "kk": "Іле Алатауы ұлттық паркінің аумағы: экологиялық бекетте экологиялық алым алынады.",
         "en": "Ile-Alatau National Park territory: an ecological fee is charged at the eco-post."
       },
       "pass_required": true
@@ -737,6 +794,7 @@
     },
     "short_description": {
       "ru": "Гора высотой 1100 м с парком, телебашней и смотровой площадкой над городом.",
+      "kk": "Саябағы, телемұнарасы және қала үстіндегі көрініс алаңы бар биіктігі 1100 м тау.",
       "en": "A hill of 1,100 m with a park, the TV tower and a viewing platform above the city."
     },
     "address": "гора Кок-Тобе, парк Кок-Тобе",
@@ -752,12 +810,14 @@
       "season_text": null,
       "entry_text": {
         "ru": "Подъём по канатной дороге платный.",
+        "kk": "Аспалы жол ақылы.",
         "en": "The cable car is paid."
       },
       "pass_required": false
     },
     "how_to_get": {
       "ru": "Канатная дорога от проспекта Достык рядом с Дворцом Республики.",
+      "kk": "Достық даңғылынан, Республика сарайының жанынан аспалы жолмен.",
       "en": "The cable car from Dostyk Avenue next to the Palace of the Republic."
     }
   },
@@ -772,6 +832,7 @@
     },
     "short_description": {
       "ru": "Пешеходная тропа вдоль Малой Алматинки для прогулок и пробежек.",
+      "kk": "Кіші Алматы өзенінің бойындағы серуендеуге және жүгіруге арналған жаяу жүргінші соқпағы.",
       "en": "A walking path along the Malaya Almatinka river for walks and runs."
     },
     "address": "вдоль реки Малая Алматинка, от ул. Кабанбай батыра вверх",
@@ -801,6 +862,7 @@
     },
     "short_description": {
       "ru": "Городское водохранилище с набережной для прогулок, бега и велосипеда.",
+      "kk": "Серуендеуге, жүгіруге және велосипед тебуге арналған жағалауы бар қалалық су қоймасы.",
       "en": "A city reservoir with an embankment for walks, running and cycling."
     },
     "address": "водохранилище Сайран, пр. Абая",
@@ -830,6 +892,7 @@
     },
     "short_description": {
       "ru": "Пруды на северной окраине города, место летнего отдыха у воды.",
+      "kk": "Қаланың солтүстік шетіндегі тоғандар, жазда су жағасында демалатын орын.",
       "en": "Ponds on the northern edge of the city, a summer spot by the water."
     },
     "address": "Первомайские пруды, северная окраина Алматы",
@@ -858,6 +921,7 @@
     },
     "short_description": {
       "ru": "Большой дендропарк у подножия гор с аллеями, фонтаном и видом на хребет.",
+      "kk": "Тау етегіндегі аллеялары, субұрқағы және жотаға көрінісі бар үлкен дендросаябақ.",
       "en": "A large arboretum park at the foot of the mountains with alleys, a fountain and a view of the range."
     },
     "address": "пр. Аль-Фараби — ул. Дулати",
@@ -887,6 +951,7 @@
     },
     "short_description": {
       "ru": "Старейший городской парк с прудом, аллеями и аттракционами.",
+      "kk": "Тоғаны, аллеялары және аттракциондары бар қаланың ең көне саябағы.",
       "en": "The oldest city park with a pond, alleys and rides."
     },
     "address": "ул. Гоголя, 1",
@@ -915,6 +980,7 @@
     },
     "short_description": {
       "ru": "Парк в центре города с Вознесенским собором и мемориалом Славы.",
+      "kk": "Қала орталығындағы Вознесенск кафедралы соборы мен Даңқ мемориалы бар саябақ.",
       "en": "A park in the city centre with the Ascension Cathedral and the Memorial of Glory."
     },
     "address": "ул. Гоголя, 40",
@@ -943,6 +1009,7 @@
     },
     "short_description": {
       "ru": "Ботанический сад с коллекциями растений, прудом и прогулочными аллеями.",
+      "kk": "Өсімдіктер коллекциялары, тоғаны және серуендеу аллеялары бар ботаникалық бақ.",
       "en": "A botanical garden with plant collections, a pond and walking alleys."
     },
     "address": "ул. Тимирязева, 36Д",
@@ -957,6 +1024,7 @@
       "season_text": null,
       "entry_text": {
         "ru": "Вход платный; сад открыт в дневные часы.",
+        "kk": "Кіру ақылы; бақ күндізгі уақытта ашық.",
         "en": "Entry is paid; the garden is open during the day."
       },
       "pass_required": false
@@ -974,6 +1042,7 @@
     },
     "short_description": {
       "ru": "Парк отдыха на западе города с аллеями и площадками.",
+      "kk": "Қаланың батысындағы аллеялары мен алаңдары бар демалыс саябағы.",
       "en": "A leisure park in the west of the city with alleys and playgrounds."
     },
     "address": "Family Park",
@@ -1002,6 +1071,7 @@
     },
     "short_description": {
       "ru": "Парк выставочного центра «Атакент» с аллеями и павильонами.",
+      "kk": "«Атакент» көрме орталығының аллеялары мен павильондары бар саябағы.",
       "en": "The park of the Atakent exhibition centre with alleys and pavilions."
     },
     "address": "ул. Тимирязева, 42",
@@ -1030,6 +1100,7 @@
     },
     "short_description": {
       "ru": "Старый лесопарк на севере города с длинными аллеями для прогулок и бега.",
+      "kk": "Қаланың солтүстігіндегі серуендеуге және жүгіруге арналған ұзын аллеялары бар көне орман саябағы.",
       "en": "An old forest park in the north of the city with long alleys for walks and runs."
     },
     "address": "пр. Суюнбая, роща Баума",
@@ -1059,6 +1130,7 @@
     },
     "short_description": {
       "ru": "Парк в южной части города с аллеями и спортивными площадками.",
+      "kk": "Қаланың оңтүстік бөлігіндегі аллеялары мен спорт алаңдары бар саябақ.",
       "en": "A park in the south of the city with alleys and sports grounds."
     },
     "address": "Южный парк",
@@ -1087,6 +1159,7 @@
     },
     "short_description": {
       "ru": "Небольшой районный парк с аллеями и площадками.",
+      "kk": "Аллеялары мен алаңдары бар шағын аудандық саябақ.",
       "en": "A small neighbourhood park with alleys and playgrounds."
     },
     "address": "парк Ганди",
@@ -1115,6 +1188,7 @@
     },
     "short_description": {
       "ru": "Парк вдоль реки Есентай с беговыми и велосипедными дорожками.",
+      "kk": "Есентай өзенінің бойындағы жүгіру және велосипед жолдары бар саябақ.",
       "en": "A park along the Esentai river with running and cycling paths."
     },
     "address": "пр. Аль-Фараби, вдоль реки Есентай",
@@ -1144,6 +1218,7 @@
     },
     "short_description": {
       "ru": "Сквер у нижней станции канатной дороги на Кок-Тобе.",
+      "kk": "Көктөбеге шығатын аспалы жолдың төменгі станциясының жанындағы гүлзар.",
       "en": "A garden at the lower station of the Kok Tobe cable car."
     },
     "address": "пр. Достык, у нижней станции канатной дороги",
@@ -1172,6 +1247,7 @@
     },
     "short_description": {
       "ru": "Пешеходная улица в центре с уличными художниками и музыкантами.",
+      "kk": "Қала орталығындағы көше суретшілері мен музыканттары бар жаяу жүргіншілер көшесі.",
       "en": "A pedestrian street in the centre with street artists and musicians."
     },
     "address": "пр. Жибек Жолы, пешеходная зона",
@@ -1201,6 +1277,7 @@
     },
     "short_description": {
       "ru": "Пешеходная улица с кафе, скамейками и качелями.",
+      "kk": "Кафелері, орындықтары және әткеншектері бар жаяу жүргіншілер көшесі.",
       "en": "A pedestrian street with cafes, benches and swings."
     },
     "address": "ул. Панфилова, от ул. Гоголя до пр. Абая",
@@ -1230,6 +1307,7 @@
     },
     "short_description": {
       "ru": "Главная площадь города с монументом Независимости.",
+      "kk": "Тәуелсіздік монументі бар қаланың басты алаңы.",
       "en": "The main city square with the Independence Monument."
     },
     "address": "ул. Сатпаева — ул. Желтоксан",
@@ -1258,6 +1336,7 @@
     },
     "short_description": {
       "ru": "Старая площадь с фонтанами и сквером в центре города.",
+      "kk": "Қала орталығындағы субұрқақтары мен гүлзары бар ескі алаң.",
       "en": "The old square with fountains and a garden in the city centre."
     },
     "address": "ул. Толе би — ул. Панфилова",
@@ -1286,6 +1365,7 @@
     },
     "short_description": {
       "ru": "Площадь с памятником Абаю перед Дворцом Республики, привычное место встреч.",
+      "kk": "Республика сарайының алдындағы Абай ескерткіші бар алаң, үйреншікті кездесу орны.",
       "en": "The square with the Abay monument in front of the Palace of the Republic, a usual meeting point."
     },
     "address": "пр. Достык — пр. Абая",
@@ -1314,6 +1394,7 @@
     },
     "short_description": {
       "ru": "Главная библиотека страны с читальными залами; подходит для учёбы и работы.",
+      "kk": "Оқу залдары бар елдің басты кітапханасы; оқуға және жұмыс істеуге қолайлы.",
       "en": "The country's main library with reading rooms; a place to study and work."
     },
     "address": "пр. Абая, 14",
@@ -1382,6 +1463,7 @@
     },
     "short_description": {
       "ru": "Городская библиотека с читальным залом в центре.",
+      "kk": "Қала орталығындағы оқу залы бар қалалық кітапхана.",
       "en": "A city library with a reading room in the centre."
     },
     "address": "ул. Гоголя, 109",
@@ -1445,6 +1527,7 @@
     },
     "short_description": {
       "ru": "Библиотека с читальными залами и клубами по интересам.",
+      "kk": "Оқу залдары мен қызығушылық клубтары бар кітапхана.",
       "en": "A library with reading rooms and interest clubs."
     },
     "address": "пр. Назарбаева",
@@ -1508,6 +1591,7 @@
     },
     "short_description": {
       "ru": "Университетская библиотека в кампусе КазНУ с большими читальными залами.",
+      "kk": "ҚазҰУ кампусындағы үлкен оқу залдары бар университет кітапханасы.",
       "en": "The university library on the KazNU campus with large reading rooms."
     },
     "address": "пр. Аль-Фараби, 71, кампус КазНУ",
@@ -1576,6 +1660,7 @@
     },
     "short_description": {
       "ru": "Коворкинг и площадка для лекций и встреч технологического сообщества.",
+      "kk": "Коворкинг және технологиялық қауымдастықтың дәрістері мен кездесулеріне арналған алаң.",
       "en": "A coworking space and a venue for talks and tech community meetups."
     },
     "address": "ул. Байзакова, 280",
@@ -1640,6 +1725,7 @@
     },
     "short_description": {
       "ru": "Кофейня в центре, подходит для небольших встреч и работы с ноутбуком.",
+      "kk": "Қала орталығындағы кофехана; шағын кездесулерге және ноутбукпен жұмыс істеуге қолайлы.",
       "en": "A coffee shop in the centre, suitable for small meetups and laptop work."
     },
     "address": "ул. Желтоксан, 117",
@@ -1707,6 +1793,7 @@
     },
     "short_description": {
       "ru": "Городское кафе с завтраками и кофе.",
+      "kk": "Таңғы ас пен кофе ұсынатын қалалық кафе.",
       "en": "A city cafe with breakfasts and coffee."
     },
     "address": "ул. Шевченко, 18",
@@ -1774,6 +1861,7 @@
     },
     "short_description": {
       "ru": "Круглосуточная кофейня, удобна для ранних и поздних встреч.",
+      "kk": "Тәулік бойы жұмыс істейтін кофехана; ерте және кеш кездесулерге ыңғайлы.",
       "en": "A round-the-clock coffee shop, handy for early and late meetups."
     },
     "address": "ул. Розыбакиева, 336",
@@ -1841,6 +1929,7 @@
     },
     "short_description": {
       "ru": "Кофейня рядом с Esentai Mall и Есентай Парком.",
+      "kk": "Esentai Mall мен Есентай саябағының жанындағы кофехана.",
       "en": "A coffee shop next to Esentai Mall and Esentai Park."
     },
     "address": "пр. Аль-Фараби, 77/8, Esentai Square",
@@ -1908,6 +1997,7 @@
     },
     "short_description": {
       "ru": "Кофейня рядом с «Атакентом» и ботаническим садом.",
+      "kk": "«Атакент» пен ботаникалық бақтың жанындағы кофехана.",
       "en": "A coffee shop next to Atakent and the botanical garden."
     },
     "address": "ул. Тимирязева, рядом с «Атакентом»",
@@ -1975,6 +2065,7 @@
     },
     "short_description": {
       "ru": "Крупнейший музей страны: история, археология и этнография Казахстана.",
+      "kk": "Елдің ең ірі музейі: Қазақстанның тарихы, археологиясы және этнографиясы.",
       "en": "The country's largest museum: history, archaeology and ethnography of Kazakhstan."
     },
     "address": "микрорайон Самал-1, 44",
@@ -2038,6 +2129,7 @@
     },
     "short_description": {
       "ru": "Главный художественный музей страны с казахстанским и мировым искусством.",
+      "kk": "Қазақстандық және әлемдік өнер жинақталған елдің басты өнер музейі.",
       "en": "The country's main art museum with Kazakh and world art."
     },
     "address": "микрорайон Коктем-3, 22/1",
@@ -2100,6 +2192,7 @@
     },
     "short_description": {
       "ru": "Музей истории города в историческом здании.",
+      "kk": "Тарихи ғимаратта орналасқан қала тарихының музейі.",
       "en": "The city history museum in a historic building."
     },
     "address": "ул. Кабанбай батыра, 132",
@@ -2163,6 +2256,7 @@
     },
     "short_description": {
       "ru": "Центр современной культуры в здании бывшего кинотеатра: выставки, лекции, показы.",
+      "kk": "Бұрынғы кинотеатр ғимаратындағы заманауи мәдениет орталығы: көрмелер, дәрістер, көрсетілімдер.",
       "en": "A contemporary culture centre in a former cinema building: exhibitions, talks, screenings."
     },
     "address": "ул. Масанчи, 59",
@@ -2231,6 +2325,7 @@
     },
     "short_description": {
       "ru": "Торгово-развлекательный центр с фуд-кортом, кинотеатром и катком.",
+      "kk": "Фуд-корты, кинотеатры және мұз айдыны бар сауда-ойын-сауық орталығы.",
       "en": "A shopping and entertainment centre with a food court, a cinema and an ice rink."
     },
     "address": "ул. Розыбакиева, 247А",
@@ -2299,6 +2394,7 @@
     },
     "short_description": {
       "ru": "Торговый центр на проспекте Достык с кафе и кинотеатром.",
+      "kk": "Достық даңғылындағы кафелері мен кинотеатры бар сауда орталығы.",
       "en": "A shopping centre on Dostyk Avenue with cafes and a cinema."
     },
     "address": "микрорайон Самал-2, 111",
@@ -2367,6 +2463,7 @@
     },
     "short_description": {
       "ru": "Торгово-развлекательный центр на востоке города.",
+      "kk": "Қаланың шығысындағы сауда-ойын-сауық орталығы.",
       "en": "A shopping and entertainment centre in the east of the city."
     },
     "address": "Кульджинский тракт, 106",
@@ -2435,6 +2532,7 @@
     },
     "short_description": {
       "ru": "Торговый центр на проспекте Аль-Фараби с ресторанами и кинотеатром.",
+      "kk": "Әл-Фараби даңғылындағы мейрамханалары мен кинотеатры бар сауда орталығы.",
       "en": "A shopping centre on Al-Farabi Avenue with restaurants and a cinema."
     },
     "address": "пр. Аль-Фараби, 77/8",
@@ -2503,6 +2601,7 @@
     },
     "short_description": {
       "ru": "Торгово-развлекательный центр с фуд-кортом недалеко от центра.",
+      "kk": "Қала орталығына жақын орналасқан фуд-корты бар сауда-ойын-сауық орталығы.",
       "en": "A shopping and entertainment centre with a food court near the centre."
     },
     "address": "пр. Сейфуллина, 617",
@@ -2571,6 +2670,7 @@
     },
     "short_description": {
       "ru": "Ледовая арена с массовым катанием и спортивными секциями.",
+      "kk": "Жаппай сырғанау және спорт секциялары бар мұз аренасы.",
       "en": "An ice arena with public skating and sports clubs."
     },
     "address": "Кульджинский тракт, 2",
@@ -2638,6 +2738,7 @@
     },
     "short_description": {
       "ru": "Дворец спорта рядом с Центральным стадионом: ледовая арена и залы.",
+      "kk": "Орталық стадионның жанындағы спорт сарайы: мұз аренасы және залдар.",
       "en": "A sports palace next to the Central Stadium: an ice arena and halls."
     },
     "address": "пр. Абая, 44",
@@ -2705,6 +2806,7 @@
     },
     "short_description": {
       "ru": "Плавательный комплекс с 50-метровым бассейном.",
+      "kk": "50 метрлік бассейні бар жүзу кешені.",
       "en": "A swimming complex with a 50-metre pool."
     },
     "address": "пр. Абая, 48",
@@ -2773,6 +2875,7 @@
     },
     "short_description": {
       "ru": "Главный стадион города с беговыми дорожками и спортивными площадками.",
+      "kk": "Жүгіру жолдары мен спорт алаңдары бар қаланың басты стадионы.",
       "en": "The main city stadium with running tracks and sports grounds."
     },
     "address": "ул. Сатпаева, 29/3",

@@ -7,7 +7,7 @@ import pytest
 from app.modules.places.api.schemas import AdminPlaceUpsertRequest
 from app.modules.places.application.mappers.place_draft_mapper import place_draft
 from app.modules.places.domain.rules.place_validation import validate_hours, validate_kind_fields
-from tool.local.seed_places import load_places, place_body
+from tool.local.seed_places import load_places, place_body, texts_body, texts_differ
 from tool.seed.validate_places_seed import load_category_slugs, main, validate
 
 
@@ -62,8 +62,12 @@ def test_every_seed_place_is_accepted_by_the_admin_request(
         ("nature", {"lat": 51.1}, "outside the Almaty area"),
         ("nature", {"categories": ["unknown"]}, "categories"),
         ("nature", {"names": {"ru": "Имя", "en": "Name"}}, "names must have exactly"),
-        ("nature", {"short_description": {"en": "Only English"}}, "short_description"),
-        ("nature", {"short_description": {"ru": "Здесь безопасно"}}, "forbidden word"),
+        ("nature", {"short_description": {"ru": "Только", "en": "Only two"}}, "short_description"),
+        (
+            "nature",
+            {"short_description": {"ru": "Здесь безопасно", "kk": "Сипаттама", "en": "Text"}},
+            "forbidden word",
+        ),
         ("nature", {"address": "a"}, "address"),
     ],
 )
@@ -92,13 +96,89 @@ def test_overlapping_intervals_and_duplicates_are_reported(places: list[dict[str
     assert any("duplicate slug" in problem for problem in problems)
 
 
-def test_a_seed_text_without_a_language_is_sent_as_null(places: list[dict[str, Any]]) -> None:
+def test_the_create_body_carries_the_three_languages(places: list[dict[str, Any]]) -> None:
     place = _place(places, "nature")
-    place["short_description"] = {"ru": "Описание"}
     category_ids = {slug: str(uuid4()) for slug in load_category_slugs()}
 
     body = place_body(place, str(uuid4()), category_ids)
 
-    assert body["short_description"] == {"ru": "Описание", "kk": None, "en": None}
+    assert set(body["short_description"]) == {"ru", "kk", "en"}
+    assert all(body["short_description"].values())
     assert body["opening_hours"] is None
     assert body["confirm_checked"] is True
+
+
+def _stored(place: dict[str, Any]) -> dict[str, Any]:
+    """The admin response of a seed place that was loaded with Russian texts only and then
+    edited in the admin: a photo, a tip and its own hours."""
+    access = place["access"]
+    media_id = str(uuid4())
+    return {
+        "city": {"id": str(uuid4()), "name": "Алматы"},
+        "district": {"id": str(uuid4()), "name": "Район"},
+        "kind": place["kind"],
+        "subtype": place["subtype"],
+        "names": place["names"],
+        "short_description": {"ru": place["short_description"]["ru"], "kk": None, "en": None},
+        "description": None,
+        "how_to_get": None,
+        "tips": {"ru": "Совет", "kk": None, "en": None},
+        "address": "Изменённый адрес",
+        "point": {"lat": 43.2, "lng": 76.9},
+        "opening_hours": None,
+        "hours_exceptions": [],
+        "access": None
+        if access is None
+        else {
+            "season_text": None,
+            "season_start": "05-01",
+            "season_end": "10-15",
+            "entry_text": None,
+            "pass_required": access["pass_required"],
+        },
+        "photos": [
+            {
+                "image": {"media_id": media_id, "url": "https://media.test/a.jpg"},
+                "alt_text": {"ru": "Фото", "kk": None, "en": None},
+            }
+        ],
+        "categories": [{"id": str(uuid4()), "name": "Категория"}],
+    }
+
+
+def test_a_text_update_keeps_the_stored_fields_and_takes_the_seed_texts(
+    places: list[dict[str, Any]],
+) -> None:
+    place = next(item for item in places if item["slug"] == "kok-zhailau")
+    stored = _stored(place)
+
+    body = texts_body(place, stored)
+
+    assert texts_differ(body, stored)
+    assert body["short_description"] == place["short_description"]
+    assert body["how_to_get"] == place["how_to_get"]
+    assert body["access"]["entry_text"] == place["access"]["entry_text"]
+    assert body["access"]["season_start"] == "05-01"
+    assert body["address"] == "Изменённый адрес"
+    assert body["tips"] == stored["tips"]
+    assert body["photos"] == [
+        {
+            "media_id": stored["photos"][0]["image"]["media_id"],
+            "alt_text": {"ru": "Фото", "kk": None, "en": None},
+        }
+    ]
+    assert body["category_ids"] == [stored["categories"][0]["id"]]
+    assert body["confirm_checked"] is False
+    AdminPlaceUpsertRequest.model_validate(body)
+
+
+def test_a_place_whose_texts_match_the_seed_is_not_updated(places: list[dict[str, Any]]) -> None:
+    place = next(item for item in places if item["slug"] == "kok-zhailau")
+    stored = _stored(place)
+    stored.update(
+        short_description=place["short_description"],
+        how_to_get=place["how_to_get"],
+        access={**stored["access"], "entry_text": place["access"]["entry_text"]},
+    )
+
+    assert not texts_differ(texts_body(place, stored), stored)
