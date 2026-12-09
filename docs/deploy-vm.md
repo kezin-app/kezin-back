@@ -124,7 +124,8 @@ python3 tool/local/seed_demo_data.py --api-url https://dev-api.bakberdi.dev --ad
 `tool/local/seed_places.py` loads the Almaty places of `seed/places/places.json` (mountains, trails,
 parks, libraries, cafes, museums, sports venues) through the admin API. It needs a staff account,
 accepts only `localhost` and `dev-*` hosts and skips places that already exist, so a rerun after
-adding items creates only the new ones. Some opening hours in the file are estimates; see
+adding items creates only the new ones. `--update-texts` also rewrites the descriptions, directions and
+access notes of the existing places from the file. Some opening hours in the file are estimates; see
 `seed/places/README.md`.
 
 ```bash

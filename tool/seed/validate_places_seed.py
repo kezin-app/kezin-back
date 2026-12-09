@@ -50,9 +50,9 @@ PLACE_KEYS = {
 
 
 def _text_problems(label: str, value: Any, max_length: int) -> list[str]:
-    """A localized text: `ru` is required, `kk` and `en` are optional."""
-    if not isinstance(value, dict) or not set(value) <= set(NAME_LANGUAGES) or "ru" not in value:
-        return [f"{label}: must be an object with ru and optionally kk, en"]
+    """A localized text carries all three languages."""
+    if not isinstance(value, dict) or set(value) != set(NAME_LANGUAGES):
+        return [f"{label}: must be an object with exactly {', '.join(NAME_LANGUAGES)}"]
     problems = []
     for language, text in value.items():
         if not isinstance(text, str) or not text.strip() or len(text) > max_length:
