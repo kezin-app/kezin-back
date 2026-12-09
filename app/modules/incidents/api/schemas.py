@@ -455,6 +455,14 @@ class AdminIncidentCloseRequest(BaseModel):
 
     _storable_texts = field_validator("root_cause", "fix", "not_breach_justification")(_storable)
 
+    @field_validator("root_cause", "fix")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        """Only spaces still pass `minLength: 5`; refuse them as a validation error (422)."""
+        if not value.strip():
+            raise ValueError("text must not be blank")
+        return value
+
     def to_command(self) -> CloseIncidentCommand:
         return CloseIncidentCommand(
             root_cause=self.root_cause,

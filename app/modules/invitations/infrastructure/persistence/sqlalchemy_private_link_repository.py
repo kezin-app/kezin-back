@@ -148,7 +148,9 @@ class SqlAlchemyPrivateLinkRepository:
                 self._session.add(model)
                 await self._session.flush()
         except IntegrityError as error:
-            if ACTIVE_LINK_INDEX in str(error.orig):
+            # asyncpg's `UniqueViolationError` is the cause of the DBAPI wrapper SQLAlchemy raises.
+            driver_error = getattr(error.orig, "__cause__", None)
+            if getattr(driver_error, "constraint_name", None) == ACTIVE_LINK_INDEX:
                 raise PrivateLinkAlreadyActiveError from error
             raise
         await self._session.refresh(model)
