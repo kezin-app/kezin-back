@@ -119,6 +119,18 @@ on again afterwards. A rerun reuses the same users, places and events.
 python3 tool/local/seed_demo_data.py --api-url https://dev-api.bakberdi.dev --admin-email <staff e-mail>
 ```
 
+### Places
+
+`tool/local/seed_places.py` loads the Almaty places of `seed/places/places.json` (mountains, trails,
+parks, libraries, cafes, museums, sports venues) through the admin API. It needs a staff account,
+accepts only `localhost` and `dev-*` hosts and skips places that already exist, so a rerun after
+adding items creates only the new ones. Some opening hours in the file are estimates; see
+`seed/places/README.md`.
+
+```bash
+python3 -m tool.local.seed_places --api-url https://dev-api.bakberdi.dev --admin-email <staff e-mail>
+```
+
 For a new staff account, add `--setup-link '<link>'`; the password you type becomes its password
 (at least 12 characters). The first super admin is created on the VM:
 

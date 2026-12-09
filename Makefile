@@ -144,7 +144,7 @@ help:
 	@echo "  make contract-diff # print the full oasdiff changelog between the contract and the served API (never fails on differences)"
 	@echo "  make contract-check # fail on a breaking difference, a served operation the contract lacks or a stale docs/api copy"
 	@echo "  make create-super-admin EMAIL=<address> # create the first super_admin of the local stack (one-off; EMERGENCY_EMAIL=<address> adds the emergency account); prints the setup link once"
-	@echo "  make seed-check # validate the catalog, legal document and reports seed files offline and print their counts"
+	@echo "  make seed-check # validate the catalog, legal document, reports and places seed files offline and print their counts"
 
 install:
 	@set -eu; \
@@ -339,3 +339,4 @@ seed-check:
 	@$(PYTHON) -m tool.seed.validate_catalog_seed
 	@$(PYTHON) -m tool.seed.validate_legal_seed
 	@$(PYTHON) -m tool.seed.validate_reports_seed
+	@$(PYTHON) -m tool.seed.validate_places_seed
