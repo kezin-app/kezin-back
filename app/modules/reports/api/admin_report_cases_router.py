@@ -10,12 +10,14 @@ from app.modules.reports.api.dependencies import (
     AssignAdminCaseUseCaseDep,
     DecideAdminAppealUseCaseDep,
     GetAdminCaseUseCaseDep,
+    ListAssignableStaffUseCaseDep,
     RecordPoliceReportUseCaseDep,
     RegisterAdminCaseUseCaseDep,
     ReplyToAdminCaseUseCaseDep,
     TriageAdminCaseUseCaseDep,
 )
 from app.modules.reports.api.schemas import (
+    AdminAssignableStaffListResponse,
     AdminReportAppealDecisionRequest,
     AdminReportAssignRequest,
     AdminReportCaseRegisteredResponse,
@@ -129,6 +131,23 @@ async def admin_reports_assign_case(
     return AdminReportCaseResponse.from_dto(
         await use_case.execute(staff, case_id, body.assignee_staff_id)
     )
+
+
+@router.get(
+    "/assignable-staff",
+    operation_id="admin_reports_list_assignable_staff",
+    response_model=AdminAssignableStaffListResponse,
+    summary="Staff a case can be assigned to.",
+)
+async def admin_reports_list_assignable_staff(
+    staff: CaseWriterDep,
+    use_case: ListAssignableStaffUseCaseDep,
+    accept_language: AcceptLanguageHeader = None,
+) -> AdminAssignableStaffListResponse:
+    """The enabled staff accounts with role moderator, admin or super_admin: exactly the set
+    `admin_reports_assign_case` accepts as assignee. Sorted by display name; not paginated.
+    Roles: super_admin, admin, moderator."""
+    return AdminAssignableStaffListResponse.from_dtos(await use_case.execute())
 
 
 @router.post(

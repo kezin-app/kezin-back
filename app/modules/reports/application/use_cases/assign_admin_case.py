@@ -8,6 +8,7 @@ from app.common.clock import Clock, utc_now
 from app.common.contracts.accounts import AccountReader
 from app.common.contracts.media import MediaReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.staff_credentials import StaffCredentialReader
 from app.modules.reports.application.dto import AdminCaseDetailDto
 from app.modules.reports.application.operations.build_admin_case_detail_operation import (
     build_admin_case_detail,
@@ -23,15 +24,14 @@ from app.modules.reports.domain.interfaces.repositories import (
     AdminCaseRepository,
     UnitOfWork,
 )
-
-ASSIGNABLE_ROLES = frozenset({"moderator", "admin", "super_admin"})
+from app.modules.reports.domain.rules.assignable_staff import is_assignable
 
 
 class AssignAdminCaseUseCase:
     """`admin_reports_assign_case` (reports.admin.yaml; BRQ-13 4.7 case.assignee, S1).
 
     Roles: super_admin, admin, moderator. Order: lock the case (REPORT_CASE_NOT_FOUND,
-    ADMIN_REPORT_CASE_CLOSED), check the assignee is an active moderator, admin or super_admin
+    ADMIN_REPORT_CASE_CLOSED), check the assignee is an enabled, active moderator, admin or super_admin
     (ADMIN_REPORT_ASSIGNEE_INVALID; null unassigns), set it on the case or, for a grouped case,
     on every open member case of the group, audit last, commit. One clock reading.
     """
@@ -42,6 +42,7 @@ class AssignAdminCaseUseCase:
         actions: AdminActionRepository,
         people: PersonReader,
         accounts: AccountReader,
+        credentials: StaffCredentialReader,
         media: MediaReader,
         audit: AdminAuditContext,
         session: AsyncSession,
@@ -52,6 +53,7 @@ class AssignAdminCaseUseCase:
         self._actions = actions
         self._people = people
         self._accounts = accounts
+        self._credentials = credentials
         self._media = media
         self._audit = audit
         self._session = session
@@ -109,5 +111,10 @@ class AssignAdminCaseUseCase:
 
     async def _check_assignee(self, staff_id: UUID) -> None:
         summary = await self._accounts.get_account_summary(staff_id)
-        if summary is None or summary.role not in ASSIGNABLE_ROLES or summary.status != "active":
+        if summary is None:
+            raise AdminReportAssigneeInvalidError
+        state = (await self._credentials.get_staff_accounts([staff_id])).get(staff_id)
+        if not is_assignable(
+            summary.role, summary.status, None if state is None else state.account_state
+        ):
             raise AdminReportAssigneeInvalidError

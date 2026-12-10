@@ -11,6 +11,7 @@ from app.common.contracts.invitation_files import InvitationAdminReader
 from app.common.contracts.media import MediaAttachmentService, MediaReader
 from app.common.contracts.moderation_targets import ModerationTargetReader
 from app.common.contracts.people import PersonReader
+from app.common.contracts.staff_credentials import StaffCredentialReader
 from app.common.contracts.working_days import WorkingDayCalendarReader
 from app.common.events.outbox import EventOutbox
 from app.common.pagination.schemas import BaseListRequest, SortingMethod, build_base_list_request
@@ -25,6 +26,7 @@ from app.core.dependencies import (
     get_media_reader,
     get_moderation_target_readers,
     get_person_reader,
+    get_staff_credential_reader,
     get_stop_word_cache,
     get_working_day_calendar_reader,
 )
@@ -70,6 +72,9 @@ from app.modules.reports.application.use_cases.list_admin_reply_templates import
 )
 from app.modules.reports.application.use_cases.list_admin_stop_words import (
     ListAdminStopWordsUseCase,
+)
+from app.modules.reports.application.use_cases.list_assignable_staff import (
+    ListAssignableStaffUseCase,
 )
 from app.modules.reports.application.use_cases.list_report_categories import (
     ListReportCategoriesUseCase,
@@ -370,6 +375,7 @@ def assign_admin_case_use_case(
     session: AsyncSession = Depends(get_db),
     people: PersonReader = Depends(get_person_reader),
     accounts: AccountReader = Depends(get_account_reader),
+    credentials: StaffCredentialReader = Depends(get_staff_credential_reader),
     media: MediaReader = Depends(get_media_reader),
     audit: AdminAuditContext = Depends(get_admin_audit_context),
 ) -> AssignAdminCaseUseCase:
@@ -377,6 +383,7 @@ def assign_admin_case_use_case(
         *_admin_case_parts(session),
         people,
         accounts,
+        credentials,
         media,
         audit,
         session,
@@ -385,6 +392,19 @@ def assign_admin_case_use_case(
 
 
 AssignAdminCaseUseCaseDep = Annotated[AssignAdminCaseUseCase, Depends(assign_admin_case_use_case)]
+
+
+def list_assignable_staff_use_case(
+    people: PersonReader = Depends(get_person_reader),
+    accounts: AccountReader = Depends(get_account_reader),
+    credentials: StaffCredentialReader = Depends(get_staff_credential_reader),
+) -> ListAssignableStaffUseCase:
+    return ListAssignableStaffUseCase(accounts, credentials, people)
+
+
+ListAssignableStaffUseCaseDep = Annotated[
+    ListAssignableStaffUseCase, Depends(list_assignable_staff_use_case)
+]
 
 
 def register_admin_case_use_case(
