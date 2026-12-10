@@ -19,7 +19,7 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
 )
 from tests.auth.staff_harness import Staff
 from tests.error_contract import assert_error_response
-from tests.integration_helpers import auth_headers, run_db_operation
+from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
 from tests.reports.integration.reports_support import seed_case
 
 pytestmark = pytest.mark.integration
@@ -243,3 +243,57 @@ def test_a_police_report_is_recorded_and_shown_on_the_case(
         "KUI-2026-17"
     ]
     assert _audit_actions(case_id) == ["reports.case.record_police_report"]
+
+
+def test_assignable_staff_lists_the_enabled_moderators_admins_and_super_admins(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    moderator, admin, super_admin = Staff("moderator"), Staff("admin"), Staff("super_admin")
+    support, disabled = Staff("support"), Staff("moderator")
+    disabled.update_credentials(disabled_at=datetime.now(UTC))
+    plain_user = create_authenticated_user(integration_client, integration_settings).id
+    url = "/v1/admin/reports/assignable-staff"
+
+    responses = {
+        staff.role: integration_client.get(url, headers=_headers(integration_client, staff))
+        for staff in (moderator, admin, super_admin)
+    }
+    forbidden = integration_client.get(url, headers=_headers(integration_client, support))
+    unauthenticated = integration_client.get(url)
+
+    for response in responses.values():
+        assert response.status_code == 200, response.text
+    items = responses["moderator"].json()["items"]
+    by_id = {item["staff_id"]: item for item in items}
+    assert by_id[str(moderator.user_id)]["role"] == "moderator"
+    assert by_id[str(admin.user_id)]["role"] == "admin"
+    assert by_id[str(super_admin.user_id)] == {
+        "staff_id": str(super_admin.user_id),
+        "display_name": "Anna Admin",
+        "role": "super_admin",
+    }
+    assert str(support.user_id) not in by_id
+    assert str(disabled.user_id) not in by_id
+    assert str(plain_user) not in by_id
+    assert [item["display_name"].casefold() for item in items] == sorted(
+        item["display_name"].casefold() for item in items
+    )
+    assert forbidden.status_code == 403
+    assert unauthenticated.status_code == 401
+
+
+def test_a_disabled_staff_member_is_not_accepted_as_assignee(
+    integration_client: TestClient,
+) -> None:
+    case_id = seed_case(reporter_user_id=uuid4())
+    disabled = Staff("moderator")
+    disabled.update_credentials(disabled_at=datetime.now(UTC))
+    headers = _headers(integration_client, Staff("admin"))
+
+    response = integration_client.put(
+        f"{CASES}/{case_id}/assignee",
+        json={"assignee_staff_id": str(disabled.user_id)},
+        headers=headers,
+    )
+
+    assert_error_response(response, status=422, error_code="ADMIN_REPORT_ASSIGNEE_INVALID")

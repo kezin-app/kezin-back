@@ -286,6 +286,13 @@ class AdminReplyTemplatePageDto:
 
 
 @dataclass(frozen=True)
+class AdminAssignableStaffDto:
+    staff_id: UUID
+    display_name: str
+    role: str
+
+
+@dataclass(frozen=True)
 class AdminActionDto:
     action: AdminActionRecord
     actor: StaffRefDto | None

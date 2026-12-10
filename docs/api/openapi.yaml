@@ -3120,6 +3120,39 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /v1/admin/reports/assignable-staff:
+    get:
+      operationId: admin_reports_list_assignable_staff
+      tags:
+      - admin_reports
+      summary: Staff a case can be assigned to.
+      description: 'The enabled staff accounts with role moderator, admin or super_admin: exactly the
+        set
+
+        `admin_reports_assign_case` accepts as `assignee_staff_id`. Sorted by display name; not
+
+        paginated (staff are a handful).
+
+        Roles: super_admin, admin, moderator.
+
+        Errors: FORBIDDEN (403).
+
+        Trace: BRQ-13 4.7 case.assignee, S1.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: Assignable staff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAssignableStaffListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/admin/reports/automated-decisions:
     get:
       operationId: admin_reports_list_automated_decisions
@@ -11803,6 +11836,36 @@ components:
           - 'null'
           format: uri
           maxLength: 500
+    AdminAssignableStaffListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAssignableStaffResponse'
+    AdminAssignableStaffResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - staff_id
+      - display_name
+      - role
+      properties:
+        staff_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          maxLength: 40
+        role:
+          type: string
+          enum:
+          - moderator
+          - admin
+          - super_admin
     AdminAttendanceAuthorRow:
       type: object
       additionalProperties: false

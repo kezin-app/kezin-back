@@ -83,6 +83,16 @@ class _Accounts:
         return self.summaries.get(user_id)
 
 
+class _StaffStates:
+    def __init__(self, states: Mapping[UUID, StaffAccountState]) -> None:
+        self.states = states
+
+    async def get_staff_accounts(
+        self, user_ids: Sequence[UUID]
+    ) -> Mapping[UUID, StaffAccountState]:
+        return {i: self.states[i] for i in user_ids if i in self.states}
+
+
 class _AuditService:
     def __init__(self, log: list[str]) -> None:
         self.log = log
@@ -146,7 +156,10 @@ def _triage(cases: _Cases, log: list[str]) -> tuple[TriageAdminCaseUseCase, _Aud
 
 
 def _assign(
-    cases: _Cases, log: list[str], accounts: _Accounts
+    cases: _Cases,
+    log: list[str],
+    accounts: _Accounts,
+    credentials: Any = None,
 ) -> tuple[AssignAdminCaseUseCase, _AuditService]:
     audit, service = _audit(log)
     use_case = AssignAdminCaseUseCase(
@@ -154,6 +167,7 @@ def _assign(
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         accounts,  # type: ignore[arg-type]
+        credentials or _StaffStates({}),
         None,  # type: ignore[arg-type]
         audit,
         None,  # type: ignore[arg-type]
@@ -267,6 +281,21 @@ def test_assign_refuses_a_staff_member_who_cannot_moderate(role: Any, status: An
 
     assert cases.assigned is None
     assert log == ["lock", "rollback"]
+
+
+def test_assign_refuses_a_disabled_staff_account() -> None:
+    log: list[str] = []
+    assignee = uuid4()
+    cases = _Cases(log, _state())
+    states = _StaffStates({assignee: StaffAccountState("a@example.test", "disabled", False, None)})
+    use_case, _ = _assign(
+        cases, log, _Accounts({assignee: _summary(assignee, "moderator")}), states
+    )
+
+    with pytest.raises(AdminReportAssigneeInvalidError):
+        asyncio.run(use_case.execute(STAFF, uuid4(), assignee))
+
+    assert cases.assigned is None
 
 
 def test_assign_refuses_a_closed_case() -> None:

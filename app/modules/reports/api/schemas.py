@@ -23,6 +23,7 @@ from app.common.responses.person_ref import MediaImage, PersonRef
 from app.modules.reports.application.dto import (
     AdminActionDto,
     AdminActionPageDto,
+    AdminAssignableStaffDto,
     AdminAutomatedDecisionPageDto,
     AdminCaseDetailDto,
     AdminCaseListItemDto,
@@ -904,6 +905,34 @@ def admin_report_case_page_response(
         [AdminReportCaseListItem.from_dto(item) for item in page.items], params, page.total_items
     )
     return AdminReportCasePageResponse(items=built.items, pagination=built.pagination)
+
+
+class AdminAssignableStaffResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    staff_id: UUID
+    display_name: str = Field(..., max_length=40)
+    role: Literal["moderator", "admin", "super_admin"]
+
+    @classmethod
+    def from_dto(cls, dto: AdminAssignableStaffDto) -> AdminAssignableStaffResponse:
+        return cls(
+            staff_id=dto.staff_id,
+            display_name=dto.display_name,
+            role=dto.role,  # type: ignore[arg-type]
+        )
+
+
+class AdminAssignableStaffListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AdminAssignableStaffResponse]
+
+    @classmethod
+    def from_dtos(
+        cls, dtos: tuple[AdminAssignableStaffDto, ...]
+    ) -> AdminAssignableStaffListResponse:
+        return cls(items=[AdminAssignableStaffResponse.from_dto(dto) for dto in dtos])
 
 
 class AdminReportReplyTemplate(BaseModel):
