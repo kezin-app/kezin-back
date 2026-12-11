@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -667,6 +667,26 @@ class SqlAlchemyEventRepository:
             .group_by(EventModel.location_place_id)
         )
         return {place_id: count for place_id, count in rows if place_id is not None}
+
+    async def select_upcoming_public_ids_at_place(
+        self,
+        place_id: UUID,
+        now: datetime,
+        excluded_organizer_ids: Collection[UUID],
+        *,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[UUID], int]:
+        selection = _published_public().where(
+            EventModel.location_place_id == place_id, EventModel.start_at > now
+        )
+        if excluded_organizer_ids:
+            selection = selection.where(EventModel.organizer_id.not_in(excluded_organizer_ids))
+        total = await self._session.scalar(select(func.count()).select_from(selection.subquery()))
+        ids = await self._session.scalars(
+            selection.order_by(EventModel.start_at, EventModel.id).offset(offset).limit(limit)
+        )
+        return list(ids), int(total or 0)
 
     async def count_upcoming_public_by_category(
         self, city_id: UUID, now: datetime

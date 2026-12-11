@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -113,6 +113,19 @@ class EventRepository(Protocol):
     async def count_upcoming_public_by_place(
         self, place_ids: Sequence[UUID], now: datetime
     ) -> Mapping[UUID, int]: ...
+
+    async def select_upcoming_public_ids_at_place(
+        self,
+        place_id: UUID,
+        now: datetime,
+        excluded_organizer_ids: Collection[UUID],
+        *,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[UUID], int]:
+        """One page of the published Public Events at a place that have not started, by start
+        time, and their total; the events of the excluded organizers are left out of both."""
+        ...
 
     async def count_upcoming_public_by_category(
         self, city_id: UUID, now: datetime

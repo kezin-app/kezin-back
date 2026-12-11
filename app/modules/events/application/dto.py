@@ -476,6 +476,13 @@ class EventViewReaders:
 
 
 @dataclass(frozen=True, slots=True)
+class PlaceEventsQueryDto:
+    place_id: UUID
+    page_number: int
+    limit: int
+
+
+@dataclass(frozen=True, slots=True)
 class SavedListQueryDto:
     page_number: int
     limit: int
