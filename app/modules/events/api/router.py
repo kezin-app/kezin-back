@@ -16,7 +16,9 @@ from app.modules.events.api.dependencies import (
     GetEventUseCaseDep,
     GuestRateLimitDep,
     ListFeedUseCaseDep,
+    ListPlaceEventsUseCaseDep,
     ListSavedEventsUseCaseDep,
+    PlaceEventsQueryDep,
     PublishEventUseCaseDep,
     SavedListQueryDep,
     SaveEventUseCaseDep,
@@ -327,6 +329,27 @@ async def events_list_saved_events(
     app_version: AppVersionHeader = None,
 ) -> EventViewerCardPageResponse:
     """The user's saved events that are still visible to them."""
+    page = await use_case.execute(query, user_id)
+    response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
+    return build_viewer_card_page(page)
+
+
+@router.get(
+    "/feed/places/{place_id}",
+    operation_id="events_list_place_events",
+    response_model=EventViewerCardPageResponse,
+    summary="List upcoming events at a place",
+)
+async def events_list_place_events(
+    use_case: ListPlaceEventsUseCaseDep,
+    query: PlaceEventsQueryDep,
+    user_id: CurrentUserIdDep,
+    response: Response,
+    accept_language: AcceptLanguageHeader = None,
+    client_platform: ClientPlatformHeader = None,
+    app_version: AppVersionHeader = None,
+) -> EventViewerCardPageResponse:
+    """The published Public Events at the place that have not started, nearest start first."""
     page = await use_case.execute(query, user_id)
     response.headers["Cache-Control"] = SIGNED_IN_CACHE_CONTROL
     return build_viewer_card_page(page)

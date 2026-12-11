@@ -8122,6 +8122,56 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /v1/feed/places/{place_id}:
+    get:
+      operationId: events_list_place_events
+      tags:
+      - events
+      summary: List upcoming events at a place
+      description: 'The section «Ближайшие встречи здесь» of the place page (BRQ-04 R24). Public Events
+        in state published at this catalog place that have not started; never Private, Draft, Under review,
+        hidden, cancelled or completed events. Events organized by users who blocked the viewer are excluded,
+        as in the feed (`BlockReader.get_blocker_ids(viewer)`, one-directional per blocks.md §1), so `total_items`
+        can be lower than `upcoming_events_count` of the place. An unknown or archived place is not an
+        error: the page lists what is there.
+
+
+        Order: start time, then id. The order is fixed; `sorting_method` and `sort_key` are accepted and
+        ignored.
+
+
+        Errors: VALIDATION_FAILED (422).
+
+
+        Trace: BRQ-04 S7.3, R24, AC31, AC32; BRQ-03 A12, R1–R3; BRQ-11 R6.'
+      security:
+      - UserBearer: []
+      parameters:
+      - name: place_id
+        in: path
+        required: true
+        description: Place id.
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/ClientPlatform'
+      - $ref: '#/components/parameters/AppVersion'
+      - $ref: '#/components/parameters/PageNumber'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/SortingMethod'
+      - $ref: '#/components/parameters/SortKey'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventViewerCardPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /v1/feed/saved:
     get:
       operationId: events_list_saved_events
