@@ -477,8 +477,6 @@
   "chat_message_invalid_length": "Сообщение должно содержать от 1 до 2000 символов",
   "chat_message_not_found": "Это сообщение недоступно",
   "app_config_version_order_invalid": "Минимальная версия не может быть выше последней версии",
-  "app_config_tile_url_invalid": "Адрес тайлов должен начинаться с https://, содержать {z}, {x} и {y} и не содержать идентификаторов пользователя",
-  "app_config_attribution_required": "Атрибуция должна содержать «© OpenStreetMap contributors»",
   "chat_system_event_cancelled": "Событие отменено",
   "app_config_key_unknown": "Такого параметра нет",
   "app_config_value_type_mismatch": "Значение не соответствует типу параметра",

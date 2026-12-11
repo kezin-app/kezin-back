@@ -1,8 +1,7 @@
-"""`GET /v1/app-config` against the stack (BRQ-01 S9, R15, AC16, AC17; BRQ-14 S3.4, R7, AC7, AC8)."""
+"""`GET /v1/app-config` against the stack (BRQ-01 S9, R15, AC16, AC17)."""
 
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -13,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.client_limits import CLIENT_LIMITS
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppMaintenanceWindowModel,
-    AppMapConfigModel,
     AppVersionModel,
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_repositories import (
@@ -26,7 +24,6 @@ pytestmark = pytest.mark.integration
 
 URL = "/v1/app-config"
 INSTANCE = "synthetic-instance-0001"
-TILE = "https://tile.example.test/{z}/{x}/{y}.png"
 
 
 def _seed(minimum: str = "1.2.0", latest: str = "1.4.0") -> None:
@@ -42,18 +39,6 @@ def _seed(minimum: str = "1.2.0", latest: str = "1.4.0") -> None:
                     else f"https://store.example.test/{platform}",
                 )
             )
-        session.add(
-            AppMapConfigModel(
-                id=1,
-                tile_url_template=TILE,
-                attribution_text="© OpenStreetMap contributors",
-                attribution_url="https://www.openstreetmap.org/copyright",
-                min_zoom=1,
-                max_zoom=18,
-                default_center_lat=Decimal("43.236392"),
-                default_center_lng=Decimal("76.945728"),
-            )
-        )
         session.add(AppMaintenanceWindowModel(id=1))
         await session.commit()
 
@@ -81,14 +66,7 @@ def test_without_headers_the_response_has_no_version_gate_and_carries_the_cache_
     assert response.headers["Cache-Control"] == "public, max-age=300"
     vary = {value.strip() for value in response.headers["Vary"].split(",")}
     assert {"Accept-Language", "X-Client-Platform", "X-App-Version"} <= vary
-    assert body["map"] == {
-        "tile_url_template": TILE,
-        "attribution_text": "© OpenStreetMap contributors",
-        "attribution_url": "https://www.openstreetmap.org/copyright",
-        "min_zoom": 1,
-        "max_zoom": 18,
-        "default_center": {"lat": 43.236392, "lng": 76.945728},
-    }
+    assert "map" not in body
     assert body["limits"]["minimum_age_years"] == 18
     assert body["limits"]["image_content_types"] == list(CLIENT_LIMITS.image_content_types)
     assert datetime.fromisoformat(body["fetched_at"]).tzinfo is not None

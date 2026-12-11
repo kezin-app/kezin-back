@@ -5,7 +5,6 @@ the first transaction ends (5-6 to 5-10 review follow-up)."""
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -26,12 +25,8 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_app_ver
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_maintenance_window_repository import (
     SqlAlchemyAdminMaintenanceWindowRepository,
 )
-from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_map_config_repository import (
-    SqlAlchemyAdminMapConfigRepository,
-)
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppMaintenanceWindowModel,
-    AppMapConfigModel,
     AppParameterModel,
     AppVersionModel,
     AppWorkingCalendarModel,
@@ -59,16 +54,6 @@ async def _seed(maker: async_sessionmaker[AsyncSession]) -> None:
                     store_url="https://store.example.test/ios",
                     updated_at=EARLIER,
                 ),
-                AppMapConfigModel(
-                    id=1,
-                    tile_url_template="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                    attribution_text="© OpenStreetMap contributors",
-                    attribution_url="https://www.openstreetmap.org/copyright",
-                    min_zoom=1,
-                    max_zoom=19,
-                    default_center_lat=Decimal("43.236392"),
-                    default_center_lng=Decimal("76.945728"),
-                ),
                 AppParameterModel(
                     key=PARAMETER,
                     value_type="int",
@@ -87,7 +72,6 @@ async def _seed(maker: async_sessionmaker[AsyncSession]) -> None:
 
 LOCKS: dict[str, Lock] = {
     "version": lambda session: SqlAlchemyAdminAppVersionRepository(session).lock_version("ios"),
-    "map_config": lambda session: SqlAlchemyAdminMapConfigRepository(session).lock(),
     "parameter": lambda session: SqlAlchemyAdminAppParameterRepository(session).lock(PARAMETER),
     "calendar_day": lambda session: SqlAlchemyAdminAppCalendarDayRepository(session).lock(HOLIDAY),
     "maintenance": lambda session: SqlAlchemyAdminMaintenanceWindowRepository(session).lock(),

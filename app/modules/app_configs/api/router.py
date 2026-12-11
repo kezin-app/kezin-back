@@ -57,7 +57,7 @@ AcceptLanguageHeader = Annotated[
     "",
     operation_id="app_configs_get_config",
     response_model=AppConfigResponse,
-    summary="Version gate, map tiles and client limits.",
+    summary="Version gate and client limits.",
     dependencies=[Depends(guest_rate_limit())],
 )
 async def app_configs_get_config(

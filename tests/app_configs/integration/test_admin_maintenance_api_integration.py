@@ -3,7 +3,6 @@ real app and the migrated tables (story 5-10; BRQ-01 S9 step 5, R19; BRQ-13 R6; 
 
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta, timezone
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -19,7 +18,6 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_mainten
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppMaintenanceWindowModel,
-    AppMapConfigModel,
 )
 from app.modules.audits.infrastructure.persistence.sqlalchemy_models import (
     AuditAccessEntryModel,
@@ -42,18 +40,6 @@ ALMATY = timezone(timedelta(hours=5))
 
 def _seed() -> None:
     async def run(session: AsyncSession) -> None:
-        session.add(
-            AppMapConfigModel(
-                id=1,
-                tile_url_template="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                attribution_text="© OpenStreetMap contributors",
-                attribution_url="https://www.openstreetmap.org/copyright",
-                min_zoom=1,
-                max_zoom=19,
-                default_center_lat=Decimal("43.236392"),
-                default_center_lng=Decimal("76.945728"),
-            )
-        )
         session.add(AppMaintenanceWindowModel(id=1, updated_at=EARLIER))
         await session.commit()
 

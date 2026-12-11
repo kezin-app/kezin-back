@@ -1,6 +1,5 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 import pytest
 
@@ -9,14 +8,10 @@ from app.modules.app_configs.application.use_cases.get_config import GetConfigUs
 from app.modules.app_configs.domain.entities import (
     AppVersionRecord,
     MaintenanceWindowRecord,
-    MapConfigRecord,
 )
 from app.modules.app_configs.domain.rules.version_gate import UpdateState
 
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
-MAP = MapConfigRecord(
-    "https://t/{z}/{x}/{y}", "© OSM", "https://o", 0, 19, Decimal("1"), Decimal("2")
-)
 
 
 class RepositoryFake:
@@ -32,9 +27,6 @@ class RepositoryFake:
     async def get_version(self, platform: str) -> AppVersionRecord | None:
         self.version_reads += 1
         return self._versions.get(platform)
-
-    async def get_map_config(self) -> MapConfigRecord:
-        return MAP
 
     async def get_maintenance_window(self) -> MaintenanceWindowRecord:
         return self._window

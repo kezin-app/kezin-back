@@ -187,19 +187,11 @@
     "status": 422,
     "owner": "analytics"
   },
-  "APP_CONFIG_ATTRIBUTION_REQUIRED": {
-    "status": 422,
-    "owner": "app_configs"
-  },
   "APP_CONFIG_KEY_UNKNOWN": {
     "status": 404,
     "owner": "app_configs"
   },
   "APP_CONFIG_MAINTENANCE_WINDOW_INVALID": {
-    "status": 422,
-    "owner": "app_configs"
-  },
-  "APP_CONFIG_TILE_URL_INVALID": {
     "status": 422,
     "owner": "app_configs"
   },

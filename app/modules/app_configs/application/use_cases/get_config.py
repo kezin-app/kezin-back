@@ -11,11 +11,11 @@ from app.modules.app_configs.domain.rules.version_gate import (
 
 
 class GetConfigUseCase:
-    """`app_configs_get_config` (BRQ-01 S9.1-S9.4; BRQ-14 S3.4).
+    """`app_configs_get_config` (BRQ-01 S9.1-S9.4).
 
     Design notes: read-only; reads the clock once (`fetched_at`, also the instant the
-    maintenance window is judged against); reads the platform's version row, the map row and the
-    maintenance row, no lock, no commit. A missing platform header gives no version gate; a
+    maintenance window is judged against); reads the platform's version row and the maintenance
+    row, no lock, no commit. A missing platform header gives no version gate; a
     missing app version gives `none`. The server never refuses an old client (Q-APPCONFIG-1).
     """
 
@@ -39,7 +39,6 @@ class GetConfigUseCase:
         window = await self._repository.get_maintenance_window()
         return AppConfigDto(
             version_gate=gate,
-            map=await self._repository.get_map_config(),
             limits=CLIENT_LIMITS,
             maintenance=visible_maintenance(window.starts_at, window.ends_at, fetched_at),
             fetched_at=fetched_at,

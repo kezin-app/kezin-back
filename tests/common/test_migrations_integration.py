@@ -41,7 +41,6 @@ AUTH_TABLES = {
 CATALOGS_TABLES = {"catalog_categories", "catalog_cities", "catalog_districts"}
 APP_CONFIGS_TABLES = {
     "app_versions",
-    "app_map_config",
     "app_parameters",
     "app_working_calendar",
     "app_maintenance_window",
@@ -163,7 +162,7 @@ _KEY_CONSTRAINT_NAMES = """
           'auth_identities', 'auth_sessions', 'auth_staff_credentials',
           'auth_user_activity_days',
           'catalog_categories', 'catalog_cities', 'catalog_districts',
-          'app_versions', 'app_map_config', 'app_parameters', 'app_working_calendar',
+          'app_versions', 'app_parameters', 'app_working_calendar',
           'app_maintenance_window',
           'legal_document_versions', 'legal_document_texts',
           'media_objects', 'media_attachments',

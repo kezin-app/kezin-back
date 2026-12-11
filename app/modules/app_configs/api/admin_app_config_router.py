@@ -10,13 +10,11 @@ from app.common.pagination.schemas import PaginationParams, SortingMethod
 from app.core.authentication import require_staff_roles
 from app.modules.app_configs.api.dependencies import (
     GetMaintenanceUseCaseDep,
-    GetMapConfigUseCaseDep,
     ListCalendarDaysUseCaseDep,
     ListParametersUseCaseDep,
     ListVersionsUseCaseDep,
     UpdateCalendarDayUseCaseDep,
     UpdateMaintenanceUseCaseDep,
-    UpdateMapConfigUseCaseDep,
     UpdateParameterUseCaseDep,
     UpdateVersionUseCaseDep,
 )
@@ -26,8 +24,6 @@ from app.modules.app_configs.api.schemas import (
     AdminAppCalendarDayUpdateRequest,
     AdminAppMaintenance,
     AdminAppMaintenanceUpdateRequest,
-    AdminAppMapConfig,
-    AdminAppMapConfigUpdateRequest,
     AdminAppParameter,
     AdminAppParameterPageResponse,
     AdminAppParameterUpdateRequest,
@@ -100,41 +96,6 @@ async def admin_app_configs_update_version(
     mandatory for older installs (BRQ-01 S9.3, R15). Roles: super_admin, admin."""
     record = await use_case.execute(staff, platform.value, body.to_command())
     return AdminAppVersion.from_record(record)
-
-
-@router.get(
-    "/map",
-    operation_id="admin_app_configs_get_map_config",
-    response_model=AdminAppMapConfig,
-    summary="The OSM map configuration.",
-)
-async def admin_app_configs_get_map_config(
-    _staff: ConfigReaderDep,
-    use_case: GetMapConfigUseCaseDep,
-    accept_language: AcceptLanguageHeader = None,
-) -> AdminAppMapConfig:
-    """Roles: super_admin, admin, moderator, support (read-only)."""
-    return AdminAppMapConfig.from_record(await use_case.execute())
-
-
-@router.put(
-    "/map",
-    operation_id="admin_app_configs_update_map_config",
-    response_model=AdminAppMapConfig,
-    summary="Change the tile provider, attribution, zoom or default centre.",
-)
-async def admin_app_configs_update_map_config(
-    body: AdminAppMapConfigUpdateRequest,
-    staff: ConfigWriterDep,
-    use_case: UpdateMapConfigUseCaseDep,
-    accept_language: AcceptLanguageHeader = None,
-) -> AdminAppMapConfig:
-    """The tile URL template must contain `{z}`, `{x}`, `{y}` and no user identifier
-    placeholder; the attribution must contain «© OpenStreetMap contributors» (BRQ-14 S3.4, R7,
-    AC7, AC8). `max_zoom` must not be below `min_zoom` (VALIDATION_FAILED on `max_zoom`). Roles:
-    super_admin, admin."""
-    record = await use_case.execute(staff, body.to_command())
-    return AdminAppMapConfig.from_record(record)
 
 
 @router.get(
