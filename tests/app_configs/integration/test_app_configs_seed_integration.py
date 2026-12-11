@@ -44,7 +44,7 @@ def migrated_database_url(integration_settings: Any) -> Generator[str]:
         _run(maintenance_url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-def test_seed_loads_versions_map_parameter_and_maintenance_row(migrated_database_url: str) -> None:
+def test_seed_loads_versions_parameter_and_maintenance_row(migrated_database_url: str) -> None:
     versions = _run(
         migrated_database_url,
         "SELECT platform, latest_version, minimum_version, store_url FROM app_versions "
@@ -54,21 +54,6 @@ def test_seed_loads_versions_map_parameter_and_maintenance_row(migrated_database
         ("android", "1.0.0", "0.0.0", None),
         ("ios", "1.0.0", "0.0.0", None),
         ("web", "1.0.0", "0.0.0", None),
-    ]
-    map_rows = _run(
-        migrated_database_url,
-        "SELECT tile_url_template, attribution_text, min_zoom, max_zoom, "
-        "default_center_lat::text, default_center_lng::text FROM app_map_config",
-    )
-    assert map_rows == [
-        (
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            "© OpenStreetMap contributors",
-            0,
-            19,
-            "43.236392",
-            "76.945728",
-        )
     ]
     assert _run(
         migrated_database_url,
@@ -91,6 +76,20 @@ def test_seed_loads_fixed_date_holidays_for_2026_and_2027(migrated_database_url:
     assert all(day.year in (2026, 2027) for day in days)
 
 
+def test_the_retired_map_table_is_gone_and_a_downgrade_restores_it(
+    migrated_database_url: str,
+) -> None:
+    exists = "SELECT to_regclass('app_map_config') IS NOT NULL"
+    config = alembic_config(migrated_database_url)
+    assert _run(migrated_database_url, exists) == [(False,)]
+
+    command.downgrade(config, "0040_attendances_sweep_indexes")
+    assert _run(migrated_database_url, "SELECT id, max_zoom FROM app_map_config") == [(1, 19)]
+
+    command.upgrade(config, "head")
+    assert _run(migrated_database_url, exists) == [(False,)]
+
+
 def test_seed_revision_is_idempotent(migrated_database_url: str) -> None:
     config = alembic_config(migrated_database_url)
     before = _run(migrated_database_url, "SELECT count(*) FROM app_working_calendar")
@@ -106,9 +105,6 @@ def test_seed_revision_is_idempotent(migrated_database_url: str) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO app_map_config (id, tile_url_template, attribution_text, attribution_url, "
-        "min_zoom, max_zoom, default_center_lat, default_center_lng) "
-        "VALUES (2, 'x', 'x', 'x', 0, 1, 0, 0)",
         "INSERT INTO app_versions (platform, latest_version, minimum_version) "
         "VALUES ('web2', '1.0.0', '1.0.0')",
         "INSERT INTO app_versions (platform, latest_version, minimum_version) "
@@ -118,7 +114,6 @@ def test_seed_revision_is_idempotent(migrated_database_url: str) -> None:
         "INSERT INTO app_parameters (key, value_type, description) VALUES ('x.z', 'int', 'd')",
         "UPDATE app_maintenance_window SET starts_at = now()",
         "UPDATE app_maintenance_window SET starts_at = now(), ends_at = now()",
-        "UPDATE app_map_config SET min_zoom = 20, max_zoom = 10",
     ],
 )
 def test_schema_checks_reject_invalid_rows(migrated_database_url: str, statement: str) -> None:

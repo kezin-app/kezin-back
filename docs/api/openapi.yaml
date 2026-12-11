@@ -666,71 +666,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
-  /v1/admin/app-config/map:
-    get:
-      operationId: admin_app_configs_get_map_config
-      tags:
-      - admin_app_configs
-      summary: The OSM map configuration.
-      description: 'Roles: super_admin, admin, moderator, support (read-only).
-
-        Errors: FORBIDDEN (403).
-
-        Trace: BRQ-14 S3.4, R7, A8.'
-      security:
-      - StaffBearer: []
-      parameters:
-      - $ref: '#/components/parameters/AcceptLanguage'
-      responses:
-        '200':
-          description: Map configuration.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminAppMapConfig'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    put:
-      operationId: admin_app_configs_update_map_config
-      tags:
-      - admin_app_configs
-      summary: Change the tile provider, attribution, zoom or default centre.
-      description: 'The tile URL template must contain `{z}`, `{x}`, `{y}` and no user identifier
-
-        placeholder; the attribution must contain «© OpenStreetMap contributors» (BRQ-14 S3.4,
-
-        R7, AC7, AC8). `max_zoom` must not be below `min_zoom` (VALIDATION_FAILED on `max_zoom`).
-
-        Roles: super_admin, admin.
-
-        Errors: APP_CONFIG_TILE_URL_INVALID (422), APP_CONFIG_ATTRIBUTION_REQUIRED (422), FORBIDDEN (403).
-
-        Trace: BRQ-14 S3.4, R7, AC7, AC8; BRQ-13 R6.'
-      security:
-      - StaffBearer: []
-      parameters:
-      - $ref: '#/components/parameters/AcceptLanguage'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AdminAppMapConfigUpdateRequest'
-      responses:
-        '200':
-          description: Map configuration saved.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AdminAppMapConfig'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/Unprocessable'
   /v1/admin/app-config/parameters:
     get:
       operationId: admin_app_configs_list_parameters
@@ -4954,7 +4889,7 @@ paths:
       operationId: app_configs_get_config
       tags:
       - app_configs
-      summary: Version gate, map tiles and client limits.
+      summary: Version gate and client limits.
       description: 'Guest-callable. With `X-Client-Platform` and `X-App-Version` the server computes
 
         `update`: `mandatory` below the minimum supported version (full-screen, no Back, only
@@ -4963,12 +4898,7 @@ paths:
 
         "refresh the page", S9.4), otherwise `none`. Without the headers `update` is `none`.
 
-        Map tiles are fetched by the client directly from the OSM provider URL given here; the
-
-        URL carries no user identifier (BRQ-14 R7, AC8) and the attribution must stay visible
-
-        (S3.4, AC7). Cacheable for 5 minutes (Cache-Control) (Decision D-29, DECISIONS.md). The dismissal
-        of an
+        Cacheable for 5 minutes (Cache-Control) (Decision D-29, DECISIONS.md). The dismissal of an
 
         optional update until the next version (A23) and "Try again" when the store is
 
@@ -4976,7 +4906,7 @@ paths:
 
         Errors: RATE_LIMITED (429).
 
-        Trace: BRQ-01 S9.1–S9.4, A23, A24, R15, AC16, AC17; BRQ-14 S3.4, R7, AC7, AC8.'
+        Trace: BRQ-01 S9.1–S9.4, A23, A24, R15, AC16, AC17.'
       security: []
       parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
@@ -11695,72 +11625,6 @@ components:
           type: string
           minLength: 5
           maxLength: 1000
-    AdminAppMapConfig:
-      type: object
-      additionalProperties: false
-      required:
-      - tile_url_template
-      - attribution_text
-      - attribution_url
-      - min_zoom
-      - max_zoom
-      - default_center
-      - updated_at
-      properties:
-        tile_url_template:
-          type: string
-          maxLength: 500
-        attribution_text:
-          type: string
-          maxLength: 200
-        attribution_url:
-          type: string
-          format: uri
-          maxLength: 500
-        min_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        max_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        default_center:
-          $ref: '#/components/schemas/GeoPoint'
-        updated_at:
-          type: string
-          format: date-time
-    AdminAppMapConfigUpdateRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - tile_url_template
-      - attribution_text
-      - attribution_url
-      - min_zoom
-      - max_zoom
-      - default_center
-      properties:
-        tile_url_template:
-          type: string
-          maxLength: 500
-        attribution_text:
-          type: string
-          maxLength: 200
-        attribution_url:
-          type: string
-          format: uri
-          maxLength: 500
-        min_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        max_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        default_center:
-          $ref: '#/components/schemas/GeoPoint'
     AdminAppParameter:
       type: object
       additionalProperties: false
@@ -16861,45 +16725,11 @@ components:
         is_active:
           type: boolean
           description: True while `starts_at <= now < ends_at`.
-    AppConfigMap:
-      type: object
-      additionalProperties: false
-      required:
-      - tile_url_template
-      - attribution_text
-      - attribution_url
-      - min_zoom
-      - max_zoom
-      - default_center
-      properties:
-        tile_url_template:
-          type: string
-          description: OSM-based raster or vector tile URL with {z}/{x}/{y}; provider open (BRQ-14 §7).
-            Holds no user identifier; any provider key is a public, rate-limited client key. Trace BRQ-14
-            R7, AD geo.
-        attribution_text:
-          type: string
-          description: «© OpenStreetMap contributors» (plus the provider's own). Trace BRQ-14 S3.4.
-        attribution_url:
-          type: string
-          format: uri
-        min_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        max_zoom:
-          type: integer
-          minimum: 0
-          maximum: 22
-        default_center:
-          $ref: '#/components/schemas/GeoPoint'
-          description: City centre used when location is denied (BRQ-14 A8), Almaty (Decision D-29, DECISIONS.md).
     AppConfigResponse:
       type: object
       additionalProperties: false
       required:
       - version_gate
-      - map
       - limits
       - maintenance
       - fetched_at
@@ -16909,8 +16739,6 @@ components:
           - $ref: '#/components/schemas/AppConfigVersionGate'
           - type: 'null'
           description: Null when X-Client-Platform is missing.
-        map:
-          $ref: '#/components/schemas/AppConfigMap'
         limits:
           $ref: '#/components/schemas/AppConfigLimits'
         maintenance:

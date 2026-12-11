@@ -1,6 +1,5 @@
 from collections.abc import Mapping
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -10,10 +9,8 @@ from app.modules.app_configs.domain.entities import (
     AdminAppVersionRecord,
     AdminCalendarDayRecord,
     AdminMaintenanceWindowRecord,
-    AdminMapConfigRecord,
     AppVersionRecord,
     MaintenanceWindowRecord,
-    MapConfigRecord,
 )
 
 
@@ -31,10 +28,6 @@ class AppParameterRepository(Protocol):
 
 class AppConfigRepository(Protocol):
     async def get_version(self, platform: str) -> AppVersionRecord | None: ...
-
-    async def get_map_config(self) -> MapConfigRecord:
-        """The single map row; a missing row is a defect (the seed guarantees it)."""
-        ...
 
     async def get_maintenance_window(self) -> MaintenanceWindowRecord:
         """The single maintenance row; both times are `None` when no window is set."""
@@ -67,34 +60,6 @@ class AdminAppVersionRepository(Protocol):
         now: datetime,
     ) -> AdminAppVersionRecord:
         """Write the row (`updated_by` = `staff_id`, `updated_at` = `now`) and return it."""
-        ...
-
-
-class AdminMapConfigRepository(Protocol):
-    """The single map row for staff, on the request session; never commits. A missing row is a
-    defect (the seed guarantees it) and raises `LookupError`."""
-
-    async def get(self) -> AdminMapConfigRecord: ...
-
-    async def lock(self) -> AdminMapConfigRecord:
-        """The row, locked `FOR UPDATE` until the transaction ends."""
-        ...
-
-    async def update(
-        self,
-        *,
-        tile_url_template: str,
-        attribution_text: str,
-        attribution_url: str,
-        min_zoom: int,
-        max_zoom: int,
-        default_center_lat: Decimal,
-        default_center_lng: Decimal,
-        staff_id: UUID,
-        now: datetime,
-    ) -> AdminMapConfigRecord:
-        """Write the row (`updated_by` = `staff_id`, `updated_at` = `now`) and return it as
-        stored (the centre rounded to 6 decimals)."""
         ...
 
 

@@ -11,35 +11,22 @@ from app.common.pagination.sqlalchemy import SortColumns, apply_sorting
 from app.modules.app_configs.domain.entities import (
     AppVersionRecord,
     MaintenanceWindowRecord,
-    MapConfigRecord,
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppMaintenanceWindowModel,
-    AppMapConfigModel,
     AppParameterModel,
     AppVersionModel,
     AppWorkingCalendarModel,
 )
 
-# `app_map_config` and `app_maintenance_window` hold one row each, with this id (seeded by the
-# module migrations). Every reader and the admin repositories look the rows up through the two
-# helpers below; a missing row is a defect and raises `LookupError`.
+# `app_maintenance_window` holds one row with this id (seeded by the module migrations). Every
+# reader and the admin repository look it up through the helper below; a missing row is a defect
+# and raises `LookupError`.
 SINGLE_ROW_ID: Final = 1
 
 
-def missing_single_row(model: type[AppMapConfigModel | AppMaintenanceWindowModel]) -> LookupError:
+def missing_single_row(model: type[AppMaintenanceWindowModel]) -> LookupError:
     return LookupError(f"{model.__tablename__} has no row")
-
-
-async def map_config_row(session: AsyncSession, *, for_update: bool = False) -> AppMapConfigModel:
-    """The single map row; `for_update` locks it until the transaction ends."""
-    statement = select(AppMapConfigModel).where(AppMapConfigModel.id == SINGLE_ROW_ID)
-    if for_update:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
-    row = await session.scalar(statement)
-    if row is None:
-        raise missing_single_row(AppMapConfigModel)
-    return row
 
 
 async def maintenance_window_row(
@@ -108,18 +95,6 @@ class SqlAlchemyAppConfigRepository:
             latest_version=row.latest_version,
             minimum_version=row.minimum_version,
             store_url=row.store_url,
-        )
-
-    async def get_map_config(self) -> MapConfigRecord:
-        row = await map_config_row(self._session)
-        return MapConfigRecord(
-            tile_url_template=row.tile_url_template,
-            attribution_text=row.attribution_text,
-            attribution_url=row.attribution_url,
-            min_zoom=row.min_zoom,
-            max_zoom=row.max_zoom,
-            default_center_lat=row.default_center_lat,
-            default_center_lng=row.default_center_lng,
         )
 
     async def get_maintenance_window(self) -> MaintenanceWindowRecord:

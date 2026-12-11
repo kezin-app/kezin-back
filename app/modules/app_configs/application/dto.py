@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 
 from app.common.client_limits import ClientLimits
 from app.common.pagination.schemas import PaginationMeta
@@ -9,7 +8,6 @@ from app.modules.app_configs.domain.entities import (
     AdminAppVersionRecord,
     AdminCalendarDayRecord,
     AppVersionRecord,
-    MapConfigRecord,
 )
 from app.modules.app_configs.domain.rules.maintenance_window import VisibleMaintenance
 from app.modules.app_configs.domain.rules.version_gate import UpdateState
@@ -24,7 +22,6 @@ class VersionGateDto:
 @dataclass(frozen=True)
 class AppConfigDto:
     version_gate: VersionGateDto | None
-    map: MapConfigRecord
     limits: ClientLimits
     maintenance: VisibleMaintenance | None
     fetched_at: datetime
@@ -43,20 +40,6 @@ class UpdateAppVersionCommand:
     latest_version: str
     minimum_version: str
     store_url: str | None
-
-
-@dataclass(frozen=True)
-class UpdateMapConfigCommand:
-    """The validated body of `admin_app_configs_update_map_config` (zoom range and order already
-    checked by the schema)."""
-
-    tile_url_template: str
-    attribution_text: str
-    attribution_url: str
-    min_zoom: int
-    max_zoom: int
-    default_center_lat: Decimal
-    default_center_lng: Decimal
 
 
 @dataclass(frozen=True)

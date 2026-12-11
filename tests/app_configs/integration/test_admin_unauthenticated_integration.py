@@ -21,20 +21,6 @@ REASON = "Synthetic reason"
             "/versions/ios",
             {"latest_version": "1.0.0", "minimum_version": "1.0.0", "store_url": None},
         ),
-        ("admin_app_configs_get_map_config", "GET", "/map", None),
-        (
-            "admin_app_configs_update_map_config",
-            "PUT",
-            "/map",
-            {
-                "tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                "attribution_text": "© OpenStreetMap contributors",
-                "attribution_url": "https://www.openstreetmap.org/copyright",
-                "min_zoom": 1,
-                "max_zoom": 19,
-                "default_center": {"lat": 43.2, "lng": 76.9},
-            },
-        ),
         ("admin_app_configs_list_parameters", "GET", "/parameters", None),
         (
             "admin_app_configs_update_parameter",

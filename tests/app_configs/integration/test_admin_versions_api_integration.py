@@ -3,7 +3,6 @@ and the migrated tables (story 5-6; BRQ-01 S9, S9.3, R15; BRQ-13 R6, R11)."""
 
 from collections.abc import Generator
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -19,7 +18,6 @@ from app.modules.app_configs.infrastructure.persistence.sqlalchemy_admin_app_ver
 )
 from app.modules.app_configs.infrastructure.persistence.sqlalchemy_models import (
     AppMaintenanceWindowModel,
-    AppMapConfigModel,
     AppVersionModel,
 )
 from app.modules.audits.infrastructure.persistence.sqlalchemy_models import AuditActionEntryModel
@@ -51,18 +49,6 @@ def _seed() -> None:
                     updated_at=EARLIER,
                 )
             )
-        session.add(
-            AppMapConfigModel(
-                id=1,
-                tile_url_template="https://tile.example.test/{z}/{x}/{y}.png",
-                attribution_text="© OpenStreetMap contributors",
-                attribution_url="https://www.openstreetmap.org/copyright",
-                min_zoom=1,
-                max_zoom=18,
-                default_center_lat=Decimal("43.236392"),
-                default_center_lng=Decimal("76.945728"),
-            )
-        )
         session.add(AppMaintenanceWindowModel(id=1))
         await session.commit()
 

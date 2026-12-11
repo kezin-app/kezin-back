@@ -10,7 +10,6 @@ from app.common.localization.service import translate_in
 from app.modules.app_configs.api.schemas import (
     AdminAppCalendarDayUpdateRequest,
     AdminAppMaintenanceUpdateRequest,
-    AdminAppMapConfigUpdateRequest,
     AdminAppParameterUpdateRequest,
     AdminAppVersionUpdateRequest,
 )
@@ -21,14 +20,6 @@ VERSION_BODY: dict[str, Any] = {
     "latest_version": "1.2.0",
     "minimum_version": "1.0.0",
     "store_url": "https://apps.apple.com/app/id1",
-}
-MAP_BODY: dict[str, Any] = {
-    "tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    "attribution_text": "© OpenStreetMap contributors",
-    "attribution_url": "https://www.openstreetmap.org/copyright",
-    "min_zoom": 1,
-    "max_zoom": 19,
-    "default_center": {"lat": 43.2, "lng": 76.9},
 }
 PARAMETER_BODY: dict[str, Any] = {"bool_value": None, "int_value": 7, "reason": REASON}
 CALENDAR_BODY: dict[str, Any] = {"is_working_day": False, "note": "Transfer"}
@@ -60,9 +51,6 @@ def test_a_non_integral_or_out_of_range_int_value_is_refused(value: Any) -> None
     ("model", "body", "field"),
     [
         (AdminAppVersionUpdateRequest, VERSION_BODY, "store_url"),
-        (AdminAppMapConfigUpdateRequest, MAP_BODY, "tile_url_template"),
-        (AdminAppMapConfigUpdateRequest, MAP_BODY, "attribution_text"),
-        (AdminAppMapConfigUpdateRequest, MAP_BODY, "attribution_url"),
         (AdminAppParameterUpdateRequest, PARAMETER_BODY, "reason"),
         (AdminAppCalendarDayUpdateRequest, CALENDAR_BODY, "note"),
         (AdminAppMaintenanceUpdateRequest, MAINTENANCE_BODY, "reason"),
@@ -141,11 +129,3 @@ def test_an_https_store_url_or_null_is_accepted(store_url: str | None) -> None:
 )
 def test_a_store_url_that_is_not_absolute_https_is_refused(store_url: str) -> None:
     _refused(AdminAppVersionUpdateRequest, {**VERSION_BODY, "store_url": store_url})
-
-
-def test_the_attribution_url_keeps_http_and_https() -> None:
-    for url in (
-        "http://www.openstreetmap.org/copyright",
-        "https://www.openstreetmap.org/copyright",
-    ):
-        AdminAppMapConfigUpdateRequest.model_validate({**MAP_BODY, "attribution_url": url})
