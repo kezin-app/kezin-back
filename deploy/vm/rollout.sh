@@ -74,7 +74,10 @@ wait_until_healthy() {
 start_stack() {
   set_app_image "$1"
   cd "${app_directory}"
-  docker compose up -d --remove-orphans
+  docker compose up -d --remove-orphans || return 1
+  # nginx resolves the app container only when it starts: without a restart it keeps the address
+  # of the replaced container and answers 502.
+  docker compose restart nginx
 }
 
 remove_old_images() {
