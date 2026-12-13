@@ -190,3 +190,19 @@ class QueueItemKind(StrEnum):
     CASE = "case"
     CASE_GROUP = "case_group"
     INVITATION_FILE = "invitation_file"
+
+
+class EventReviewReason(StrEnum):
+    """Why an event round is in review, as stored in the snapshot of its case (BRQ-13 R1, R3).
+
+    The first five come from `events.event.review_requested`; reports adds the last two for the
+    post-publication check and the stop-word hide.
+    """
+
+    PILOT = "pilot"
+    TWO_PERSON = "two_person"
+    GENDER_RESTRICTED = "gender_restricted"
+    STOP_WORD_AMBIGUOUS = "stop_word_ambiguous"
+    STOP_WORD_AUTO_HIDDEN = "stop_word_auto_hidden"
+    POST_REVIEW_FLAGGED = "post_review_flagged"
+    STOP_WORD_MATCH = "stop_word_match"

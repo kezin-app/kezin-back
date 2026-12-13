@@ -82,6 +82,7 @@ class ListAdminQueueUseCase:
                 severity=entry.severity,
                 status=entry.status.value,
                 reports_count=entry.reports_count,
+                review_reasons=entry.review_reasons,
                 deadlines=admin_deadlines(
                     created_at=entry.created_at,
                     legal_due_at=entry.legal_due_at,

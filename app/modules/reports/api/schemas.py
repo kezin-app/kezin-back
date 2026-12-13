@@ -75,6 +75,7 @@ from app.modules.reports.domain.enums import (
     CaseKind,
     CaseOutcome,
     Category,
+    EventReviewReason,
     GroupDecision,
     QueueItemKind,
     ReplyTemplatePurpose,
@@ -732,6 +733,16 @@ class AdminReportQueueItemKind(StrEnum):
     INVITATION_FILE = QueueItemKind.INVITATION_FILE.value
 
 
+class AdminReportReviewReason(StrEnum):
+    PILOT = EventReviewReason.PILOT.value
+    TWO_PERSON = EventReviewReason.TWO_PERSON.value
+    GENDER_RESTRICTED = EventReviewReason.GENDER_RESTRICTED.value
+    STOP_WORD_AMBIGUOUS = EventReviewReason.STOP_WORD_AMBIGUOUS.value
+    STOP_WORD_AUTO_HIDDEN = EventReviewReason.STOP_WORD_AUTO_HIDDEN.value
+    POST_REVIEW_FLAGGED = EventReviewReason.POST_REVIEW_FLAGGED.value
+    STOP_WORD_MATCH = EventReviewReason.STOP_WORD_MATCH.value
+
+
 class AdminReportTemplatePurpose(StrEnum):
     REPORTER_REPLY = "reporter_reply"
     APPEAL_REPLY = "appeal_reply"
@@ -812,6 +823,9 @@ class AdminReportQueueItem(BaseModel):
     reports_count: int = Field(..., ge=1)
     deadlines: AdminReportDeadlines
     assignee: AdminReportStaffRef | None
+    review_reasons: list[AdminReportReviewReason] = Field(
+        ..., description="Why the event is in review; empty for every other case kind."
+    )
 
     @classmethod
     def from_dto(cls, dto: AdminQueueItemDto) -> AdminReportQueueItem:
@@ -829,6 +843,7 @@ class AdminReportQueueItem(BaseModel):
             reports_count=dto.reports_count,
             deadlines=AdminReportDeadlines.from_dto(dto.deadlines),
             assignee=None if dto.assignee is None else AdminReportStaffRef.from_dto(dto.assignee),
+            review_reasons=[AdminReportReviewReason(r.value) for r in dto.review_reasons],
         )
 
 
