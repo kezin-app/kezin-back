@@ -18,6 +18,7 @@ from app.modules.audits.infrastructure.persistence.sqlalchemy_models import Audi
 from app.modules.reports.domain.entities import StopWordFilter
 from app.modules.reports.domain.enums import StopWordLanguage, StopWordSeverity
 from app.modules.reports.domain.exceptions import AdminReportStopWordDuplicateError
+from app.modules.reports.domain.rules.stop_words import SYSTEM_SEED_STAFF_ID
 from app.modules.reports.infrastructure.integrations.memory_stop_word_cache import (
     MemoryStopWordCache,
 )
@@ -470,3 +471,19 @@ def test_support_reads_the_list_but_cannot_change_it(integration_client: TestCli
     for response in (create, update, archive):
         assert_error_response(response, status=403, error_code="FORBIDDEN")
     assert _row(word).severity == "clear" and _row(word).archived_at is None
+
+
+def test_a_seeded_term_is_listed_as_added_by_kezin(integration_client: TestClient) -> None:
+    marker = _marker()
+    headers = _headers(integration_client, Staff("moderator"))
+    seed_stop_word(marker, language="en", added_by=SYSTEM_SEED_STAFF_ID)
+
+    listed = integration_client.get(WORDS, params={"q": marker}, headers=headers)
+
+    assert listed.status_code == 200, listed.text
+    (item,) = listed.json()["items"]
+    assert item["added_by"] == {
+        "user_id": str(SYSTEM_SEED_STAFF_ID),
+        "display_name": "Kezin",
+        "role": "super_admin",
+    }
