@@ -104,8 +104,8 @@ class World:
     def validate(self, token: str) -> AccessTokenClaims:
         return asyncio.run(self.service.validate(token))
 
-    def authenticate_staff(self, token: str) -> StaffPrincipal:
-        return asyncio.run(self.service.authenticate_staff(token))
+    def authenticate_staff(self, token: str, *, record_activity: bool = True) -> StaffPrincipal:
+        return asyncio.run(self.service.authenticate_staff(token, record_activity=record_activity))
 
 
 def _forged(**claims: object) -> str:
@@ -469,6 +469,24 @@ def test_a_staff_principal_carries_the_role_and_records_activity() -> None:
 
     assert principal == StaffPrincipal(world.user_id, world.session.id, StaffRole.MODERATOR, 1)
     assert world.activity.recorded[world.session.id] >= before
+
+
+def test_a_background_request_is_authorized_and_is_not_activity() -> None:
+    world = staff_world(idle_for=timedelta(minutes=20))
+    before = dict(world.activity.recorded)
+
+    principal = world.authenticate_staff(world.token(), record_activity=False)
+
+    assert principal.role is StaffRole.MODERATOR
+    assert world.activity.recorded == before
+
+
+@pytest.mark.parametrize("idle_for", [timedelta(minutes=30), None])
+def test_a_background_request_of_an_idle_session_is_refused(idle_for: timedelta | None) -> None:
+    world = staff_world(idle_for=idle_for)
+
+    with pytest.raises(SessionIdleExpiredError):
+        world.authenticate_staff(world.token(), record_activity=False)
 
 
 def test_the_row_expiry_does_not_end_a_staff_session_the_activity_key_does() -> None:

@@ -40,6 +40,7 @@ from app.modules.chats.api.dependencies import build_chat_socket_hub
 from app.modules.chats.api.router import router as chats_router
 from app.modules.events.api.admin_events_router import router as admin_events_router
 from app.modules.events.api.router import router as events_router
+from app.modules.geo.api.admin_geo_router import router as admin_geo_router
 from app.modules.geo.api.router import router as geo_router
 from app.modules.incidents.api.admin_incident_authority_notice_router import (
     router as admin_incident_authority_notice_router,
@@ -160,6 +161,7 @@ def create_app() -> FastAPI:
     api_router.include_router(legal_documents_router)
     api_router.include_router(admin_legal_documents_router)
     api_router.include_router(geo_router)
+    api_router.include_router(admin_geo_router)
     api_router.include_router(media_router)
     api_router.include_router(admin_media_router)
     api_router.include_router(app_configs_router)

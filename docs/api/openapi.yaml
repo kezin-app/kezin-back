@@ -22,6 +22,8 @@ tags:
   description: Operations of the blocks module for staff (/v1/admin).
 - name: admin_events
   description: Operations of the events module for staff (/v1/admin).
+- name: admin_geo
+  description: Operations of the geo module for staff (/v1/admin).
 - name: admin_incidents
   description: Operations of the incidents module for staff (/v1/admin).
 - name: admin_legal_documents
@@ -1215,7 +1217,9 @@ paths:
 
         Refused when the session has been idle for 30 minutes (any authenticated staff request
 
-        counts as activity) (BRQ-13 A16). A missing cookie is REFRESH_TOKEN_INVALID.
+        counts as activity, except one marked `X-Background-Request: true`; a refresh does not
+
+        count either) (BRQ-13 A16; Decision D-38, DECISIONS.md). A missing cookie is REFRESH_TOKEN_INVALID.
 
         Roles: super_admin, admin, moderator, support.
 
@@ -1636,6 +1640,75 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /v1/admin/geo/search:
+    get:
+      operationId: admin_geo_search_addresses
+      tags:
+      - admin_geo
+      summary: Search addresses for a catalog place.
+      description: 'Forward geocoding for the map point of a place in the Web Admin. Works like
+
+        `geo_search_addresses`: the provider gets only the search text, the language and the
+
+        city''s bounding box, never a staff id, name, session or IP (BRQ-14 R7), and results share
+
+        the same cache without any user key. No match returns an empty page. `limit` is capped at
+
+        10 by the provider and only page 1 holds items. 30 requests per rolling minute per staff
+
+        account.
+
+        Sort keys: `relevance` (default, provider order).
+
+        Roles: super_admin, admin, moderator.
+
+        Errors: MAP_PROVIDER_UNAVAILABLE (503), CITY_INVALID (422), INVALID_SORT_KEY (422),
+
+        RATE_LIMITED (429), FORBIDDEN (403).
+
+        Trace: BRQ-13 S6 steps 1–2; BRQ-04 S7.5, A21; BRQ-14 S3.2, R7, A5, A6, AC8, AC9.'
+      security:
+      - StaffBearer: []
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/PageNumber'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/SortingMethod'
+      - $ref: '#/components/parameters/SortKey'
+        description: Column to sort by. Default relevance; any other unknown value → INVALID_SORT_KEY
+          (422).
+      - name: q
+        in: query
+        required: true
+        description: Search text.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+      - name: city_id
+        in: query
+        required: false
+        description: City whose bounding box biases the search; the default city when omitted.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoAddressResultPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/admin/incidents:
     get:
       operationId: admin_incidents_list_incidents
@@ -2376,7 +2449,9 @@ paths:
       tags:
       - admin_notifications
       summary: Alerts addressed to the signed-in staff member.
-      description: 'Newest first; `unread_only` for the badge in the sidebar.
+      description: 'Newest first; `unread_only` for the badge in the sidebar. The badge poll sends
+
+        `X-Background-Request: true`, so an unattended tab still ends by idleness (A16).
 
         Sort keys: `created_at` (default).
 
@@ -2391,6 +2466,7 @@ paths:
       - StaffBearer: []
       parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/BackgroundRequest'
       - $ref: '#/components/parameters/PageNumber'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/SortingMethod'
@@ -15475,6 +15551,7 @@ components:
       - reports_count
       - deadlines
       - assignee
+      - review_reasons
       properties:
         item_kind:
           $ref: '#/components/schemas/AdminReportQueueItemKind'
@@ -15527,6 +15604,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AdminReportStaffRef'
           - type: 'null'
+        review_reasons:
+          type: array
+          description: Why the event is in review, taken from the case snapshot; empty for every other
+            case kind. Trace BRQ-13 R1, R3.
+          items:
+            $ref: '#/components/schemas/AdminReportReviewReason'
     AdminReportQueueItemKind:
       type: string
       enum:
@@ -15657,6 +15740,16 @@ components:
       - no_public_event_creation
       - approval_only_joining
       - invitation_cooldown
+    AdminReportReviewReason:
+      type: string
+      enum:
+      - pilot
+      - two_person
+      - gender_restricted
+      - stop_word_ambiguous
+      - stop_word_auto_hidden
+      - post_review_flagged
+      - stop_word_match
     AdminReportRuleCode:
       type: string
       pattern: ^(P([1-9]|1[0-9])|R([1-9]|1[0-7]))$
@@ -24556,6 +24649,15 @@ components:
       schema:
         type: string
         format: uuid
+    BackgroundRequest:
+      name: X-Background-Request
+      in: header
+      required: false
+      description: '`true` on a request the Web Admin sends on its own (a poll, not an action of the staff
+        member). It is authorized like any other request and does not count as activity for the 30-minute
+        idle expiry (Decision D-38, DECISIONS.md). Trace BRQ-13 A16, R11.'
+      schema:
+        type: boolean
     ChatEventId:
       name: event_id
       in: path

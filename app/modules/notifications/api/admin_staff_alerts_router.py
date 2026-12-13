@@ -29,6 +29,16 @@ AcceptLanguageHeader = Annotated[
 ]
 
 
+# Declared for the contract; `require_staff_roles` reads it (Decision D-37).
+BackgroundRequestHeader = Annotated[
+    bool | None,
+    Header(
+        alias="X-Background-Request",
+        description="`true` on a poll: not activity for the 30-minute idle expiry.",
+    ),
+]
+
+
 @router.get(
     "",
     operation_id="admin_notifications_list_staff_alerts",
@@ -42,6 +52,7 @@ async def admin_notifications_list_staff_alerts(
     unread_only: bool = False,
     alert_type: AdminStaffAlertType | None = None,
     accept_language: AcceptLanguageHeader = None,
+    x_background_request: BackgroundRequestHeader = None,
 ) -> AdminStaffAlertPageResponse:
     """Newest first; `unread_only` for the badge in the sidebar. Sort keys: `created_at`
     (default). Roles: super_admin, admin, moderator, support (each sees alerts addressed to their

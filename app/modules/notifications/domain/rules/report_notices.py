@@ -31,6 +31,18 @@ N11_ACTION_TYPES: Final = frozenset(
 )
 
 
+# Reverted measures that restrict the account: their notice says the restriction was lifted.
+# Every other revertible measure is about a photo, a message or an event (BRQ-13 A10).
+ACCOUNT_MEASURES: Final = frozenset({"suspend", "ban", "restrict"})
+
+
+def reverted_action_variant(action_type: str) -> NotificationVariant:
+    """`lifted` for an account measure, the neutral `reversed` for a content one."""
+    if action_type in ACCOUNT_MEASURES:
+        return NotificationVariant.LIFTED
+    return NotificationVariant.REVERSED
+
+
 def n10_status_variant(status: str) -> NotificationVariant:
     """A reasoned reply is `answered`; every other status change is `status_changed`."""
     if status == ANSWERED_STATUS:

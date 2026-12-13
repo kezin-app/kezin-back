@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ReportCaseGroupModel,
+    ReportTargetSnapshotModel,
 )
 from tests.auth.staff_harness import Staff
 from tests.error_contract import assert_error_response
@@ -157,3 +158,48 @@ def test_reply_templates_of_a_case_kind_are_the_ones_a_reply_accepts(
     items = response.json()["items"]
     assert len(items) == count
     assert len({item["outcome"] for item in items}) == count
+
+
+def _review_snapshot(event_id: UUID, reasons: list[str]) -> UUID:
+    snapshot_id = uuid4()
+
+    async def insert(session):  # type: ignore[no-untyped-def]
+        session.add(
+            ReportTargetSnapshotModel(
+                id=snapshot_id,
+                target_type="event",
+                target_id=event_id,
+                title="Morning run",
+                payload={"title": "Morning run", "review_round": 1, "reasons": reasons},
+            )
+        )
+        await session.commit()
+
+    run_db_operation(insert)
+    return snapshot_id
+
+
+def test_the_queue_shows_why_an_event_is_in_review(integration_client: TestClient) -> None:
+    event_id = uuid4()
+    review = seed_case(
+        reporter_user_id=None,  # type: ignore[arg-type]
+        kind="event_review",
+        category=None,
+        source="system",
+        target_type="event",
+        target_id=event_id,
+        description=None,
+        review_round=1,
+        # An unknown stored value is left out instead of failing the whole queue.
+        snapshot_id=_review_snapshot(event_id, ["two_person", "post_review_flagged", "gone"]),
+    )
+    report = seed_case(reporter_user_id=uuid4())
+
+    response = integration_client.get(
+        QUEUE, params={"limit": 100}, headers=_headers(integration_client, Staff("moderator"))
+    )
+
+    assert response.status_code == 200, response.text
+    reasons = {item["case_id"]: item["review_reasons"] for item in response.json()["items"]}
+    assert reasons[str(review)] == ["two_person", "post_review_flagged"]
+    assert reasons[str(report)] == []

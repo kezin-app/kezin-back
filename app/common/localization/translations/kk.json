@@ -201,6 +201,8 @@
   "notifications_decision_applied_applied_title": "Модерация шешімі",
   "notifications_decision_applied_lifted_message": "Аккаунтыңыздан шектеу алынды",
   "notifications_decision_applied_lifted_title": "Шектеу алынды",
+  "notifications_decision_applied_reversed_message": "Контентіңізге қатысты модерация шешімінің күші жойылды",
+  "notifications_decision_applied_reversed_title": "Шешім күші жойылды",
   "notifications_ends_at_suffix": "Әрекет ету мерзімі: {ends_at}.",
   "notifications_event_cancelled_cancelled_message": "«{event_title}» кездесуі болдырылмады",
   "notifications_event_cancelled_cancelled_title": "Кездесу болдырылмады",

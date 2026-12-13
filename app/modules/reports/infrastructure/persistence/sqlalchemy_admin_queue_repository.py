@@ -19,6 +19,7 @@ from app.modules.reports.domain.enums import (
     CaseOutcome,
     CaseStatus,
     Category,
+    EventReviewReason,
     GroupKind,
     QueueItemKind,
     Severity,
@@ -97,6 +98,7 @@ class SqlAlchemyAdminQueueRepository:
                 model.assignee_staff_id,
                 model.target_owner_user_id,
                 ReportTargetSnapshotModel.title.label("title"),
+                ReportTargetSnapshotModel.payload.label("snapshot_payload"),
                 ReportCaseGroupModel.subject_user_id.label("group_subject"),
                 legal_due.label("legal_due_at"),
                 item_kind.label("item_kind"),
@@ -217,7 +219,15 @@ def _queue_entry(row: Any) -> AdminQueueEntry:
         deadline_alerted_at=row.deadline_alerted_at,
         overdue_at=row.overdue_at,
         assignee_staff_id=row.assignee_staff_id,
+        review_reasons=_review_reasons(row),
     )
+
+
+def _review_reasons(row: Any) -> tuple[EventReviewReason, ...]:
+    if row.kind != CaseKind.EVENT_REVIEW.value or row.snapshot_payload is None:
+        return ()
+    stored = row.snapshot_payload.get("reasons", [])
+    return tuple(EventReviewReason(value) for value in stored if value in EventReviewReason)
 
 
 def case_list_entry(model: ReportCaseModel, title: str | None) -> AdminCaseListEntry:
