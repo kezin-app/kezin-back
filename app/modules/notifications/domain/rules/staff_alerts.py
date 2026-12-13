@@ -29,7 +29,8 @@ WEB_PUSH_ALERT_TYPES: Final = frozenset({StaffAlertType.CASE_DEADLINE_80})
 STAFF_ROLES: Final[tuple[StaffRole, ...]] = ("super_admin", "admin", "moderator", "support")
 # Recipients of the alerts raised by the module's own subscribers (Decision D-20; BRQ-13 S5, A17).
 ADMIN_ROLES: Final[tuple[StaffRole, ...]] = ("super_admin", "admin")
-MODERATOR_ROLES: Final[tuple[StaffRole, ...]] = ("moderator",)
+# A registration waiting for an age check (BRQ-13 A27, D-39).
+AGE_REVIEW_ROLES: Final[tuple[StaffRole, ...]] = ("super_admin", "admin", "moderator")
 SUPER_ADMIN_ROLES: Final[tuple[StaffRole, ...]] = ("super_admin",)
 
 # A staff account that cannot act gets no e-mail (`StaffAccountState.account_state`).
