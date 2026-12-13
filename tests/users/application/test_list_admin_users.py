@@ -147,6 +147,41 @@ def test_an_event_search_lists_the_organizer_and_the_joined_participants() -> No
     assert users.searches[0].user_ids == (organizer, joined)
 
 
+def test_an_automatic_search_reads_a_uuid_no_user_has_as_an_event_id() -> None:
+    organizer, joined = uuid4(), uuid4()
+    users = AdminUserRepositoryFake()
+    audit = AuditSpy()
+
+    _list(
+        users,
+        _query(str(uuid4())),
+        events=_Events(organizer),
+        memberships=_Memberships([joined]),
+        audit=audit,
+    )
+
+    assert users.searches[0].user_ids == (organizer, joined)
+    assert audit.accesses == []
+
+
+def test_an_automatic_search_takes_the_user_before_the_event() -> None:
+    record = make_record()
+    users = AdminUserRepositoryFake({record.user_id: record})
+
+    _list(users, _query(str(record.user_id)), events=_Events(uuid4()))
+
+    assert users.searches[0].user_ids == (record.user_id,)
+
+
+def test_a_user_id_search_never_falls_back_to_the_event() -> None:
+    unknown = uuid4()
+    users = AdminUserRepositoryFake()
+
+    _list(users, _query(str(unknown), search_by="user_id"), events=_Events(uuid4()))
+
+    assert users.searches[0].user_ids == (unknown,)
+
+
 def test_an_unknown_event_is_an_empty_page() -> None:
     users = AdminUserRepositoryFake()
 

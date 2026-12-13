@@ -32,7 +32,7 @@ class ListAdminUsersUseCase:
     Roles: all four staff roles; `role_kind = staff` only for `super_admin`. The text is read
     by `search_by` (`auto` picks by its shape): a phone through `IdentityReader`, a display
     name by trigram match, a user id exactly, an event id as the Organizer plus the joined
-    participants. A text that does not fit its mode is `SEARCH_QUERY_INVALID`. The list shows
+    participants. Under `auto` a UUID that no user has is read as an event id. A text that does not fit its mode is `SEARCH_QUERY_INVALID`. The list shows
     the last 4 digits of the phone for every role. A search is not a profile view and writes
     no access entry, except a phone search, which writes one with the masked number (Decision
     D-11; also as its reason, the text the access log shows) before it reads. The request, the sort key and the role are checked before that
@@ -132,7 +132,9 @@ class ListAdminUsersUseCase:
             return () if found is None else (found,)
         if resolved.identifier is None:
             return ()
-        if resolved.mode is SearchMode.USER_ID:
+        if resolved.mode is SearchMode.USER_ID and not (
+            resolved.or_event and await self._users.get_user_record(resolved.identifier) is None
+        ):
             return (resolved.identifier,)
         event = await self._events.get_event(resolved.identifier)
         if event is None:

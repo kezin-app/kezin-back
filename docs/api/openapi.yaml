@@ -4378,7 +4378,11 @@ paths:
 
         `display_name` — trigram match; `user_id` — exact id; `event_id` — the event''s Organizer
 
-        and its participants (Decision Q-ADMIN-USERS-1, DECISIONS.md); `auto` picks by the shape of `q`.
+        and its participants (Decision Q-ADMIN-USERS-1, DECISIONS.md); `auto` picks by the shape of `q`:
+
+        an E.164 number is a phone, a UUID is a user id, or an event id when no user has it, and
+
+        anything else is a display name.
 
         The list shows display name, masked phone (last 4 digits) and status for every role
 
