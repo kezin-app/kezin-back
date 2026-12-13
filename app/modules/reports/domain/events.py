@@ -169,7 +169,10 @@ def moderation_action_reverted_event(
     lift_reason: LiftReason,
     occurred_at: datetime,
 ) -> DomainEvent:
-    """`reports.moderation_action.reverted` v2: a `restore` row reversed `reverted`."""
+    """`reports.moderation_action.reverted` v2: a `restore` row reversed `reverted`.
+
+    `reverted_was_applied` is false for a scheduled ban cancelled before it started: no
+    `applied` was emitted for it, so its subject was never told (BRQ-13 A5)."""
     return DomainEvent(
         name=MODERATION_ACTION_REVERTED,
         version=MODERATION_ACTION_REVERTED_VERSION,
@@ -178,6 +181,7 @@ def moderation_action_reverted_event(
             "action_id": restore.id,
             "reverted_action_id": reverted.id,
             "reverted_action_type": reverted.action_type.value,
+            "reverted_was_applied": reverted.applied_emitted_at is not None,
             "restriction_kind": (
                 None if reverted.restriction_kind is None else reverted.restriction_kind.value
             ),

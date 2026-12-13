@@ -242,6 +242,18 @@ def test_a_reverted_action_is_n11_on_the_reverted_decision(
     assert moderation_reverted_draft(payload | {"subject_user_id": None}, SOURCE) is None
 
 
+def test_cancelling_a_measure_that_never_started_notifies_nobody() -> None:
+    payload = {
+        "action_id": str(uuid4()),
+        "reverted_action_id": str(uuid4()),
+        "reverted_action_type": "ban",
+        "subject_user_id": str(SUBJECT),
+    }
+
+    assert moderation_reverted_draft(payload | {"reverted_was_applied": False}, SOURCE) is None
+    assert moderation_reverted_draft(payload | {"reverted_was_applied": True}, SOURCE) is not None
+
+
 def test_an_automated_decision_is_n11_applied_and_its_lift_n11_lifted() -> None:
     applied = _automated()
 
