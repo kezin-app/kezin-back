@@ -1,6 +1,10 @@
 import pytest
 
-from app.modules.geo.domain.rules.rate_limit import GEO_REQUEST_LIMIT, geo_rate_limit_key
+from app.modules.geo.domain.rules.rate_limit import (
+    GEO_REQUEST_LIMIT,
+    geo_rate_limit_key,
+    geo_staff_rate_limit_key,
+)
 from app.modules.geo.domain.rules.reverse_geocode import (
     reverse_cache_key,
     round_coordinate,
@@ -42,3 +46,7 @@ def test_an_unusable_address_is_none(text: str | None) -> None:
 def test_the_limit_key_holds_the_given_digest_only() -> None:
     assert geo_rate_limit_key("abc") == "ratelimit:geo:user:abc"
     assert GEO_REQUEST_LIMIT == 30
+
+
+def test_the_staff_limit_has_its_own_counter() -> None:
+    assert geo_staff_rate_limit_key("abc") == "ratelimit:geo:staff:abc"
