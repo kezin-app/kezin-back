@@ -173,7 +173,8 @@ def test_an_approved_review_is_decided_and_does_not_count_towards_repetition(
 
     approved = integration_client.post(
         ACTIONS,
-        json=_action(review, "approve_event", "event", event_id) | {"review_round": 1},
+        json=_action(review, "approve_event", "event", event_id)
+        | {"review_round": 1, "expected_target_state": "under_review"},
         headers=moderator,
     )
 
@@ -182,7 +183,7 @@ def test_an_approved_review_is_decided_and_does_not_count_towards_repetition(
     assert str(review) not in _queued(integration_client, moderator)
     case = integration_client.get(f"/v1/admin/reports/cases/{other}", headers=moderator)
     assert case.status_code == 200, case.text
-    assert case.json()["severity_guidance"]["same_level_actions_12m"] == 0
+    assert case.json()["severity_guidance"]["same_level_actions_last_12_months"] == 0
 
 
 def test_a_decided_case_is_never_overdue_and_closes_after_the_appeal_window(
