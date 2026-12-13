@@ -15547,6 +15547,7 @@ components:
       - reports_count
       - deadlines
       - assignee
+      - review_reasons
       properties:
         item_kind:
           $ref: '#/components/schemas/AdminReportQueueItemKind'
@@ -15599,6 +15600,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AdminReportStaffRef'
           - type: 'null'
+        review_reasons:
+          type: array
+          description: Why the event is in review, taken from the case snapshot; empty for every other
+            case kind. Trace BRQ-13 R1, R3.
+          items:
+            $ref: '#/components/schemas/AdminReportReviewReason'
     AdminReportQueueItemKind:
       type: string
       enum:
@@ -15729,6 +15736,16 @@ components:
       - no_public_event_creation
       - approval_only_joining
       - invitation_cooldown
+    AdminReportReviewReason:
+      type: string
+      enum:
+      - pilot
+      - two_person
+      - gender_restricted
+      - stop_word_ambiguous
+      - stop_word_auto_hidden
+      - post_review_flagged
+      - stop_word_match
     AdminReportRuleCode:
       type: string
       pattern: ^(P([1-9]|1[0-9])|R([1-9]|1[0-7]))$

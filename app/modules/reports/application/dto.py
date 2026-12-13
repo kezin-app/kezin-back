@@ -24,6 +24,7 @@ from app.modules.reports.domain.enums import (
     CaseKind,
     CaseOutcome,
     Category,
+    EventReviewReason,
     GroupDecision,
     LiftReason,
     QueueItemKind,
@@ -236,6 +237,7 @@ class AdminQueueItemDto:
     reports_count: int
     deadlines: AdminDeadlinesDto
     assignee: StaffRefDto | None
+    review_reasons: tuple[EventReviewReason, ...]
 
 
 @dataclass(frozen=True)

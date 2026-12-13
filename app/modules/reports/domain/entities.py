@@ -15,6 +15,7 @@ from app.modules.reports.domain.enums import (
     CaseSource,
     CaseStatus,
     Category,
+    EventReviewReason,
     GroupDecision,
     GroupKind,
     GroupStatus,
@@ -482,6 +483,7 @@ class AdminQueueEntry:
     deadline_alerted_at: datetime | None
     overdue_at: datetime | None
     assignee_staff_id: UUID | None
+    review_reasons: tuple[EventReviewReason, ...]  # empty unless an event review
 
 
 @dataclass(frozen=True)
