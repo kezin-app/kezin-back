@@ -29,12 +29,14 @@ from app.modules.reports.domain.enums import (
     ActorKind,
     CaseStatus,
     LiftReason,
+    Severity,
     TargetType,
 )
 from app.modules.reports.domain.exceptions import (
     AdminReportCaseClosedError,
     AdminReportFieldInvalidError,
     AdminReportTargetNotFoundError,
+    AdminReportTriageRequiredError,
     ReportAutomatedDecisionNotFoundError,
     ReportCaseNotFoundError,
     ReportDecisionNotFoundError,
@@ -60,12 +62,15 @@ class CreateAdminActionUseCase:
 
     Roles: super_admin, admin, moderator. Order: request rules (VALIDATION_FAILED and the type,
     rule and duration rules of D-34), lock the case (REPORT_CASE_NOT_FOUND,
-    ADMIN_REPORT_CASE_CLOSED) and check the review round of approve / decline, find the subject
+    ADMIN_REPORT_CASE_CLOSED; ADMIN_REPORT_TRIAGE_REQUIRED for a ban on a case staff have not
+    triaged) and check the review round of approve / decline, find the subject
     (the case target, the decision of a lift, or the target reader with the staff member as
     viewer; ADMIN_REPORT_TARGET_NOT_FOUND), lift the automated decision for
     `lift_automated_decision`, insert the action through `create_moderation_action` (the only
     insert; it emits `applied` or `reverted` in this transaction), audit last, commit. A group
-    case gives the action its group. A missing severity takes the case's. A non-interim action
+    case gives the action its group. A missing severity takes the case's; a ban on a case always
+    takes the severity staff set at triage, which sets the cooling period (A5, D-39). A ban
+    without a case (authority order) takes the request's. A non-interim action
     on an `event_review` or `staff_report` case is its decision: the case moves to `decided`,
     leaves the queue and closes 14 days later (BRQ-13 S1 steps 5-6, 4.6). One clock reading.
     """
@@ -105,6 +110,7 @@ class CreateAdminActionUseCase:
         _validate_request(command)
         try:
             case = await self._lock_open_case(command.case_id)
+            severity = _action_severity(command, case)
             check_review_round(
                 action_type=command.action_type,
                 case_kind=None if case is None else case.kind,
@@ -129,7 +135,7 @@ class CreateAdminActionUseCase:
                     duration_days=command.duration_days,
                     rule_code=command.rule_code,
                     reason=command.reason,
-                    severity=command.severity or (None if case is None else case.severity),
+                    severity=severity,
                     is_interim=command.is_interim,
                     is_suspected_minor=command.is_suspected_minor,
                     expected_target_state=command.expected_target_state,
@@ -260,6 +266,18 @@ def _validate_request(command: CreateAdminActionCommand) -> None:
             reason=command.reason,
             is_suspected_minor=command.is_suspected_minor,
         )
+
+
+def _action_severity(
+    command: CreateAdminActionCommand, case: AdminCaseState | None
+) -> Severity | None:
+    if case is None:
+        return command.severity
+    if command.action_type is not ActionType.BAN:
+        return command.severity or case.severity
+    if case.triaged_at is None:
+        raise AdminReportTriageRequiredError
+    return case.severity
 
 
 def _is_case_target(command: CreateAdminActionCommand, case: AdminCaseState) -> bool:

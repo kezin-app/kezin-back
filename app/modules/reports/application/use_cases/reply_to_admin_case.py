@@ -14,8 +14,22 @@ from app.modules.reports.application.dto import AdminCaseDetailDto, ReplyToCaseC
 from app.modules.reports.application.operations.build_admin_case_detail_operation import (
     build_admin_case_detail,
 )
-from app.modules.reports.domain.entities import AdminCaseState, CaseStatusChange
-from app.modules.reports.domain.enums import CaseOutcome, CaseStatus
+from app.modules.reports.application.operations.create_moderation_action_operation import (
+    CreateActionCommand,
+    create_moderation_action,
+)
+from app.modules.reports.domain.entities import (
+    AdminCaseState,
+    CaseStatusChange,
+    NewModerationAction,
+)
+from app.modules.reports.domain.enums import (
+    ActionType,
+    ActorKind,
+    CaseOutcome,
+    CaseStatus,
+    LiftReason,
+)
 from app.modules.reports.domain.events import case_status_changed_event
 from app.modules.reports.domain.exceptions import (
     AdminReportActionRequiredError,
@@ -24,6 +38,7 @@ from app.modules.reports.domain.exceptions import (
 from app.modules.reports.domain.interfaces.repositories import (
     AdminActionRepository,
     AdminCaseRepository,
+    ModerationActionRepository,
     ReplyTemplateRepository,
     UnitOfWork,
 )
@@ -36,6 +51,9 @@ from app.modules.reports.domain.rules.case_reply import (
     is_replyable,
     reply_purpose,
 )
+from app.modules.reports.domain.rules.photo_finalization import IMAGE_TARGETS, hides_to_lift
+
+UNFOUNDED_CLAIM_REASON = "The image-rights objection was answered: no violation found."
 
 
 class ReplyToAdminCaseUseCase:
@@ -51,7 +69,10 @@ class ReplyToAdminCaseUseCase:
     place of `{case_number}` (and of the opened case's number). Each case moves through
     `decided` to `answered` with `appeal_until` = now + 14 days and emits
     `reports.case.status_changed` (N10; guest complaints by e-mail). The group's nearest
-    deadline is refreshed, one audit entry per case is written last, commit. One clock reading.
+    deadline is refreshed. `no_violation_found` restores the automatic R13 photo hides of the
+    images these cases claimed, in this transaction, unless the image stays hidden for another
+    reason (D-39). One audit entry per case and per restore is written last, commit. One clock
+    reading.
     """
 
     def __init__(
@@ -66,6 +87,7 @@ class ReplyToAdminCaseUseCase:
         audit: AdminAuditContext,
         session: AsyncSession,
         unit_of_work: UnitOfWork,
+        moderation_actions: ModerationActionRepository,
         clock: Clock = utc_now,
     ) -> None:
         self._cases = cases
@@ -78,6 +100,7 @@ class ReplyToAdminCaseUseCase:
         self._audit = audit
         self._session = session
         self._unit_of_work = unit_of_work
+        self._moderation_actions = moderation_actions
         self._clock = clock
 
     async def execute(
@@ -124,6 +147,9 @@ class ReplyToAdminCaseUseCase:
                 )
             if case.group_id is not None:
                 await self._cases.refresh_group_due(case.group_id)
+            restores: list[NewModerationAction] = []
+            if command.outcome is CaseOutcome.NO_VIOLATION_FOUND:
+                restores = await self._lift_unfounded_hides(replied, principal.user_id, now)
             for member in replied:
                 await audit_write(
                     self._audit,
@@ -140,6 +166,24 @@ class ReplyToAdminCaseUseCase:
                         "is_bad_faith": _bad_faith(member, case, command),
                         "group_id": None if member.group_id is None else str(member.group_id),
                         "applied_from_case_id": None if member.id == case.id else str(case.id),
+                    },
+                )
+            for restore in restores:
+                await audit_write(
+                    self._audit,
+                    self._session,
+                    principal,
+                    action=f"reports.action.{restore.action_type.value}",
+                    module="reports",
+                    object_type="moderation_action",
+                    object_id=restore.id,
+                    case_id=restore.case_id,
+                    rule_code=restore.rule_code,
+                    reason=restore.reason,
+                    details={
+                        "target_type": restore.target_type.value,
+                        "target_id": str(restore.target_id),
+                        "reverts_action_id": str(restore.reverts_action_id),
                     },
                 )
             await self._unit_of_work.commit()
@@ -166,6 +210,53 @@ class ReplyToAdminCaseUseCase:
             if member is not None and is_replyable(member.kind, member.status):
                 members.append(member)
         return members
+
+    async def _lift_unfounded_hides(
+        self, answered: list[AdminCaseState], staff_id: UUID, now: datetime
+    ) -> list[NewModerationAction]:
+        """Restore the automatic R13 hides of the images whose claim these cases answered
+        `no_violation_found` (BRQ-11 R8, D-39): for each such image every standing automatic
+        hide, or none while `hides_to_lift` keeps the image hidden. Each `restore` emits
+        `reports.moderation_action.reverted`, so media shows the image to its owner again, the
+        owner is told, and the photo is never finalized. A hide staff applied is not touched.
+        The answered cases are already updated in this transaction.
+        """
+        case_ids = {case.id for case in answered}
+        images = sorted(
+            {
+                (case.target_type, case.target_id)
+                for case in answered
+                if case.target_type in IMAGE_TARGETS and case.target_id is not None
+            },
+            key=lambda image: (image[0].value, str(image[1])),
+        )
+        restores: list[NewModerationAction] = []
+        for target_type, target_id in images:
+            await self._moderation_actions.lock_image(target_type, target_id)
+            hides = hides_to_lift(
+                await self._moderation_actions.list_image_hides(target_type, target_id)
+            )
+            if not any(hide.action.case_id in case_ids for hide in hides):
+                continue
+            for hide in hides:
+                created = await create_moderation_action(
+                    CreateActionCommand(
+                        action_type=ActionType.RESTORE,
+                        actor_kind=ActorKind.STAFF,
+                        actor_staff_id=staff_id,
+                        case_id=hide.action.case_id,
+                        group_id=hide.action.group_id,
+                        rule_code=hide.action.rule_code,
+                        reason=UNFOUNDED_CLAIM_REASON,
+                        restore_reason=LiftReason.MODERATOR_LIFTED,
+                        reverts_action_id=hide.action.id,
+                    ),
+                    actions=self._moderation_actions,
+                    outbox=self._outbox,
+                    now=now,
+                )
+                restores.append(created.action)
+        return restores
 
     async def _reply(
         self,

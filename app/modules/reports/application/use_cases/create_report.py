@@ -155,6 +155,7 @@ class CreateReportUseCase:
             if target_type is TargetType.PHOTO
             else ActionType.HIDE_PROFILE_PHOTO
         )
+        await self._actions.lock_image(target_type, snapshot.target_id)
         await create_moderation_action(
             CreateActionCommand(
                 action_type=hide,

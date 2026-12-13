@@ -380,6 +380,20 @@ class FinalizationState:
     has_pending_appeal: bool
     case_decided: bool
     case_due_at: datetime | None
+    claim_unfounded: bool  # the case of the hide answered no_violation_found and stood
+    target_hide_finalized: bool  # another standing hide of the same image is already final
+
+
+@dataclass(frozen=True)
+class TargetHide:
+    """One hide of an image with the facts of its case (BRQ-11 R8; BRQ-13 D-39)."""
+
+    action: ModerationActionRecord
+    finalized: bool
+    case_kind: CaseKind | None  # None for a hide without a case
+    case_status: CaseStatus | None
+    case_outcome: CaseOutcome | None
+    case_appeal_outcome: AppealOutcome | None
 
 
 @dataclass(frozen=True)
@@ -645,6 +659,7 @@ class AdminCaseDetailRecord:
     appeal_outcome: AppealOutcome | None
     category: Category | None  # None for an event review
     severity: Severity | None
+    triaged_at: datetime | None
     description: str | None
     happened_offline: bool
     offline_date: date | None
@@ -708,6 +723,7 @@ class AdminCaseState:
     reporter_email: str | None = None
     outcome: CaseOutcome | None = None
     replied_by_staff_id: UUID | None = None
+    triaged_at: datetime | None = None  # set only when staff chose the severity
     appeal_subject_type: AppealSubjectType | None = None
     appeal_of_case_id: UUID | None = None
     appeal_of_action_id: UUID | None = None

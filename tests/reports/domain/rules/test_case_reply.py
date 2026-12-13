@@ -11,7 +11,6 @@ from app.modules.reports.domain.enums import (
     CaseOutcome,
     CaseStatus,
     ReplyTemplatePurpose,
-    Severity,
 )
 from app.modules.reports.domain.exceptions import (
     AdminReportAppealPauseActiveError,
@@ -78,11 +77,10 @@ def test_the_template_must_serve_the_purpose_and_the_outcome() -> None:
             check_template(template, purpose, outcome)
 
 
-def test_the_authors_own_s1_decision_waits_24_hours_from_the_appeal() -> None:
+def test_the_authors_own_decision_waits_24_hours_from_the_appeal() -> None:
     with pytest.raises(AdminReportAppealPauseActiveError) as raised:
         check_appeal_pause(
             decided_by_staff_id=STAFF,
-            decision_severity=Severity.S1,
             reviewer_staff_id=STAFF,
             appeal_created_at=FILED,
             now=FILED + timedelta(hours=23),
@@ -91,20 +89,18 @@ def test_the_authors_own_s1_decision_waits_24_hours_from_the_appeal() -> None:
 
 
 @pytest.mark.parametrize(
-    ("author", "severity", "elapsed"),
+    ("author", "elapsed"),
     [
-        (uuid4(), Severity.S1, timedelta(hours=1)),
-        (STAFF, Severity.S2, timedelta(hours=1)),
-        (STAFF, Severity.S1, timedelta(hours=24)),
-        (None, Severity.S1, timedelta(hours=1)),
+        (uuid4(), timedelta(hours=1)),
+        (STAFF, timedelta(hours=24)),
+        (None, timedelta(hours=1)),
     ],
 )
-def test_another_reviewer_a_lower_severity_or_an_elapsed_pause_decides_at_once(
-    author: UUID | None, severity: Severity, elapsed: timedelta
+def test_another_reviewer_or_an_elapsed_pause_decides_at_once(
+    author: UUID | None, elapsed: timedelta
 ) -> None:
     check_appeal_pause(
         decided_by_staff_id=author,
-        decision_severity=severity,
         reviewer_staff_id=STAFF,
         appeal_created_at=FILED,
         now=FILED + elapsed,

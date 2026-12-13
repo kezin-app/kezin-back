@@ -163,6 +163,7 @@ def test_triage_moves_the_case_and_recomputes_the_target_deadline(
     assert triaged.status_code == 200, triaged.text
     body = triaged.json()
     assert (body["status"], body["severity"]) == ("triaged", "s1")
+    assert body["triaged_at"] is not None
     target_due_at = datetime.fromisoformat(body["deadlines"]["target_due_at"])
     assert target_due_at == created + timedelta(days=5)
     assert datetime.fromisoformat(body["deadlines"]["legal_due_at"]) == created + timedelta(days=20)
@@ -170,6 +171,24 @@ def test_triage_moves_the_case_and_recomputes_the_target_deadline(
     assert body["timeline"][1]["actor"]["role"] == "moderator"
     assert _audit_actions(case_id) == ["reports.case.triage"]
     assert_error_response(refused, status=409, error_code="ADMIN_REPORT_CASE_CLOSED")
+
+
+@pytest.mark.parametrize("status", ["decided", "answered", "appealed"])
+def test_triage_marks_the_severity_as_set_by_staff_in_every_open_status(
+    integration_client: TestClient, status: str
+) -> None:
+    case_id = seed_case(reporter_user_id=uuid4(), status=status, severity="s3")
+    headers = _headers(integration_client, Staff("moderator"))
+    before = integration_client.get(f"{CASES}/{case_id}", headers=headers)
+
+    triaged = integration_client.post(
+        f"{CASES}/{case_id}/triage", json={"severity": "s2", "note": None}, headers=headers
+    )
+
+    assert before.json()["triaged_at"] is None
+    assert triaged.status_code == 200, triaged.text
+    assert (triaged.json()["status"], triaged.json()["severity"]) == (status, "s2")
+    assert datetime.fromisoformat(triaged.json()["triaged_at"]) <= datetime.now(UTC)
 
 
 def test_assignment_covers_the_open_group_and_checks_the_assignee(

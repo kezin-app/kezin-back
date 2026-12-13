@@ -19,6 +19,7 @@ from app.modules.reports.domain.enums import (
     CaseStatus,
     CloseReason,
     LiftReason,
+    TargetType,
 )
 
 
@@ -81,6 +82,7 @@ class FakeActions:
     rows: dict[UUID, ModerationActionRecord] = field(default_factory=dict)
     added: list[NewModerationAction] = field(default_factory=list)
     failing: set[UUID] = field(default_factory=set)
+    locked_images: list[tuple[TargetType, UUID]] = field(default_factory=list)
 
     async def case_exists(self, case_id: UUID) -> bool:
         return case_id in self.cases
@@ -96,6 +98,9 @@ class FakeActions:
         if action.action_type is ActionType.RESTORE and action.reverts_action_id in self.rows:
             reverted = self.rows[action.reverts_action_id]
             self.rows[reverted.id] = replace(reverted, is_reverted=True)
+
+    async def lock_image(self, target_type: TargetType, target_id: UUID) -> None:
+        self.locked_images.append((target_type, target_id))
 
     async def list_due_starts(self, now: datetime, limit: int) -> Sequence[UUID]:
         return [

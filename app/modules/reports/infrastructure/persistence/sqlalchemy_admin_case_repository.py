@@ -94,6 +94,7 @@ class SqlAlchemyAdminCaseRepository:
             ),
             category=None if model.category is None else Category(model.category),
             severity=None if model.severity is None else Severity(model.severity),
+            triaged_at=model.triaged_at,
             description=model.description,
             happened_offline=model.happened_offline,
             offline_date=model.offline_date,
@@ -274,6 +275,7 @@ class SqlAlchemyAdminCaseRepository:
             kind=CaseKind(model.kind),
             status=CaseStatus(model.status),
             severity=None if model.severity is None else Severity(model.severity),
+            triaged_at=model.triaged_at,
             group_id=model.group_id,
             created_at=model.created_at,
             due_at=model.due_at,
@@ -323,11 +325,15 @@ class SqlAlchemyAdminCaseRepository:
         staff_id: UUID,
         now: datetime,
     ) -> None:
-        values: dict[str, object] = {"severity": severity.value, "updated_at": now}
+        values: dict[str, object] = {
+            "severity": severity.value,
+            "triaged_at": now,
+            "updated_at": now,
+        }
         if target_due_at is not None:
             values["target_due_at"] = target_due_at
         if moves_to_triaged:
-            values.update(status=CaseStatus.TRIAGED.value, triaged_at=now)
+            values["status"] = CaseStatus.TRIAGED.value
         await self._session.execute(
             update(ReportCaseModel).where(ReportCaseModel.id == case_id).values(**values)
         )

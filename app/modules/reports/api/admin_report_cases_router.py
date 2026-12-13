@@ -185,8 +185,9 @@ async def admin_reports_decide_appeal(
     accept_language: AcceptLanguageHeader = None,
 ) -> AdminReportCaseResponse:
     """`upheld` reverts the appealed subject in the same transaction, `rejected` keeps it; the
-    reply is sent and the appeal closes (`replied_final`). The reviewer's own S1 decision waits
-    24 hours after the appeal (`details.retry_at`). Roles: super_admin, admin, moderator."""
+    reply is sent and the appeal closes (`replied_final`). The reviewer's own decision, of any
+    severity, waits 24 hours after the appeal (`details.retry_at`). Roles: super_admin, admin,
+    moderator."""
     return AdminReportCaseResponse.from_dto(
         await use_case.execute(staff, case_id, body.to_command())
     )

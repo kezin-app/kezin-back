@@ -1,6 +1,7 @@
 """Staff moderation actions over HTTP and PostgreSQL (story 10-17; BRQ-13 S2 steps 1-4, R6,
 A5, A10, AC6)."""
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -144,7 +145,12 @@ def test_a_suspension_is_applied_audited_listed_and_restored(
 
 def test_a_non_s1_ban_is_scheduled_without_an_effect_yet(integration_client: TestClient) -> None:
     subject = seed_user()
-    case_id = seed_case(reporter_user_id=seed_user(), target_owner_user_id=subject)
+    case_id = seed_case(
+        reporter_user_id=seed_user(),
+        target_owner_user_id=subject,
+        severity="s2",
+        triaged_at=datetime.now(UTC),
+    )
 
     created = integration_client.post(
         ACTIONS,
@@ -155,6 +161,35 @@ def test_a_non_s1_ban_is_scheduled_without_an_effect_yet(integration_client: Tes
     assert created.status_code == 201, created.text
     assert created.json()["status"] == "scheduled"
     assert _events(UUID(created.json()["moderation_action_id"])) == []
+
+
+@pytest.mark.parametrize(
+    ("triaged", "requested", "status"), [("s1", "s4", "active"), ("s2", "s1", "scheduled")]
+)
+def test_a_ban_needs_a_triaged_case_and_takes_its_severity(
+    integration_client: TestClient, triaged: str, requested: str, status: str
+) -> None:
+    subject = seed_user()
+    case_id = seed_case(reporter_user_id=seed_user(), target_owner_user_id=subject)
+    moderator = _headers(integration_client, Staff("moderator"))
+    ban = _request(case_id, subject, action_type="ban", duration_days=None, severity=requested)
+
+    untriaged = integration_client.post(ACTIONS, json=ban, headers=moderator)
+    assert_error_response(untriaged, status=409, error_code="ADMIN_REPORT_TRIAGE_REQUIRED")
+    listed = integration_client.get(ACTIONS, params={"case_id": str(case_id)}, headers=moderator)
+    assert listed.json()["items"] == []
+
+    triage = integration_client.post(
+        f"/v1/admin/reports/cases/{case_id}/triage",
+        json={"severity": triaged, "note": None},
+        headers=moderator,
+    )
+    assert triage.status_code == 200, triage.text
+    assert triage.json()["triaged_at"] is not None
+    created = integration_client.post(ACTIONS, json=ban, headers=moderator)
+
+    assert created.status_code == 201, created.text
+    assert (created.json()["severity"], created.json()["status"]) == (triaged, status)
 
 
 def test_refused_actions_write_nothing(integration_client: TestClient) -> None:

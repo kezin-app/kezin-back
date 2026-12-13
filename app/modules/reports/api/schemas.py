@@ -1442,6 +1442,13 @@ class AdminReportCaseResponse(BaseModel):
     appeal_outcome: AdminReportAppealOutcome | None
     category: AdminReportCategory | None
     severity: AdminReportSeverity | None
+    triaged_at: datetime | None = Field(
+        ...,
+        description=(
+            "When staff set the severity at triage; null while it is the category default. "
+            "A ban on the case needs it."
+        ),
+    )
     severity_guidance: AdminReportSeverityGuidance
     description: str | None = Field(
         ..., max_length=1000, description="Reporter text; null for one-tap invitation reports."
@@ -1489,6 +1496,7 @@ class AdminReportCaseResponse(BaseModel):
                 else AdminReportCategory(code=case.category.value, name=dto.category_name)
             ),
             severity=None if case.severity is None else AdminReportSeverity(case.severity.value),
+            triaged_at=case.triaged_at,
             severity_guidance=AdminReportSeverityGuidance(
                 default_severity=_admin_severity(guidance.default_severity),
                 same_level_actions_last_12_months=guidance.same_level_actions_last_12_months,
