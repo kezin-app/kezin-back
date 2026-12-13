@@ -99,7 +99,7 @@ def check_dev_otp_code(dev_otp_code: str | None, environment: str) -> None:
 LEGAL_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
 LEGAL_OPERATOR_EMAIL_PLACEHOLDER = "contact@kezin.invalid"
 # Operator named in the incident notice to the authorized body (doc 10 §16, BRQ-14 R5). The
-# placeholders stay visible in the notice until the founder fills the settings (deploy).
+# placeholders are allowed only in development and test (D-39).
 INCIDENT_OPERATOR_NAME_PLACEHOLDER = "[FOUNDER FULL NAME]"
 INCIDENT_OPERATOR_CONTACT_PLACEHOLDER = "[CONTACT EMAIL]"
 
@@ -133,6 +133,22 @@ def check_legal_operator(*, name: str, contact_email: str, environment: str) -> 
             raise IntegrationSettingsError(
                 f"{setting} still holds the placeholder; set the real value when ENVIRONMENT "
                 f"is {environment!r}"
+            )
+
+
+def check_incident_operator(*, name: str, contact: str, environment: str) -> None:
+    """The operator named in the incident notice to the authorized body (BRQ-14 R5, D-39): an
+    empty value or a local placeholder is refused outside development and test."""
+    if environment in DEV_ONLY_ENVIRONMENTS:
+        return
+    for setting, value, placeholder in (
+        ("INCIDENT_OPERATOR_NAME", name, INCIDENT_OPERATOR_NAME_PLACEHOLDER),
+        ("INCIDENT_OPERATOR_CONTACT", contact, INCIDENT_OPERATOR_CONTACT_PLACEHOLDER),
+    ):
+        if not value.strip() or value.strip() == placeholder:
+            raise IntegrationSettingsError(
+                f"{setting} is empty or still holds the placeholder; set the real value when "
+                f"ENVIRONMENT is {environment!r}"
             )
 
 
@@ -418,6 +434,11 @@ class Settings(BaseSettings):
         check_legal_operator(
             name=self.legal_operator_name,
             contact_email=self.legal_operator_contact_email,
+            environment=self.environment,
+        )
+        check_incident_operator(
+            name=self.incident_operator_name,
+            contact=self.incident_operator_contact,
             environment=self.environment,
         )
         check_admin_app_base_url(self.admin_app_base_url, self.environment)

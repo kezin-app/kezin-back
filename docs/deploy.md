@@ -306,6 +306,11 @@ settings in the server's env file (all required; the process stops at startup wi
 | `S3_PRESIGN_EXPIRE_SECONDS` | Optional, default `900` |
 | `SMS_PROVIDER`, `PUSH_PROVIDER`, `EMAIL_PROVIDER`, `GEOCODING_PROVIDER` | A real adapter's name (none exists yet) |
 | `DEV_OTP_CODE` | Empty |
+| `INCIDENT_OPERATOR_NAME`, `INCIDENT_OPERATOR_CONTACT` | The operator named in the incident notice to the authorized body; empty values and the placeholders are refused |
+
+The deploy workflow writes the two incident settings into the env file from the GitHub
+environment secrets of the same names; while a secret is empty, the value already in the file is
+kept.
 
 The deploy Compose file `docker-compose.yml` also lags behind the local stack:
 
