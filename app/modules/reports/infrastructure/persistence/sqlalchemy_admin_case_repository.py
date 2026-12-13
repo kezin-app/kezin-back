@@ -29,6 +29,7 @@ from app.modules.reports.domain.enums import (
     Severity,
     TargetType,
 )
+from app.modules.reports.domain.rules.moderation_actions import SANCTION_ACTIONS
 from app.modules.reports.infrastructure.persistence.sqlalchemy_admin_queue_repository import (
     case_list_entry,
 )
@@ -91,7 +92,7 @@ class SqlAlchemyAdminCaseRepository:
             appeal_outcome=(
                 None if model.appeal_outcome is None else AppealOutcome(model.appeal_outcome)
             ),
-            category=Category(model.category),
+            category=None if model.category is None else Category(model.category),
             severity=None if model.severity is None else Severity(model.severity),
             description=model.description,
             happened_offline=model.happened_offline,
@@ -252,7 +253,7 @@ class SqlAlchemyAdminCaseRepository:
                         actions.actor_kind == "staff",
                         actions.severity == severity.value,
                         actions.created_at >= since,
-                        actions.action_type.not_in(["restore", "lift_automated_decision"]),
+                        actions.action_type.in_([item.value for item in SANCTION_ACTIONS]),
                         actions.id.not_in(reverted),
                     )
                 )
@@ -295,6 +296,15 @@ class SqlAlchemyAdminCaseRepository:
             appeal_of_action_id=model.appeal_of_action_id,
             appeal_of_automated_decision_id=model.appeal_of_automated_decision_id,
         )
+
+    async def mark_decided(self, case_id: UUID, staff_id: UUID, now: datetime) -> None:
+        await self._session.execute(
+            update(ReportCaseModel)
+            .where(ReportCaseModel.id == case_id)
+            .values(status=CaseStatus.DECIDED.value, decided_at=now, updated_at=now)
+        )
+        self._add_history(case_id, [CaseStatus.DECIDED], staff_id, now)
+        await self._session.flush()
 
     async def get_group_id(self, case_id: UUID) -> UUID | None:
         return (

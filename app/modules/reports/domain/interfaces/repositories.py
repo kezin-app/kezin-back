@@ -125,8 +125,9 @@ class CaseViewRepository(Protocol):
 
 
 class CaseClosingRepository(Protocol):
-    async def list_answered_due(self, now: datetime, limit: int) -> Sequence[UUID]:
-        """Ids of `answered` cases whose appeal window ended, oldest window first."""
+    async def list_due_to_close(self, now: datetime, limit: int) -> Sequence[UUID]:
+        """Ids of `answered` cases whose appeal window ended, and of `decided` cases without a
+        reply step decided at least that long ago."""
         ...
 
     async def lock_case(self, case_id: UUID) -> CaseToClose | None:
@@ -426,10 +427,15 @@ class AdminCaseRepository(Protocol):
     async def count_same_level_actions(
         self, subject_user_id: UUID, severity: Severity, since: datetime
     ) -> int:
-        """Staff actions against the user at `severity` since `since`, reverted ones excluded."""
+        """Staff sanctions against the user at `severity` since `since`, reverted ones
+        excluded."""
         ...
 
     async def lock_case(self, case_id: UUID) -> AdminCaseState | None: ...
+
+    async def mark_decided(self, case_id: UUID, staff_id: UUID, now: datetime) -> None:
+        """Set `decided` and `decided_at` and write the history row."""
+        ...
 
     async def get_group_id(self, case_id: UUID) -> UUID | None:
         """The group id of the case without locking it; `None` for no group or no such case."""

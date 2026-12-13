@@ -114,7 +114,7 @@ def test_a_review_request_opens_one_case_per_round_with_the_deadlines_of_events(
     assert (first.kind, first.source, first.category, first.status) == (
         "event_review",
         "system",
-        "r10",
+        None,
         "received",
     )
     assert first.reporter_user_id is None and first.target_owner_user_id == organizer
@@ -251,7 +251,7 @@ def test_a_rejected_approval_is_annotated_and_reopens_the_case(
     case_id = seed_case(
         reporter_user_id=organizer,
         kind="event_review",
-        category="r10",
+        category=None,
         source="system",
         status="decided",
         target_type="event",

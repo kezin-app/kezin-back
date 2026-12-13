@@ -3,9 +3,10 @@
 
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import ColumnElement, and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.clock import Clock, utc_now
@@ -47,20 +48,32 @@ class ReportsOpenMattersReader:
         async with self._session_for() as session:
             return await self._matters(session, user_id)
 
-    async def _matters(self, session: AsyncSession, user_id: UUID) -> tuple[OpenMatter, ...]:
-        now = self._clock()
+    async def is_linked_case(self, user_id: UUID, case_id: UUID) -> bool:
+        """The case is one `get_open_matters` covers, whether or not it holds anything: a case
+        about a user or the platform without images holds nothing, but links its parties."""
+        async with self._session_for() as session:
+            found = await session.execute(
+                select(C.id).where(C.id == case_id, self._is_open_for(user_id, self._clock()))
+            )
+            return found.first() is not None
+
+    @staticmethod
+    def _is_open_for(user_id: UUID, now: datetime) -> ColumnElement[bool]:
         has_police_report = exists().where(ReportCasePoliceReportModel.case_id == C.id)
+        return and_(
+            or_(C.reporter_user_id == user_id, C.target_owner_user_id == user_id),
+            or_(
+                C.status != CaseStatus.CLOSED.value,
+                (C.retention_until > now) & has_police_report,
+            ),
+        )
+
+    async def _matters(self, session: AsyncSession, user_id: UUID) -> tuple[OpenMatter, ...]:
         cases = (
             (
                 await session.execute(
                     select(C)
-                    .where(
-                        or_(C.reporter_user_id == user_id, C.target_owner_user_id == user_id),
-                        or_(
-                            C.status != CaseStatus.CLOSED.value,
-                            (C.retention_until > now) & has_police_report,
-                        ),
-                    )
+                    .where(self._is_open_for(user_id, self._clock()))
                     .order_by(C.created_at, C.id)
                 )
             )

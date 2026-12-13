@@ -20,10 +20,15 @@ from app.modules.reports.domain.exceptions import (
     AdminReportTemplateNotFoundError,
 )
 from app.modules.reports.domain.rules.case_reply import (
+    awaits_answer,
     check_appeal_pause,
     check_bad_faith,
     check_reply_allowed,
     check_template,
+    decides_case,
+    fill_case_number,
+    is_due_to_close,
+    template_purposes,
 )
 
 FILED = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
@@ -104,3 +109,52 @@ def test_another_reviewer_a_lower_severity_or_an_elapsed_pause_decides_at_once(
         appeal_created_at=FILED,
         now=FILED + elapsed,
     )
+
+
+@pytest.mark.parametrize("kind", [CaseKind.EVENT_REVIEW, CaseKind.STAFF_REPORT])
+def test_an_action_decides_a_case_without_a_reply_step(kind: CaseKind) -> None:
+    assert decides_case(kind, CaseStatus.RECEIVED, is_interim=False)
+    assert decides_case(kind, CaseStatus.TRIAGED, is_interim=False)
+    assert not decides_case(kind, CaseStatus.TRIAGED, is_interim=True)
+    assert not decides_case(kind, CaseStatus.DECIDED, is_interim=False)
+    assert not awaits_answer(kind, CaseStatus.DECIDED)
+    assert template_purposes(kind) == frozenset()
+
+
+def test_a_report_is_decided_by_its_reply_and_closes_after_it() -> None:
+    assert not decides_case(CaseKind.REPORT, CaseStatus.RECEIVED, is_interim=False)
+    assert awaits_answer(CaseKind.REPORT, CaseStatus.DECIDED)
+    assert not is_due_to_close(
+        CaseKind.REPORT,
+        CaseStatus.DECIDED,
+        appeal_until_at=None,
+        decided_at=FILED - timedelta(days=30),
+        now=FILED,
+    )
+
+
+@pytest.mark.parametrize(("days", "due"), [(14, True), (13, False)])
+def test_a_decided_staff_case_closes_14_days_after_the_decision(days: int, due: bool) -> None:
+    assert (
+        is_due_to_close(
+            CaseKind.STAFF_REPORT,
+            CaseStatus.DECIDED,
+            appeal_until_at=None,
+            decided_at=FILED - timedelta(days=days),
+            now=FILED,
+        )
+        is due
+    )
+
+
+def test_each_case_gets_its_own_number_in_a_grouped_reply() -> None:
+    text = "Report {case_number}: KZ-2026-000001 is handled."
+
+    filled = fill_case_number(text, "KZ-2026-000002", opened_case_number="KZ-2026-000001")
+
+    assert filled == "Report KZ-2026-000002: KZ-2026-000002 is handled."
+
+
+def test_a_reply_that_grows_past_the_limit_is_refused() -> None:
+    with pytest.raises(AdminReportFieldInvalidError):
+        fill_case_number("x" * 3990 + "{case_number}", "KZ-2026-000002")

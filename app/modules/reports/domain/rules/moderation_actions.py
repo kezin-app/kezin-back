@@ -43,6 +43,14 @@ TARGET_TYPES_BY_ACTION: dict[ActionType, frozenset[TargetType]] = {
     A.LIFT_AUTOMATED_DECISION: frozenset({T.USER, T.EVENT}),
 }
 
+# Actions that sanction the subject and so count towards repetition (BRQ-13 R5); an approval or a
+# reversal is not one.
+SANCTION_ACTIONS = frozenset(ActionType) - {
+    A.APPROVE_EVENT,
+    A.RESTORE,
+    A.LIFT_AUTOMATED_DECISION,
+}
+
 # No rule and no reason: the moderator restricts nobody (D-34).
 NO_RULE_ACTIONS = frozenset({A.APPROVE_EVENT, A.RESTORE})
 # No subject user, so no appeal and no notice.

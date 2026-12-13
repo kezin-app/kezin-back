@@ -1,3 +1,4 @@
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -52,7 +53,8 @@ class SqlAlchemyCaseViewRepository:
             target_id=model.target_id,
             target_owner_user_id=model.target_owner_user_id,
             target_title=await self._snapshot_title(model.snapshot_id),
-            category=Category(model.category),
+            # A reporter's own case is never an event review, so it has a category.
+            category=Category(cast(str, model.category)),
             description=model.description,
             evidence_media_ids=await self._evidence(model.id),
             happened_offline=model.happened_offline,

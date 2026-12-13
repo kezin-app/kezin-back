@@ -42,7 +42,10 @@ from app.modules.reports.domain.rules.appeals import (
     check_case_reply_appealable,
     check_decision_appealable,
 )
-from app.modules.reports.domain.rules.deadlines import APPEAL_REVIEW_WORKING_DAYS
+from app.modules.reports.domain.rules.deadlines import (
+    APPEAL_REVIEW_WORKING_DAYS,
+    APPEAL_TARGET_WORKING_DAYS,
+)
 
 CREATED_STATUS = 201
 
@@ -86,7 +89,7 @@ class CreateAppealUseCase:
         self, user_id: UUID, command: CreateAppealCommand, completion: IdempotencyCompletion
     ) -> StoredResponse:
         now = self._clock()
-        link, replied, review_due_at = await self._subject(user_id, command, now)
+        link, replied, review_due_at, target_override = await self._subject(user_id, command, now)
         try:
             opened = await open_case(
                 OpenCaseCommand(
@@ -105,6 +108,7 @@ class CreateAppealUseCase:
                     evidence_media_ids=command.evidence_media_ids,
                     appeal=link,
                     review_due_at=review_due_at,
+                    target_due_at_override=target_override,
                 ),
                 cases=self._cases,
                 numbers=self._numbers,
@@ -123,26 +127,28 @@ class CreateAppealUseCase:
 
     async def _subject(
         self, user_id: UUID, command: CreateAppealCommand, now: datetime
-    ) -> tuple[AppealLink, AppealableCase | None, datetime | None]:
+    ) -> tuple[AppealLink, AppealableCase | None, datetime | None, datetime | None]:
         subject_id = command.subject_id
         if command.subject_type is AppealSubjectType.CASE_REPLY:
             case = await self._appeals.lock_own_case(user_id, subject_id)
             if case is None:
                 raise ReportAppealSubjectNotFoundError
             check_case_reply_appealable(case, now)
-            return AppealLink(command.subject_type, case_id=subject_id), case, None
+            return AppealLink(command.subject_type, case_id=subject_id), case, None, None
         if command.subject_type is AppealSubjectType.MODERATION_DECISION:
             action = await self._appeals.get_own_action(user_id, subject_id)
             if action is None:
                 raise ReportAppealSubjectNotFoundError
             check_decision_appealable(action, now)
-            return AppealLink(command.subject_type, action_id=subject_id), None, None
+            return AppealLink(command.subject_type, action_id=subject_id), None, None, None
         decision = await self._appeals.get_own_decision(user_id, subject_id)
         if decision is None:
             raise ReportAppealSubjectNotFoundError
         check_automated_decision_appealable(decision)
         review = await self._working_days.add_working_days(now, APPEAL_REVIEW_WORKING_DAYS)
-        return AppealLink(command.subject_type, automated_decision_id=subject_id), None, review
+        target = await self._working_days.add_working_days(now, APPEAL_TARGET_WORKING_DAYS)
+        link = AppealLink(command.subject_type, automated_decision_id=subject_id)
+        return link, None, review, target
 
     async def _mark_original_appealed(self, case: AppealableCase, now: datetime) -> None:
         await self._appeals.mark_appealed(case.id, now)

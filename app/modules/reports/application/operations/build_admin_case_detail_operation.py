@@ -22,11 +22,13 @@ from app.modules.reports.domain.entities import (
     AdminCaseDetailRecord,
     AdminPartyHistoryRecord,
 )
+from app.modules.reports.domain.enums import CaseStatus
 from app.modules.reports.domain.exceptions import ReportCaseNotFoundError
 from app.modules.reports.domain.interfaces.repositories import (
     AdminActionRepository,
     AdminCaseRepository,
 )
+from app.modules.reports.domain.rules.case_reply import NO_REPLY_KINDS
 from app.modules.reports.domain.rules.severity import default_severity, suggested_severity
 
 HISTORY_WINDOW = timedelta(days=365)
@@ -80,7 +82,9 @@ async def build_admin_case_detail(
 
     return AdminCaseDetailDto(
         case=case,
-        category_name=translate(f"report_category_{case.category.value}"),
+        category_name=(
+            None if case.category is None else translate(f"report_category_{case.category.value}")
+        ),
         severity_guidance=guidance,
         reporter=None if case.reporter_user_id is None else refs.get(case.reporter_user_id),
         target_owner=(
@@ -98,6 +102,8 @@ async def build_admin_case_detail(
             deadline_alerted_at=case.deadline_alerted_at,
             overdue_at=case.overdue_at,
             now=now,
+            settled=case.kind in NO_REPLY_KINDS
+            and case.status in (CaseStatus.DECIDED, CaseStatus.CLOSED),
         ),
         assignee=None if case.assignee_staff_id is None else staff.get(case.assignee_staff_id),
         replied_by=None
@@ -149,7 +155,7 @@ def _history_dto(
 async def _guidance(
     cases: AdminCaseRepository, case: AdminCaseDetailRecord, since: datetime
 ) -> AdminSeverityGuidanceDto:
-    default = default_severity(case.category)
+    default = None if case.category is None else default_severity(case.category)
     count = 0
     if default is not None and case.target_owner_user_id is not None:
         count = await cases.count_same_level_actions(case.target_owner_user_id, default, since)
