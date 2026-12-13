@@ -432,6 +432,7 @@ class RejectedActionRef:
     id: UUID
     case_id: UUID | None
     action_type: ActionType
+    expected_target_state: str | None
 
 
 @dataclass(frozen=True)
