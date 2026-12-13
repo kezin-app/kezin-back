@@ -1217,7 +1217,9 @@ paths:
 
         Refused when the session has been idle for 30 minutes (any authenticated staff request
 
-        counts as activity) (BRQ-13 A16). A missing cookie is REFRESH_TOKEN_INVALID.
+        counts as activity, except one marked `X-Background-Request: true`; a refresh does not
+
+        count either) (BRQ-13 A16; Decision D-38, DECISIONS.md). A missing cookie is REFRESH_TOKEN_INVALID.
 
         Roles: super_admin, admin, moderator, support.
 
@@ -2447,7 +2449,9 @@ paths:
       tags:
       - admin_notifications
       summary: Alerts addressed to the signed-in staff member.
-      description: 'Newest first; `unread_only` for the badge in the sidebar.
+      description: 'Newest first; `unread_only` for the badge in the sidebar. The badge poll sends
+
+        `X-Background-Request: true`, so an unattended tab still ends by idleness (A16).
 
         Sort keys: `created_at` (default).
 
@@ -2462,6 +2466,7 @@ paths:
       - StaffBearer: []
       parameters:
       - $ref: '#/components/parameters/AcceptLanguage'
+      - $ref: '#/components/parameters/BackgroundRequest'
       - $ref: '#/components/parameters/PageNumber'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/SortingMethod'
@@ -24623,6 +24628,15 @@ components:
       schema:
         type: string
         format: uuid
+    BackgroundRequest:
+      name: X-Background-Request
+      in: header
+      required: false
+      description: '`true` on a request the Web Admin sends on its own (a poll, not an action of the staff
+        member). It is authorized like any other request and does not count as activity for the 30-minute
+        idle expiry (Decision D-38, DECISIONS.md). Trace BRQ-13 A16, R11.'
+      schema:
+        type: boolean
     ChatEventId:
       name: event_id
       in: path

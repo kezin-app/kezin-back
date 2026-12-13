@@ -264,6 +264,35 @@ def test_a_suspension_reaches_the_suspended_account(
     assert set(decision.params) == {"rule_code", "ends_at", "appeal_until"}
 
 
+def test_a_restore_tells_the_user_the_suspension_was_lifted(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    subject = new_user(integration_client, integration_settings)
+    case_id = seed_case(reporter_user_id=seed_user(), target_owner_user_id=subject.id)
+    moderator = _staff_headers(integration_client, "moderator")
+    created = integration_client.post(
+        ACTIONS,
+        json=_action(case_id, subject.id, action_type="suspend", duration_days=14, severity="s2"),
+        headers=moderator,
+    )
+    assert created.status_code == 201, created.text
+    action_id = UUID(created.json()["moderation_action_id"])
+    _run_worker(integration_settings)
+
+    restored = integration_client.post(
+        ACTIONS,
+        json=_action(case_id, subject.id, action_type="restore", reverts_action_id=str(action_id)),
+        headers=moderator,
+    )
+    assert restored.status_code == 201, restored.text
+    _run_worker(integration_settings)
+
+    assert _user_status(subject.id) == "active"
+    assert _variants(subject.id, "decision_applied") == ["applied", "lifted"]
+    lifted = _rows(subject.id, "decision_applied")[1]
+    assert (lifted.target_decision_id, lifted.params) == (action_id, {})
+
+
 def test_an_invitation_file_decision_tells_the_sender_the_measure_and_the_reporters_the_reply(
     integration_client: TestClient, integration_settings: Any
 ) -> None:

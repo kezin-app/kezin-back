@@ -45,6 +45,7 @@ class NotificationVariant(StrEnum):
     ANSWERED = "answered"  # N10
     APPLIED = "applied"  # N11
     LIFTED = "lifted"  # N11
+    REVERSED = "reversed"  # N11, a restored content measure
     NEW_SIGN_IN = "new_sign_in"  # N13
     SIGNED_OUT_ELSEWHERE = "signed_out_elsewhere"  # N13
     DELETION_CONFIRMED = "deletion_confirmed"  # N13

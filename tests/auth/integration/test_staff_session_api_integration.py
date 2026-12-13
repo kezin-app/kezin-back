@@ -2,6 +2,7 @@
 stack: real Redis activity keys, real PostgreSQL rows, the real outbox (story 13-4)."""
 
 import asyncio
+import time
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
@@ -279,6 +280,41 @@ def test_current_staff_returns_the_identity_and_the_request_counts_as_activity(
     assert abs(
         datetime.fromisoformat(body["idle_expires_at"]) - (recorded + timedelta(minutes=30))
     ) < timedelta(seconds=1)
+
+
+STAFF_ALERTS = "/v1/admin/notifications/staff-alerts"
+BACKGROUND = {"X-Background-Request": "true"}
+
+
+def test_a_session_that_is_only_polled_expires_after_30_minutes_and_a_used_one_does_not(
+    client: TestClient, integration_settings: Any
+) -> None:
+    polled = Signed(client, Staff("moderator"))
+    used = Signed(client, Staff("moderator"))
+    # Both were last used 30 minutes ago less two seconds.
+    last_activity = datetime.now(UTC) - timedelta(minutes=30) + timedelta(seconds=2)
+    for signed in (polled, used):
+        _set_activity(integration_settings, signed.session_id, last_activity)
+
+    def poll(signed: Signed, headers: dict[str, str]):  # type: ignore[no-untyped-def]
+        return client.get(
+            STAFF_ALERTS,
+            params={"limit": 1, "unread_only": True},
+            headers=auth_headers(signed.access_token) | headers,
+        )
+
+    assert poll(polled, BACKGROUND).status_code == 200
+    assert poll(used, {}).status_code == 200
+    assert _activity(integration_settings, polled.session_id) == last_activity
+    assert _activity(integration_settings, used.session_id) > last_activity  # type: ignore[operator]
+
+    time.sleep(2.5)
+
+    assert_error_response(poll(polled, BACKGROUND), status=401, error_code="SESSION_IDLE_EXPIRED")
+    assert_error_response(polled.me(), status=401, error_code="SESSION_IDLE_EXPIRED")
+    assert_error_response(polled.refresh(), status=401, error_code="SESSION_IDLE_EXPIRED")
+    assert poll(used, BACKGROUND).status_code == 200
+    assert used.me().status_code == 200
 
 
 @pytest.mark.parametrize("last_activity", [timedelta(minutes=31), None])

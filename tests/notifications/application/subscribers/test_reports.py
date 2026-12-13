@@ -66,6 +66,7 @@ def test_the_reactions_have_stable_names_and_events() -> None:
         ("notifications.notify_case_received", "reports.case.created", 1),
         ("notifications.notify_case_status", "reports.case.status_changed", 1),
         ("notifications.notify_moderation_decision", "reports.moderation_action.applied", 3),
+        ("notifications.notify_moderation_reverted", "reports.moderation_action.reverted", 2),
         (
             "notifications.notify_automated_decision_applied",
             "reports.automated_decision.applied",

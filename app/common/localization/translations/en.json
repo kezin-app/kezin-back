@@ -201,6 +201,8 @@
   "notifications_decision_applied_applied_title": "Moderation decision",
   "notifications_decision_applied_lifted_message": "The restriction on your account was lifted",
   "notifications_decision_applied_lifted_title": "Restriction lifted",
+  "notifications_decision_applied_reversed_message": "A moderation decision about your content was reversed",
+  "notifications_decision_applied_reversed_title": "Decision reversed",
   "notifications_ends_at_suffix": "In effect until {ends_at}.",
   "notifications_event_cancelled_cancelled_message": "“{event_title}” has been cancelled",
   "notifications_event_cancelled_cancelled_title": "Event cancelled",

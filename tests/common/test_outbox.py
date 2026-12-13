@@ -464,6 +464,7 @@ def test_composition_root_registries_are_valid_and_ship_no_demo() -> None:
         "notifications.notify_case_received",
         "notifications.notify_case_status",
         "notifications.notify_moderation_decision",
+        "notifications.notify_moderation_reverted",
         "notifications.notify_automated_decision_applied",
         "notifications.notify_automated_decision_lifted",
         "notifications.remove_staff_push_token_on_session_revoked",

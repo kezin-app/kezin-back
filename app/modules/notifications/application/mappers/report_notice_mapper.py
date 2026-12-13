@@ -26,6 +26,7 @@ from app.modules.notifications.domain.rules.report_notices import (
     case_status_recipients,
     n10_status_variant,
     notifies_moderation_subject,
+    reverted_action_variant,
     sends_guest_email,
 )
 
@@ -86,6 +87,24 @@ def moderation_decision_draft(
             ENDS_AT: _optional_time(payload.get("ends_at")),
             APPEAL_UNTIL: _optional_time(payload.get("appeal_until")),
         },
+    )
+
+
+def moderation_reverted_draft(
+    payload: Mapping[str, Any], source_outbox_id: UUID
+) -> NotificationDraft | None:
+    """`reports.moderation_action.reverted` -> N11 to `subject_user_id` for a Restore or an
+    upheld appeal (BRQ-13 A10): `lifted` for an account measure, `reversed` for a content one,
+    target `decision(reverted_action_id)`, which now reads as reverted. No rule, no reporter."""
+    subject = _optional_id(payload.get("subject_user_id"))
+    if subject is None:
+        return None
+    return _decision(
+        subject,
+        reverted_action_variant(str(payload["reverted_action_type"])),
+        UUID(str(payload["reverted_action_id"])),
+        source_outbox_id,
+        params={},
     )
 
 

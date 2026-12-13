@@ -161,7 +161,7 @@ def _decision_message(
     base: str, params: NotificationParams, locale: str, member_location: str | None
 ) -> str:
     message = _plain_message(base, params, locale, None)
-    if base.endswith(V.LIFTED):
+    if base.endswith((V.LIFTED, V.REVERSED)):
         return message
     return _with_suffixes(message, params, locale, (RULE_CODE, ENDS_AT, APPEAL_UNTIL))
 

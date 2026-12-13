@@ -99,7 +99,7 @@ ALLOWED_VARIANTS: Final[Mapping[NotificationType, frozenset[NotificationVariant 
             ),
             T.CHAT_MESSAGE: frozenset({None}),
             T.CASE_UPDATE: frozenset({V.RECEIVED, V.STATUS_CHANGED, V.ANSWERED}),
-            T.DECISION_APPLIED: frozenset({V.APPLIED, V.LIFTED}),
+            T.DECISION_APPLIED: frozenset({V.APPLIED, V.LIFTED, V.REVERSED}),
             T.EVENT_INVITATION: frozenset({None}),
             T.ACCOUNT_SECURITY: frozenset(
                 {V.NEW_SIGN_IN, V.SIGNED_OUT_ELSEWHERE, V.DELETION_CONFIRMED}

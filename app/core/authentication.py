@@ -56,17 +56,27 @@ async def _authenticate_access_token(
     return await service.authenticate(credentials.credentials)
 
 
+# A request the Web Admin sends on its own (the badge poll): authorized as any other, but not
+# activity of the staff member (BRQ-13 A16; Decision D-37). The header can only shorten a session.
+BACKGROUND_REQUEST_HEADER = "X-Background-Request"
+
+
 @staff_authenticator
 async def _authenticate_staff_token(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(staff_http_bearer)],
     service: Annotated[AuthAccessTokenService, Depends(get_access_token_service)],
 ) -> StaffPrincipal:
     """Validate a `kind = staff` bearer token against its session, the idle expiry and the
-    account, and record the request as activity (CAP-4). Routes never declare it directly; they
-    name their roles with `require_staff_roles`."""
+    account, and record the request as activity unless it is marked as a background request
+    (CAP-4). Routes never declare it directly; they name their roles with
+    `require_staff_roles`."""
     if credentials is None or not credentials.credentials:
         raise UnauthorizedError()
-    return await service.authenticate_staff(credentials.credentials)
+    is_background = request.headers.get(BACKGROUND_REQUEST_HEADER, "").lower() == "true"
+    return await service.authenticate_staff(
+        credentials.credentials, record_activity=not is_background
+    )
 
 
 def require_staff_roles(*allowed_roles: StaffRole) -> StaffPrincipalDependency:

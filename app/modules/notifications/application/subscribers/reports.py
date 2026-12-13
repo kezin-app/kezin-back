@@ -20,6 +20,8 @@ from app.common.contracts.reports_events import (
     CASE_STATUS_CHANGED_VERSION,
     MODERATION_ACTION_APPLIED,
     MODERATION_ACTION_APPLIED_VERSION,
+    MODERATION_ACTION_REVERTED,
+    MODERATION_ACTION_REVERTED_VERSION,
 )
 from app.common.events.envelope import EventEnvelope
 from app.common.events.subscriber import Subscriber
@@ -31,6 +33,7 @@ from app.modules.notifications.application.mappers.report_notice_mapper import (
     case_status_draft,
     guest_case_email,
     moderation_decision_draft,
+    moderation_reverted_draft,
 )
 from app.modules.notifications.application.use_cases.create_report_notice import (
     CreateReportNoticeUseCase,
@@ -44,6 +47,7 @@ logger = logging.getLogger(__name__)
 NOTIFY_CASE_RECEIVED_SUBSCRIBER: Final = "notifications.notify_case_received"
 NOTIFY_CASE_STATUS_SUBSCRIBER: Final = "notifications.notify_case_status"
 NOTIFY_MODERATION_DECISION_SUBSCRIBER: Final = "notifications.notify_moderation_decision"
+NOTIFY_MODERATION_REVERTED_SUBSCRIBER: Final = "notifications.notify_moderation_reverted"
 NOTIFY_AUTOMATED_DECISION_APPLIED_SUBSCRIBER: Final = (
     "notifications.notify_automated_decision_applied"
 )
@@ -57,6 +61,7 @@ def build_reports_subscribers(deps: NotificationDeps) -> tuple[Subscriber, ...]:
         _CaseReceivedSubscriber(deps),
         _CaseStatusSubscriber(deps),
         _ModerationDecisionSubscriber(deps),
+        _ModerationRevertedSubscriber(deps),
         _AutomatedDecisionAppliedSubscriber(deps),
         _AutomatedDecisionLiftedSubscriber(deps),
     )
@@ -140,6 +145,21 @@ class _ModerationDecisionSubscriber(_ReportsSubscriber):
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
         created = await self._notices(session).execute(
             moderation_decision_draft(event.payload, event.outbox_id)
+        )
+        self._log_created(event, len(created))
+
+
+class _ModerationRevertedSubscriber(_ReportsSubscriber):
+    """`reports.moderation_action.reverted` v2 -> N11 "restriction lifted" or "decision
+    reversed" (BRQ-13 A10)."""
+
+    name = NOTIFY_MODERATION_REVERTED_SUBSCRIBER
+    event_name = MODERATION_ACTION_REVERTED
+    event_version = MODERATION_ACTION_REVERTED_VERSION
+
+    async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
+        created = await self._notices(session).execute(
+            moderation_reverted_draft(event.payload, event.outbox_id)
         )
         self._log_created(event, len(created))
 
