@@ -20,7 +20,7 @@ from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
 from tests.auth.staff_harness import Staff
 from tests.error_contract import assert_error_response
 from tests.integration_helpers import auth_headers, create_authenticated_user, run_db_operation
-from tests.reports.integration.reports_support import seed_case
+from tests.reports.integration.reports_support import answer_case, seed_case
 
 pytestmark = pytest.mark.integration
 
@@ -177,7 +177,14 @@ def test_triage_moves_the_case_and_recomputes_the_target_deadline(
 def test_triage_marks_the_severity_as_set_by_staff_in_every_open_status(
     integration_client: TestClient, status: str
 ) -> None:
-    case_id = seed_case(reporter_user_id=uuid4(), status=status, severity="s3")
+    case_id = seed_case(
+        reporter_user_id=uuid4(),
+        status="decided" if status == "answered" else status,
+        severity="s3",
+    )
+    if status == "answered":
+        now = datetime.now(UTC)
+        answer_case(case_id, replied_at=now, appeal_until=now + timedelta(days=14))
     headers = _headers(integration_client, Staff("moderator"))
     before = integration_client.get(f"{CASES}/{case_id}", headers=headers)
 

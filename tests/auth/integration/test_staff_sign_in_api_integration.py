@@ -445,7 +445,11 @@ def test_a_reissued_link_voids_the_old_one(client: TestClient) -> None:
 
 def test_the_staff_operations_are_limited_by_ip(client: TestClient) -> None:
     unknown = {"email": "nobody@example.com", "password": "synthetic-wrong-password-1"}
-    statuses = [client.post(SIGN_IN, json=unknown).status_code for _ in range(60)]
+    # A new address each time: one address would lock after five failures.
+    statuses = [
+        client.post(SIGN_IN, json={**unknown, "email": f"nobody-{n}@example.com"}).status_code
+        for n in range(60)
+    ]
 
     rejected = client.post(SIGN_IN, json=unknown)
     setup_rejected = client.post(SETUP, json={"setup_token": "u" * 43, "password": NEW_PASSWORD})
