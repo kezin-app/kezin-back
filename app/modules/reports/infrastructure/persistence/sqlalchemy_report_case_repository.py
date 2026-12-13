@@ -277,7 +277,7 @@ def _case_model(case: NewCase) -> ReportCaseModel:
         target_id=case.target_id,
         target_owner_user_id=case.target_owner_user_id,
         snapshot_id=case.snapshot_id,
-        category=case.category.value,
+        category=None if case.category is None else case.category.value,
         severity=None if case.severity is None else case.severity.value,
         description=case.description,
         happened_offline=case.happened_offline,

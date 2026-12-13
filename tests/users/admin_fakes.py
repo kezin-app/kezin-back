@@ -202,6 +202,9 @@ class OpenMattersFake:
     async def get_open_matters(self, user_id: UUID) -> tuple[OpenMatter, ...]:
         return tuple(OpenMatter(case_id, "reports", "case", ()) for case_id in self.case_ids)
 
+    async def is_linked_case(self, user_id: UUID, case_id: UUID) -> bool:
+        return case_id in self.case_ids
+
 
 @dataclass
 class AdminAgeReviewRepositoryFake:

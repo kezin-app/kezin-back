@@ -151,12 +151,14 @@ async def admin_reports_list_reply_templates(
     use_case: ListAdminReplyTemplatesUseCaseDep,
     params: Annotated[PaginationParams, Depends(admin_paging("position", _ASC))],
     purpose: Annotated[AdminReportTemplatePurpose | None, Query()] = None,
+    case_kind: Annotated[AdminReportCaseKind | None, Query()] = None,
     accept_language: AcceptLanguageHeader = None,
 ) -> AdminReportReplyTemplatePageResponse:
     """Roles: super_admin, admin, moderator, support (read-only). Sort keys: `position`
     (default)."""
     page = await use_case.execute(
         () if purpose is None else TEMPLATE_PURPOSE_TO_STORED[purpose],
+        case_kind=None if case_kind is None else CaseKind(case_kind.value),
         offset=(params.page_number - 1) * params.limit,
         limit=params.limit,
         sort_key=params.sort_key,

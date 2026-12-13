@@ -2974,7 +2974,13 @@ paths:
 
         an immutable entry is written (S2 step 4). S1 interim measures set `is_interim`
 
-        (S1 step 4). Suspension unpublishes future events, notifies participants and freezes
+        (S1 step 4). A non-interim action on an `event_review` or `staff_report` case is its
+
+        decision: the case moves from `received` or `triaged` to `decided`, leaves the queue,
+
+        still accepts later actions (such as `restore`), and closes 14 days later (S1 steps 5–6,
+
+        4.6). Suspension unpublishes future events, notifies participants and freezes
 
         chats (A6, AC7); P19 first case: `remove_content` + `suspend` 7–30 days (AC5).
 
@@ -3416,6 +3422,8 @@ paths:
 
         case. `rejected` keeps it. The reply is sent and the appeal closes (`replied_final`).
 
+        The server replaces `{case_number}` in `reply_text` with the appeal''s number.
+
         An appeal of the caller''s own decision is refused for 24 hours after the appeal was
 
         filed when that decision was S1, so it is reviewed in a separate sitting (A4);
@@ -3568,7 +3576,11 @@ paths:
 
         When the case is in a group (A3), `apply_to_group = true` sends the same reply to every
 
-        open member case, each logged separately. The reported user hears of an applied
+        open member case, each logged separately. The server replaces `{case_number}` in
+
+        `reply_text` with each case''s own number, and does the same with the number of the case
+
+        in the path, so no reporter receives another''s number (R15). The reported user hears of an applied
 
         measure only through N11 of the action. `is_bad_faith` marks an unfounded report made
 
@@ -3765,7 +3777,10 @@ paths:
       tags:
       - admin_reports
       summary: The moderation queue, nearest legal deadline first.
-      description: 'One item per open case, except that cases grouped on one target (A3) show as one
+      description: 'One item per open case (a `decided` `event_review` or `staff_report` case has nothing
+        left
+
+        to do and is not listed), except that cases grouped on one target (A3) show as one
 
         `case_group` item and one-tap invitation reports show as one `invitation_file` item per
 
@@ -3877,6 +3892,12 @@ paths:
 
         (BRQ-11 A8, S9 step 4). Templates are versioned server resources (Decision D-21, DECISIONS.md).
 
+        With `case_kind`, only the templates a case of that kind accepts are returned: `report`
+
+        and `guest_complaint` their own reporter templates, `appeal` the appeal templates,
+
+        `event_review` and `staff_report` none. A case view passes it.
+
         Sort keys: `position` (default).
 
         Roles: super_admin, admin, moderator, support (read-only).
@@ -3898,6 +3919,12 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/AdminReportTemplatePurpose'
+      - name: case_kind
+        in: query
+        required: false
+        description: Only the templates a case of this kind can be answered with.
+        schema:
+          $ref: '#/components/schemas/AdminReportCaseKind'
       responses:
         '200':
           description: Templates.
@@ -14886,6 +14913,8 @@ components:
           - $ref: '#/components/schemas/AdminReportOutcome'
           - type: 'null'
         category:
+          description: Null for `event_review` cases, which carry no category (BRQ-13 R1; the event review
+            holds the reasons).
           oneOf:
           - $ref: '#/components/schemas/AdminReportCategoryCode'
           - type: 'null'
@@ -15050,6 +15079,8 @@ components:
           - $ref: '#/components/schemas/AdminReportAppealOutcome'
           - type: 'null'
         category:
+          description: Null for `event_review` cases, which carry no category (BRQ-13 R1; the event review
+            holds the reasons).
           oneOf:
           - $ref: '#/components/schemas/AdminReportCategory'
           - type: 'null'
@@ -15542,6 +15573,8 @@ components:
         target_type:
           $ref: '#/components/schemas/AdminReportTargetType'
         category:
+          description: Null for `event_review` cases, which carry no category (BRQ-13 R1; the event review
+            holds the reasons).
           oneOf:
           - $ref: '#/components/schemas/AdminReportCategoryCode'
           - type: 'null'
@@ -15632,7 +15665,10 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
-          description: The template text as completed by the moderator, in the reporter's language.
+          description: 'The template text as completed by the moderator, in the reporter''s language.
+            The literal
+
+            `{case_number}` is replaced by the server with each case''s own number.'
         apply_to_group:
           type: boolean
         is_bad_faith:

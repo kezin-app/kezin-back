@@ -80,6 +80,7 @@ class SqlAlchemyEventReviewRepository:
                     ModerationActionModel.id,
                     ModerationActionModel.case_id,
                     ModerationActionModel.action_type,
+                    ModerationActionModel.expected_target_state,
                 )
                 .where(ModerationActionModel.id == action_id)
                 .with_for_update()
@@ -88,7 +89,9 @@ class SqlAlchemyEventReviewRepository:
         return (
             None
             if row is None
-            else RejectedActionRef(row.id, row.case_id, ActionType(row.action_type))
+            else RejectedActionRef(
+                row.id, row.case_id, ActionType(row.action_type), row.expected_target_state
+            )
         )
 
     async def mark_rejected(self, action_id: UUID, reason: str, at: datetime) -> None:
@@ -106,6 +109,7 @@ class SqlAlchemyEventReviewRepository:
             .where(C.id == case_id, C.status.in_(_REOPENABLE))
             .values(
                 status=CaseStatus.RECEIVED.value,
+                decided_at=None,
                 closed_at=None,
                 close_reason=None,
                 retention_until=None,

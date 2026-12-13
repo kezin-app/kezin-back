@@ -220,7 +220,7 @@ class FakeClosing:
         default_factory=list
     )
 
-    async def list_answered_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+    async def list_due_to_close(self, now: datetime, limit: int) -> Sequence[UUID]:
         return list(self.cases)[:limit]
 
     async def lock_case(self, case_id: UUID):

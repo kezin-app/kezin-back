@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.reports.domain.entities import CaseToClose
@@ -16,6 +16,7 @@ from app.modules.reports.domain.enums import (
     GroupStatus,
     Severity,
 )
+from app.modules.reports.domain.rules.case_reply import APPEAL_WINDOW, NO_REPLY_KINDS
 from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ModerationActionModel,
     ReportCaseEvidenceModel,
@@ -32,15 +33,22 @@ class SqlAlchemyCaseClosingRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_answered_due(self, now: datetime, limit: int) -> Sequence[UUID]:
+    async def list_due_to_close(self, now: datetime, limit: int) -> Sequence[UUID]:
+        model = ReportCaseModel
+        answered = and_(
+            model.status == CaseStatus.ANSWERED.value,
+            model.appeal_until.is_not(None),
+            model.appeal_until <= now,
+        )
+        decided = and_(
+            model.status == CaseStatus.DECIDED.value,
+            model.kind.in_([kind.value for kind in NO_REPLY_KINDS]),
+            model.decided_at <= now - APPEAL_WINDOW,
+        )
         rows = await self._session.execute(
-            select(ReportCaseModel.id)
-            .where(
-                ReportCaseModel.status == CaseStatus.ANSWERED.value,
-                ReportCaseModel.appeal_until.is_not(None),
-                ReportCaseModel.appeal_until <= now,
-            )
-            .order_by(ReportCaseModel.appeal_until, ReportCaseModel.id)
+            select(model.id)
+            .where(or_(answered, decided))
+            .order_by(func.coalesce(model.appeal_until, model.decided_at), model.id)
             .limit(limit)
         )
         return list(rows.scalars())
@@ -66,6 +74,7 @@ class SqlAlchemyCaseClosingRepository:
                 None if model.appeal_outcome is None else AppealOutcome(model.appeal_outcome)
             ),
             appeal_until=model.appeal_until,
+            decided_at=model.decided_at,
             has_permanent_ban=await self._has_permanent_ban(case_id),
             retained_media_ids=await self._retained_media(model),
         )

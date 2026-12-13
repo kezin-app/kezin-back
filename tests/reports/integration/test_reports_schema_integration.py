@@ -165,6 +165,7 @@ async def test_one_appeal_per_subject_and_one_event_review_per_round(
         "reporter_user_id": None,
         "target_id": event_id,
         "review_round": 1,
+        "category": None,
     }
     await _insert(integration_session_maker, _case(**review))
     assert "uq_report_case_event_review_round" in await _refused(
@@ -178,6 +179,7 @@ async def test_one_appeal_per_subject_and_one_event_review_per_round(
     [
         ({"kind": "other"}, "ck_report_case_kind"),
         ({"category": "r18"}, "ck_report_case_category"),
+        ({"category": None}, "ck_report_case_category_required"),
         ({"category": "r10"}, "ck_report_case_category_system"),
         ({"severity": "s5"}, "ck_report_case_severity"),
         ({"status": "open"}, "ck_report_case_status"),

@@ -52,7 +52,11 @@ from app.modules.reports.domain.interfaces.repositories import (
     ReplyTemplateRepository,
     UnitOfWork,
 )
-from app.modules.reports.domain.rules.case_reply import check_appeal_pause, check_template
+from app.modules.reports.domain.rules.case_reply import (
+    check_appeal_pause,
+    check_template,
+    fill_case_number,
+)
 from app.modules.reports.domain.rules.moderation_actions import NOT_REVERTIBLE
 
 
@@ -123,7 +127,7 @@ class DecideAdminAppealUseCase:
             await self._cases.apply_appeal_decision(
                 appeal.id,
                 appeal_outcome=command.appeal_outcome,
-                reply_text=command.reply_text,
+                reply_text=fill_case_number(command.reply_text, appeal.case_number),
                 template_id=command.template_id,
                 moves_to_decided=appeal.status is not CaseStatus.DECIDED,
                 staff_id=principal.user_id,
