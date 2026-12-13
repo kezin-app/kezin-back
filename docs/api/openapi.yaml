@@ -1219,7 +1219,7 @@ paths:
 
         counts as activity, except one marked `X-Background-Request: true`; a refresh does not
 
-        count either) (BRQ-13 A16; Decision D-37, DECISIONS.md). A missing cookie is REFRESH_TOKEN_INVALID.
+        count either) (BRQ-13 A16; Decision D-38, DECISIONS.md). A missing cookie is REFRESH_TOKEN_INVALID.
 
         Roles: super_admin, admin, moderator, support.
 
@@ -24634,7 +24634,7 @@ components:
       required: false
       description: '`true` on a request the Web Admin sends on its own (a poll, not an action of the staff
         member). It is authorized like any other request and does not count as activity for the 30-minute
-        idle expiry (Decision D-37, DECISIONS.md). Trace BRQ-13 A16, R11.'
+        idle expiry (Decision D-38, DECISIONS.md). Trace BRQ-13 A16, R11.'
       schema:
         type: boolean
     ChatEventId:
