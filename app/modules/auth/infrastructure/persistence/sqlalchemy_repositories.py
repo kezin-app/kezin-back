@@ -414,6 +414,12 @@ class SqlAlchemyAuthRepository(AuthRepository):
     async def lock_staff_credentials_by_email(self, email: str) -> StaffCredentials | None:
         return await self._lock_staff_credentials_where(AuthStaffCredentialModel.email == email)
 
+    async def lock_unknown_staff_email(self, email: str) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"auth.staff_sign_in:{email}"},
+        )
+
     async def lock_staff_credentials_by_setup_token_hash(
         self, setup_token_hash: str
     ) -> StaffCredentials | None:

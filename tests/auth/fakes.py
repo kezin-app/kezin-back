@@ -18,6 +18,7 @@ from app.modules.auth.domain.rules.phone_challenge import (
     PhoneChallengeRecord,
     decide_challenge_attempt,
 )
+from app.modules.auth.domain.rules.staff_sign_in import FailedAttemptOutcome
 from app.modules.auth.infrastructure.integrations.jwt_access_token_signer import (
     JwtAccessTokenSigner,
 )
@@ -97,6 +98,7 @@ class InMemoryAuthRepository:
         self.purge_batches: list[int] = []
         self.staff_credentials: dict[UUID, StaffCredentials] = {}
         self.locked_staff: list[UUID] = []
+        self.locked_unknown_emails: list[str] = []
 
     async def add_session(self, session: AuthSession) -> None:
         self.sessions[session.id] = session
@@ -340,6 +342,9 @@ class InMemoryAuthRepository:
                 return credentials
         return None
 
+    async def lock_unknown_staff_email(self, email: str) -> None:
+        self.locked_unknown_emails.append(email)
+
     async def lock_staff_credentials_by_setup_token_hash(
         self, setup_token_hash: str
     ) -> StaffCredentials | None:
@@ -556,6 +561,17 @@ class FakeStaffPasswordHasher:
     async def verify(self, password: str, password_hash: str | None) -> bool:
         self.verifications.append(password_hash)
         return password_hash is not None and password_hash == f"fake-hash:{password}"
+
+
+class UnknownEmailAttemptStoreFake:
+    def __init__(self) -> None:
+        self.entries: dict[str, FailedAttemptOutcome] = {}
+
+    async def get(self, email: str) -> FailedAttemptOutcome | None:
+        return self.entries.get(email)
+
+    async def save(self, email: str, attempts: FailedAttemptOutcome) -> None:
+        self.entries[email] = attempts
 
 
 class StaffActivityStoreSpy:

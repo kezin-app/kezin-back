@@ -183,6 +183,11 @@ class AuthRepository(Protocol):
         """Lock and read the credentials row of the lower-cased e-mail, or None without one."""
         ...
 
+    async def lock_unknown_staff_email(self, email: str) -> None:
+        """Serialize the sign-ins of an e-mail without a staff account until the transaction
+        ends, as the credentials row lock does for a staff e-mail."""
+        ...
+
     async def lock_staff_credentials_by_setup_token_hash(
         self, setup_token_hash: str
     ) -> StaffCredentials | None:

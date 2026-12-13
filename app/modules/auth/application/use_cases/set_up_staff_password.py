@@ -18,8 +18,9 @@ class SetUpStaffPasswordUseCase:
 
     One transaction. The row is found by the SHA-256 of the setup token and locked. An unknown,
     used, replaced or expired link (`setup_token_expires_at` at or before now) answers
-    `SETUP_TOKEN_INVALID`. A password under 12 characters, over 72 bytes or on the common-password
-    list answers `PASSWORD_TOO_WEAK` and leaves the link usable. Otherwise the bcrypt hash is
+    `SETUP_TOKEN_INVALID`. A password under 12 characters, over 72 bytes, blank, of an obviously
+    common shape or on the common and breached list answers `PASSWORD_TOO_WEAK` and leaves the
+    link usable (D-39; the check is offline). Otherwise the bcrypt hash is
     stored, the link is voided and the failed-attempt counter and the lock are cleared; no session
     is opened (the member signs in). A disabled account stays disabled. The clock is read once.
     The password and the token are never logged.

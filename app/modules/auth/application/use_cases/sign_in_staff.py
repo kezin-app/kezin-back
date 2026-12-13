@@ -32,10 +32,14 @@ from app.modules.auth.domain.interfaces.integrations import (
     StaffPasswordHasher,
 )
 from app.modules.auth.domain.interfaces.repositories import AuthRepository, UnitOfWork
-from app.modules.auth.domain.interfaces.stores import StaffActivityStore
+from app.modules.auth.domain.interfaces.stores import (
+    StaffActivityStore,
+    UnknownEmailAttemptStore,
+)
 from app.modules.auth.domain.rules.staff_credentials import normalize_staff_email
 from app.modules.auth.domain.rules.staff_sign_in import (
     STAFF_IDLE_TTL,
+    FailedAttemptOutcome,
     active_lock_end,
     after_failed_attempt,
 )
@@ -58,8 +62,10 @@ class SignInStaffUseCase:
     there is none). A locked row answers `STAFF_ACCOUNT_LOCKED` before the password is checked.
     A wrong password adds one failure; the fifth locks the account for 15 minutes, resets the
     counter, emits `auth.staff.locked` and answers `STAFF_ACCOUNT_LOCKED`. The counter is
-    committed before the error is raised. A disabled account is named only to its correct
-    password and counts no failure; a wrong password answers the generic error.
+    committed before the error is raised. An e-mail without a staff account counts and locks the
+    same way in Redis, serialized by its own lock, so no answer shows which e-mails belong to
+    staff (A16, D-39); it emits nothing. A disabled account counts failures and locks like any
+    other and is named only to its correct password.
 
     A correct password is then checked against the account: unknown, deleted or deletion-pending
     accounts and accounts whose users role is not a staff role never sign in (generic error);
@@ -81,6 +87,7 @@ class SignInStaffUseCase:
         refresh_token_generator: RefreshTokenGenerator,
         activity_store: StaffActivityStore,
         unit_of_work: UnitOfWork,
+        unknown_emails: UnknownEmailAttemptStore,
         *,
         clock: Clock = utc_now,
     ) -> None:
@@ -93,6 +100,7 @@ class SignInStaffUseCase:
         self._refresh_tokens = refresh_token_generator
         self._activity = activity_store
         self._unit_of_work = unit_of_work
+        self._unknown_emails = unknown_emails
         self._clock = clock
 
     async def execute(self, email: str, password: str) -> StaffSignedInDto:
@@ -108,9 +116,7 @@ class SignInStaffUseCase:
         now = self._clock()
         credentials = await self._auth.lock_staff_credentials_by_email(email)
         if credentials is None:
-            await self._hasher.verify(password, None)
-            logger.warning("staff_sign_in_failed reason=unknown_email")
-            raise StaffCredentialsInvalidError()
+            await self._refuse_unknown(email, password, now)
         lock_end = active_lock_end(credentials, now)
         if lock_end is not None:
             logger.warning("staff_sign_in_refused user_id=%s reason=locked", credentials.user_id)
@@ -123,10 +129,23 @@ class SignInStaffUseCase:
         summary = await self._signable_account(credentials)
         return await self._open_session(credentials, summary, now)
 
-    async def _fail(self, credentials: StaffCredentials, now: datetime) -> NoReturn:
-        if credentials.disabled_at is not None:
-            logger.warning("staff_sign_in_failed user_id=%s reason=disabled", credentials.user_id)
+    async def _refuse_unknown(self, email: str, password: str, now: datetime) -> NoReturn:
+        """The answers of a staff e-mail with a wrong password, for an e-mail without one."""
+        await self._auth.lock_unknown_staff_email(email)
+        attempts = await self._unknown_emails.get(email) or FailedAttemptOutcome(0, None)
+        lock_end = active_lock_end(attempts, now)
+        if lock_end is not None:
+            logger.warning("staff_sign_in_refused reason=locked_unknown_email")
+            raise StaffAccountLockedError(blocked_until=lock_end)
+        await self._hasher.verify(password, None)
+        outcome = after_failed_attempt(attempts, now)
+        await self._unknown_emails.save(email, outcome)
+        logger.warning("staff_sign_in_failed reason=unknown_email")
+        if outcome.locked_until is None:
             raise StaffCredentialsInvalidError()
+        raise StaffAccountLockedError(blocked_until=outcome.locked_until)
+
+    async def _fail(self, credentials: StaffCredentials, now: datetime) -> NoReturn:
         outcome = after_failed_attempt(credentials, now)
         await self._auth.record_staff_sign_in_failure(
             credentials.user_id,

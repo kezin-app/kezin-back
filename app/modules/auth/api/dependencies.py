@@ -32,6 +32,7 @@ from app.core.dependencies import (
     get_staff_access_token_signer,
     get_staff_activity_store,
     get_staff_password_hasher,
+    get_unknown_email_attempt_store,
 )
 from app.core.redis import get_redis
 from app.core.security import get_identifier_hasher
@@ -74,6 +75,7 @@ from app.modules.auth.domain.interfaces.stores import (
     OtpStore,
     RegistrationTokenStore,
     StaffActivityStore,
+    UnknownEmailAttemptStore,
 )
 from app.modules.auth.infrastructure.integrations.apple_identity_token_verifier import (
     AppleIdentityTokenVerifier,
@@ -353,6 +355,7 @@ def sign_in_staff_use_case(
     access_token_signer: AccessTokenSigner = Depends(get_staff_access_token_signer),
     refresh_token_generator: RefreshTokenGenerator = Depends(get_refresh_token_generator),
     activity_store: StaffActivityStore = Depends(get_staff_activity_store),
+    unknown_emails: UnknownEmailAttemptStore = Depends(get_unknown_email_attempt_store),
 ) -> SignInStaffUseCase:
     return SignInStaffUseCase(
         auth_repo,
@@ -364,6 +367,7 @@ def sign_in_staff_use_case(
         refresh_token_generator,
         activity_store,
         SqlAlchemyUnitOfWork(session),
+        unknown_emails,
     )
 
 

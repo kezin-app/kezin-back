@@ -15,6 +15,7 @@ from app.modules.auth.domain.rules.phone_challenge import (
     PhoneChallengeRecord,
 )
 from app.modules.auth.domain.rules.registration import PendingRegistration
+from app.modules.auth.domain.rules.staff_sign_in import FailedAttemptOutcome
 
 
 class OtpStore(Protocol):
@@ -121,4 +122,18 @@ class StaffActivityStore(Protocol):
     async def touch(self, session_id: UUID, *, at: datetime) -> bool:
         """Record activity only while the key still exists, so an idle session is never
         revived by a late request. False when the key is absent."""
+        ...
+
+
+class UnknownEmailAttemptStore(Protocol):
+    """Failed staff sign-ins of an e-mail without a staff account, in Redis under a hash of the
+    normalized e-mail, so it locks like a staff e-mail (BRQ-13 A16, D-39). A Redis failure or an
+    entry that cannot be read raises."""
+
+    async def get(self, email: str) -> FailedAttemptOutcome | None:
+        """The count and lock of the normalized e-mail, or None without a failure."""
+        ...
+
+    async def save(self, email: str, attempts: FailedAttemptOutcome) -> None:
+        """Store the count and lock and restart their lifetime."""
         ...
