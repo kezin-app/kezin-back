@@ -7,8 +7,10 @@ keep the phone blocked.
 """
 
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Final
+from uuid import UUID
 
 from app.common.contracts.open_matters import OpenMatter
 from app.modules.users.domain.entities import HeldScope, LegalHold
@@ -23,7 +25,9 @@ def build_held_scopes(
     legal_holds: Iterable[LegalHold], open_matters: Iterable[OpenMatter]
 ) -> tuple[HeldScope, ...]:
     """The legal holds first, then the open matters (`case_id` as `hold_id`), without any
-    scope of module `auth`."""
+    scope of module `auth`. One scope per hold, module and object type: a case whose target
+    photo is also in its snapshot names it once. A scope without ids holds every object of
+    its type."""
     scopes = [
         HeldScope(
             hold_id=hold.id,
@@ -42,7 +46,22 @@ def build_held_scopes(
         )
         for matter in open_matters
     )
-    return tuple(scope for scope in scopes if scope.module != NEVER_HELD_MODULE)
+    return _merge_scopes(scope for scope in scopes if scope.module != NEVER_HELD_MODULE)
+
+
+def _merge_scopes(scopes: Iterable[HeldScope]) -> tuple[HeldScope, ...]:
+    merged: dict[tuple[UUID, str, str], HeldScope] = {}
+    for scope in scopes:
+        key = (scope.hold_id, scope.module, scope.object_type)
+        known = merged.get(key)
+        merged[key] = scope if known is None else replace(scope, object_ids=_union(known, scope))
+    return tuple(merged.values())
+
+
+def _union(first: HeldScope, second: HeldScope) -> tuple[UUID, ...]:
+    if not first.object_ids or not second.object_ids:
+        return ()
+    return tuple(dict.fromkeys((*first.object_ids, *second.object_ids)))
 
 
 def erasure_status(held_scopes: Sequence[HeldScope]) -> DeletionStatus:

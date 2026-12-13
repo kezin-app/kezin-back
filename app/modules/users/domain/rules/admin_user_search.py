@@ -1,7 +1,7 @@
 """How the staff user search reads its text (`admin_users_list_users`; BRQ-13 S3 step 1).
 
 `auto` picks the mode by the shape of the text: a full international phone number is a phone,
-a UUID is a user id, anything else is a display name. An explicit mode must fit the text, or
+a UUID is a user id (an event id when no user has it), anything else is a display name. An explicit mode must fit the text, or
 the search is `SEARCH_QUERY_INVALID`.
 """
 
@@ -28,6 +28,7 @@ class ResolvedSearch:
     mode: SearchMode
     text: str
     identifier: UUID | None = None
+    or_event: bool = False
 
 
 def resolve_search(query: str, requested: str) -> ResolvedSearch:
@@ -43,7 +44,7 @@ def resolve_search(query: str, requested: str) -> ResolvedSearch:
         return ResolvedSearch(mode, text)
     if mode is SearchMode.DISPLAY_NAME:
         return ResolvedSearch(mode, text)
-    return ResolvedSearch(mode, text, _uuid(text))
+    return ResolvedSearch(mode, text, _uuid(text), or_event=requested == "auto")
 
 
 def _explicit_mode(requested: str) -> SearchMode:

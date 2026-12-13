@@ -37,7 +37,8 @@ def admin_account_deletion(
     staff: Mapping[UUID, StaffRef],
 ) -> AdminAccountDeletionDto:
     """A held scope that names a legal hold shows that hold's scope label, reason and case; one
-    that does not (an open matter) shows `case:<id>` and the case, with no reason (DEC-C8)."""
+    that does not (an open matter) shows `case:<id>` and the case, with no reason (DEC-C8). Rows
+    that would read the same (one case holding an event and its photos) are listed once."""
     scopes = []
     for held in deletion.held_scopes:
         label = labels.get(held.hold_id)
@@ -52,6 +53,6 @@ def admin_account_deletion(
     return AdminAccountDeletionDto(
         deletion=deletion,
         due_soon=due_soon and deletion.status is not DeletionStatus.COMPLETED,
-        held_scopes=tuple(scopes),
+        held_scopes=tuple(dict.fromkeys(scopes)),
         executed_by=None if deletion.actor_id is None else staff.get(deletion.actor_id),
     )

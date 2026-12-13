@@ -229,7 +229,7 @@ def test_the_event_export_holds_every_row_of_the_screen_with_n_a_and_the_localiz
     assert by_id[str(without_confirmations.event_id)][6:8] == ["0", "n/a"]
     assert by_id[str(not_recorded.event_id)][4:] == [
         "not_recorded",
-        "0",
+        "",
         "",
         "n/a",
         "",

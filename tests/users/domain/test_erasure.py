@@ -114,3 +114,31 @@ def test_the_deleted_event_without_holds_has_an_empty_list() -> None:
     )
 
     assert event.payload["held_scopes"] == []
+
+
+def test_a_photo_that_is_both_the_target_and_in_the_snapshot_is_held_once() -> None:
+    case_id, photo_id, other_id = uuid4(), uuid4(), uuid4()
+    target = OpenMatter(
+        case_id=case_id, module="media", object_type="media", object_ids=(photo_id,)
+    )
+    images = OpenMatter(
+        case_id=case_id, module="media", object_type="media", object_ids=(photo_id, other_id)
+    )
+
+    scopes = build_held_scopes((), [target, images])
+
+    assert scopes == (
+        HeldScope(
+            hold_id=case_id, module="media", object_type="media", object_ids=(photo_id, other_id)
+        ),
+    )
+
+
+def test_merged_scopes_with_one_holding_every_object_hold_every_object() -> None:
+    case_id = uuid4()
+    one = OpenMatter(case_id=case_id, module="media", object_type="media", object_ids=(uuid4(),))
+    every = OpenMatter(case_id=case_id, module="media", object_type="media", object_ids=())
+
+    scopes = build_held_scopes((), [one, every])
+
+    assert [scope.object_ids for scope in scopes] == [()]

@@ -155,6 +155,7 @@ def test_a_phone_search_finds_the_user_and_logs_the_masked_number(client: TestCl
         "moderator",
     )
     assert entry.details == {"masked_phone": "***4567"}
+    assert entry.reason == "***4567"
     assert PHONE not in str(entry.details)
 
 
