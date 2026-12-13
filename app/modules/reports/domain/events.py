@@ -82,7 +82,7 @@ def case_created_event(case: NewCase, *, target_title: str) -> DomainEvent:
             "target_id": case.target_id,
             "target_owner_user_id": case.target_owner_user_id,
             "target_title": target_title,
-            "category": case.category.value,
+            "category": None if case.category is None else case.category.value,
             "severity": None if case.severity is None else case.severity.value,
             "status": case.status.value,
             "created_at": case.created_at,

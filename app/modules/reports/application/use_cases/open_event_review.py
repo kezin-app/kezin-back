@@ -10,7 +10,7 @@ from app.modules.reports.application.operations.open_case_operation import (
     OpenCaseCommand,
     open_case,
 )
-from app.modules.reports.domain.enums import CaseKind, CaseSource, Category, TargetType
+from app.modules.reports.domain.enums import CaseKind, CaseSource, TargetType
 from app.modules.reports.domain.interfaces.repositories import (
     CaseNumberRepository,
     ReportCaseRepository,
@@ -67,7 +67,7 @@ class OpenEventReviewUseCase:
                 reporter_email=None,
                 target_type=TargetType.EVENT,
                 snapshot=snapshot,
-                category=Category.R10,
+                category=None,
                 description=None,
                 happened_offline=False,
                 offline_date=None,

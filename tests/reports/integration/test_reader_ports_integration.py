@@ -154,6 +154,34 @@ def test_open_matters_hold_the_target_and_the_media_of_open_cases_and_retained_p
     assert [m.case_id for m in owner_matters] == [open_case]
 
 
+def test_an_open_case_about_a_user_links_its_parties_and_holds_nothing() -> None:
+    reporter = seed_user()
+    owner = seed_user()
+    about_user = seed_case(reporter_user_id=reporter, target_owner_user_id=owner)
+    closed = seed_case(
+        reporter_user_id=reporter,
+        target_owner_user_id=owner,
+        category="r7",
+        status="closed",
+        closed_at=datetime.now(UTC),
+        close_reason="appeal_window_elapsed",
+        retention_until=datetime.now(UTC) + timedelta(days=300),
+    )
+
+    async def linked(user_id: UUID, case_id: UUID) -> bool:
+        reader = dependencies.get_worker_open_matters_reader()
+        return await reader.is_linked_case(user_id, case_id)
+
+    async def matters(user_id: UUID) -> Any:
+        return await dependencies.get_worker_open_matters_reader().get_open_matters(user_id)
+
+    assert asyncio.run(linked(reporter, about_user))
+    assert asyncio.run(linked(owner, about_user))
+    assert not asyncio.run(linked(seed_user(), about_user))
+    assert not asyncio.run(linked(owner, closed))
+    assert asyncio.run(matters(owner)) == ()
+
+
 def test_the_export_lists_the_users_own_cases_and_decisions_only() -> None:
     user = seed_user()
     other = seed_user()

@@ -81,7 +81,9 @@ class GetAdminUserUseCase:
         case_id: UUID | None,
         language: str,
     ) -> AdminUserProfileDto:
-        is_case_linked = case_id is not None and await self._is_linked(user_id, case_id)
+        is_case_linked = case_id is not None and await self._open_matters.is_linked_case(
+            user_id, case_id
+        )
         await audit_access(
             self._audit,
             principal,
@@ -101,10 +103,6 @@ class GetAdminUserUseCase:
             raise ForbiddenError()
         view = _view_of(principal.role, is_case_linked)
         return await self._compose(record, view, case_id if is_case_linked else None, language)
-
-    async def _is_linked(self, user_id: UUID, case_id: UUID) -> bool:
-        matters = await self._open_matters.get_open_matters(user_id)
-        return any(matter.case_id == case_id for matter in matters)
 
     async def _compose(
         self, record: AdminUserRecord, view: str, linked_case_id: UUID | None, language: str

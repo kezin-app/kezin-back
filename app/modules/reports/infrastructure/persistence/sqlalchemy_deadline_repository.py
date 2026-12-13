@@ -2,11 +2,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.reports.domain.entities import DeadlineCase
-from app.modules.reports.domain.enums import CaseStatus
+from app.modules.reports.domain.enums import CaseKind, CaseStatus
+from app.modules.reports.domain.rules.case_reply import NO_REPLY_KINDS
 from app.modules.reports.infrastructure.persistence.sqlalchemy_models import ReportCaseModel
 
 C = ReportCaseModel
@@ -28,6 +29,10 @@ class SqlAlchemyDeadlineRepository:
             select(C.id)
             .where(
                 C.status.in_(_UNANSWERED),
+                ~and_(
+                    C.status == CaseStatus.DECIDED.value,
+                    C.kind.in_([kind.value for kind in NO_REPLY_KINDS]),
+                ),
                 or_(C.deadline_alerted_at.is_(None), C.overdue_at.is_(None)),
             )
             .order_by(C.due_at, C.id)
@@ -44,6 +49,7 @@ class SqlAlchemyDeadlineRepository:
         return DeadlineCase(
             id=model.id,
             case_number=model.case_number,
+            kind=CaseKind(model.kind),
             status=CaseStatus(model.status),
             received_at=model.received_at,
             due_at=model.due_at,

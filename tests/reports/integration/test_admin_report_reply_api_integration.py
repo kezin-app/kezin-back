@@ -210,11 +210,17 @@ def test_a_group_reply_answers_every_waiting_member_once_an_action_exists(
     )
     assert warned.status_code == 201, warned.text
 
+    opened = _case(first).case_number
     replied = integration_client.post(
-        f"{CASES}/{first}/reply", json=_reply(template), headers=moderator
+        f"{CASES}/{first}/reply",
+        json=_reply(template, reply_text=f"Report {{case_number}} ({opened}): action taken."),
+        headers=moderator,
     )
 
     assert replied.status_code == 200, replied.text
+    for case_id in (first, second):
+        number = _case(case_id).case_number
+        assert _case(case_id).reply_text == f"Report {number} ({number}): action taken."
     body = replied.json()
     assert (body["status"], body["outcome"]) == ("answered", "action_taken")
     assert [entry["status"] for entry in body["timeline"]][-2:] == ["decided", "answered"]

@@ -231,6 +231,7 @@ class ReportCaseModel(Base):
         ),
         CheckConstraint(f"target_type IN ({_TARGET_TYPES})", name="target_type"),
         CheckConstraint(f"category IN ({_CATEGORIES})", name="category"),
+        CheckConstraint("category IS NOT NULL OR kind = 'event_review'", name="category_required"),
         CheckConstraint(f"severity IN ({_SEVERITIES})", name="severity"),
         CheckConstraint(f"status IN ({_STATUSES})", name="status"),
         CheckConstraint("outcome IN ('action_taken', 'no_violation_found')", name="outcome"),
@@ -364,7 +365,7 @@ class ReportCaseModel(Base):
     snapshot_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("report_target_snapshot.id"), nullable=True
     )
-    category: Mapped[str] = mapped_column(String(3), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(3), nullable=True)
     severity: Mapped[str | None] = mapped_column(String(2), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     happened_offline: Mapped[bool] = mapped_column(

@@ -32,6 +32,7 @@ from app.modules.reports.domain.rules.case_reply import (
     check_bad_faith,
     check_reply_allowed,
     check_template,
+    fill_case_number,
     is_replyable,
     reply_purpose,
 )
@@ -46,7 +47,8 @@ class ReplyToAdminCaseUseCase:
     guest complaint awaiting its reply is ADMIN_REPORT_REPLY_NOT_ALLOWED), check the template
     (purpose by kind, outcome; ADMIN_REPORT_TEMPLATE_NOT_FOUND), `action_taken` needs an action
     on the case or its group (ADMIN_REPORT_ACTION_REQUIRED). With `apply_to_group` the same
-    reply goes to every other member case still awaiting one. Each case moves through
+    reply goes to every other member case still awaiting one, each with its own case number in
+    place of `{case_number}` (and of the opened case's number). Each case moves through
     `decided` to `answered` with `appeal_until` = now + 14 days and emits
     `reports.case.status_changed` (N10; guest complaints by e-mail). The group's nearest
     deadline is refreshed, one audit entry per case is written last, commit. One clock reading.
@@ -110,6 +112,11 @@ class ReplyToAdminCaseUseCase:
                 await self._reply(
                     member,
                     command,
+                    fill_case_number(
+                        command.reply_text,
+                        member.case_number,
+                        opened_case_number=case.case_number,
+                    ),
                     _bad_faith(member, case, command),
                     principal.user_id,
                     until,
@@ -164,6 +171,7 @@ class ReplyToAdminCaseUseCase:
         self,
         member: AdminCaseState,
         command: ReplyToCaseCommand,
+        reply_text: str,
         is_bad_faith: bool,
         staff_id: UUID,
         until: datetime,
@@ -172,7 +180,7 @@ class ReplyToAdminCaseUseCase:
         await self._cases.apply_reply(
             member.id,
             outcome=command.outcome,
-            reply_text=command.reply_text,
+            reply_text=reply_text,
             template_id=command.template_id,
             is_bad_faith=is_bad_faith,
             appeal_until=until,

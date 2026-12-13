@@ -132,3 +132,28 @@ def test_reply_templates_are_localized_and_filtered_by_purpose(
     assert {item["purpose"] for item in items} == {"reporter_reply"}
     assert {item["title"] for item in items} == {"Action taken", "No violation found"}
     assert {item["outcome"] for item in appeal.json()["items"]} == {"upheld", "rejected"}
+
+
+@pytest.mark.parametrize(
+    ("case_kind", "purpose", "count"),
+    [
+        ("report", "reporter_reply", 2),
+        ("guest_complaint", "reporter_reply", 2),
+        ("appeal", "appeal_reply", 2),
+        ("event_review", None, 0),
+        ("staff_report", "reporter_reply", 0),
+    ],
+)
+def test_reply_templates_of_a_case_kind_are_the_ones_a_reply_accepts(
+    integration_client: TestClient, case_kind: str, purpose: str | None, count: int
+) -> None:
+    params = {"case_kind": case_kind} | ({} if purpose is None else {"purpose": purpose})
+
+    response = integration_client.get(
+        TEMPLATES, params=params, headers=_headers(integration_client, Staff("support"))
+    )
+
+    assert response.status_code == 200, response.text
+    items = response.json()["items"]
+    assert len(items) == count
+    assert len({item["outcome"] for item in items}) == count

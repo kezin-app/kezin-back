@@ -15,6 +15,10 @@ class ApplyEventActionRejectedUseCase:
     The action keeps `rejected_at` and the reason (the only annotation: staff see it as "not
     applied", the subject never does) and is never retried. When it was an approval or a decline
     of a review, the case is reopened so a moderator decides again.
+
+    `already_applied` means the event already has the result of the action, so the case stays
+    decided. Approving an event seen as published is the post-publication "keep published"
+    decision (BRQ-13 S1): there is nothing to apply, so it is not marked as rejected either.
     """
 
     def __init__(self, reviews: EventReviewRepository, clock: Clock = utc_now) -> None:
@@ -27,7 +31,18 @@ class ApplyEventActionRejectedUseCase:
             return False
         now = self._clock()
         reason = rejected.reason if rejected.reason in REJECTION_REASONS else "state_changed"
+        already_applied = reason == "already_applied"
+        if (
+            already_applied
+            and action.action_type is ActionType.APPROVE_EVENT
+            and action.expected_target_state == "published"
+        ):
+            return True
         await self._reviews.mark_rejected(action.id, reason, rejected.rejected_at)
-        if action.action_type in REVIEW_DECISIONS and action.case_id is not None:
+        if (
+            not already_applied
+            and action.action_type in REVIEW_DECISIONS
+            and action.case_id is not None
+        ):
             await self._reviews.reopen_case(action.case_id, now)
         return True

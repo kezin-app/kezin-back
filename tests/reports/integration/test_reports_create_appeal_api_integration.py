@@ -84,6 +84,9 @@ def test_appealing_an_automated_decision_sets_the_three_working_day_review(
     assert appeal.appeal_of_automated_decision_id == decision_id
     assert appeal.review_due_at is not None and appeal.review_due_at > appeal.created_at
     assert appeal.review_due_at - appeal.created_at >= timedelta(days=3)
+    # The target is two working days, before the three of the legal maximum (BRQ-13 R1).
+    assert appeal.target_due_at is not None
+    assert appeal.created_at + timedelta(days=2) <= appeal.target_due_at < appeal.review_due_at
 
 
 def test_another_users_subject_is_not_found_and_an_unanswered_case_is_not_allowed(

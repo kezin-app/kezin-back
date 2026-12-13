@@ -230,7 +230,7 @@ class AdminQueueItemDto:
     case_kind: CaseKind
     title: str
     target_type: TargetType
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     status: str
     reports_count: int
@@ -252,7 +252,7 @@ class AdminCaseListItemDto:
     kind: CaseKind
     status: str
     outcome: CaseOutcome | None
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     target_type: TargetType
     target_id: UUID | None
@@ -335,7 +335,7 @@ class AdminPoliceReportDto:
 @dataclass(frozen=True)
 class AdminCaseDetailDto:
     case: AdminCaseDetailRecord
-    category_name: str
+    category_name: str | None
     severity_guidance: AdminSeverityGuidanceDto
     reporter: PersonRefValue | None
     target_owner: PersonRefValue | None
