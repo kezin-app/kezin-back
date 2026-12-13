@@ -37,7 +37,7 @@ from app.modules.reports.domain.rules.deadlines import (
     target_due_at,
     triage_due_at,
 )
-from app.modules.reports.domain.rules.severity import default_severity
+from app.modules.reports.domain.rules.severity import EVENT_REVIEW_SEVERITY, default_severity
 
 EVIDENCE_PURPOSE: MediaPurpose = "report_evidence"
 OWNER_MODULE = "reports"
@@ -65,7 +65,7 @@ class OpenCaseCommand:
     reporter_email: str | None
     target_type: TargetType
     snapshot: ModerationTargetSnapshot | None
-    category: Category
+    category: Category | None  # None for an event review only
     description: str | None
     happened_offline: bool
     offline_date: date | None
@@ -99,7 +99,7 @@ async def open_case(
     """
     target_id = None if command.snapshot is None else command.snapshot.target_id
     reporter_id = command.reporter_user_id
-    if command.kind is CaseKind.REPORT and reporter_id is not None:
+    if command.kind is CaseKind.REPORT and reporter_id is not None and command.category is not None:
         existing = await cases.find_open_report(
             reporter_id, command.target_type, target_id, command.category
         )
@@ -112,7 +112,9 @@ async def open_case(
     if evidence:
         await _attach_evidence(media, session, reporter_id, evidence, case_id)
 
-    severity = default_severity(command.category)
+    severity = (
+        EVENT_REVIEW_SEVERITY if command.category is None else default_severity(command.category)
+    )
     snapshot = command.snapshot
     new_case = NewCase(
         id=case_id,
@@ -171,7 +173,11 @@ async def open_case(
     except OpenCaseConflictError:
         # A concurrent request of the same reporter inserted first; its case is the answer.
         existing = None
-        if command.kind is CaseKind.REPORT and reporter_id is not None:
+        if (
+            command.kind is CaseKind.REPORT
+            and reporter_id is not None
+            and command.category is not None
+        ):
             existing = await cases.find_open_report(
                 reporter_id, command.target_type, target_id, command.category
             )

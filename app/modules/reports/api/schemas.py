@@ -65,6 +65,7 @@ from app.modules.reports.application.dto import (
     StaffRefDto,
     UpdateStopWordCommand,
 )
+from app.modules.reports.application.mappers.target_title_mapper import localized_target_title
 from app.modules.reports.domain.entities import AdminAutomatedDecisionRecord
 from app.modules.reports.domain.enums import (
     ActionType,
@@ -822,7 +823,7 @@ class AdminReportQueueItem(BaseModel):
             case_kind=AdminReportCaseKind(dto.case_kind.value),
             title=dto.title,
             target_type=AdminReportTargetType(dto.target_type.value),
-            category=dto.category.value,
+            category=None if dto.category is None else dto.category.value,
             severity=None if dto.severity is None else AdminReportSeverity(dto.severity.value),
             status=AdminReportCaseStatus(dto.status),
             reports_count=dto.reports_count,
@@ -876,7 +877,7 @@ class AdminReportCaseListItem(BaseModel):
             kind=AdminReportCaseKind(dto.kind.value),
             status=AdminReportCaseStatus(dto.status),
             outcome=None if dto.outcome is None else AdminReportOutcome(dto.outcome.value),
-            category=dto.category.value,
+            category=None if dto.category is None else dto.category.value,
             severity=None if dto.severity is None else AdminReportSeverity(dto.severity.value),
             target_type=AdminReportTargetType(dto.target_type.value),
             target_id=dto.target_id,
@@ -1467,7 +1468,11 @@ class AdminReportCaseResponse(BaseModel):
                 if case.appeal_outcome is None
                 else AdminReportAppealOutcome(case.appeal_outcome.value)
             ),
-            category=AdminReportCategory(code=case.category.value, name=dto.category_name),
+            category=(
+                None
+                if case.category is None or dto.category_name is None
+                else AdminReportCategory(code=case.category.value, name=dto.category_name)
+            ),
             severity=None if case.severity is None else AdminReportSeverity(case.severity.value),
             severity_guidance=AdminReportSeverityGuidance(
                 default_severity=_admin_severity(guidance.default_severity),
@@ -1490,7 +1495,7 @@ class AdminReportCaseResponse(BaseModel):
                     None
                     if case.snapshot is None
                     else AdminReportTargetSnapshot(
-                        title=case.snapshot.title,
+                        title=localized_target_title(case.target_type, case.snapshot.title)[:200],
                         payload=dict(case.snapshot.payload),
                         images=[MediaImage.from_value(image) for image in dto.snapshot_images],
                         captured_at=case.snapshot.captured_at,

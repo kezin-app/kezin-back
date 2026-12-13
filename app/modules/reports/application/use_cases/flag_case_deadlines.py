@@ -15,6 +15,7 @@ from app.modules.reports.domain.rules.case_deadlines import (
     deadline_marks,
     effective_deadline,
 )
+from app.modules.reports.domain.rules.case_reply import awaits_answer
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ class FlagCaseDeadlinesUseCase:
 
     async def _flag(self, case_id: UUID, now: datetime) -> tuple[int, int]:
         case = await self._deadlines.lock_case(case_id)
-        if case is None or case.status.value not in {"received", "triaged", "decided"}:
+        if case is None or not awaits_answer(case.kind, case.status):
             return 0, 0
         marks = deadline_marks(
             received_at=case.received_at,

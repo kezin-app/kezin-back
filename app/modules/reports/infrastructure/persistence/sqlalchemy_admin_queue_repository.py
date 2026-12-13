@@ -24,6 +24,7 @@ from app.modules.reports.domain.enums import (
     Severity,
     TargetType,
 )
+from app.modules.reports.domain.rules.case_reply import NO_REPLY_KINDS
 from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ReportCaseGroupModel,
     ReportCaseModel,
@@ -55,7 +56,13 @@ class SqlAlchemyAdminQueueRepository:
         statuses = [status.value for status in QUEUE_STATUSES]
         if filters.statuses:
             statuses = [s.value for s in filters.statuses if s in QUEUE_STATUSES]
-        conditions: list[Any] = [model.status.in_(statuses)]
+        conditions: list[Any] = [
+            model.status.in_(statuses),
+            ~and_(
+                model.status == CaseStatus.DECIDED.value,
+                model.kind.in_([kind.value for kind in NO_REPLY_KINDS]),
+            ),
+        ]
         if filters.case_kinds:
             conditions.append(model.kind.in_([kind.value for kind in filters.case_kinds]))
         if filters.severities:
@@ -199,7 +206,7 @@ def _queue_entry(row: Any) -> AdminQueueEntry:
         title=row.title,
         subject_user_id=row.group_subject if row.group_subject else row.target_owner_user_id,
         target_type=TargetType(row.target_type),
-        category=Category(row.category),
+        category=None if row.category is None else Category(row.category),
         severity=None if row.entry_severity is None else Severity(row.entry_severity),
         status=CaseStatus(row.status),
         reports_count=row.reports_count,
@@ -221,7 +228,7 @@ def case_list_entry(model: ReportCaseModel, title: str | None) -> AdminCaseListE
         kind=CaseKind(model.kind),
         status=CaseStatus(model.status),
         outcome=None if model.outcome is None else CaseOutcome(model.outcome),
-        category=Category(model.category),
+        category=None if model.category is None else Category(model.category),
         severity=None if model.severity is None else Severity(model.severity),
         target_type=TargetType(model.target_type),
         target_id=model.target_id,

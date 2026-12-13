@@ -26,6 +26,68 @@ REPLYABLE_KINDS = frozenset({CaseKind.REPORT, CaseKind.GUEST_COMPLAINT})
 UNANSWERED_STATUSES = frozenset({CaseStatus.RECEIVED, CaseStatus.TRIAGED, CaseStatus.DECIDED})
 
 
+# Kinds nobody is answered on: a pre-publication review and a case staff opened (4.3, 4.6).
+NO_REPLY_KINDS = frozenset({CaseKind.EVENT_REVIEW, CaseKind.STAFF_REPORT})
+CASE_NUMBER_PLACEHOLDER = "{case_number}"
+REPLY_TEXT_MAX_LENGTH = 4000
+
+
+def decides_case(kind: CaseKind, status: CaseStatus, *, is_interim: bool) -> bool:
+    """An action is the decision of a case without a reply step (`received` or `triaged` ->
+    `decided`); an interim measure is not a decision yet (BRQ-13 S1 step 4)."""
+    return (
+        kind in NO_REPLY_KINDS
+        and status in {CaseStatus.RECEIVED, CaseStatus.TRIAGED}
+        and not is_interim
+    )
+
+
+def awaits_answer(kind: CaseKind, status: CaseStatus) -> bool:
+    """The case is still open work: its deadlines run and it stays in the queue. A `decided`
+    case of a kind without a reply has nothing left to do (BRQ-13 S1 step 6)."""
+    if status not in UNANSWERED_STATUSES:
+        return False
+    return not (status is CaseStatus.DECIDED and kind in NO_REPLY_KINDS)
+
+
+def is_due_to_close(
+    kind: CaseKind,
+    status: CaseStatus,
+    *,
+    appeal_until_at: datetime | None,
+    decided_at: datetime | None,
+    now: datetime,
+) -> bool:
+    """The 14-day appeal window passed: since the reply, or, without a reply step, since the
+    decision (BRQ-11 S2 step 3, AC5)."""
+    if status is CaseStatus.ANSWERED:
+        return appeal_until_at is not None and appeal_until_at <= now
+    if status is CaseStatus.DECIDED and kind in NO_REPLY_KINDS:
+        return decided_at is not None and decided_at + APPEAL_WINDOW <= now
+    return False
+
+
+def fill_case_number(text: str, case_number: str, *, opened_case_number: str | None = None) -> str:
+    """The reply of one case: its own number for the placeholder, and for the number of the
+    case the moderator opened, so a grouped reply never carries another reporter's number
+    (BRQ-13 A3, R15)."""
+    filled = text.replace(CASE_NUMBER_PLACEHOLDER, case_number)
+    if opened_case_number is not None:
+        filled = filled.replace(opened_case_number, case_number)
+    if len(filled) > REPLY_TEXT_MAX_LENGTH:
+        raise AdminReportFieldInvalidError("reply_text")
+    return filled
+
+
+def template_purposes(kind: CaseKind) -> frozenset[ReplyTemplatePurpose]:
+    """The template purposes a case of this kind can be answered with."""
+    if kind is CaseKind.APPEAL:
+        return frozenset({ReplyTemplatePurpose.APPEAL_DECISION})
+    if kind in REPLYABLE_KINDS:
+        return frozenset({reply_purpose(kind)})
+    return frozenset()
+
+
 def is_replyable(kind: CaseKind, status: CaseStatus) -> bool:
     """A report or guest complaint that has had no reply yet."""
     return kind in REPLYABLE_KINDS and status in UNANSWERED_STATUSES

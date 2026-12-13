@@ -114,7 +114,7 @@ def test_a_review_request_opens_one_case_per_round_with_the_deadlines_of_events(
     assert (first.kind, first.source, first.category, first.status) == (
         "event_review",
         "system",
-        "r10",
+        None,
         "received",
     )
     assert first.reporter_user_id is None and first.target_owner_user_id == organizer
@@ -243,17 +243,33 @@ def test_a_stop_word_hide_records_the_decision_and_opens_a_review_case_once(
     assert _review_cases(moderator["event_id"]) == []
 
 
-def test_a_rejected_approval_is_annotated_and_reopens_the_case(
-    integration_settings: Any, integration_session_maker: Any
+@pytest.mark.parametrize(
+    ("expected_state", "reason", "rejection_reason", "status"),
+    [
+        ("under_review", "state_changed", "state_changed", "received"),
+        # Another decision got there first: the event already has the result.
+        ("under_review", "already_applied", "already_applied", "decided"),
+        # "Keep published" after publication: nothing to apply, the decision stands (B-03).
+        ("published", "already_applied", None, "decided"),
+    ],
+)
+def test_a_rejected_approval_reopens_the_case_only_when_the_event_lacks_the_result(
+    integration_settings: Any,
+    integration_session_maker: Any,
+    expected_state: str,
+    reason: str,
+    rejection_reason: str | None,
+    status: str,
 ) -> None:
     organizer = asyncio.run(seed_active_user(integration_session_maker))
     event_id = uuid4()
     case_id = seed_case(
         reporter_user_id=organizer,
         kind="event_review",
-        category="r10",
+        category=None,
         source="system",
         status="decided",
+        decided_at=datetime.now(UTC),
         target_type="event",
         target_id=event_id,
         review_round=1,
@@ -268,6 +284,7 @@ def test_a_rejected_approval_is_annotated_and_reopens_the_case(
                 actor_kind="staff",
                 actor_staff_id=uuid4(),
                 action_type="approve_event",
+                expected_target_state=expected_state,
                 target_type="event",
                 target_id=event_id,
                 subject_user_id=organizer,
@@ -291,9 +308,9 @@ def test_a_rejected_approval_is_annotated_and_reopens_the_case(
             "occurred_at": now,
             "action_id": action_id,
             "action_type": "approve_event",
-            "expected_state": "under_review",
+            "expected_state": expected_state,
             "current_state": "published",
-            "reason": "state_changed",
+            "reason": reason,
             "rejected_at": now,
         },
     )
@@ -310,5 +327,7 @@ def test_a_rejected_approval_is_annotated_and_reopens_the_case(
         return action, case
 
     action, case = run_db_operation(read)
-    assert action.rejected_at is not None and action.rejection_reason == "state_changed"
-    assert case.status == "received"
+    assert action.rejection_reason == rejection_reason
+    assert (action.rejected_at is None) == (rejection_reason is None)
+    assert case.status == status
+    assert (case.decided_at is None) == (status == "received")

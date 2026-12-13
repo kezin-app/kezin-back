@@ -61,6 +61,9 @@ class Doubles:
     async def get_open_matters(self, user_id: UUID) -> tuple[OpenMatter, ...]:
         return tuple(OpenMatter(c, "events", "event", ()) for c in self.cases.get(user_id, []))
 
+    async def is_linked_case(self, user_id: UUID, case_id: UUID) -> bool:
+        return case_id in self.cases.get(user_id, [])
+
 
 @pytest.fixture
 def doubles(integration_client: TestClient) -> Iterator[Doubles]:

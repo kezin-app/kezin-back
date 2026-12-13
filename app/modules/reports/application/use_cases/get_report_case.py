@@ -11,6 +11,7 @@ from app.modules.reports.application.dto import (
     CaseTimelineEntryDto,
     ReportCaseDto,
 )
+from app.modules.reports.application.mappers.target_title_mapper import localized_target_title
 from app.modules.reports.domain.entities import AppealSubjectRecord, CaseViewRecord
 from app.modules.reports.domain.enums import AppealSubjectType, CaseKind, TargetType
 from app.modules.reports.domain.exceptions import ReportCaseNotFoundError
@@ -100,7 +101,9 @@ class GetReportCaseUseCase:
             owner = people.get(record.target_owner_user_id)
             if owner is not None and owner.is_deleted:
                 return translate("deleted_user")
-        return record.target_title or translate(PLATFORM_TITLE_KEY)
+        if record.target_title:
+            return localized_target_title(record.target_type, record.target_title)
+        return translate(PLATFORM_TITLE_KEY)
 
 
 def _reply(record: CaseViewRecord) -> CaseReplyDto | None:

@@ -50,6 +50,7 @@ from app.modules.reports.domain.rules.admin_action_request import (
     check_review_round,
     validate_admin_action_fields,
 )
+from app.modules.reports.domain.rules.case_reply import decides_case
 from app.modules.reports.domain.rules.moderation_actions import validate_action
 
 
@@ -64,7 +65,9 @@ class CreateAdminActionUseCase:
     viewer; ADMIN_REPORT_TARGET_NOT_FOUND), lift the automated decision for
     `lift_automated_decision`, insert the action through `create_moderation_action` (the only
     insert; it emits `applied` or `reverted` in this transaction), audit last, commit. A group
-    case gives the action its group. A missing severity takes the case's. One clock reading.
+    case gives the action its group. A missing severity takes the case's. A non-interim action
+    on an `event_review` or `staff_report` case is its decision: the case moves to `decided`,
+    leaves the queue and closes 14 days later (BRQ-13 S1 steps 5-6, 4.6). One clock reading.
     """
 
     def __init__(
@@ -142,6 +145,10 @@ class CreateAdminActionUseCase:
                 now=now,
             )
             action = created.action
+            if case is not None and decides_case(
+                case.kind, case.status, is_interim=command.is_interim
+            ):
+                await self._cases.mark_decided(case.id, principal.user_id, now)
             await audit_write(
                 self._audit,
                 self._session,

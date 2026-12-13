@@ -117,6 +117,9 @@ class OpenMatters:
             OpenMatter(case_id, "events", "event", ()) for case_id in self.by_user.get(user_id, [])
         )
 
+    async def is_linked_case(self, user_id: UUID, case_id: UUID) -> bool:
+        return case_id in self.by_user.get(user_id, [])
+
 
 class World:
     """An evaluated event (end + 24 h passed), its Organizer and a moderator."""

@@ -4,6 +4,7 @@ from app.common.clock import Clock, utc_now
 from app.common.contracts.people import PersonReader
 from app.common.localization.service import translate
 from app.modules.reports.application.dto import CaseTargetDto, DecisionRuleDto, ReportDecisionDto
+from app.modules.reports.application.mappers.target_title_mapper import localized_target_title
 from app.modules.reports.domain.entities import DecisionRecord
 from app.modules.reports.domain.enums import ActionType, TargetType
 from app.modules.reports.domain.exceptions import ReportDecisionNotFoundError
@@ -73,7 +74,7 @@ class GetReportDecisionUseCase:
 
     async def _target(self, record: DecisionRecord) -> str:
         if record.target_title is not None:
-            return record.target_title
+            return localized_target_title(record.target_type, record.target_title)
         if record.target_type in _PERSON_TARGETS:
             people = await self._people.get_person_refs([record.subject_user_id])
             person = people.get(record.subject_user_id)
