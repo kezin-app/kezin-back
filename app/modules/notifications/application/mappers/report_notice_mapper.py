@@ -95,9 +95,10 @@ def moderation_reverted_draft(
 ) -> NotificationDraft | None:
     """`reports.moderation_action.reverted` -> N11 to `subject_user_id` for a Restore or an
     upheld appeal (BRQ-13 A10): `lifted` for an account measure, `reversed` for a content one,
-    target `decision(reverted_action_id)`, which now reads as reverted. No rule, no reporter."""
+    target `decision(reverted_action_id)`, which now reads as reverted. No rule, no reporter.
+    Nothing for a measure cancelled before it took effect (A5): there is nothing to lift."""
     subject = _optional_id(payload.get("subject_user_id"))
-    if subject is None:
+    if subject is None or payload.get("reverted_was_applied") is False:
         return None
     return _decision(
         subject,

@@ -121,6 +121,27 @@ def test_a_restore_reverts_the_action_and_takes_its_target() -> None:
     assert event.payload["reverted_action_id"] == original.action.id
     assert event.payload["reverted_action_type"] == "suspend"
     assert event.payload["lift_reason"] == "appeal_upheld"
+    assert event.payload["reverted_was_applied"] is True
+
+
+def test_cancelling_a_scheduled_ban_says_it_was_never_applied() -> None:
+    actions = FakeActions(cases={CASE})
+    ban, _, _ = _run(_command(action_type=ActionType.BAN, duration_days=None), actions)
+    assert ban.action.applied_emitted_at is None
+
+    _, _, outbox = _run(
+        CreateActionCommand(
+            action_type=ActionType.RESTORE,
+            actor_kind=ActorKind.STAFF,
+            actor_staff_id=uuid4(),
+            case_id=CASE,
+            reverts_action_id=ban.action.id,
+        ),
+        actions,
+    )
+
+    (event,) = outbox.events
+    assert event.payload["reverted_was_applied"] is False
 
 
 def test_a_restore_defaults_to_moderator_lifted() -> None:
