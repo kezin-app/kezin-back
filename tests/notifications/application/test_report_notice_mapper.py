@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.modules.notifications.application.dto import GuestCaseEmail
 from app.modules.notifications.application.mappers.report_notice_mapper import (
     automated_decision_applied_draft,
@@ -10,6 +12,7 @@ from app.modules.notifications.application.mappers.report_notice_mapper import (
     case_status_draft,
     guest_case_email,
     moderation_decision_draft,
+    moderation_reverted_draft,
 )
 from app.modules.notifications.domain.entities import NotificationTarget
 from app.modules.notifications.domain.enums import (
@@ -201,6 +204,42 @@ def test_an_action_without_a_subject_or_that_restricts_nobody_creates_nothing() 
     assert moderation_decision_draft(_action(subject_user_id=None), SOURCE) is None
     assert moderation_decision_draft(_action(action_type="approve_event"), SOURCE) is None
     assert moderation_decision_draft(_action(action_type="restore"), SOURCE) is None
+
+
+@pytest.mark.parametrize(
+    ("action_type", "variant"),
+    [
+        ("suspend", NotificationVariant.LIFTED),
+        ("ban", NotificationVariant.LIFTED),
+        ("restrict", NotificationVariant.LIFTED),
+        ("hide_profile_photo", NotificationVariant.REVERSED),
+        ("hide_content", NotificationVariant.REVERSED),
+        ("remove_content", NotificationVariant.REVERSED),
+        ("unpublish_event", NotificationVariant.REVERSED),
+        ("cancel_event", NotificationVariant.REVERSED),
+        ("decline_event", NotificationVariant.REVERSED),
+    ],
+)
+def test_a_reverted_action_is_n11_on_the_reverted_decision(
+    action_type: str, variant: NotificationVariant
+) -> None:
+    reverted = uuid4()
+    payload = {
+        "action_id": str(uuid4()),
+        "reverted_action_id": str(reverted),
+        "reverted_action_type": action_type,
+        "subject_user_id": str(SUBJECT),
+    }
+
+    draft = moderation_reverted_draft(payload, SOURCE)
+
+    assert draft is not None
+    assert draft.recipient_ids == (SUBJECT,)
+    assert draft.type is NotificationType.DECISION_APPLIED
+    assert draft.variant is variant
+    assert draft.params == {}
+    assert draft.target.decision_id == reverted
+    assert moderation_reverted_draft(payload | {"subject_user_id": None}, SOURCE) is None
 
 
 def test_an_automated_decision_is_n11_applied_and_its_lift_n11_lifted() -> None:

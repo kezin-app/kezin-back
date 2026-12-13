@@ -227,6 +227,17 @@ def test_n11_adds_the_rule_end_and_appeal_deadline_only_when_present() -> None:
     assert lifted.message == "The restriction on your account was lifted"
 
 
+def test_n11_reversed_is_the_same_neutral_text_without_rule_or_dates() -> None:
+    text = notification_message_text(
+        T.DECISION_APPLIED, V.REVERSED, SAMPLE_PARAMS[T.DECISION_APPLIED], "en"
+    )
+
+    assert (text.title, text.message) == (
+        "Decision reversed",
+        "A moderation decision about your content was reversed",
+    )
+
+
 def test_n8_declined_names_the_rule() -> None:
     text = notification_message_text(
         T.EVENT_REVIEW_STATUS, V.DECLINED, {"event_title": "Hike", "rule_code": "C-4"}, "ru"

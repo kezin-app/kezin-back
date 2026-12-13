@@ -66,7 +66,10 @@ class AuthAccessTokenService(AccessTokenService):
     roles. A `kind = staff` session ends by idleness, not by its row's `expires_at`: its
     `auth:staff_activity:{sid}` key must exist and be younger than 30 minutes
     (`SESSION_IDLE_EXPIRED`), a Redis error or unreadable entry is `DEPENDENCY_UNAVAILABLE`
-    (fail closed). Only `authenticate_staff` records activity, and only while the key exists.
+    (fail closed). Only `authenticate_staff` records activity, and only while the key exists and
+    only for a request the staff member made: a background poll of the Web Admin
+    (`record_activity=False`) is checked the same way and leaves the key as it is, so an
+    unattended tab still idles out (BRQ-13 A16; Decision D-37).
 
     Session state and the summary are cached in Redis for `AUTH_ACCESS_STATE_CACHE_TTL_SECONDS`
     (Q-E2-8). A miss reads through the repository and `AccountReader`; a Redis error or a
@@ -128,8 +131,11 @@ class AuthAccessTokenService(AccessTokenService):
             ),
         )
 
-    async def authenticate_staff(self, token: str) -> StaffPrincipal:
-        """The principal of a valid staff token; records the request as activity."""
+    async def authenticate_staff(
+        self, token: str, *, record_activity: bool = True
+    ) -> StaffPrincipal:
+        """The principal of a valid staff token. `record_activity` is False for a background
+        request: the idle expiry was already checked with the session and is not moved."""
         access = await self._validate(token, kind=SessionKind.STAFF)
         claims = access.claims
         account = access.account
@@ -149,7 +155,9 @@ class AuthAccessTokenService(AccessTokenService):
         )
         if rejection is not None:
             raise restricted_session_error(rejection)
-        if not await self._staff_activity.touch(claims.session_id, at=self._clock()):
+        if record_activity and not await self._staff_activity.touch(
+            claims.session_id, at=self._clock()
+        ):
             raise SessionIdleExpiredError()
         return StaffPrincipal(
             user_id=claims.user_id,

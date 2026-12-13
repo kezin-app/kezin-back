@@ -201,6 +201,8 @@
   "notifications_decision_applied_applied_title": "Решение модерации",
   "notifications_decision_applied_lifted_message": "Ограничение с вашего аккаунта снято",
   "notifications_decision_applied_lifted_title": "Ограничение снято",
+  "notifications_decision_applied_reversed_message": "Решение модерации о вашем контенте отменено",
+  "notifications_decision_applied_reversed_title": "Решение отменено",
   "notifications_ends_at_suffix": "Действует до {ends_at}.",
   "notifications_event_cancelled_cancelled_message": "Встреча «{event_title}» отменена",
   "notifications_event_cancelled_cancelled_title": "Встреча отменена",
