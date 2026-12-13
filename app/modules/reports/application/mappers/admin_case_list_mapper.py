@@ -4,6 +4,7 @@ from uuid import UUID
 from app.common.contracts.people import PersonRefValue
 from app.common.localization.service import translate
 from app.modules.reports.application.dto import AdminCaseListItemDto
+from app.modules.reports.application.mappers.target_title_mapper import localized_target_title
 from app.modules.reports.domain.entities import AdminCaseListEntry
 from app.modules.reports.domain.enums import TargetType
 
@@ -23,7 +24,11 @@ def admin_case_list_item(
         severity=entry.severity,
         target_type=entry.target_type,
         target_id=entry.target_id,
-        target_title=entry.target_title
+        target_title=(
+            localized_target_title(entry.target_type, entry.target_title)[:200]
+            if entry.target_title
+            else None
+        )
         or (
             translate("report_target_platform")
             if entry.target_type is TargetType.PLATFORM

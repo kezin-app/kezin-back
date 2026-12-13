@@ -27,6 +27,10 @@ DEFAULT_SEVERITY: Mapping[Category, Severity | None] = {
 }
 
 
+# A review case has no category; triage and retention treat it as the lowest level.
+EVENT_REVIEW_SEVERITY = Severity.S4
+
+
 def default_severity(category: Category) -> Severity | None:
     """None means triage decides (R15, R16)."""
     return DEFAULT_SEVERITY[category]

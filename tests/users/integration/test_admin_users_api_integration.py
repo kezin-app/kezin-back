@@ -315,6 +315,9 @@ def test_a_moderator_with_a_linked_case_gets_the_case_linked_view(client: TestCl
         async def get_open_matters(self, user_id: UUID) -> tuple[OpenMatter, ...]:
             return (OpenMatter(case_id, "reports", "case", ()),)
 
+        async def is_linked_case(self, user_id: UUID, linked: UUID) -> bool:
+            return linked == case_id
+
     client.app.dependency_overrides[get_open_matters_reader] = _Reader  # type: ignore[attr-defined]
 
     response = _profile(client, _headers(client, "moderator"), person, case_id=str(case_id))

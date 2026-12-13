@@ -22,7 +22,7 @@ def seed_case(
     kind: str = "report",
     status: str = "received",
     severity: str | None = "s3",
-    category: str = "r6",
+    category: str | None = "r6",
     created_at: datetime | None = None,
     group_id: UUID | None = None,
     **columns: Any,

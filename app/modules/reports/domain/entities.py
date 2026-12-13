@@ -57,7 +57,7 @@ class NewCase:
     target_id: UUID | None
     target_owner_user_id: UUID | None
     snapshot_id: UUID | None
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     description: str | None
     happened_offline: bool
@@ -132,6 +132,7 @@ class CaseToClose:
     appeal_until: datetime | None
     has_permanent_ban: bool
     retained_media_ids: tuple[UUID, ...]
+    decided_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -431,6 +432,7 @@ class RejectedActionRef:
     id: UUID
     case_id: UUID | None
     action_type: ActionType
+    expected_target_state: str | None
 
 
 @dataclass(frozen=True)
@@ -439,6 +441,7 @@ class DeadlineCase:
 
     id: UUID
     case_number: str
+    kind: CaseKind
     status: CaseStatus
     received_at: datetime
     due_at: datetime
@@ -468,7 +471,7 @@ class AdminQueueEntry:
     title: str | None
     subject_user_id: UUID | None
     target_type: TargetType
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     status: CaseStatus
     reports_count: int
@@ -491,7 +494,7 @@ class AdminCaseListEntry:
     kind: CaseKind
     status: CaseStatus
     outcome: CaseOutcome | None
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     target_type: TargetType
     target_id: UUID | None
@@ -638,7 +641,7 @@ class AdminCaseDetailRecord:
     status: CaseStatus
     outcome: CaseOutcome | None
     appeal_outcome: AppealOutcome | None
-    category: Category
+    category: Category | None  # None for an event review
     severity: Severity | None
     description: str | None
     happened_offline: bool

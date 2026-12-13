@@ -210,8 +210,7 @@ class CreateCorrectionUseCase:
 
     async def _is_linked(self, case_id: UUID, user_id: UUID, organizer_id: UUID) -> bool:
         for person in (user_id, organizer_id):
-            matters = await self._open_matters.get_open_matters(person)
-            if any(matter.case_id == case_id for matter in matters):
+            if await self._open_matters.is_linked_case(person, case_id):
                 return True
         return False
 

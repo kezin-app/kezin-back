@@ -9,8 +9,9 @@ from app.common.clock import Clock, utc_now
 from app.common.contracts.media import MediaAttachmentService
 from app.common.events.outbox import EventOutbox
 from app.modules.reports.application.operations.close_case_operation import close_case
-from app.modules.reports.domain.enums import CaseStatus, CloseReason
+from app.modules.reports.domain.enums import CloseReason
 from app.modules.reports.domain.interfaces.repositories import CaseClosingRepository
+from app.modules.reports.domain.rules.case_reply import is_due_to_close
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +27,9 @@ class CloseAnsweredCasesResult:
 class CloseAnsweredCasesUseCase:
     """`reports.close_answered_cases` (reports.md §7; BRQ-11 S2 step 3, 4.6, AC5).
 
-    Closes `answered` cases whose 14-day appeal window passed without an appeal, with
-    `close_reason = appeal_window_elapsed`. Every case is re-read under its row lock at fire
+    Closes `answered` cases whose 14-day appeal window passed without an appeal, and `decided`
+    cases without a reply step (`event_review`, `staff_report`) 14 days after the decision,
+    with `close_reason = appeal_window_elapsed`. Every case is re-read under its row lock at fire
     time (AD-5): a case answered again, appealed or closed since the list was read is skipped.
     One case runs in a savepoint, so a failing case rolls back alone, is logged at ERROR and is
     left for the next run. One clock reading.
@@ -50,7 +52,7 @@ class CloseAnsweredCasesUseCase:
     async def execute(self) -> CloseAnsweredCasesResult:
         now = self._clock()
         closed = failed = 0
-        for case_id in await self._cases.list_answered_due(now, BATCH_SIZE):
+        for case_id in await self._cases.list_due_to_close(now, BATCH_SIZE):
             try:
                 async with self._session.begin_nested():
                     done = await self._close_one(case_id, now)
@@ -63,11 +65,12 @@ class CloseAnsweredCasesUseCase:
 
     async def _close_one(self, case_id: UUID, now: datetime) -> bool:
         case = await self._cases.lock_case(case_id)
-        if (
-            case is None
-            or case.status is not CaseStatus.ANSWERED
-            or case.appeal_until is None
-            or case.appeal_until > now
+        if case is None or not is_due_to_close(
+            case.kind,
+            case.status,
+            appeal_until_at=case.appeal_until,
+            decided_at=case.decided_at,
+            now=now,
         ):
             return False
         await close_case(

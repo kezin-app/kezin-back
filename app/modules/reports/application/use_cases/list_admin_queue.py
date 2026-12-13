@@ -8,6 +8,7 @@ from app.common.localization.service import translate
 from app.common.pagination.schemas import SortingMethod
 from app.modules.reports.application.dto import AdminQueueItemDto, AdminQueuePageDto
 from app.modules.reports.application.mappers.admin_deadlines_mapper import admin_deadlines
+from app.modules.reports.application.mappers.target_title_mapper import localized_target_title
 from app.modules.reports.application.operations.load_staff_refs_operation import load_staff_refs
 from app.modules.reports.domain.entities import AdminQueueEntry, AdminQueueFilter
 from app.modules.reports.domain.enums import QueueItemKind, TargetType
@@ -109,7 +110,7 @@ class ListAdminQueueUseCase:
             )
             return translate(INVITATION_FILE_TITLE_KEY).format(name=name)[:200]
         if entry.title:
-            return entry.title
+            return localized_target_title(entry.target_type, entry.title)[:200]
         if entry.target_type is TargetType.PLATFORM:
             return translate(PLATFORM_TITLE_KEY)
         return entry.case_number or ""
