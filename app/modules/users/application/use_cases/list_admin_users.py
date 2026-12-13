@@ -35,7 +35,7 @@ class ListAdminUsersUseCase:
     participants. A text that does not fit its mode is `SEARCH_QUERY_INVALID`. The list shows
     the last 4 digits of the phone for every role. A search is not a profile view and writes
     no access entry, except a phone search, which writes one with the masked number (Decision
-    D-11) before it reads. The request, the sort key and the role are checked before that
+    D-11; also as its reason, the text the access log shows) before it reads. The request, the sort key and the role are checked before that
     entry. Reads only.
     """
 
@@ -118,14 +118,15 @@ class ListAdminUsersUseCase:
         self, principal: StaffPrincipal, resolved: ResolvedSearch
     ) -> tuple[UUID, ...]:
         if resolved.mode is SearchMode.PHONE:
+            masked_phone = f"***{resolved.text[-4:]}"
             await audit_access(
                 self._audit,
                 principal,
                 access_kind="phone_search",
                 object_type="user",
                 object_id=None,
-                reason=None,
-                details={"masked_phone": f"***{resolved.text[-4:]}"},
+                reason=masked_phone,
+                details={"masked_phone": masked_phone},
             )
             found = await self._identities.find_user_id_by_phone(resolved.text)
             return () if found is None else (found,)

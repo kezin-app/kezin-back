@@ -104,7 +104,7 @@ def test_a_phone_search_finds_the_user_and_writes_a_masked_access_entry() -> Non
 
     assert [item.user_id for item in page.items] == [record.user_id]
     assert [(entry.access_kind, entry.object_id) for entry in audit.accesses] == [
-        ("phone_search", None)
+        ("phone_search", "***4567")
     ]
     assert audit.accesses[0].details == {"masked_phone": "***4567"}
     assert "77011234567" not in repr(audit.accesses[0])
