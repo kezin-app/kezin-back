@@ -7,6 +7,8 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import UUID
 
+import pytest
+
 from app.common.contracts.catalogs import CatalogItemValue
 from app.modules.analytics.application.dto import EventMetricItem
 from app.modules.analytics.application.mappers.metrics_csv_mapper import (
@@ -120,10 +122,31 @@ def test_a_missing_attendance_rate_is_na_and_other_missing_numbers_are_empty() -
     )
 
     assert rows[1][6:] == ["0", "n/a", "8", "10", "80"]
-    assert rows[2][4:] == ["pending", "0", "", "n/a", "", "10", ""]
+    assert rows[2][4:] == ["pending", "", "", "n/a", "", "10", ""]
 
 
 def test_a_category_name_with_a_comma_or_quote_is_quoted() -> None:
     text = event_metrics_csv([EventMetricItem(metric=make_event_metric(), category=CATEGORY)])
 
     assert '"Board games, ""classic"""' in text
+
+
+@pytest.mark.parametrize(
+    "status", [MetricRecordingStatus.NOT_RECORDED, MetricRecordingStatus.PENDING]
+)
+def test_an_event_that_is_not_recorded_has_no_records_and_no_fill_rate(
+    status: MetricRecordingStatus,
+) -> None:
+    metric = make_event_metric(
+        recording_status=status,
+        participant_records=3,
+        confirmations=9,
+        attendance_rate_percent=None,
+        participants_at_start=9,
+        capacity=20,
+        fill_rate_percent=45,
+    )
+
+    rows = _rows(event_metrics_csv([EventMetricItem(metric=metric, category=CATEGORY)]))
+
+    assert rows[1][5:] == ["", "9", "n/a", "9", "20", ""]
