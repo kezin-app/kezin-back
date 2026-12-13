@@ -44,6 +44,7 @@ def _record(place_id: UUID, name: str) -> PlaceRecord:
         tips=None,
         checked_at=None,
         state="active",
+        updated_at=datetime(2026, 11, 1, tzinfo=UTC),
     )
 
 

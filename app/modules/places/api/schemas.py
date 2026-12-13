@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.common.contracts.catalogs import CatalogItemValue
 from app.common.pagination.schemas import PaginationMeta
@@ -622,6 +622,18 @@ class AdminPlaceUpsertRequest(BaseModel):
             category_ids=tuple(self.category_ids),
             confirm_checked=self.confirm_checked,
         )
+
+
+class AdminPlaceUpdateRequest(AdminPlaceUpsertRequest):
+    """A full replacement of a place, refused when the place changed since the form read it."""
+
+    expected_updated_at: AwareDatetime = Field(
+        ...,
+        description=(
+            "The `updated_at` of the place as the form read it. A different stored value means "
+            "someone else saved the place meanwhile: PLACE_CHANGED (BRQ-13 S6 step 5, A26)."
+        ),
+    )
 
 
 def _text_map(value: AdminPlaceText | None) -> dict[str, str | None] | None:

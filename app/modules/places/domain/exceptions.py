@@ -90,6 +90,13 @@ class PlaceArchivedError(ApplicationError):
         super().__init__("PLACE_ARCHIVED")
 
 
+class PlaceChangedError(ApplicationError):
+    """The place was saved by someone else since the form read it (BRQ-13 A26, D-39)."""
+
+    def __init__(self) -> None:
+        super().__init__("PLACE_CHANGED")
+
+
 class PlaceNotArchivedError(ApplicationError):
     """Only an archived place can be restored."""
 

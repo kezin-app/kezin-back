@@ -49,6 +49,7 @@ def to_record(model: PlaceModel, lat: float, lng: float) -> PlaceRecord:
         tips=model.tips,
         checked_at=model.checked_at,
         state=model.state,
+        updated_at=model.updated_at,
     )
 
 

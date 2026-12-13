@@ -22,6 +22,7 @@ from app.modules.places.api.schemas import (
     AdminPlaceReasonRequest,
     AdminPlaceResponse,
     AdminPlaceState,
+    AdminPlaceUpdateRequest,
     AdminPlaceUpsertRequest,
 )
 from app.modules.places.application.dto import ListAdminPlacesQuery
@@ -131,16 +132,19 @@ async def admin_places_create_place(
 )
 async def admin_places_update_place(
     place_id: Annotated[UUID, Path()],
-    body: AdminPlaceUpsertRequest,
+    body: AdminPlaceUpdateRequest,
     staff: PlaceWriterDep,
     use_case: UpdatePlaceUseCaseDep,
     accept_language: AcceptLanguageHeader = None,
 ) -> AdminPlaceResponse:
     """Full replacement. `checked_at` becomes today when hours, exceptions or access rules
     change, or when `confirm_checked` is true (Decision D-13). Emits `places.place.updated`
-    with `hours_changed`; existing events keep their address (BRQ-04 A20).
+    with `hours_changed`; existing events keep their address (BRQ-04 A20). A save against an
+    outdated `expected_updated_at` is PLACE_CHANGED and writes nothing (D-39).
     Roles: super_admin, admin, moderator."""
-    return AdminPlaceResponse.from_dto(await use_case.execute(staff, place_id, body.to_command()))
+    return AdminPlaceResponse.from_dto(
+        await use_case.execute(staff, place_id, body.to_command(), body.expected_updated_at)
+    )
 
 
 @router.post(
