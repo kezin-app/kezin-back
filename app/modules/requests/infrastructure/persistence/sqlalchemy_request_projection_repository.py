@@ -73,6 +73,8 @@ class SqlAlchemyRequestProjectionRepository:
                 subject_event_id=request.subject_event_id,
                 subject_event_title=request.subject_event_title,
                 case_number=request.case_number,
+                report_target_type=request.report_target_type,
+                report_category=request.report_category,
                 deadline_at=request.deadline_at,
                 reason_code=request.reason_code,
                 reply_outcome=None

@@ -77,6 +77,24 @@ class RequestSubjectKind(StrEnum):
     CASE = SubjectKind.CASE.value
 
 
+class RequestReportTargetType(StrEnum):
+    EVENT = "event"
+    USER = "user"
+    AVATAR = "avatar"
+    COVER_PHOTO = "cover_photo"
+    MESSAGE = "message"
+    INVITATION = "invitation"
+    PLATFORM = "platform"
+    PHOTO = "photo"
+
+
+class RequestReportCategory(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., pattern=r"^r([1-9]|1[0-7])$", description="Report category R1-R17.")
+    label: str = Field(..., description="Localized category name.")
+
+
 class RequestSubject(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -90,6 +108,18 @@ class RequestSubject(BaseModel):
         ..., description="Human-readable, e.g. KZ-2026-000123. Trace BRQ-11 4.7."
     )
 
+    target_type: RequestReportTargetType | None = Field(
+        ...,
+        description=(
+            "What a report is about, for a report row; null for every other row. "
+            "Trace BRQ-11 S2 step 1, 4.7."
+        ),
+    )
+    category: RequestReportCategory | None = Field(
+        ...,
+        description="Category the reporter chose, localized, for a report row; null otherwise.",
+    )
+
     @classmethod
     def from_dto(cls, dto: SubjectDto) -> Self:
         return cls(
@@ -97,6 +127,14 @@ class RequestSubject(BaseModel):
             label=dto.label,
             event_id=dto.event_id,
             case_number=dto.case_number,
+            target_type=(
+                None if dto.target_type is None else RequestReportTargetType(dto.target_type)
+            ),
+            category=(
+                None
+                if dto.category_code is None or dto.category_label is None
+                else RequestReportCategory(code=dto.category_code, label=dto.category_label)
+            ),
         )
 
 

@@ -207,7 +207,7 @@ class GateApi:
             status="active",
             status_until=None,
             status_reason_code=None,
-            status_case_id=None,
+            appeal_decision_id=None,
             deletion_due_on=None,
             authorization_version=int(self.claims()["ver"]),
         )
@@ -581,7 +581,7 @@ def test_rejection_carries_end_reason_and_appeal_case_from_the_account(
         status=status,
         status_until=STATUS_UNTIL,
         status_reason_code="no_such_reason_key",
-        status_case_id=CASE_ID,
+        appeal_decision_id=CASE_ID,
     )
 
     response = gate_api.get(f"{TEST_PREFIX}/default", **{"Accept-Language": "en"})
@@ -632,7 +632,7 @@ def test_opt_in_route_accepts_a_restricted_session_and_exposes_the_restriction(
         status="suspended",
         status_until=STATUS_UNTIL,
         status_reason_code="spam",
-        status_case_id=CASE_ID,
+        appeal_decision_id=CASE_ID,
     )
 
     response = gate_api.get(f"{TEST_PREFIX}/allowed")
@@ -701,7 +701,7 @@ def _assert_restricted_admin_account_code(
                 status="suspended",
                 status_until=None,
                 status_reason_code=None,
-                status_case_id=None,
+                appeal_decision_id=None,
                 deletion_due_on=None,
                 authorization_version=int(
                     jwt.decode(

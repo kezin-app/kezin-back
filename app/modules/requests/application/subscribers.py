@@ -267,6 +267,7 @@ def _case_facts(p: Mapping[str, Any], at_key: str) -> CaseFacts:
         target_type=optional_str_of(p, "target_type"),
         target_id=optional_uuid_of(p, "target_id"),
         target_title=optional_str_of(p, "target_title"),
+        category=optional_str_of(p, "category"),
         due_at=optional_time_of(p, "due_at"),
         appeal_subject_type=optional_str_of(p, "appeal_subject_type"),
         appeal_subject_id=optional_uuid_of(p, "appeal_subject_id"),

@@ -184,13 +184,13 @@ class SignInStaffUseCase:
             raise AccountSuspendedError(
                 blocked_until=summary.status_until,
                 status_reason_code=summary.status_reason_code,
-                appeal_case_id=summary.status_case_id,
+                appeal_case_id=summary.appeal_decision_id,
             )
         if summary.status == "banned":
             raise AccountBannedError(
                 blocked_until=summary.status_until,
                 status_reason_code=summary.status_reason_code,
-                appeal_case_id=summary.status_case_id,
+                appeal_case_id=summary.appeal_decision_id,
             )
         return summary
 

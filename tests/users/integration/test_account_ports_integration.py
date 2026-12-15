@@ -66,6 +66,30 @@ async def _seed_user(
     return user_id
 
 
+def _hold(
+    user_id: UUID,
+    kind: str,
+    action_id: UUID,
+    *,
+    created_days_ago: int = 0,
+    released: bool = False,
+) -> UserAccountHoldModel:
+    now = datetime.now(UTC)
+    return UserAccountHoldModel(
+        hold_id=uuid4(),
+        user_id=user_id,
+        kind=kind,
+        source="reports_action",
+        source_ref=action_id,
+        case_id=uuid4(),
+        starts_at=now - timedelta(days=created_days_ago),
+        ends_at=None,
+        created_at=now - timedelta(days=created_days_ago),
+        released_at=now if released else None,
+        release_cause="moderation_ended" if released else None,
+    )
+
+
 def _merge_service(redis: Redis) -> UsersAccountMergeService:
     events = build_event_registry()
     return UsersAccountMergeService(
@@ -122,6 +146,7 @@ def test_account_summaries_read_the_derived_columns(
 ) -> None:
     until = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
     case_id = uuid4()
+    action_id = uuid4()
 
     async def scenario() -> tuple[UUID, dict[UUID, AccountSummary]]:
         suspended = await _seed_user(
@@ -133,6 +158,16 @@ def test_account_summaries_read_the_derived_columns(
             deletion_due_on=date(2026, 12, 17),
             authorization_version=4,
         )
+        async with integration_session_maker() as session:
+            session.add_all(
+                [
+                    _hold(suspended, "suspension", action_id, created_days_ago=2),
+                    # A released hold and a hold of another kind never decide the appeal.
+                    _hold(suspended, "suspension", uuid4(), released=True),
+                    _hold(suspended, "ban", uuid4(), released=True),
+                ]
+            )
+            await session.commit()
         async with integration_session_maker() as session:
             return suspended, dict(
                 await UsersAccountReader(session).get_account_summaries([suspended, uuid4()])
@@ -147,7 +182,7 @@ def test_account_summaries_read_the_derived_columns(
             status="suspended",
             status_until=until,
             status_reason_code="P3",
-            status_case_id=case_id,
+            appeal_decision_id=action_id,
             deletion_due_on=date(2026, 12, 17),
             authorization_version=4,
         )

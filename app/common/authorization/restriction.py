@@ -63,7 +63,7 @@ def session_restriction(
     status: str,
     status_until: datetime | None,
     status_reason_code: str | None,
-    status_case_id: UUID | None,
+    appeal_decision_id: UUID | None,
 ) -> SessionRestriction | None:
     """The restriction of a validated session, or None when it is unrestricted.
 
@@ -76,7 +76,7 @@ def session_restriction(
             kind=RestrictionKind(status),
             blocked_until=status_until,
             status_reason_code=status_reason_code,
-            appeal_case_id=status_case_id,
+            appeal_case_id=appeal_decision_id,
         )
     if scope is SessionScope.ACCOUNT_RESTRICTED:
         return SessionRestriction(kind=None)

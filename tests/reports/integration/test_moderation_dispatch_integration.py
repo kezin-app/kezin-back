@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -35,7 +36,12 @@ from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
     UserDeletionModel,
     UserModel,
 )
-from tests.integration_helpers import seed_active_user
+from tests.error_contract import assert_error_response
+from tests.integration_helpers import (
+    auth_headers,
+    create_authenticated_user,
+    seed_active_user,
+)
 from tests.outbox_harness import OutboxHarness
 from tests.reports.integration.reports_support import create_action, seed_case, shift_action
 
@@ -116,6 +122,57 @@ async def _suspended_user(
     action_id = await asyncio.to_thread(create_action, CreateActionCommand(**values))
     await _run(settings)
     return user_id, case_id, action_id
+
+
+def test_a_suspended_user_appeals_the_decision_named_by_the_refusal(
+    integration_client: TestClient,
+    integration_settings: Any,
+    integration_session_maker: SessionMaker,
+) -> None:
+    """The `appeal_case_id` of ACCOUNT_SUSPENDED is the id `POST /v1/appeals` takes."""
+    user = create_authenticated_user(integration_client, integration_settings)
+    reporter_id = asyncio.run(seed_active_user(integration_session_maker))
+    case_id = seed_case(reporter_user_id=reporter_id, target_owner_user_id=user.id)
+    action_id = create_action(
+        CreateActionCommand(
+            action_type=ActionType.SUSPEND,
+            actor_kind=ActorKind.STAFF,
+            actor_staff_id=uuid4(),
+            target_type=TargetType.USER,
+            target_id=user.id,
+            subject_user_id=user.id,
+            case_id=case_id,
+            duration_days=7,
+            rule_code="P19",
+            reason="Events whose purpose is dating.",
+            severity=Severity.S2,
+        )
+    )
+    asyncio.run(_run(integration_settings))
+    refreshed = integration_client.post(
+        "/v1/auth/refresh", json={"refresh_token": user.refresh_token}
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    headers = auth_headers(refreshed.json()["tokens"]["access_token"])
+
+    refusal = assert_error_response(
+        integration_client.get("/v1/users/me/profile", headers=headers),
+        status=403,
+        error_code="ACCOUNT_SUSPENDED",
+    )
+    appealed = integration_client.post(
+        "/v1/appeals",
+        json={
+            "subject_type": "moderation_decision",
+            "subject_id": refusal["details"]["appeal_case_id"],
+            "description": None,
+            "evidence_media_ids": [],
+        },
+        headers={**headers, "Idempotency-Key": str(uuid4())},
+    )
+
+    assert refusal["details"]["appeal_case_id"] == str(action_id)
+    assert appealed.status_code == 201, appealed.text
 
 
 def test_a_suspension_holds_the_account_and_its_expiry_releases_it(

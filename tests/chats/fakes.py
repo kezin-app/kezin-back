@@ -679,7 +679,7 @@ class FakeAccounts:
             status="active",
             status_until=None,
             status_reason_code=None,
-            status_case_id=None,
+            appeal_decision_id=None,
             deletion_due_on=None,
             authorization_version=1,
         )

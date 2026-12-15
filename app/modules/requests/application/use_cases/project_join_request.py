@@ -66,6 +66,8 @@ class ProjectJoinRequestUseCase:
                 subject_event_id=event_id,
                 subject_event_title=title,
                 case_number=None,
+                report_target_type=None,
+                report_category=None,
                 deadline_at=None,
                 reason_code=note,
                 reply_outcome=None,

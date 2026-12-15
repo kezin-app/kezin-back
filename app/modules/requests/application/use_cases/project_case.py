@@ -45,6 +45,7 @@ class CaseFacts:
     target_type: str | None = None
     target_id: UUID | None = None
     target_title: str | None = None
+    category: str | None = None
     due_at: datetime | None = None
     appeal_subject_type: str | None = None
     appeal_subject_id: UUID | None = None
@@ -230,6 +231,8 @@ class ProjectCaseUseCase:
             subject_event_id=subject.event_id,
             subject_event_title=subject.title,
             case_number=case.case_number,
+            report_target_type=case.target_type if request_type is RequestType.REPORT else None,
+            report_category=case.category if request_type is RequestType.REPORT else None,
             deadline_at=case.due_at,
             reason_code=None,
             reply_outcome=None,

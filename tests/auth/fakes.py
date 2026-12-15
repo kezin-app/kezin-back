@@ -50,7 +50,7 @@ def account(
         status=status,  # type: ignore[arg-type]
         status_until=status_until,
         status_reason_code=reason,
-        status_case_id=case_id,
+        appeal_decision_id=case_id,
         deletion_due_on=deletion_due_on,
         authorization_version=version,
     )

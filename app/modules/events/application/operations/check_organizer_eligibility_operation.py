@@ -31,5 +31,5 @@ async def check_organizer_eligibility(
     restriction = await restrictions.get_active_restriction(organizer_id, NO_PUBLIC_EVENT_CREATION)
     if restriction is not None:
         raise OrganizingRestrictedError(
-            blocked_until=restriction.ends_at, appeal_case_id=restriction.case_id
+            blocked_until=restriction.ends_at, appeal_case_id=restriction.action_id
         )

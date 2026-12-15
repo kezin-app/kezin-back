@@ -199,7 +199,7 @@ class RefreshStaffSessionUseCase:
             raise error_type(
                 blocked_until=summary.status_until,
                 status_reason_code=summary.status_reason_code,
-                appeal_case_id=summary.status_case_id,
+                appeal_case_id=summary.appeal_decision_id,
             )
         credentials = next(iter(await self._auth.list_staff_credentials([session.user_id])), None)
         if credentials is None or credentials.disabled_at is not None:
