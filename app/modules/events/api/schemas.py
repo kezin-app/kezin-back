@@ -443,13 +443,16 @@ def _reason_label(code: CancelReasonCode) -> str:
 
 
 class EventCancellation(BaseModel):
-    """Shown on a cancelled event page: the reason category only (BRQ-12 A2, BRQ-04 S3)."""
+    """Shown on a cancelled event page: the reason category (BRQ-12 A2, BRQ-04 S3). A going
+    participant also reads the text the Organizer typed for "other" (BRQ-04 S3.1); every other
+    audience gets null."""
 
     model_config = ConfigDict(extra="forbid")
 
     cancelled_at: datetime
     reason_code: CancelReasonCode
     reason_label: str = Field(..., min_length=1, max_length=120)
+    reason_text: str | None = Field(..., min_length=1, max_length=500)
 
 
 class EventOrganizerCancellation(BaseModel):
@@ -596,7 +599,9 @@ def _body_values(dto: EventPageDto) -> dict[str, object]:
     }
 
 
-def _public_cancellation(dto: EventPageDto) -> EventCancellation | None:
+def _public_cancellation(
+    dto: EventPageDto, *, participant: bool = False
+) -> EventCancellation | None:
     cancellation = dto.event.cancellation
     if cancellation is None:
         return None
@@ -604,6 +609,11 @@ def _public_cancellation(dto: EventPageDto) -> EventCancellation | None:
         cancelled_at=cancellation.cancelled_at,
         reason_code=cancellation.reason_code,
         reason_label=_reason_label(cancellation.reason_code),
+        reason_text=(
+            cancellation.reason_text
+            if participant and cancellation.reason_code is CancelReasonCode.OTHER
+            else None
+        ),
     )
 
 
@@ -654,7 +664,7 @@ class EventMemberView(_EventPageBody):
         return cls(
             audience="member",
             **_body_values(dto),  # type: ignore[arg-type]
-            cancellation=_public_cancellation(dto),
+            cancellation=_public_cancellation(dto, participant=True),
             viewer=_viewer(dto),
         )
 

@@ -1,7 +1,7 @@
 """The error code a refused scanner join answers with (attendances.yaml
-`attendances_submit_scan`; BRQ-06 A2, AC12; BRQ-05 A13). A Private Event without a join right,
-an organizer block and a frozen event all arrive as `RESTRICTION_NOT_MET`, so a block is never
-revealed (Decision D-A2)."""
+`attendances_submit_scan`; BRQ-06 A2, AC12; BRQ-05 A13). A Private Event without a join right
+arrives as `JOIN_RIGHT_REQUIRED`. An organizer block arrives as that on a Private Event and as
+`RESTRICTION_NOT_MET` on a Public Event, so a block is never revealed (Decision D-A2)."""
 
 from types import MappingProxyType
 from typing import Final
@@ -16,6 +16,7 @@ _REFUSAL_CODES: Final = MappingProxyType(
         ScannerJoinRefusal.GENDER_NOT_DECLARED: "GENDER_NOT_DECLARED",
         ScannerJoinRefusal.EVENT_FULL: "EVENT_FULL",
         ScannerJoinRefusal.PHONE_VERIFICATION_REQUIRED: "PHONE_VERIFICATION_REQUIRED",
+        ScannerJoinRefusal.JOIN_RIGHT_REQUIRED: "PRIVATE_EVENT_JOIN_RIGHT_REQUIRED",
         ScannerJoinRefusal.RISK_ACKNOWLEDGMENT_REQUIRED: "RISK_ACKNOWLEDGMENT_REQUIRED",
     }
 )
