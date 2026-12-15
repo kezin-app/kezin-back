@@ -161,7 +161,7 @@ def test_a_stored_object_is_read_back_from_the_host_through_a_presigned_get(
     response = httpx.get(url)
     assert response.status_code == 200
     assert response.content == JSON_BYTES
-    assert response.headers["content-type"] == "application/json"
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
     # The object is private: the same address without the signature is refused.
     assert httpx.get(url.split("?", 1)[0]).status_code == 403
 
@@ -180,7 +180,7 @@ def test_a_presigned_get_is_served_as_a_json_download(
     assert response.headers["content-disposition"] == (
         'attachment; filename="kezin-data-export.json"'
     )
-    assert response.headers["content-type"] == "application/json"
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
 
 
 def test_a_presigned_get_after_expiry_is_refused(

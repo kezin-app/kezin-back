@@ -30,7 +30,9 @@ _MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404"})
 # The longest lifetime S3 accepts for a SigV4 presigned URL.
 S3_MAX_PRESIGN_SECONDS = 7 * 24 * 60 * 60
 DOWNLOAD_CONTENT_DISPOSITION = 'attachment; filename="kezin-data-export.json"'
-DOWNLOAD_CONTENT_TYPE = "application/json"
+# The charset is explicit: a browser that views the file (not downloads it) otherwise reads the
+# UTF-8 body as Latin-1 and shows Cyrillic and Kazakh text as mojibake.
+DOWNLOAD_CONTENT_TYPE = "application/json; charset=utf-8"
 
 logger = logging.getLogger(__name__)
 

@@ -214,7 +214,7 @@ def test_presigned_get_asks_the_store_for_a_json_download() -> None:
     assert query["response-content-disposition"] == [
         'attachment; filename="kezin-data-export.json"'
     ]
-    assert query["response-content-type"] == ["application/json"]
+    assert query["response-content-type"] == ["application/json; charset=utf-8"]
 
 
 def test_a_worker_client_that_cannot_be_created_is_a_dependency_failure(
