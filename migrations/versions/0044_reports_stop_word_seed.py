@@ -6,8 +6,8 @@ A term staff already entered, active or archived, in any language is left as it 
 not depend on the language, and an archived term must not come back. The downgrade deletes the
 seeded rows that staff never changed.
 
-Revision ID: 0043_reports_stop_word_seed
-Revises: 0042_review_case_no_category
+Revision ID: 0044_reports_stop_word_seed
+Revises: 0043_requests_report_target
 Create Date: 2026-12-13 12:00:00.000000
 """
 
@@ -19,8 +19,8 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0043_reports_stop_word_seed"
-down_revision: str | Sequence[str] | None = "0042_review_case_no_category"
+revision: str = "0044_reports_stop_word_seed"
+down_revision: str | Sequence[str] | None = "0043_requests_report_target"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

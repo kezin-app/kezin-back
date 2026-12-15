@@ -17,8 +17,8 @@ from tests.migration_helpers import alembic_config
 
 pytestmark = pytest.mark.integration
 
-BEFORE = "0042_review_case_no_category"
-REVISION = "0043_reports_stop_word_seed"
+BEFORE = "0043_requests_report_target"
+REVISION = "0044_reports_stop_word_seed"
 SEED_FILE = Path(__file__).resolve().parents[3] / "seed" / "reports" / "stop_words.json"
 _NIL = "00000000-0000-0000-0000-000000000000"
 
