@@ -157,7 +157,7 @@ def test_a_suspension_blocks_the_next_request_and_its_end_restores_the_account(
         "/v1/users/me/profile", headers=auth_headers(refreshed.json()["tokens"]["access_token"])
     )
     body = assert_error_response(response, status=403, error_code="ACCOUNT_SUSPENDED")
-    assert body["details"]["appeal_case_id"] == str(payload["case_id"])
+    assert body["details"]["appeal_case_id"] == str(payload["action_id"])
     assert "blocked_until" in body["details"]
 
 

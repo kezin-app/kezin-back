@@ -127,7 +127,7 @@ class AuthAccessTokenService(AccessTokenService):
                 status=account.status,
                 status_until=account.status_until,
                 status_reason_code=account.status_reason_code,
-                status_case_id=account.status_case_id,
+                appeal_decision_id=account.appeal_decision_id,
             ),
         )
 
@@ -150,7 +150,7 @@ class AuthAccessTokenService(AccessTokenService):
                 status=account.status,
                 status_until=account.status_until,
                 status_reason_code=account.status_reason_code,
-                status_case_id=account.status_case_id,
+                appeal_decision_id=account.appeal_decision_id,
             )
         )
         if rejection is not None:

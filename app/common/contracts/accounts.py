@@ -20,7 +20,9 @@ class AccountSummary:
     status: AccountStatus
     status_until: datetime | None
     status_reason_code: str | None
-    status_case_id: UUID | None  # decision the user can appeal (ErrorDetails.appeal_case_id)
+    # Moderation action behind the suspension or ban: the decision the user can appeal
+    # (`ErrorDetails.appeal_case_id`). Not a report case id.
+    appeal_decision_id: UUID | None
     deletion_due_on: date | None
     authorization_version: int
 

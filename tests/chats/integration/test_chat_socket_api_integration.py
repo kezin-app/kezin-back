@@ -408,7 +408,7 @@ def test_a_token_behind_a_status_change_is_closed_with_4401_on_its_next_frame(
         )
         # Only this user's cached account summary is dropped (the shared test Redis keeps the
         # rest), as the users after-commit write of the new version would.
-        sync_redis.delete(f"auth:account:{user.id}:1")
+        sync_redis.delete(f"auth:account-summary:{user.id}:1")
         socket.send_json({"type": "ping"})
         # The status change bumps the authorization version: the token is refused (4401) and the
         # client refreshes; the restricted token it gets then is refused on connect (4403).

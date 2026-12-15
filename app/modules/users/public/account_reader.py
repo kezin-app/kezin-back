@@ -8,7 +8,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import Row, select
+from sqlalchemy import Row, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.contracts.accounts import (
@@ -16,18 +16,55 @@ from app.common.contracts.accounts import (
     NotificationProfile,
     StaffRole,
 )
-from app.modules.users.domain.enums import UserRole, UserStatus
-from app.modules.users.infrastructure.persistence.sqlalchemy_models import UserModel
+from app.modules.users.domain.enums import (
+    AccountHoldKind,
+    AccountHoldSource,
+    UserRole,
+    UserStatus,
+)
+from app.modules.users.infrastructure.persistence.sqlalchemy_models import (
+    UserAccountHoldModel,
+    UserModel,
+)
 
 Language = Literal["ru", "kk", "en"]
 
+# The action id of the hold that decides a suspension or a ban, in the order of
+# `derive_account_status`: a running hold first, then the newest one. Null for any other status.
+_APPEAL_DECISION_ID = (
+    select(
+        case(
+            (
+                UserAccountHoldModel.source == AccountHoldSource.REPORTS_ACTION.value,
+                UserAccountHoldModel.source_ref,
+            )
+        )
+    )
+    .where(
+        UserAccountHoldModel.user_id == UserModel.id,
+        UserAccountHoldModel.released_at.is_(None),
+        UserAccountHoldModel.kind
+        == case(
+            (UserModel.status == UserStatus.SUSPENDED.value, AccountHoldKind.SUSPENSION.value),
+            (UserModel.status == UserStatus.BANNED.value, AccountHoldKind.BAN.value),
+        ),
+    )
+    .order_by(
+        or_(
+            UserAccountHoldModel.ends_at.is_(None), UserAccountHoldModel.ends_at > func.now()
+        ).desc(),
+        UserAccountHoldModel.created_at.desc(),
+    )
+    .limit(1)
+    .scalar_subquery()
+)
 _SUMMARY_COLUMNS = (
     UserModel.id,
     UserModel.role,
     UserModel.status,
     UserModel.status_until,
     UserModel.status_reason_code,
-    UserModel.status_case_id,
+    _APPEAL_DECISION_ID.label("appeal_decision_id"),
     UserModel.deletion_due_on,
     UserModel.authorization_version,
 )
@@ -41,7 +78,7 @@ def _summary(row: Row) -> AccountSummary:
         status=UserStatus(row.status).value,
         status_until=row.status_until,
         status_reason_code=row.status_reason_code,
-        status_case_id=row.status_case_id,
+        appeal_decision_id=row.appeal_decision_id,
         deletion_due_on=row.deletion_due_on,
         authorization_version=row.authorization_version,
     )

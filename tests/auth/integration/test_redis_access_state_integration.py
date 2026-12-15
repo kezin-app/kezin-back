@@ -26,7 +26,7 @@ def _summary(user_id: Any, version: int) -> AccountSummary:
         status="suspended",
         status_until=datetime(2026, 12, 31, 18, 0, tzinfo=UTC),
         status_reason_code="spam",
-        status_case_id=uuid4(),
+        appeal_decision_id=uuid4(),
         deletion_due_on=None,
         authorization_version=version,
     )

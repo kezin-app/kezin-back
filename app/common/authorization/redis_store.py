@@ -37,7 +37,7 @@ def session_state_key(session_id: UUID) -> str:
 
 
 def account_summary_key(user_id: UUID, authorization_version: int) -> str:
-    return f"auth:account:{user_id}:{authorization_version}"
+    return f"auth:account-summary:{user_id}:{authorization_version}"
 
 
 _SET_VERSION_IF_GREATER = """
@@ -111,8 +111,8 @@ def encode_account_summary(summary: AccountSummary) -> str:
                 summary.status_until.isoformat() if summary.status_until is not None else None
             ),
             "status_reason_code": summary.status_reason_code,
-            "status_case_id": (
-                str(summary.status_case_id) if summary.status_case_id is not None else None
+            "appeal_decision_id": (
+                str(summary.appeal_decision_id) if summary.appeal_decision_id is not None else None
             ),
             "deletion_due_on": (
                 summary.deletion_due_on.isoformat() if summary.deletion_due_on is not None else None
@@ -140,7 +140,7 @@ def decode_account_summary(raw: str | bytes) -> AccountSummary:
     if reason is not None and not isinstance(reason, str):
         raise ValueError("status_reason_code is not a string")
     status_until = _optional_datetime(data["status_until"])
-    case_id = data["status_case_id"]
+    decision_id = data["appeal_decision_id"]
     due_on = data["deletion_due_on"]
     return AccountSummary(
         user_id=UUID(str(data["user_id"])),
@@ -148,7 +148,7 @@ def decode_account_summary(raw: str | bytes) -> AccountSummary:
         status=status,
         status_until=_aware(status_until) if status_until is not None else None,
         status_reason_code=reason,
-        status_case_id=UUID(str(case_id)) if case_id is not None else None,
+        appeal_decision_id=UUID(str(decision_id)) if decision_id is not None else None,
         deletion_due_on=date.fromisoformat(str(due_on)) if due_on is not None else None,
         authorization_version=version,
     )

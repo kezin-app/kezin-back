@@ -99,7 +99,7 @@ def _restriction(
         status=status,
         status_until=status_until,
         status_reason_code=reason,
-        status_case_id=case_id,
+        appeal_decision_id=case_id,
     )
 
 

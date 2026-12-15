@@ -81,7 +81,10 @@ class ErrorDetails(BaseModel):
     )
     appeal_case_id: UUID | None = Field(
         default=None,
-        description="Case or decision the user can appeal from this error",
+        description=(
+            "Moderation decision the user can appeal from this error: the subject_id of an "
+            "appeal with subject_type moderation_decision"
+        ),
     )
     rule_reference: str | None = Field(
         default=None,
