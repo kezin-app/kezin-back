@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.modules.auth.infrastructure.integrations.file_common_password_provider import (
+    BREACHED_PASSWORDS_PATH,
     COMMON_PASSWORDS_PATH,
     FileCommonPasswordProvider,
     read_common_passwords,
@@ -39,3 +40,24 @@ def test_the_bundled_list_is_found_and_holds_only_entries_of_12_or_more_characte
     assert provider.is_common("PasswordPassword")
     assert provider.is_common("123456789012")
     assert not provider.is_common("synthetic-unlisted-password-1")
+
+
+def test_the_breached_list_is_bundled_and_holds_only_entries_of_12_or_more_characters() -> None:
+    passwords = read_common_passwords(BREACHED_PASSWORDS_PATH)
+
+    assert len(passwords) > 1000
+    assert all(len(password) >= 12 for password in passwords)
+    provider = FileCommonPasswordProvider(read_common_passwords())
+    assert provider.is_common("1QAZ2WSX3EDC")
+    assert provider.is_common("q1w2e3r4t5y6")
+    assert provider.is_common("PasswordPassword")
+    assert not provider.is_common("synthetic-unlisted-password-1")
+
+
+def test_every_bundled_list_is_read_by_default(tmp_path: Path) -> None:
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    first.write_text("first-entry-0001\n", encoding="utf-8")
+    second.write_text("second-entry-002\n", encoding="utf-8")
+
+    assert read_common_passwords((first, second)) == {"first-entry-0001", "second-entry-002"}

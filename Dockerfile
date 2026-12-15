@@ -19,6 +19,7 @@ COPY seed/app_configs ./seed/app_configs
 COPY seed/legal_documents ./seed/legal_documents
 COPY seed/reports ./seed/reports
 COPY seed/auth/common_passwords.txt ./seed/auth/common_passwords.txt
+COPY seed/auth/breached_passwords.txt ./seed/auth/breached_passwords.txt
 
 EXPOSE 8000
 
