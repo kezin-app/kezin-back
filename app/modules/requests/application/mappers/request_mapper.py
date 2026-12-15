@@ -17,6 +17,13 @@ def subject_dto(request: Request) -> SubjectDto:
         label=label,
         event_id=request.subject_event_id,
         case_number=request.case_number,
+        target_type=request.report_target_type,
+        category_code=request.report_category,
+        category_label=(
+            None
+            if request.report_category is None
+            else translate(f"report_category_{request.report_category}")
+        ),
     )
 
 

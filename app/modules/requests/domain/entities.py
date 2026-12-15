@@ -24,6 +24,8 @@ class Request:
     subject_event_id: UUID | None
     subject_event_title: str | None
     case_number: str | None
+    report_target_type: str | None
+    report_category: str | None
     deadline_at: datetime | None
     reason_code: str | None
     reply_outcome: ReplyOutcome | None

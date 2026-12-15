@@ -52,6 +52,8 @@ class RequestModel(Base):
     subject_event_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     subject_event_title: Mapped[str | None] = mapped_column(String(80), nullable=True)
     case_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    report_target_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    report_category: Mapped[str | None] = mapped_column(String(3), nullable=True)
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     reply_outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)

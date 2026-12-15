@@ -125,6 +125,40 @@ def _timeline(request_id: UUID) -> list[tuple[str, str | None]]:
     return run_db_operation(read)
 
 
+def test_a_report_row_names_its_target_and_category_and_an_appeal_row_does_not(
+    integration_client: TestClient, integration_settings: Any
+) -> None:
+    me = new_user(integration_client, integration_settings)
+    report_id, appeal_id = uuid4(), uuid4()
+    _deliver(
+        reports.CASE_CREATED,
+        _case(report_id, me.id, "report", target_type="message", category="r11"),
+        seq=1,
+    )
+    _deliver(
+        reports.CASE_CREATED,
+        _case(appeal_id, me.id, "appeal", target_type="platform", category="r15"),
+        seq=1,
+    )
+    # A later status change keeps what the creation stored.
+    _deliver(
+        reports.CASE_STATUS_CHANGED,
+        _changed(report_id, me.id, "report", "triaged", occurred_at=_at(3)),
+        seq=2,
+    )
+
+    listed = integration_client.get("/v1/requests", headers=headers_for(me)).json()["items"]
+    detail = integration_client.get(f"/v1/requests/{report_id}", headers=headers_for(me)).json()
+
+    subjects = {item["request_id"]: item["subject"] for item in listed}
+    assert subjects[str(report_id)]["target_type"] == "message"
+    assert subjects[str(report_id)]["category"] == {"code": "r11", "label": "Spam"}
+    assert subjects[str(appeal_id)]["target_type"] is None
+    assert subjects[str(appeal_id)]["category"] is None
+    assert detail["subject"]["target_type"] == "message"
+    assert detail["subject"]["category"] == {"code": "r11", "label": "Spam"}
+
+
 def test_a_report_is_answered_with_open_reply_and_appeal_and_ignored_cases_make_no_row(
     integration_client: TestClient, integration_settings: Any
 ) -> None:

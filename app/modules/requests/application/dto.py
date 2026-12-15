@@ -16,6 +16,9 @@ class SubjectDto:
     label: str
     event_id: UUID | None
     case_number: str | None
+    target_type: str | None
+    category_code: str | None
+    category_label: str | None
 
 
 @dataclass(frozen=True, slots=True)

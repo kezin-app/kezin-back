@@ -23689,6 +23689,32 @@ components:
           - string
           - 'null'
           format: uuid
+    RequestReportCategory:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - label
+      properties:
+        code:
+          type: string
+          pattern: ^r([1-9]|1[0-7])$
+          description: Report category R1-R17. Trace BRQ-11 R1.
+        label:
+          type: string
+          description: Localized category name.
+    RequestReportTargetType:
+      type: string
+      enum:
+      - event
+      - user
+      - avatar
+      - cover_photo
+      - message
+      - invitation
+      - platform
+      - photo
+      description: What a report is about; the values of `ReportTargetType`. Trace BRQ-11 4.7.
     RequestStatus:
       type: string
       enum:
@@ -23734,6 +23760,8 @@ components:
       - label
       - event_id
       - case_number
+      - target_type
+      - category
       properties:
         kind:
           type: string
@@ -23755,6 +23783,19 @@ components:
           - string
           - 'null'
           description: Human-readable, e.g. KZ-2026-000123. Trace BRQ-11 4.7.
+        target_type:
+          description: What a report is about (a chat message, an event, a person ...), for a report row;
+            null for every other row and for rows projected before this field existed. Trace BRQ-11 S2
+            step 1, 4.7.
+          oneOf:
+          - $ref: '#/components/schemas/RequestReportTargetType'
+          - type: 'null'
+        category:
+          description: Category the reporter chose, localized, for a report row; null for every other
+            row. Trace BRQ-11 S2 step 1.
+          oneOf:
+          - $ref: '#/components/schemas/RequestReportCategory'
+          - type: 'null'
     RequestSummaryResponse:
       type: object
       additionalProperties: false

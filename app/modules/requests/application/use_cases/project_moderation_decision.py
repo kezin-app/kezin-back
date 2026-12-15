@@ -61,6 +61,8 @@ class ProjectModerationDecisionUseCase:
                 subject_event_id=target_id if is_event else None,
                 subject_event_title=await self._title(target_id) if is_event else None,
                 case_number=None,
+                report_target_type=None,
+                report_category=None,
                 deadline_at=None,
                 reason_code=rule_code,
                 reply_outcome=None,

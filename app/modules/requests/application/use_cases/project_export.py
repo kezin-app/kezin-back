@@ -49,6 +49,8 @@ class ProjectExportUseCase:
                 subject_event_id=None,
                 subject_event_title=None,
                 case_number=None,
+                report_target_type=None,
+                report_category=None,
                 deadline_at=deadline_at,
                 reason_code=None,
                 reply_outcome=None,

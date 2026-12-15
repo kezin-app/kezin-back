@@ -30,6 +30,8 @@ def test_the_list_shows_only_the_callers_rows_by_group_type_and_retention(
         subject_kind="case",
         subject_event_title=None,
         case_number="KZ-2026-000123",
+        report_target_type="message",
+        report_category="r11",
         created_at=days_ago(1),
         updated_at=days_ago(3),
     )
@@ -70,6 +72,8 @@ def test_the_list_shows_only_the_callers_rows_by_group_type_and_retention(
         "label": "KZ-2026-000123",
         "event_id": None,
         "case_number": "KZ-2026-000123",
+        "target_type": "message",
+        "category": {"code": "r11", "label": "Spam"},
     }
     assert items[str(export)]["subject"]["label"] == "Account"
     assert items[str(active_old)]["subject"]["label"] == "Board games night"

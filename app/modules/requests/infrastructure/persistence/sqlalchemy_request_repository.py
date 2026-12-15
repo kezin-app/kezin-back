@@ -32,6 +32,8 @@ def request_from_model(model: RequestModel) -> Request:
         subject_event_id=model.subject_event_id,
         subject_event_title=model.subject_event_title,
         case_number=model.case_number,
+        report_target_type=model.report_target_type,
+        report_category=model.report_category,
         deadline_at=model.deadline_at,
         reason_code=model.reason_code,
         reply_outcome=None if model.reply_outcome is None else ReplyOutcome(model.reply_outcome),
