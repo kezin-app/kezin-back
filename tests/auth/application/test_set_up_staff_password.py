@@ -111,7 +111,16 @@ def test_an_expired_replaced_or_missing_link_is_invalid(changes: dict[str, objec
 
 @pytest.mark.parametrize(
     "password",
-    ["short-pw-1", "elevenchars", "PasswordPassword", "passwordpassword", "é" * 37],
+    [
+        "short-pw-1",
+        "elevenchars",
+        "PasswordPassword",
+        " passwordpassword ",
+        "é" * 37,
+        " " * 12,
+        "x" * 12,
+        "qwerty123456",
+    ],
 )
 def test_a_weak_password_is_refused_and_the_link_stays_usable(password: str) -> None:
     world = World()
@@ -130,6 +139,6 @@ def test_a_weak_password_is_refused_and_the_link_stays_usable(password: str) -> 
 
 
 def test_a_password_of_exactly_72_bytes_and_12_characters_is_accepted() -> None:
-    World().set_up(password="a-b" * 24)
-    World().set_up(password="x" * 12)
-    World().set_up(password="é" * 36)
+    World().set_up(password="k7-mq!zr" * 9)
+    World().set_up(password="tr4-mnv8-qzk")
+    World().set_up(password="é1ü2ö3ä4å5ñ" * 3 + "ç7ø8æ9")

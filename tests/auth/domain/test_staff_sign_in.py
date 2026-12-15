@@ -54,14 +54,13 @@ def test_a_lock_is_active_until_its_end() -> None:
 @pytest.mark.parametrize(
     ("password", "is_common", "acceptable"),
     [
-        ("x" * 12, False, True),
-        ("x" * 11, False, False),
-        ("é" * 36, False, True),
-        ("é" * 37, False, False),
-        ("a" * 72, False, True),
-        ("a" * 73, False, False),
-        ("x" * 20, True, False),
-        ("п" * 12, False, True),
+        ("tr4-mnv8-qzk", False, True),
+        ("tr4-mnv8-qz", False, False),
+        ("é1ü2ö3ä4å5ñ6ç7" * 3, False, True),
+        ("é" * 36 + "a", False, False),
+        ("correct-mountain-river-7", False, True),
+        ("correct-mountain-river-7", True, False),
+        ("пингвин-и-жираф", False, True),
     ],
 )
 def test_a_password_needs_12_characters_72_bytes_and_a_non_common_value(
@@ -77,6 +76,7 @@ def test_the_bcrypt_limit_counts_bytes() -> None:
 
 def test_common_passwords_are_compared_case_folded() -> None:
     assert normalize_common_password("PassWORD") == normalize_common_password("password")
+    assert normalize_common_password(" password ") == "password"
 
 
 def test_a_session_without_an_activity_key_is_idle() -> None:

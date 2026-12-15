@@ -297,7 +297,12 @@ def test_cancelling_a_ban_that_has_not_started_tells_the_user_nothing(
     integration_client: TestClient, integration_settings: Any, push: RecordingPush
 ) -> None:
     subject = new_user(integration_client, integration_settings)
-    case_id = seed_case(reporter_user_id=seed_user(), target_owner_user_id=subject.id)
+    case_id = seed_case(
+        reporter_user_id=seed_user(),
+        target_owner_user_id=subject.id,
+        severity="s2",
+        triaged_at=datetime.now(UTC),
+    )
     moderator = _staff_headers(integration_client, "moderator")
     created = integration_client.post(
         ACTIONS,

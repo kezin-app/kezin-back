@@ -105,7 +105,8 @@ async def admin_reports_create_action(
 ) -> AdminReportActionResponse:
     """The effect reaches the owner modules through `reports.moderation_action.applied` (or
     `reverted`) in the same transaction; a non-S1 ban is scheduled after a 24-hour cooling
-    period. Roles: super_admin, admin, moderator."""
+    period. A ban on a case takes the severity set at triage and is refused without one
+    (ADMIN_REPORT_TRIAGE_REQUIRED). Roles: super_admin, admin, moderator."""
     return AdminReportActionResponse.from_dto(await use_case.execute(staff, body.to_command()))
 
 

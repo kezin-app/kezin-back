@@ -176,6 +176,14 @@ class AdminReportCaseClosedError(ApplicationError):
         super().__init__("ADMIN_REPORT_CASE_CLOSED")
 
 
+class AdminReportTriageRequiredError(ApplicationError):
+    """A ban on a case whose severity staff have not set at triage
+    (ADMIN_REPORT_TRIAGE_REQUIRED; BRQ-13 A5, D-39)."""
+
+    def __init__(self) -> None:
+        super().__init__("ADMIN_REPORT_TRIAGE_REQUIRED")
+
+
 class AdminReportAssigneeInvalidError(ApplicationError):
     """The assignee is not an active moderator, admin or super_admin (ADMIN_REPORT_ASSIGNEE_INVALID)."""
 
@@ -229,8 +237,8 @@ class AdminReportNotAnAppealError(ApplicationError):
 
 
 class AdminReportAppealPauseActiveError(ApplicationError):
-    """The caller made the appealed S1 decision and 24 hours since the appeal have not passed
-    (ADMIN_REPORT_APPEAL_PAUSE_ACTIVE; BRQ-13 A4, D-21). `details.retry_at` gives the time."""
+    """The caller made the appealed decision and 24 hours since the appeal have not passed
+    (ADMIN_REPORT_APPEAL_PAUSE_ACTIVE; BRQ-13 A4, D-39). `details.retry_at` gives the time."""
 
     def __init__(self, retry_at: datetime) -> None:
         self.retry_at = retry_at

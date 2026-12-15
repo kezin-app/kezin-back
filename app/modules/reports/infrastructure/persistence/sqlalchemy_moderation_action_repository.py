@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, exists, select, update
+from sqlalchemy import ColumnElement, exists, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -11,14 +11,23 @@ from app.modules.reports.domain.entities import (
     FinalizationState,
     ModerationActionRecord,
     NewModerationAction,
+    TargetHide,
 )
 from app.modules.reports.domain.enums import (
     ActionType,
     ActorKind,
     AgeCheckOutcome,
+    AppealOutcome,
+    CaseKind,
+    CaseOutcome,
+    CaseStatus,
     RestrictionKind,
     Severity,
     TargetType,
+)
+from app.modules.reports.domain.rules.photo_finalization import (
+    IMAGE_HIDE_ACTIONS,
+    claim_unfounded,
 )
 from app.modules.reports.infrastructure.persistence.sqlalchemy_models import (
     ModerationActionModel,
@@ -34,6 +43,14 @@ def _reverted(action_id: Any) -> ColumnElement[bool]:
     return exists().where(
         restore.action_type == ActionType.RESTORE.value, restore.reverts_action_id == action_id
     )
+
+
+def _outcome(value: str | None) -> CaseOutcome | None:
+    return None if value is None else CaseOutcome(value)
+
+
+def _appeal_outcome(value: str | None) -> AppealOutcome | None:
+    return None if value is None else AppealOutcome(value)
 
 
 def _record(model: ModerationActionModel, is_reverted: bool) -> ModerationActionRecord:
@@ -203,6 +220,60 @@ class SqlAlchemyModerationActionRepository:
             )
         )
 
+    async def lock_image(self, target_type: TargetType, target_id: UUID) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"reports.image:{target_type.value}:{target_id}"},
+        )
+
+    async def list_image_hides(
+        self, target_type: TargetType, target_id: UUID
+    ) -> Sequence[TargetHide]:
+        rows = (
+            await self._session.execute(
+                select(M, _reverted(M.id))
+                .where(
+                    M.target_type == target_type.value,
+                    M.target_id == target_id,
+                    M.action_type.in_(sorted(item.value for item in IMAGE_HIDE_ACTIONS)),
+                    M.rejected_at.is_(None),
+                )
+                .order_by(M.appeal_until, M.id)
+                .with_for_update(of=M)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        # A second statement, so the cases are read as committed once the hides are locked.
+        case_ids = {model.case_id for model, _ in rows if model.case_id is not None}
+        cases = {
+            case.id: case
+            for case in await self._session.execute(
+                select(
+                    ReportCaseModel.id,
+                    ReportCaseModel.kind,
+                    ReportCaseModel.status,
+                    ReportCaseModel.outcome,
+                    ReportCaseModel.appeal_outcome,
+                ).where(ReportCaseModel.id.in_(case_ids))
+            )
+        }
+        hides = []
+        for model, is_reverted in rows:
+            case = cases.get(model.case_id)
+            hides.append(
+                TargetHide(
+                    action=_record(model, is_reverted),
+                    finalized=model.finalized_emitted_at is not None,
+                    case_kind=None if case is None else CaseKind(case.kind),
+                    case_status=None if case is None else CaseStatus(case.status),
+                    case_outcome=_outcome(None if case is None else case.outcome),
+                    case_appeal_outcome=_appeal_outcome(
+                        None if case is None else case.appeal_outcome
+                    ),
+                )
+            )
+        return hides
+
     async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:
         rows = await self._session.execute(
             select(M.id)
@@ -240,9 +311,12 @@ class SqlAlchemyModerationActionRepository:
         if action.case_id is not None:
             case = (
                 await self._session.execute(
-                    select(ReportCaseModel.status, ReportCaseModel.due_at).where(
-                        ReportCaseModel.id == action.case_id
-                    )
+                    select(
+                        ReportCaseModel.status,
+                        ReportCaseModel.due_at,
+                        ReportCaseModel.outcome,
+                        ReportCaseModel.appeal_outcome,
+                    ).where(ReportCaseModel.id == action.case_id)
                 )
             ).first()
             pending = bool(
@@ -258,6 +332,20 @@ class SqlAlchemyModerationActionRepository:
                     )
                 ).scalar_one()
             )
+        other = aliased(ModerationActionModel)
+        target_hide_finalized = (
+            await self._session.execute(
+                select(
+                    exists().where(
+                        other.target_type == action.target_type.value,
+                        other.target_id == action.target_id,
+                        other.id != action_id,
+                        other.finalized_emitted_at.is_not(None),
+                        ~_reverted(other.id),
+                    )
+                )
+            )
+        ).scalar_one()
         return FinalizationState(
             action=action,
             finalized=model is not None,
@@ -266,6 +354,9 @@ class SqlAlchemyModerationActionRepository:
             case_decided=case is not None
             and case.status in ("decided", "answered", "appealed", "closed"),
             case_due_at=None if case is None else case.due_at,
+            claim_unfounded=case is not None
+            and claim_unfounded(_outcome(case.outcome), _appeal_outcome(case.appeal_outcome)),
+            target_hide_finalized=bool(target_hide_finalized),
         )
 
     async def mark_finalized_emitted(self, action_id: UUID, at: datetime) -> None:

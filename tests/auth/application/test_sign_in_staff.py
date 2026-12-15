@@ -30,6 +30,7 @@ from tests.auth.fakes import (
     OutboxSpy,
     StaffActivityStoreSpy,
     UnitOfWorkSpy,
+    UnknownEmailAttemptStoreFake,
     account,
     staff_credentials,
 )
@@ -64,6 +65,7 @@ class World:
         self.hasher = FakeStaffPasswordHasher()
         self.activity = StaffActivityStoreSpy()
         self.unit_of_work = UnitOfWorkSpy()
+        self.unknown_emails = UnknownEmailAttemptStoreFake()
         self.refresh_tokens = OpaqueRefreshTokenGenerator()
 
     def sign_in(self, email: str = "Anna@Example.com", password: str = PASSWORD, *, at=NOW):  # type: ignore[no-untyped-def]
@@ -79,6 +81,7 @@ class World:
             self.refresh_tokens,
             self.activity,
             self.unit_of_work,
+            self.unknown_emails,
             clock=lambda: at,
         )
         return asyncio.run(use_case.execute(email, password))
@@ -229,13 +232,49 @@ def test_a_disabled_account_is_named_only_to_its_correct_password() -> None:
 
     with pytest.raises(StaffCredentialsInvalidError):
         world.sign_in(password="another-password-1")
-    assert world.credentials.failed_attempts == 1
-    assert world.unit_of_work.commits == 0
+    assert world.credentials.failed_attempts == 2
+    assert world.unit_of_work.commits == 1
 
     with pytest.raises(StaffAccountDisabledError) as error:
         world.sign_in()
     assert error.value.code == "STAFF_ACCOUNT_DISABLED"
     assert world.repository.sessions == {}
+
+
+def test_a_disabled_account_locks_after_five_failures_like_any_other() -> None:
+    world = World(disabled_at=NOW - timedelta(days=1), failed_attempts=4)
+
+    with pytest.raises(StaffAccountLockedError):
+        world.sign_in(password="another-password-1")
+
+    assert world.credentials.locked_until == NOW + timedelta(minutes=15)
+    with pytest.raises(StaffAccountLockedError):
+        world.sign_in()
+
+
+def _refusal(world: World, email: str, *, at: datetime = NOW) -> tuple[str, object]:
+    with pytest.raises(ApplicationError) as error:
+        world.sign_in(email, "another-password-1", at=at)
+    return error.value.code, error.value.details
+
+
+def test_an_unknown_email_is_refused_and_locked_exactly_like_a_staff_email() -> None:
+    staff, unknown = World(), World()
+    times = [NOW + timedelta(seconds=second) for second in range(7)]
+    # The lock of the fifth failure ends, and the count starts again.
+    times += [NOW + timedelta(minutes=16, seconds=second) for second in range(5)]
+
+    for at in times:
+        assert _refusal(staff, "anna@example.com", at=at) == _refusal(
+            unknown, " Nobody@Example.com ", at=at
+        )
+
+    assert staff.hasher.verifications == [STORED] * len(staff.hasher.verifications)
+    assert unknown.hasher.verifications == [None] * len(staff.hasher.verifications)
+    assert len(staff.hasher.verifications) == 10
+    assert set(unknown.unknown_emails.entries) == {"nobody@example.com"}
+    assert unknown.repository.locked_unknown_emails == ["nobody@example.com"] * len(times)
+    assert unknown.event_names() == []
 
 
 @pytest.mark.parametrize(

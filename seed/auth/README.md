@@ -9,3 +9,8 @@ The bundled list is a small starter set. Before the first deployment replace or 
 vetted public list of breached passwords (for example the most common entries of a published
 corpus); the data stays in the repository so that no password is sent to an external service
 (NFR-01).
+
+Blank passwords, one character or a short unit repeated, and straight keyboard, number or
+alphabet runs are refused by rule (`app/modules/auth/domain/rules/password_shapes.py`), so the
+list need not hold them. The loader reads a UTF-8 file of any size; a larger breached corpus can
+replace this file without a code change.

@@ -174,6 +174,7 @@ from app.modules.auth.domain.interfaces.stores import (
     PhoneChallengeStore,
     RegistrationTokenStore,
     StaffActivityStore,
+    UnknownEmailAttemptStore,
 )
 from app.modules.auth.domain.rules.staff_sign_in import STAFF_ACCESS_TOKEN_MINUTES
 from app.modules.auth.infrastructure.integrations.bcrypt_staff_password_hasher import (
@@ -210,6 +211,9 @@ from app.modules.auth.infrastructure.redis.redis_registration_token_store import
 )
 from app.modules.auth.infrastructure.redis.redis_staff_activity_store import (
     RedisStaffActivityStore,
+)
+from app.modules.auth.infrastructure.redis.redis_unknown_email_attempt_store import (
+    RedisUnknownEmailAttemptStore,
 )
 from app.modules.auth.public.access_token_service import AuthAccessTokenService
 from app.modules.auth.public.active_user_count_reader import AuthActiveUserCountReader
@@ -1095,6 +1099,12 @@ def get_registration_identity_service(
 # by the staff token validation, which also records every authenticated staff request.
 def get_staff_activity_store(redis: Redis = Depends(get_redis)) -> StaffActivityStore:
     return RedisStaffActivityStore(redis)
+
+
+def get_unknown_email_attempt_store(
+    redis: Redis = Depends(get_redis),
+) -> UnknownEmailAttemptStore:
+    return RedisUnknownEmailAttemptStore(redis)
 
 
 def get_access_token_service(

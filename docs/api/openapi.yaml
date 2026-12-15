@@ -1174,7 +1174,10 @@ paths:
 
         Decision D-33, DECISIONS.md). This sets the password (12 characters to 72 bytes,
 
-        Decision D-10, DECISIONS.md), clears the failure count and the lock, and voids the token;
+        Decision D-10, DECISIONS.md). A blank password, a common one and one known from breaches
+
+        answer PASSWORD_TOO_WEAK; the list is checked offline (D-39). This clears the failure count and
+        the lock, and voids the token;
 
         the member then signs in with e-mail and password (no MFA, Decision D-32).
 
@@ -1269,7 +1272,10 @@ paths:
 
         sign-ins lock the account for 15 minutes; `details.blocked_until` carries the end (A16).
 
-        Wrong e-mail and wrong password give the same error. The session expires after 30 minutes
+        Wrong e-mail and wrong password give the same error, and an e-mail without a staff account
+
+        locks after five failures exactly like a staff e-mail (BRQ-13 A16, D-39). The session expires
+        after 30 minutes
 
         without activity (`idle_expires_at`, A16). Sign-in of the emergency admin account emits
 
@@ -1828,9 +1834,11 @@ paths:
       tags:
       - admin_incidents
       summary: The prefilled notice to the authorized body.
-      description: 'Template of doc 10 prefilled from the incident (R10): operator `[FOUNDER FULL NAME]`
+      description: 'Template of doc 10 prefilled from the incident (R10): operator name and contact from
+        the
 
-        and contact from settings, responsible person, discovery time, nature, data
+        settings of the environment (placeholders only in development and test, D-39), responsible person,
+        discovery time, nature, data
 
         categories, counts, consequences, measures and user notification, in Russian and
 
@@ -2755,9 +2763,11 @@ paths:
 
         PLACE_PHOTO_ALT_TEXT_REQUIRED (422), CATALOG_ITEM_INVALID (422), PLACE_HOURS_INVALID (422),
 
-        PLACE_ARCHIVED (409), FORBIDDEN (403).
+        PLACE_ARCHIVED (409), PLACE_CHANGED (409), FORBIDDEN (403).
 
-        Trace: BRQ-13 S6 steps 1–2, 4; BRQ-04 R14, A20.'
+        A save against an outdated `expected_updated_at` is refused and changes nothing (D-39).
+
+        Trace: BRQ-13 S6 steps 1–2, 4–5, A26; BRQ-04 R14, A20.'
       security:
       - StaffBearer: []
       parameters:
@@ -2768,7 +2778,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AdminPlaceUpsertRequest'
+              $ref: '#/components/schemas/AdminPlaceUpdateRequest'
       responses:
         '200':
           description: Place saved.
@@ -3003,6 +3013,14 @@ paths:
 
         common LiftReason; AD-17).
 
+        A `ban` on a case needs a severity set by staff at triage (`admin_reports_triage_case`);
+
+        the default of the category is only a suggestion. Without it the action is refused with
+
+        ADMIN_REPORT_TRIAGE_REQUIRED, and the ban takes the triaged severity of the case, so the
+
+        request''s `severity` does not change the cooling period (A5, D-39).
+
         Roles: super_admin, admin, moderator.
 
         Errors: ADMIN_REPORT_RULE_REQUIRED (422), ADMIN_REPORT_DURATION_INVALID (422),
@@ -3015,7 +3033,9 @@ paths:
 
         ADMIN_REPORT_TARGET_STATE_CONFLICT (409), ADMIN_REPORT_ACTION_NOT_REVERTIBLE (409),
 
-        ADMIN_REPORT_ACTION_ALREADY_REVERTED (409), ADMIN_REPORT_CASE_CLOSED (409), FORBIDDEN (403).
+        ADMIN_REPORT_ACTION_ALREADY_REVERTED (409), ADMIN_REPORT_TRIAGE_REQUIRED (409),
+
+        ADMIN_REPORT_CASE_CLOSED (409), FORBIDDEN (403).
 
         Trace: BRQ-13 S2 steps 1–4, S1 step 4, R5, R6, A5–A8, A10, A18, AC5, AC6, AC7, AC14;
 
@@ -3431,9 +3451,11 @@ paths:
 
         An appeal of the caller''s own decision is refused for 24 hours after the appeal was
 
-        filed when that decision was S1, so it is reviewed in a separate sitting (A4);
+        filed, whatever the severity of that decision, so it is reviewed in a separate sitting
 
-        `details.retry_at` gives the time (Decision D-21, DECISIONS.md).
+        (A4); another staff member can decide it at once. `details.retry_at` gives the time
+
+        (Decisions D-21, D-39, DECISIONS.md).
 
         Roles: super_admin, admin, moderator.
 
@@ -3591,13 +3613,21 @@ paths:
 
         in bad faith (BRQ-11 R4).
 
+        `no_violation_found` lifts the automatic photo hide of an R13 objection on every case
+
+        this reply answers: a `restore` of that system action is written in the same
+
+        transaction and the owner gets the restore notice. The hide stays while another case on
+
+        the same photo with its own automatic hide still waits for its reply (D-39).
+
         Roles: super_admin, admin, moderator.
 
         Errors: REPORT_CASE_NOT_FOUND (404), ADMIN_REPORT_REPLY_NOT_ALLOWED (409),
 
         ADMIN_REPORT_ACTION_REQUIRED (409), ADMIN_REPORT_TEMPLATE_NOT_FOUND (422), FORBIDDEN (403).
 
-        Trace: BRQ-13 S1 steps 5–6, A3, R1, 4.6; BRQ-11 S2 step 3, R3, R4, A8.'
+        Trace: BRQ-13 S1 steps 5–6, A3, A28, R1, 4.6; BRQ-11 S2 step 3, S5, R3, R4, A8.'
       security:
       - StaffBearer: []
       parameters:
@@ -14204,6 +14234,99 @@ components:
           - string
           - 'null'
           maxLength: 2000
+    AdminPlaceUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - city_id
+      - district_id
+      - kind
+      - subtype
+      - names
+      - short_description
+      - description
+      - address
+      - point
+      - opening_hours
+      - hours_exceptions
+      - access
+      - how_to_get
+      - tips
+      - photos
+      - category_ids
+      - confirm_checked
+      - expected_updated_at
+      properties:
+        city_id:
+          type: string
+          format: uuid
+        district_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null → derived from the point.
+        kind:
+          $ref: '#/components/schemas/AdminPlaceKind'
+        subtype:
+          $ref: '#/components/schemas/AdminPlaceSubtype'
+        names:
+          $ref: '#/components/schemas/AdminPlaceNames'
+        short_description:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceText'
+          - type: 'null'
+        description:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceText'
+          - type: 'null'
+        address:
+          type: string
+          minLength: 3
+          maxLength: 300
+        point:
+          $ref: '#/components/schemas/GeoPoint'
+        opening_hours:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceWeeklyHours'
+          - type: 'null'
+          description: Required for venues, null for nature places.
+        hours_exceptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminPlaceHoursException'
+        access:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceAccess'
+          - type: 'null'
+          description: Required for nature places, null for venues.
+        how_to_get:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceText'
+          - type: 'null'
+        tips:
+          oneOf:
+          - $ref: '#/components/schemas/AdminPlaceText'
+          - type: 'null'
+        photos:
+          type: array
+          maxItems: 10
+          description: Order = position; the first is the cover; at most 10 (Decision D-13, DECISIONS.md).
+          items:
+            $ref: '#/components/schemas/AdminPlacePhotoInput'
+        category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        confirm_checked:
+          type: boolean
+          description: Set checked_at to today although nothing in hours or access changed.
+        expected_updated_at:
+          type: string
+          format: date-time
+          description: 'The `updated_at` of the place as the form read it. A different stored value means
+            someone else saved the place meanwhile: PLACE_CHANGED (BRQ-13 S6 step 5, A26).'
     AdminPlaceUpsertRequest:
       type: object
       additionalProperties: false
@@ -15040,6 +15163,7 @@ components:
       - appeal_outcome
       - category
       - severity
+      - triaged_at
       - severity_guidance
       - description
       - happened_offline
@@ -15097,6 +15221,13 @@ components:
           oneOf:
           - $ref: '#/components/schemas/AdminReportSeverity'
           - type: 'null'
+        triaged_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When staff last set the severity at triage (or on registration of a staff case);
+            null while the severity is only the category default. A `ban` needs it (BRQ-13 A5, D-39).
         severity_guidance:
           $ref: '#/components/schemas/AdminReportSeverityGuidance'
         description:

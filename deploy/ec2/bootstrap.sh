@@ -19,6 +19,9 @@ smtp_sender_email="${SMTP_SENDER_EMAIL:?SMTP_SENDER_EMAIL is required.}"
 smtp_sender_name="${SMTP_SENDER_NAME:?SMTP_SENDER_NAME is required.}"
 smtp_use_tls="${SMTP_USE_TLS:?SMTP_USE_TLS is required.}"
 smtp_use_ssl="${SMTP_USE_SSL:?SMTP_USE_SSL is required.}"
+# Optional here: when empty, the values already in the server's env file are kept.
+incident_operator_name="${INCIDENT_OPERATOR_NAME:-}"
+incident_operator_contact="${INCIDENT_OPERATOR_CONTACT:-}"
 
 case "${environment}" in
   development | production) ;;
@@ -63,6 +66,15 @@ esac
   echo "Exactly one SMTP transport mode must be enabled." >&2
   exit 1
 }
+for operator_value in "${incident_operator_name}" "${incident_operator_contact}"; do
+  # Characters that would break the env file line or the replacement below.
+  case "${operator_value}" in
+    *[\|\&\\\"\'\#\$]* | *$'\n'*)
+      echo "INCIDENT_OPERATOR_NAME and INCIDENT_OPERATOR_CONTACT hold a forbidden character." >&2
+      exit 1
+      ;;
+  esac
+done
 ecr_registry="${container_image%%/*}"
 [[ "${ecr_registry}" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$ ]] || {
   echo "Container image must belong to a private Amazon ECR registry." >&2
@@ -229,6 +241,12 @@ upsert_env "SMTP_SENDER_EMAIL" "${smtp_sender_email}" "${env_file}"
 upsert_env "SMTP_SENDER_NAME" "${smtp_sender_name}" "${env_file}"
 upsert_env "SMTP_USE_TLS" "${smtp_use_tls}" "${env_file}"
 upsert_env "SMTP_USE_SSL" "${smtp_use_ssl}" "${env_file}"
+if [[ -n "${incident_operator_name}" ]]; then
+  upsert_env "INCIDENT_OPERATOR_NAME" "${incident_operator_name}" "${env_file}"
+fi
+if [[ -n "${incident_operator_contact}" ]]; then
+  upsert_env "INCIDENT_OPERATOR_CONTACT" "${incident_operator_contact}" "${env_file}"
+fi
 
 cd "${app_directory}"
 docker compose pull

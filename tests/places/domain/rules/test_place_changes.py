@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 from uuid import uuid4
 
@@ -44,6 +44,7 @@ def _record() -> PlaceRecord:
         tips=None,
         checked_at=date(2026, 1, 1),
         state="active",
+        updated_at=datetime(2026, 11, 1, tzinfo=UTC),
     )
 
 

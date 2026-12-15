@@ -66,8 +66,8 @@ class DecideAdminAppealUseCase:
 
     Roles: super_admin, admin, moderator. Order: lock the appeal (REPORT_CASE_NOT_FOUND,
     ADMIN_REPORT_NOT_AN_APPEAL, ADMIN_REPORT_CASE_CLOSED), check the `appeal_decision` template
-    for the outcome (ADMIN_REPORT_TEMPLATE_NOT_FOUND), refuse the reviewer's own S1 decision for
-    24 hours after the appeal was filed (ADMIN_REPORT_APPEAL_PAUSE_ACTIVE with `retry_at`).
+    for the outcome (ADMIN_REPORT_TEMPLATE_NOT_FOUND), refuse the reviewer's own decision, of any
+    severity, for 24 hours after the appeal was filed (ADMIN_REPORT_APPEAL_PAUSE_ACTIVE with `retry_at`).
     `upheld` reverts the subject in this transaction: a `restore` of the appealed moderation
     action, or the lift of the automated decision with its `lift_automated_decision` action
     row (both on the appeal case, rule and reason from the request); a subject already
@@ -193,7 +193,6 @@ class DecideAdminAppealUseCase:
                 raise ReportDecisionNotFoundError
             check_appeal_pause(
                 decided_by_staff_id=action.actor_staff_id,
-                decision_severity=action.severity,
                 reviewer_staff_id=staff_id,
                 appeal_created_at=appeal.created_at,
                 now=now,
@@ -209,7 +208,6 @@ class DecideAdminAppealUseCase:
                 raise ReportCaseNotFoundError
             check_appeal_pause(
                 decided_by_staff_id=original.replied_by_staff_id,
-                decision_severity=original.severity,
                 reviewer_staff_id=staff_id,
                 appeal_created_at=appeal.created_at,
                 now=now,

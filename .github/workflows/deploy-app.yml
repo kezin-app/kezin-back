@@ -262,6 +262,8 @@ jobs:
         env:
           CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
           IMAGE_REFERENCE: ${{ inputs.image_reference }}
+          INCIDENT_OPERATOR_CONTACT: ${{ secrets.INCIDENT_OPERATOR_CONTACT }}
+          INCIDENT_OPERATOR_NAME: ${{ secrets.INCIDENT_OPERATOR_NAME }}
           INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
           SMTP_HOST: ${{ vars.SMTP_HOST }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
@@ -293,6 +295,8 @@ jobs:
             --arg environment "${TARGET_ENVIRONMENT}" \
             --arg https_base64 "${https_base64}" \
             --arg image_reference "${IMAGE_REFERENCE}" \
+            --arg incident_operator_contact "${INCIDENT_OPERATOR_CONTACT}" \
+            --arg incident_operator_name "${INCIDENT_OPERATOR_NAME}" \
             --arg nginx_base64 "${nginx_base64}" \
             --arg project_name "${PROJECT_NAME}" \
             --arg remote_directory "${remote_directory}" \
@@ -322,6 +326,8 @@ jobs:
               "rm -rf " + $remote_directory,
               "AWS_REGION=" + ($aws_region | @sh) +
                 " CORS_ALLOWED_ORIGINS=" + ($cors_allowed_origins | @sh) +
+                " INCIDENT_OPERATOR_CONTACT=" + ($incident_operator_contact | @sh) +
+                " INCIDENT_OPERATOR_NAME=" + ($incident_operator_name | @sh) +
                 " PROJECT_NAME=" + ($project_name | @sh) +
                 " SMTP_HOST=" + ($smtp_host | @sh) +
                 " SMTP_PASSWORD=" + ($smtp_password | @sh) +

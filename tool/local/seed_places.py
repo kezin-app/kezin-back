@@ -106,6 +106,7 @@ def texts_body(place: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
         ],
         "category_ids": [item["id"] for item in stored["categories"]],
         "confirm_checked": False,
+        "expected_updated_at": stored["updated_at"],
     }
 
 

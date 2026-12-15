@@ -76,7 +76,7 @@ def _deliver(settings: Any) -> list[NotificationStaffAlertModel]:
     return asyncio.run(run())
 
 
-def test_a_queued_age_review_alerts_the_moderators(
+def test_a_queued_age_review_alerts_the_admins_and_moderators(
     client: TestClient, integration_settings: Any
 ) -> None:
     sign_in = SmsSignIn(client, integration_settings)
@@ -86,7 +86,7 @@ def test_a_queued_age_review_alerts_the_moderators(
     [alert] = _deliver(integration_settings)
 
     assert alert.alert_type == "age_review_queued"
-    assert alert.roles == ["moderator"]
+    assert alert.roles == ["super_admin", "admin", "moderator"]
     assert alert.object_type is None and alert.object_id is not None
     assert alert.params == {}
 

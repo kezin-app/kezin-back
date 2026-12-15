@@ -43,6 +43,7 @@ from app.modules.reports.domain.entities import (
     StopWordFingerprint,
     StopWordRecord,
     StopWordTerm,
+    TargetHide,
 )
 from app.modules.reports.domain.enums import (
     AgeCheckOutcome,
@@ -168,6 +169,17 @@ class ModerationActionRepository(Protocol):
 
     async def list_due_age_checks(self, now: datetime, limit: int) -> Sequence[UUID]:
         """Suspected-minor actions whose age check is due and undecided."""
+        ...
+
+    async def lock_image(self, target_type: TargetType, target_id: UUID) -> None:
+        """Serialize the hiding and lifting of one image until the transaction ends."""
+        ...
+
+    async def list_image_hides(
+        self, target_type: TargetType, target_id: UUID
+    ) -> Sequence[TargetHide]:
+        """Lock every hide of the image that its owner did not reject, then read each with the
+        facts of its case, oldest first by `appeal_until`."""
         ...
 
     async def list_finalization_candidates(self, now: datetime, limit: int) -> Sequence[UUID]:

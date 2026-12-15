@@ -3,7 +3,7 @@ and a nature place are stored with their children, the district comes from the p
 entry is written and the refusals leave nothing behind."""
 
 from collections.abc import Generator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -178,8 +178,9 @@ def test_an_update_of_the_hours_checks_the_place_today_and_tells_events(
     _, headers = _staff(client, "admin")
     created = client.post("/v1/admin/places", headers=headers, json=_body()).json()
     place_id = created["place_id"]
-    body = _body(names=created["names"])
+    body = _body(names=created["names"], expected_updated_at=created["updated_at"])
     unchanged = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=body)
+    body["expected_updated_at"] = unchanged.json()["updated_at"]
     body["opening_hours"]["sunday"] = [{"opens": "12:00", "closes": "18:00"}]
     body["tips"] = _text("Приходите утром")
 
@@ -211,8 +212,9 @@ def test_an_archived_place_cannot_be_edited(client: TestClient) -> None:
 
     place_id = run_db_operation(seed)
 
-    archived = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=_body())
-    unknown = client.put(f"/v1/admin/places/{uuid4()}", headers=headers, json=_body())
+    body = _body(expected_updated_at=datetime.now(UTC).isoformat())
+    archived = client.put(f"/v1/admin/places/{place_id}", headers=headers, json=body)
+    unknown = client.put(f"/v1/admin/places/{uuid4()}", headers=headers, json=body)
 
     assert_error_response(archived, status=409, error_code="PLACE_ARCHIVED")
     assert_error_response(unknown, status=404, error_code="PLACE_NOT_FOUND")
@@ -247,3 +249,56 @@ def test_an_archived_place_leaves_the_app_list_stays_readable_and_comes_back(
     assert events[1].payload["changed_fields"] == ["state"]
     audits = [entry.action for entry in _audits(UUID(place_id))]
     assert audits == ["places.place.create", "places.place.archive", "places.place.restore"]
+
+
+def test_a_save_against_an_outdated_place_is_refused_and_writes_nothing(
+    client: TestClient,
+) -> None:
+    _, headers = _staff(client, "moderator")
+    created = client.post("/v1/admin/places", headers=headers, json=_body()).json()
+    place_id = created["place_id"]
+    url = f"/v1/admin/places/{place_id}"
+    reason = {"reason": "Closed for renovation"}
+
+    def save(expected: str, **changes: Any) -> Any:
+        body = _body(names=created["names"], expected_updated_at=expected, **changes)
+        return client.put(url, headers=headers, json=body)
+
+    def stored() -> dict[str, Any]:
+        return dict(client.get(url, headers=headers).json())
+
+    # The value round-trips through JSON to the microsecond.
+    assert stored()["updated_at"] == created["updated_at"]
+    seen = [created["updated_at"]]
+    confirmed = save(seen[-1], confirm_checked=True)
+    assert confirmed.status_code == 200, confirmed.text
+    seen.append(confirmed.json()["updated_at"])
+    edited = save(seen[-1], tips=_text("Приходите утром"))
+    assert edited.status_code == 200, edited.text
+    seen.append(edited.json()["updated_at"])
+
+    stale = save(seen[1], tips=_text("Приходите вечером"))
+    near = datetime.fromisoformat(seen[-1]) + timedelta(microseconds=1)
+    off_by_a_microsecond = save(near.isoformat(), tips=_text("Приходите вечером"))
+
+    for response in (stale, off_by_a_microsecond):
+        assert_error_response(response, status=409, error_code="PLACE_CHANGED")
+    assert stored()["updated_at"] == seen[-1]
+    assert stored()["tips"] == _text("Приходите утром")
+
+    archived = client.post(f"{url}/archive", headers=headers, json=reason)
+    seen.append(archived.json()["updated_at"])
+    restored = client.post(f"{url}/restore", headers=headers, json=reason)
+    seen.append(restored.json()["updated_at"])
+    assert_error_response(save(seen[-3]), status=409, error_code="PLACE_CHANGED")
+    assert len(set(seen)) == len(seen)
+    assert seen == sorted(seen, key=datetime.fromisoformat)
+
+
+def test_an_update_needs_the_updated_at_the_form_read(client: TestClient) -> None:
+    _, headers = _staff(client, "moderator")
+    created = client.post("/v1/admin/places", headers=headers, json=_body()).json()
+
+    for body in (_body(), _body(expected_updated_at="2026-12-01T10:00:00")):
+        response = client.put(f"/v1/admin/places/{created['place_id']}", headers=headers, json=body)
+        assert_error_response(response, status=422, error_code="VALIDATION_FAILED")

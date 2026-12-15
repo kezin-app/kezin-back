@@ -10,7 +10,6 @@ from app.modules.reports.domain.enums import (
     CaseOutcome,
     CaseStatus,
     ReplyTemplatePurpose,
-    Severity,
 )
 from app.modules.reports.domain.exceptions import (
     AdminReportAppealPauseActiveError,
@@ -132,16 +131,14 @@ def appeal_until(replied_at: datetime) -> datetime:
 def check_appeal_pause(
     *,
     decided_by_staff_id: UUID | None,
-    decision_severity: Severity | None,
     reviewer_staff_id: UUID,
     appeal_created_at: datetime,
     now: datetime,
 ) -> None:
-    """An appeal of the reviewer's own S1 decision waits 24 hours from its filing, so it is
-    reviewed in a separate sitting (BRQ-13 A4, D-21)."""
+    """An appeal of the reviewer's own decision waits 24 hours from its filing, whatever its
+    severity, so it is reviewed in a separate sitting; another staff member decides at once
+    (BRQ-13 A4, D-39)."""
     if decided_by_staff_id is None or decided_by_staff_id != reviewer_staff_id:
-        return
-    if decision_severity is not Severity.S1:
         return
     retry_at = appeal_created_at + APPEAL_REVIEW_PAUSE
     if now < retry_at:

@@ -71,6 +71,7 @@ class PlaceRecord:
     tips: Mapping[str, str] | None
     checked_at: date | None
     state: str
+    updated_at: datetime
 
 
 @dataclass(frozen=True, slots=True)

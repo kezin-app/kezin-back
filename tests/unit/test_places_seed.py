@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.places.api.schemas import AdminPlaceUpsertRequest
+from app.modules.places.api.schemas import AdminPlaceUpdateRequest, AdminPlaceUpsertRequest
 from app.modules.places.application.mappers.place_draft_mapper import place_draft
 from app.modules.places.domain.rules.place_validation import validate_hours, validate_kind_fields
 from tool.local.seed_places import load_places, place_body, texts_body, texts_differ
@@ -143,6 +143,7 @@ def _stored(place: dict[str, Any]) -> dict[str, Any]:
             }
         ],
         "categories": [{"id": str(uuid4()), "name": "Категория"}],
+        "updated_at": "2026-12-01T10:00:00.123456Z",
     }
 
 
@@ -169,7 +170,8 @@ def test_a_text_update_keeps_the_stored_fields_and_takes_the_seed_texts(
     ]
     assert body["category_ids"] == [stored["categories"][0]["id"]]
     assert body["confirm_checked"] is False
-    AdminPlaceUpsertRequest.model_validate(body)
+    assert body["expected_updated_at"] == stored["updated_at"]
+    AdminPlaceUpdateRequest.model_validate(body)
 
 
 def test_a_place_whose_texts_match_the_seed_is_not_updated(places: list[dict[str, Any]]) -> None:

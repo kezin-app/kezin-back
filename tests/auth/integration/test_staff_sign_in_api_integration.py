@@ -255,6 +255,57 @@ def test_concurrent_wrong_passwords_lock_exactly_once(client: TestClient) -> Non
     assert staff.credentials().locked_until is not None
 
 
+def _answers(client: TestClient, staff: Staff, email: str) -> list[tuple[int, str, str]]:
+    responses = [staff.sign_in(client, "synthetic-wrong-password-1", email=email) for _ in range(7)]
+    return [
+        (r.status_code, r.json()["details"]["error_code"], r.json()["message"]) for r in responses
+    ]
+
+
+def test_an_unknown_email_locks_exactly_like_a_staff_email(
+    client: TestClient, integration_settings: Any
+) -> None:
+    staff = Staff()
+    disabled = Staff(disabled_at=datetime.now(UTC) - timedelta(days=1))
+    email = "nobody-locks@example.com"
+
+    expected = _answers(client, staff, staff.email)
+    assert _answers(client, staff, email) == expected
+    assert _answers(client, staff, disabled.email) == expected
+    assert [status for status, _, _ in expected] == [401] * 4 + [403] * 3
+
+    locked = staff.sign_in(client, email=email.upper())
+    body = assert_error_response(locked, status=403, error_code="STAFF_ACCOUNT_LOCKED")
+    blocked_until = datetime.fromisoformat(body["details"]["blocked_until"])
+    assert timedelta(minutes=14) < blocked_until - datetime.now(UTC) <= timedelta(minutes=15)
+    real = staff.sign_in(client).json()["details"]["blocked_until"]
+    assert len(real) == len(body["details"]["blocked_until"]) and real[-1] == "Z"
+
+    digest = hashlib.sha256(email.encode()).hexdigest()
+    value, ttl = _redis_get(integration_settings, f"auth:staff_unknown_sign_in:{digest}")
+    assert value is not None and email.encode() not in value
+    assert timedelta(days=89).total_seconds() < ttl <= timedelta(days=90).total_seconds()
+
+
+def test_concurrent_attempts_on_an_unknown_email_lock_like_a_staff_email(
+    client: TestClient,
+) -> None:
+    staff = Staff()
+    barrier = Barrier(7)
+
+    def attempt(_: int) -> tuple[int, str]:
+        barrier.wait()
+        response = staff.sign_in(client, email="nobody-concurrent@example.com")
+        return response.status_code, response.json()["details"]["error_code"]
+
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        outcomes = list(pool.map(attempt, range(7)))
+
+    assert sorted(outcomes) == sorted(
+        [(401, "STAFF_CREDENTIALS_INVALID")] * 4 + [(403, "STAFF_ACCOUNT_LOCKED")] * 3
+    )
+
+
 def test_a_disabled_account_is_named_only_to_its_correct_password(client: TestClient) -> None:
     staff = Staff(disabled_at=datetime.now(UTC) - timedelta(days=1))
 
@@ -263,7 +314,7 @@ def test_a_disabled_account_is_named_only_to_its_correct_password(client: TestCl
 
     assert_error_response(wrong, status=401, error_code="STAFF_CREDENTIALS_INVALID")
     assert_error_response(correct, status=403, error_code="STAFF_ACCOUNT_DISABLED")
-    assert staff.credentials().failed_attempts == 0
+    assert staff.credentials().failed_attempts == 1
     assert staff.sessions() == []
 
 
@@ -394,7 +445,11 @@ def test_a_reissued_link_voids_the_old_one(client: TestClient) -> None:
 
 def test_the_staff_operations_are_limited_by_ip(client: TestClient) -> None:
     unknown = {"email": "nobody@example.com", "password": "synthetic-wrong-password-1"}
-    statuses = [client.post(SIGN_IN, json=unknown).status_code for _ in range(60)]
+    # A new address each time: one address would lock after five failures.
+    statuses = [
+        client.post(SIGN_IN, json={**unknown, "email": f"nobody-{n}@example.com"}).status_code
+        for n in range(60)
+    ]
 
     rejected = client.post(SIGN_IN, json=unknown)
     setup_rejected = client.post(SETUP, json={"setup_token": "u" * 43, "password": NEW_PASSWORD})

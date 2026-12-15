@@ -25,7 +25,11 @@ from app.modules.places.application.operations.resolve_place_catalog_items_opera
 from app.modules.places.domain.entities import PlaceDraft, PlacePhoto
 from app.modules.places.domain.enums import PlaceState
 from app.modules.places.domain.events import place_updated_event
-from app.modules.places.domain.exceptions import PlaceArchivedError, PlaceNotFoundError
+from app.modules.places.domain.exceptions import (
+    PlaceArchivedError,
+    PlaceChangedError,
+    PlaceNotFoundError,
+)
 from app.modules.places.domain.interfaces.repositories import (
     AdminPlaceRepository,
     PlaceRepository,
@@ -45,7 +49,8 @@ class UpdatePlaceUseCase:
     Decision D-13).
 
     Roles: super_admin, admin, moderator. Full replacement. Order: validate the body (kind
-    fields, hours, photos), lock the place row (`PLACE_NOT_FOUND`, then `PLACE_ARCHIVED`), check
+    fields, hours, photos), lock the place row (`PLACE_NOT_FOUND`, then `PLACE_ARCHIVED`, then
+    `PLACE_CHANGED` when `expected_updated_at` differs from the stored `updated_at`, D-39), check
     the catalog ids against the locked row's transaction, write the place and its children,
     claim added photos and release removed ones (ascending ids), emit `places.place.updated`,
     audit last, commit. `checked_at` becomes today when hours, exceptions or access rules change
@@ -83,7 +88,11 @@ class UpdatePlaceUseCase:
         self._clock = clock
 
     async def execute(
-        self, principal: StaffPrincipal, place_id: UUID, command: UpsertPlaceCommand
+        self,
+        principal: StaffPrincipal,
+        place_id: UUID,
+        command: UpsertPlaceCommand,
+        expected_updated_at: datetime,
     ) -> AdminPlaceDto:
         now = self._clock()
         today = local_today(now)
@@ -97,6 +106,8 @@ class UpdatePlaceUseCase:
                 raise PlaceNotFoundError()
             if record.state == PlaceState.ARCHIVED:
                 raise PlaceArchivedError()
+            if record.updated_at != expected_updated_at:
+                raise PlaceChangedError()
             draft = await resolve_place_catalog_items(self._catalogs, draft)
             photos = await self._places.list_photos(place_id)
             fields = changed_fields(

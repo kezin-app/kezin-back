@@ -147,6 +147,10 @@
     "status": 422,
     "owner": "reports"
   },
+  "ADMIN_REPORT_TRIAGE_REQUIRED": {
+    "status": 409,
+    "owner": "reports"
+  },
   "ADMIN_STAFF_ALERT_NOT_FOUND": {
     "status": 404,
     "owner": "notifications"
@@ -732,6 +736,10 @@
     "owner": "auth"
   },
   "PLACE_ARCHIVED": {
+    "status": 409,
+    "owner": "places"
+  },
+  "PLACE_CHANGED": {
     "status": 409,
     "owner": "places"
   },

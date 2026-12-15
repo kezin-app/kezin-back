@@ -522,6 +522,7 @@ def reply_to_admin_case_use_case(
         audit,
         session,
         SqlAlchemyUnitOfWork(session),
+        SqlAlchemyModerationActionRepository(session),
     )
 
 

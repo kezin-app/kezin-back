@@ -54,6 +54,7 @@ def _reply(cases: _Cases, *, apply_to_group: bool) -> None:
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         _UnitOfWork(),
+        None,  # type: ignore[arg-type]
     )
     command = ReplyToCaseCommand(
         outcome=CaseOutcome.NO_VIOLATION_FOUND,

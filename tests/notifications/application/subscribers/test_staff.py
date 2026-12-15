@@ -82,7 +82,7 @@ def test_a_staff_lockout_alerts_admins_with_the_lock_end() -> None:
     assert row.params == {"locked_until": locked_until}
 
 
-def test_an_age_review_alerts_moderators_keyed_by_the_review() -> None:
+def test_an_age_review_alerts_admins_and_moderators_keyed_by_the_review() -> None:
     alerts, outbox = StaffAlerts(), Outbox()
     review_id = uuid4()
 
@@ -98,7 +98,7 @@ def test_an_age_review_alerts_moderators_keyed_by_the_review() -> None:
 
     [row] = alerts.rows.values()
     assert row.alert_type is StaffAlertType.AGE_REVIEW_QUEUED
-    assert row.roles == ("moderator",)
+    assert row.roles == ("super_admin", "admin", "moderator")
     assert (row.object_type, row.object_id, row.params) == (None, review_id, {})
 
 

@@ -44,6 +44,7 @@ def _record(**overrides: Any) -> PlaceRecord:
         "tips": {"ru": "Совет", "kk": "", "en": "Tip"},
         "checked_at": date(2026, 11, 1),
         "state": "archived",
+        "updated_at": datetime(2026, 11, 1, tzinfo=UTC),
     }
     values.update(overrides)
     return PlaceRecord(**values)

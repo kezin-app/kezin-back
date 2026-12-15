@@ -27,8 +27,8 @@ from app.modules.notifications.domain.enums import StaffAlertType
 from app.modules.notifications.domain.rules.params import INCIDENT_NUMBER, LOCKED_UNTIL
 from app.modules.notifications.domain.rules.staff_alerts import (
     ADMIN_ROLES,
+    AGE_REVIEW_ROLES,
     INCIDENT_OBJECT_TYPE,
-    MODERATOR_ROLES,
     STAFF_ACCOUNT_OBJECT_TYPE,
 )
 
@@ -93,7 +93,8 @@ class _StaffLockedSubscriber(_RoleAlertSubscriber):
 
 
 class _AgeReviewQueuedSubscriber(_RoleAlertSubscriber):
-    """`users.age_review.queued` -> `age_review_queued` to moderators, keyed by the review."""
+    """`users.age_review.queued` -> `age_review_queued` to super admins, admins and moderators,
+    keyed by the review."""
 
     name = ALERT_AGE_REVIEW_QUEUED_SUBSCRIBER
     event_name = AGE_REVIEW_QUEUED
@@ -102,7 +103,7 @@ class _AgeReviewQueuedSubscriber(_RoleAlertSubscriber):
     async def handle(self, event: EventEnvelope, session: AsyncSession) -> None:
         await self._use_case(session).execute(
             StaffAlertType.AGE_REVIEW_QUEUED,
-            MODERATOR_ROLES,
+            AGE_REVIEW_ROLES,
             None,
             _uuid(event.payload, "review_id"),
             {},
