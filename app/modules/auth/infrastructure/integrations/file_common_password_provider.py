@@ -4,14 +4,20 @@ from pathlib import Path
 from app.modules.auth.domain.interfaces.integrations import CommonPasswordProvider
 from app.modules.auth.domain.rules.staff_sign_in import normalize_common_password
 
-COMMON_PASSWORDS_PATH = (
-    Path(__file__).resolve().parents[5] / "seed" / "auth" / "common_passwords.txt"
-)
+_SEED_DIR = Path(__file__).resolve().parents[5] / "seed" / "auth"
+COMMON_PASSWORDS_PATH = _SEED_DIR / "common_passwords.txt"
+BREACHED_PASSWORDS_PATH = _SEED_DIR / "breached_passwords.txt"
+BUNDLED_PASSWORD_LISTS = (COMMON_PASSWORDS_PATH, BREACHED_PASSWORDS_PATH)
 
 
-def read_common_passwords(path: Path = COMMON_PASSWORDS_PATH) -> frozenset[str]:
-    """The case-folded entries of the bundled list; blank lines and `#` lines are skipped."""
-    return _entries(path.read_text(encoding="utf-8").splitlines())
+def read_common_passwords(
+    path: Path | tuple[Path, ...] = BUNDLED_PASSWORD_LISTS,
+) -> frozenset[str]:
+    """The case-folded entries of the bundled lists; blank lines and `#` lines are skipped."""
+    paths = (path,) if isinstance(path, Path) else path
+    return frozenset().union(
+        *(_entries(item.read_text(encoding="utf-8").splitlines()) for item in paths)
+    )
 
 
 def _entries(lines: Iterable[str]) -> frozenset[str]:
@@ -23,7 +29,7 @@ def _entries(lines: Iterable[str]) -> frozenset[str]:
 
 
 class FileCommonPasswordProvider(CommonPasswordProvider):
-    """The offline common-password list of `seed/auth/common_passwords.txt` (DEC-C6)."""
+    """The offline common and breached password lists of `seed/auth` (DEC-C6)."""
 
     def __init__(self, passwords: frozenset[str]) -> None:
         if not passwords:
