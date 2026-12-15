@@ -9,6 +9,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from uuid import UUID
 
 from app.common.contracts.text_screening import (
     ScreenedText,
@@ -21,6 +22,8 @@ from app.modules.reports.domain.enums import StopWordSeverity
 from app.modules.reports.domain.exceptions import AdminReportFieldInvalidError
 
 RULE_CODE = "P19"
+# `added_by_staff_id` of a term the seed migration loaded: no staff account has this id.
+SYSTEM_SEED_STAFF_ID = UUID(int=0)
 TERM_MAX_LENGTH = 100
 _SPACES = re.compile(r"\s+")
 _WORD = re.compile(r"[^\W_]")

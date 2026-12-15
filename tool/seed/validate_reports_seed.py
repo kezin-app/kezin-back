@@ -1,4 +1,4 @@
-"""Validate the reports reply-template seed in seed/reports/ (D-E10-5).
+"""Validate the reports seed in seed/reports/: reply templates (D-E10-5) and stop words (BRQ-04 R11).
 
 Usage (from backend/): python -m tool.seed.validate_reports_seed [seed directory]
 
@@ -9,6 +9,7 @@ otherwise prints the counts.
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,8 @@ TITLE_MAX_LENGTH = 120
 BODY_MAX_LENGTH = 4000
 CODE_PATTERN = re.compile(r"^[a-z_]{1,40}$")
 PLACEHOLDER_PATTERN = re.compile(r"\{([a-z_]+)\}")
+SEVERITIES = ("clear", "ambiguous")
+TERM_MAX_LENGTH = 100
 
 
 def validate(templates: Any) -> list[str]:
@@ -87,23 +90,70 @@ def _text_problems(label: str, text: Any) -> list[str]:
     return problems
 
 
+def validate_stop_words(words: Any) -> list[str]:
+    """Each term is stored as written, so it must already be in its normalized form (Decision
+    D-21). A term appears once across the languages, because matching ignores the language."""
+    if not isinstance(words, list) or not words:
+        return ["stop_words.json: must be a non-empty list"]
+    problems: list[str] = []
+    seen: set[str] = set()
+    for index, word in enumerate(words):
+        label = f"stop_words.json[{index}]"
+        if not isinstance(word, dict):
+            problems.append(f"{label}: must be an object")
+            continue
+        severity = word.get("severity")
+        if severity not in SEVERITIES:
+            problems.append(f"{label}: severity must be one of {', '.join(SEVERITIES)}")
+        keys = {"term", "language", "severity"}
+        if severity == "ambiguous":
+            keys.add("reason")
+            reason = word.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                problems.append(f"{label}: an ambiguous term needs a reason")
+        if set(word) != keys:
+            problems.append(f"{label}: keys must be exactly {', '.join(sorted(keys))}")
+        if word.get("language") not in LANGUAGES:
+            problems.append(f"{label}: language must be one of {', '.join(LANGUAGES)}")
+        term = word.get("term")
+        if not isinstance(term, str) or not any(char.isalnum() for char in term):
+            problems.append(f"{label}: term must contain a letter or digit")
+            continue
+        if len(term) > TERM_MAX_LENGTH:
+            problems.append(f"{label}: term must be at most {TERM_MAX_LENGTH} characters")
+        folded = unicodedata.normalize("NFKC", term).lower().replace("ё", "е")
+        if term != " ".join(folded.split()):
+            problems.append(f"{label}: term {term!r} is not in its normalized form")
+        if term in seen:
+            problems.append(f"{label}: duplicate term {term!r}")
+        seen.add(term)
+    return problems
+
+
+def _load(path: Path) -> Any:
+    if not path.is_file():
+        raise ValueError(f"{path} is missing")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path.name}: {error}") from error
+
+
 def main(argv: list[str]) -> int:
     directory = Path(argv[0]) if argv else SEED_DIR
-    path = directory / "reply_templates.json"
-    if not path.is_file():
-        print(f"seed-check: {path} is missing", file=sys.stderr)
-        return 1
     try:
-        templates = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        print(f"seed-check error: reply_templates.json: {error}", file=sys.stderr)
+        templates = _load(directory / "reply_templates.json")
+        words = _load(directory / "stop_words.json")
+    except ValueError as error:
+        print(f"seed-check error: {error}", file=sys.stderr)
         return 1
-    problems = validate(templates)
+    problems = [*validate(templates), *validate_stop_words(words)]
     for problem in problems:
         print(f"seed-check error: {problem}", file=sys.stderr)
     if problems:
         return 1
     print(f"seed-check: report reply templates OK: {len(templates)} templates")
+    print(f"seed-check: stop words OK: {len(words)} terms")
     return 0
 
 
