@@ -25,6 +25,7 @@ from app.modules.participations.domain.enums import (
 from app.modules.participations.domain.events import confirmation_confirmed_event
 from app.modules.participations.domain.interfaces.repositories import ParticipationRepository
 from app.modules.participations.domain.rules.confirmation_window import confirmation_opens_at
+from app.modules.participations.domain.rules.join_rules import PRIVATE
 from app.modules.participations.domain.rules.scanner_join_rules import scanner_join_refusal
 
 
@@ -113,7 +114,7 @@ class ScannerJoinUseCase:
             user_id,
             now,
         )
-        refusal = scanner_join_refusal(check.verdict)
+        refusal = scanner_join_refusal(check.verdict, private=event.type == PRIVATE)
         if refusal is not None:
             return refusal
         if latest is not None and latest.status is ParticipationStatus.PENDING:

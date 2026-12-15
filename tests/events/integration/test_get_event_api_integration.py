@@ -389,8 +389,55 @@ def test_a_cancelled_event_shows_the_reason_category_but_never_the_reason_text(
         "cancelled_at": body["cancellation"]["cancelled_at"],
         "reason_code": "other",
         "reason_label": "Other reason",
+        "reason_text": None,
     }
     assert "Private details" not in json.dumps(body)
+
+
+@pytest.mark.parametrize("audience", [EventType.PUBLIC, EventType.PRIVATE])
+def test_a_going_participant_reads_the_text_of_an_other_cancel_reason(
+    integration_client: TestClient,
+    organizer: AuthenticatedUser,
+    viewer: AuthenticatedUser,
+    category_id: UUID,
+    fakes: Fakes,
+    audience: EventType,
+) -> None:
+    event = _event(
+        organizer,
+        category_id,
+        audience=audience,
+        state=EventState.CANCELLED,
+        cancel_reason_code=CancelReasonCode.OTHER.value,
+        cancel_reason_text="The hall is closed for repairs",
+    )
+    fakes.membership.relate(viewer.id, event.id, ViewerRelation.GOING)
+
+    body = _get(integration_client, event.id, viewer).json()
+
+    assert body["audience"] == "member"
+    assert body["cancellation"]["reason_text"] == "The hall is closed for repairs"
+
+
+def test_a_signed_in_non_participant_reads_only_the_reason_category(
+    integration_client: TestClient,
+    organizer: AuthenticatedUser,
+    viewer: AuthenticatedUser,
+    category_id: UUID,
+    fakes: Fakes,
+) -> None:
+    event = _event(
+        organizer,
+        category_id,
+        state=EventState.CANCELLED,
+        cancel_reason_code=CancelReasonCode.OTHER.value,
+        cancel_reason_text="The hall is closed for repairs",
+    )
+
+    body = _get(integration_client, event.id, viewer).json()
+
+    assert body["audience"] == "public"
+    assert body["cancellation"]["reason_text"] is None
 
 
 def test_the_organizer_view_has_counts_actions_review_and_moderation_state(

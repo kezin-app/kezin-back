@@ -385,6 +385,7 @@ def test_a_record_with_qr_is_already_recorded_even_after_leaving() -> None:
         (ScannerJoinRefusal.EVENT_FULL, "EVENT_FULL"),
         (ScannerJoinRefusal.PHONE_VERIFICATION_REQUIRED, "PHONE_VERIFICATION_REQUIRED"),
         (ScannerJoinRefusal.RISK_ACKNOWLEDGMENT_REQUIRED, "RISK_ACKNOWLEDGMENT_REQUIRED"),
+        (ScannerJoinRefusal.JOIN_RIGHT_REQUIRED, "PRIVATE_EVENT_JOIN_RIGHT_REQUIRED"),
         (None, "EVENT_RESTRICTION_NOT_MET"),
     ],
 )

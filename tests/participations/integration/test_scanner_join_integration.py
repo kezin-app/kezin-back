@@ -48,11 +48,11 @@ def _async_test(test: Callable[..., Coroutine[Any, Any, None]]) -> Callable[...,
     return run
 
 
-def _event(*, capacity: int, policy: str) -> EventFacts:
+def _event(*, capacity: int, policy: str, kind: str = "public") -> EventFacts:
     return EventFacts(
         event_id=uuid4(),
         organizer_id=uuid4(),
-        type="public",
+        type=kind,  # type: ignore[arg-type]
         state="published",
         title="Board games",
         category_id=uuid4(),
@@ -228,4 +228,24 @@ async def test_a_refused_scanner_join_writes_nothing(
         await session.commit()
 
     assert refused.value.refusal is refusal
+    assert await _rows(integration_session_maker, event) == (0, 0, [])
+
+
+@_async_test
+async def test_a_scan_of_a_private_event_without_a_join_right_says_an_invitation_is_needed(
+    integration_session_maker: SessionMaker,
+) -> None:
+    event = _event(capacity=5, policy="open", kind="private")
+    user_id = uuid4()
+    await _seed_counter(integration_session_maker, event)
+
+    async with integration_session_maker() as session:
+        service = _service(session, event)
+        check = await service.check(event.event_id, user_id)
+        with pytest.raises(ScannerJoinRefused) as refused:
+            await service.join_and_confirm(session, event.event_id, user_id)
+        await session.commit()
+
+    assert check.refusal is ScannerJoinRefusal.JOIN_RIGHT_REQUIRED
+    assert refused.value.refusal is ScannerJoinRefusal.JOIN_RIGHT_REQUIRED
     assert await _rows(integration_session_maker, event) == (0, 0, [])

@@ -6709,9 +6709,10 @@ paths:
         is possible (before start, Open event, free seat, no reliability restriction, event restriction
         met; BRQ-05 A13); nothing is created. Otherwise refused with the reason: SCAN_JOIN_EVENT_STARTED,
         SCAN_JOIN_APPROVAL_ONLY (Approval event or restricted user), EVENT_RESTRICTION_NOT_MET, EVENT_FULL
-        (no Waitlist offer, no request created; A2, AC12). A Private Event without a join right, an organizer
-        block and a frozen event are refused as EVENT_RESTRICTION_NOT_MET, so a block is never revealed
-        (BRQ-05 A4; Decision D-A2).
+        (no Waitlist offer, no request created; A2, AC12). A Private Event without a join right is refused
+        as PRIVATE_EVENT_JOIN_RIGHT_REQUIRED, and so is a block on a Private Event; a block on a Public
+        Event and a frozen event are refused as EVENT_RESTRICTION_NOT_MET, so a block is never revealed
+        (BRQ-05 A4, A13; Decision D-A2).
 
         - Not a participant and join_and_check_in = true («Записаться и отметиться») → in one transaction
         participations creates the going participation with an automatic Attendance Confirmation (source
@@ -6727,9 +6728,9 @@ paths:
 
         Errors: EVENT_NOT_FOUND (404), QR_CODE_INVALID (422), QR_CODE_OTHER_EVENT (409), QR_CODE_NOT_YET_VALID
         (409), QR_CODE_EXPIRED (409), ORGANIZER_CANNOT_SCAN (409), ATTENDANCE_NOT_AVAILABLE (409), SCAN_JOIN_EVENT_STARTED
-        (409), SCAN_JOIN_APPROVAL_ONLY (409), EVENT_RESTRICTION_NOT_MET (403), GENDER_NOT_DECLARED (409),
-        EVENT_FULL (409), PHONE_VERIFICATION_REQUIRED (403), RISK_ACKNOWLEDGMENT_REQUIRED (403), IDEMPOTENCY_KEY_REUSED
-        (409), IDEMPOTENCY_KEY_IN_PROGRESS (409).
+        (409), SCAN_JOIN_APPROVAL_ONLY (409), EVENT_RESTRICTION_NOT_MET (403), PRIVATE_EVENT_JOIN_RIGHT_REQUIRED
+        (403), GENDER_NOT_DECLARED (409), EVENT_FULL (409), PHONE_VERIFICATION_REQUIRED (403), RISK_ACKNOWLEDGMENT_REQUIRED
+        (403), IDEMPOTENCY_KEY_REUSED (409), IDEMPOTENCY_KEY_IN_PROGRESS (409).
 
 
         Trace: BRQ-06 S1 steps 2–3, A1, A2, A3, A5, A6, R1, R2, R4, R10, 4.9, AC1, AC2, AC3, AC4, AC12;
@@ -18736,11 +18737,13 @@ components:
     EventCancellation:
       type: object
       additionalProperties: false
-      description: Shown on a cancelled event page (reason category only). Trace BRQ-12 A2, BRQ-04 S3.
+      description: 'Shown on a cancelled event page: the reason category; a going participant also reads
+        the text of "other". Trace BRQ-12 A2, BRQ-04 S3.'
       required:
       - cancelled_at
       - reason_code
       - reason_label
+      - reason_text
       properties:
         cancelled_at:
           type: string
@@ -18752,6 +18755,14 @@ components:
           minLength: 1
           maxLength: 120
           description: Localized reason category.
+        reason_text:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 500
+          description: The text the Organizer typed for `other`; only for a going participant (member
+            view), otherwise null.
     EventCancelledBy:
       type: string
       enum:

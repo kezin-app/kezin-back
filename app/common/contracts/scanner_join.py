@@ -15,8 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 class ScannerJoinRefusal(StrEnum):
     EVENT_STARTED = "event_started"
     APPROVAL_ONLY = "approval_only"
-    # Also: Private Event without a join right, organizer block, frozen event (Decision D-A2).
+    # Also: organizer block on a Public Event, frozen event (Decision D-A2).
     RESTRICTION_NOT_MET = "restriction_not_met"
+    # A Private Event without a join right, or one whose organizer blocked the user (D-A2).
+    JOIN_RIGHT_REQUIRED = "join_right_required"
     GENDER_NOT_DECLARED = "gender_not_declared"
     EVENT_FULL = "event_full"
     PHONE_VERIFICATION_REQUIRED = "phone_verification_required"
